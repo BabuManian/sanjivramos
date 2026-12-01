@@ -75,7 +75,7 @@ const parseV = t => { const s = String(t || ''), a = s.indexOf('{'), b = s.lastI
 /** fast model (Groq / OpenRouter / OpenAI key) first; if that fails or there is none, Claude Haiku */
 async function judgeText(cat, guess) {
   let v = null, by = '';
-  try { const r = await anyProviderText(judgePrompt(cat, guess), JUDGE_SYS, { fast: true, max_tokens: 300, timeout: 15000 }); if (r) { v = parseV(r.text); by = r.model; } } catch (e) { console.warn('[deepcut] fast judge:', e.message); }
+  try { const r = await anyProviderText(judgePrompt(cat, guess), JUDGE_SYS, { fast: true, max_tokens: 1000, timeout: 15000 }); if (r) { v = parseV(r.text); by = r.model; } } catch (e) { console.warn('[deepcut] fast judge:', e.message); }
   if (!v) { try { v = parseV(await claudeText(judgePrompt(cat, guess), { system: JUDGE_SYS, model: 'haiku', timeout: 60000 })); by = 'Claude'; } catch (e) { console.warn('[deepcut] claude judge:', e.message); } }
   if (!v) return null;
   return { valid: !!v.valid, same: String(v.same || '').slice(0, 60), canonical: String(v.canonical || guess).slice(0, 60), p: Math.max(0, Math.min(100, +v.p || 0.3)), why: String(v.why || '').slice(0, 200), by };

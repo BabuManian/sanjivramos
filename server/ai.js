@@ -139,15 +139,17 @@ export async function aiApi(req, res, url) {
 export async function fastModel(pv) {
   if (pv.id === 'openai') return 'gpt-4o-mini';
   let ms = []; try { ms = await models(pv); } catch { return null; }
+  ms = ms.filter(m => !/:(batch|online|thinking)|image|omni|audio|preview|vl\b|legal/i.test(m.id));   // batch = delayed, not for live play
+  const ver = id => { const m = /(\d+(?:\.\d+)?)/.exec(id.split('/').pop()); return m ? +m[1] : 0; };
   const prefs = pv.id === 'groq' ? [/llama-3\.3-70b/, /gpt-oss-20b/, /llama-3\.1-8b-instant/, /llama/]
-    : [/gemini-[\d.]+-flash(?!.*(thinking|image))/, /gpt-4o-mini/, /gpt-4\.1-nano|gpt-4\.1-mini/, /llama-3\.3-70b/, /mistral-small/, /haiku/];
-  for (const re of prefs) { const m = ms.find(x => re.test(x.id)); if (m) return m.id; }
+    : [/^google\/gemini-[\d.]+-flash$/, /gemini-[\d.]+-flash(-lite)?$/, /gpt-4o-mini/, /gpt-4\.1-(nano|mini)/, /llama-3\.3-70b/, /mistral-small/, /haiku/];
+  for (const re of prefs) { const hit = ms.filter(x => re.test(x.id)).sort((a, b) => ver(b.id) - ver(a.id)); if (hit.length) return hit[0].id; }
   return (ms.find(m => m.free) || ms[0] || {}).id || null;
 }
 /** For server code (Deep Cut): one answer from the first configured provider, or null if none is set up.
  *  fast: true → Groq / OpenRouter first with a quick model (for judging); otherwise OpenAI first. */
 export async function anyProviderText(prompt, system, { max_tokens = 9000, fast = false, timeout = 180000 } = {}) {
-  const order = fast ? ['groq', 'openrouter', 'openai', ...Object.keys(conf.providers)] : ['openai', 'openrouter', 'groq', ...Object.keys(conf.providers)];
+  const order = fast ? ['openrouter', 'groq', 'openai', ...Object.keys(conf.providers)] : ['openai', 'openrouter', 'groq', ...Object.keys(conf.providers)];
   const pv = [...new Set(order)].map(provider).find(Boolean); if (!pv) return null;
   const model = fast ? await fastModel(pv) : pv.id === 'openai' ? 'gpt-4o-mini' : ((await models(pv)).find(m => m.free) || {}).id;
   if (!model) return null;

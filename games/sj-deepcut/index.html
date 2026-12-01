@@ -221,7 +221,8 @@ function packRound(seed, title) { return { title, source: 'Built-in', cats: shuf
 /* ---------- AI ---------- */
 /* Claude writes the dives (fallback: any key in the OpenRouter AI app). A fast model (Groq / OpenRouter / OpenAI key)
    judges answers that aren't on the list; if that fails, Claude Haiku does. */
-const FAST = { groq: [/llama-3\.3-70b/, /gpt-oss-20b/, /llama-3\.1-8b-instant/, /llama/], any: [/gemini-[\d.]+-flash(?!.*(thinking|image))/, /gpt-4o-mini/, /gpt-4\.1-(nano|mini)/, /llama-3\.3-70b/, /mistral-small/, /haiku/] };
+const FAST = { groq: [/llama-3\.3-70b/, /gpt-oss-20b/, /llama-3\.1-8b-instant/, /llama/], any: [/^google\/gemini-[\d.]+-flash$/, /gemini-[\d.]+-flash(-lite)?$/, /gpt-4o-mini/, /gpt-4\.1-(nano|mini)/, /llama-3\.3-70b/, /mistral-small/, /haiku/] };
+const verOf = id => { const m = /(\d+(?:\.\d+)?)/.exec(String(id).split('/').pop()); return m ? +m[1] : 0; };
 const AI = {
   cfg() { const c = LS.get('ai2', null); if (c) return c; const old = LS.get('ai', {}); return { off: old.prov === 'off', judge: 'auto', judgeModel: '' }; },
   set(c) { LS.set('ai2', Object.assign(this.cfg(), c)); },
@@ -231,7 +232,7 @@ const AI = {
   _prov: null,
   async providers() { if (this._prov) return this._prov; try { const r = await fetch('/ai/api/providers', { cache: 'no-store' }); if (!r.ok) return []; return (this._prov = (await r.json()).providers.filter(p => p.configured)); } catch { return []; } },
   async models(prov) { const r = await fetch('/ai/api/models?provider=' + encodeURIComponent(prov)); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Could not list models'); return j.models || []; },
-  async fastModel(prov) { if (prov === 'openai') return 'gpt-4o-mini'; const ms = await this.models(prov); for (const re of FAST[prov === 'groq' ? 'groq' : 'any']) { const m = ms.find(x => re.test(x.id)); if (m) return m.id; } return (ms.find(m => m.free) || ms[0] || {}).id; },
+  async fastModel(prov) { if (prov === 'openai') return 'gpt-4o-mini'; const ms = (await this.models(prov)).filter(m => !/:(batch|online|thinking)|image|omni|audio|preview|vl\b|legal/i.test(m.id)); for (const re of FAST[prov === 'groq' ? 'groq' : 'any']) { const hit = ms.filter(x => re.test(x.id)).sort((a, b) => verOf(b.id) - verOf(a.id)); if (hit.length) return hit[0].id; } return (ms.find(m => m.free) || ms[0] || {}).id; },
   async claude(prompt, system, model) {
     const r = await fetch('/linux-app/claude-ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, model }) });
     const j = await r.json().catch(() => ({}));
@@ -262,8 +263,8 @@ const AI = {
   async quick(prompt, system) {
     if (!this.on()) throw new Error('AI is off');
     const c = this.cfg(), ps = await this.providers();
-    const pv = c.judge !== 'auto' && c.judge !== 'claude' ? ps.find(p => p.id === c.judge) : c.judge === 'claude' ? null : ['groq', 'openrouter', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
-    if (pv) { try { const model = (c.judge === pv.id && c.judgeModel) || await this.fastModel(pv.id); if (model) return await this.chat(pv.id, model, prompt, system, 300, 12000); } catch (e) { console.warn('fast judge failed, asking Claude:', e.message); } }
+    const pv = c.judge !== 'auto' && c.judge !== 'claude' ? ps.find(p => p.id === c.judge) : c.judge === 'claude' ? null : ['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
+    if (pv) { try { const model = (c.judge === pv.id && c.judgeModel) || await this.fastModel(pv.id); if (model) return await this.chat(pv.id, model, prompt, system, 1000, 12000); } catch (e) { console.warn('fast judge failed, asking Claude:', e.message); } }
     return this.claude(prompt, system, 'haiku');
   },
   json(text) { const s = String(text || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; } },
@@ -717,7 +718,7 @@ async function settings() {
   $('#bDone').onclick = () => home();
   $('#bOff').onclick = () => { AI.set({ off: !AI.cfg().off }); settings(); };
   const ps = await AI.providers();
-  const opts = [['auto', 'Automatic (fastest available)', ps.length ? 'Uses ' + (['groq', 'openrouter', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0]).name + ', then Claude' : 'No fast-model keys yet — add Groq or OpenRouter in the OpenRouter AI app. Claude is used meanwhile.'],
+  const opts = [['auto', 'Automatic (fastest available)', ps.length ? 'Uses ' + (['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0]).name + ', then Claude' : 'No fast-model keys yet — add Groq or OpenRouter in the OpenRouter AI app. Claude is used meanwhile.'],
     ...ps.map(p => [p.id, p.id === 'openai' ? 'ChatGPT (OpenAI)' : p.name, 'Fast model on this key, then Claude']), ['claude', 'Claude only', 'Slower but always there']];
   const models = async () => {
     const cur = AI.cfg(), show = cur.judge !== 'auto' && cur.judge !== 'claude'; $('#mrow').hidden = !show; if (!show) return;
