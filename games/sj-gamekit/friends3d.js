@@ -20,7 +20,14 @@
       emit(t, ...a) { for (const f of h[t] || []) try { f(...a); } catch (e) { console.error(e); } },
       lastSend: 0,
       send(st, force) { const now = performance.now(); if (!force && now - F.lastSend < 80) return; F.lastSend = now; net.send({ f3: 1, s: pack(st) }, 'all'); },
-      shout(data) { net.send({ f3: 2, d: data }, 'all'); },
+      /** game events/state to everyone. The play server drops messages over ~32 KB, so big ones go out in pieces. */
+      shout(data) {
+        const s = JSON.stringify(data);
+        if (s.length < 24000) { net.send({ f3: 2, d: data }, 'all'); return; }
+        const id = ++F.chunkN, n = Math.ceil(s.length / 24000);
+        for (let i = 0; i < n; i++) net.send({ f3: 3, id, i, n, p: s.slice(i * 24000, (i + 1) * 24000) }, 'all');
+      },
+      chunkN: 0,
       update(dt) {
         for (const o of others.values()) {
           const k = Math.min(1, dt * 12);
@@ -50,11 +57,20 @@
       rematch() { return net.rematch(); },
       leave() { try { net.leave(); } catch {} others.clear(); },
     };
+    const parts = new Map();
     const pack = st => { const o = {}; for (const k in st) o[k] = typeof st[k] === 'number' ? Math.round(st[k] * 100) / 100 : st[k]; return o; };
     const who = uid => net.players().find(m => m.id === uid) || (net.room ? net.room.members.find(m => m.id === uid) : null) || {};
     net.on('m', (d, from) => {
       if (!d || from === net.me.id) return;
       if (d.f3 === 2) { F.emit('shout', d.d, from, who(from)); return; }
+      if (d.f3 === 3) {   // a piece of a big shout: collect until all n are here, in order (the socket keeps order)
+        const key = from + ':' + d.id; let c = parts.get(key);
+        if (!c) { if (d.i !== 0) return; c = { n: d.n, got: [], at: performance.now() }; parts.set(key, c); }
+        if (d.i !== c.got.length) { parts.delete(key); return; }
+        c.got.push(d.p);
+        if (c.got.length === c.n) { parts.delete(key); let v; try { v = JSON.parse(c.got.join('')); } catch { return; } F.emit('shout', v, from, who(from)); }
+        return;
+      }
       if (d.f3 !== 1) return;
       let o = others.get(from);
       const m = who(from);
@@ -64,7 +80,7 @@
     net.on('peer-left', d => { others.delete(d.uid); F.emit('left', d.uid); });
     net.on('start', d => { F.seed = d.seed; F.emit('start', d.seed); });
     net.on('room', () => F.emit('room'));
-    setInterval(() => { for (const [id, o] of others) if (performance.now() - o.seen > 8000) others.delete(id); }, 2000);
+    setInterval(() => { const now = performance.now(); for (const [id, o] of others) if (now - o.seen > 8000) others.delete(id); for (const [k, c] of parts) if (now - c.at > 15000) parts.delete(k); }, 2000);
     return F;
   }
   window.SJFriends = { join, available, esc };

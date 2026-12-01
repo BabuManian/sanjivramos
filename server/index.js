@@ -12,6 +12,7 @@ import ipaddr from 'ipaddr.js';
 import { handleShell } from './shell.js';
 import { handleVnc, handleVncPort } from './vnc.js';
 import { handleClaude, claudeAsk, handleDesktopRelay } from './claude.js';
+import { handleCodex } from './codex.js';
 import { slanderAction, serveSlander } from './slander.js';
 import { handleVip, chromiumPath } from './vip.js';
 import { ttApi } from './tiktok.js';
@@ -188,7 +189,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/sanjivram-server.json') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
+    res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), codex: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
     return;
   }
   if (gamesApi(req, res, url)) return;
@@ -308,14 +309,14 @@ server.on('upgrade', (req, socket, head) => {
     if (url.pathname === '/social') socialUpgrade(req, socket, head); else playUpgrade(req, socket, head);
     return;
   }
-  if (url.pathname === '/shell' || url.pathname === '/claude' || url.pathname === '/vip' || vnc) {
+  if (url.pathname === '/shell' || url.pathname === '/claude' || url.pathname === '/codex' || url.pathname === '/vip' || vnc) {
     // Browsers resend saved passwords to WebSockets opened by any website, so also require it to come from this site.
     let sameSite = false;
     try { sameSite = new URL(req.headers.origin).host === req.headers.host; } catch {}
     if (!shellOk(req) || !sameSite) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     if (url.pathname === '/shell' && !localTerminal(req) && terminalGate(req)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }   // terminal: owner account only (or the person at a SanjivramOS Linux computer)
     if (url.pathname === '/claude' && claudeGate(req)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }   // needs a Messages account
-    if (vnc) handleVnc(req, socket, head, vnc); else if (url.pathname === '/claude') handleClaude(req, socket, head); else if (url.pathname === '/vip') handleVip(req, socket, head); else handleShell(req, socket, head);
+    if (vnc) handleVnc(req, socket, head, vnc); else if (url.pathname === '/claude') handleClaude(req, socket, head); else if (url.pathname === '/codex') handleCodex(req, socket, head); else if (url.pathname === '/vip') handleVip(req, socket, head); else handleShell(req, socket, head);
     return;
   }
   socket.end();

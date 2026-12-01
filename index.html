@@ -1029,6 +1029,16 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 .cl.cl-dropping .cl-main { outline: 2px dashed #d97757; outline-offset: -8px; }
 @media (max-width: 640px) { .cl-bar select { max-width: 96px; } .cl-tool { margin-left: 0; } .cl-bubble { max-width: 90%; } }
 
+/* ---------- ChatGPT Codex workspace accents ---------- */
+.cx .cl-new { background: linear-gradient(135deg,#19c37d,#0e8a63) !important; }
+.cx .cl-item.on { background: color-mix(in srgb,#19c37d 20%,transparent); }
+.cx .cl-av { background: #0e8a63; }
+.cx .cl-caret, .cx .cl-status.busy::before { background: #19c37d; }
+.cx .cl-compose:focus-within { border-color: #19c37d; }
+.cx .cl-send { background: #0e8a63; }
+.cx .cl-welcome .app-tile { color: #fff; }
+@media (max-width: 640px) { .cx .cl-cwdbar { flex-wrap: wrap; } .cx .cl-cwd { min-width: 100%; } }
+
 /* ---------- 7. App Library (applications launcher) ---------- */
 #start-menu {
   position: fixed; left: 50%; top: calc(var(--panel-h) + (100vh - var(--panel-h) - var(--dock-h)) / 2); z-index: 10001;
@@ -7974,7 +7984,7 @@ const ClaudeChats = {
   fresh() { return { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: 'New chat', sessionId: null, msgs: [], cost: 0, updated: Date.now() }; }
 };
 /** Exact model IDs (what Claude Code is asked to use). The reply shows the model that actually answered. */
-const CLAUDE_MODELS = [['', 'Default (Claude Code setting)'], ['claude-fable-5-1', 'Claude Fable 5.1 · claude-fable-5-1'], ['claude-opus-5-5', 'Claude Opus 5.5 · claude-opus-5-5'],
+const CLAUDE_MODELS = [['', 'Claude default · ChatGPT backup on error'], ['chatgpt', 'ChatGPT (use backup now)'], ['claude-fable-5-1', 'Claude Fable 5.1 · claude-fable-5-1'], ['claude-opus-5-5', 'Claude Opus 5.5 · claude-opus-5-5'],
   ['claude-sonnet-5-5', 'Claude Sonnet 5.5 · claude-sonnet-5-5'], ['claude-haiku-5-5', 'Claude Haiku 5.5 · claude-haiku-5-5 (fast)'], ['custom', 'Other model ID…']];
 const CLAUDE_MODEL_ALIASES = { fable: 'claude-fable-5-1', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
 const CLAUDE_EFFORTS = [['', 'Effort: auto'], ['low', 'Effort: low'], ['medium', 'Effort: medium'], ['high', 'Effort: high'], ['xhigh', 'Effort: extra high'], ['max', 'Effort: max']];
@@ -8086,7 +8096,7 @@ Apps.register({
     q('.cl-toggle').onclick = () => q('.cl').classList.toggle('side-hidden');
 
     let chat = (!args.newChat && ClaudeChats.all()[0]) || ClaudeChats.fresh();
-    let ws = null, busy = false, cur = null, queue = [], runChat = null;
+    let ws = null, codexWs = null, busy = false, cur = null, queue = [], runChat = null, usedBackup = false, backupRunning = false;
     const status = (t, cls = '') => { const s = q('.cl-status'); s.textContent = t; s.className = 'cl-status ' + cls; };
     const scroll = () => { log.scrollTop = log.scrollHeight; };
     const setBusy = b => { busy = b; sendBtn.innerHTML = svg(b ? 'close' : 'up'); sendBtn.title = b ? 'Stop' : 'Send'; sendBtn.classList.toggle('stop', b); };
@@ -8168,7 +8178,7 @@ Apps.register({
       const s = new WebSocket(u);
       s.onopen = () => { ws = s; res(s); };
       s.onerror = () => rej(new Error('Couldn’t reach Claude on the server. If you just updated SanjivramOS, run sanjivramos restart in Termux.'));
-      s.onclose = () => { if (ws === s) ws = null; if (busy) finish('Connection closed'); };
+      s.onclose = () => { if (ws === s) ws = null; if (busy && !usedBackup && modelSel.value !== 'chatgpt') fallbackToChatGPT('Claude connection closed.'); else if (busy && !backupRunning) finish('Connection closed'); };
       s.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     });
     const tools = new Map();   // tool_use id → { m, el }
@@ -8185,11 +8195,52 @@ Apps.register({
     };
     const paintBot = () => { if (!cur) return; const b = $('.cl-body', cur.el); const keep = $('.cl-think', b), acts = $('.cl-acts', b); b.innerHTML = ''; if (keep) b.appendChild(keep); b.appendChild(md(cur.m.text)); if (busy && !cur.closed) b.appendChild(h('<span class="cl-caret"></span>')); if (acts) b.appendChild(acts); scroll(); };
     let paintT = 0; const paintSoon = () => { if (!paintT) paintT = requestAnimationFrame(() => { paintT = 0; paintBot(); }); };
+    const runChatGPT = (prompt, reason = '') => new Promise((resolve, reject) => {
+      if (!SanjServer.codex) return reject(new Error('ChatGPT backup is unavailable: turn on the server shell and restart SanjivramOS.'));
+      const u = new URL('codex', SanjServer.base); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const sock = codexWs = new WebSocket(u);
+      let answer = '', ended = false;
+      const fail = msg => { if (ended) return; ended = true; try { sock.close(); } catch {} codexWs = null; reject(new Error(msg || 'ChatGPT backup failed.')); };
+      sock.onerror = () => fail('Could not reach the ChatGPT backup bridge.');
+      sock.onclose = () => { if (!ended && busy) fail('ChatGPT backup connection closed.'); };
+      sock.onopen = () => {
+        status(reason ? 'Claude unavailable · switching to ChatGPT…' : 'ChatGPT is answering…', 'busy');
+        const history = chat.msgs.filter(m => m.role === 'user' || m.role === 'bot').map(m => `${m.role === 'user' ? 'User' : (m.model || 'Assistant')}: ${m.text || ''}`).join('\n\n');
+        const fullPrompt = history ? `Continue this conversation. Answer the latest user message.\n\n${history}` : prompt;
+        sock.send(JSON.stringify({ type: 'prompt', prompt: fullPrompt, cwd: cwdIn.value.trim() || '~', model: Store.get('codex.model', ''), sandbox: 'read-only' }));
+      };
+      sock.onmessage = e => {
+        let d; try { d = JSON.parse(e.data); } catch { return; }
+        if (d.type === 'error') return fail(d.message);
+        if (d.type === 'event') {
+          const ev = d.event || {};
+          if (ev.type === 'item.agent_message.delta') {
+            if (!cur || cur.closed) startBot();
+            cur.m.model = 'ChatGPT'; cur.m.text += ev.delta || ''; answer = cur.m.text; paintSoon(); status('ChatGPT is writing…', 'busy');
+          } else if (ev.type === 'item.completed' && ev.item && ev.item.type === 'agent_message' && ev.item.text && !answer) {
+            startBot(); cur.m.model = 'ChatGPT'; cur.m.text = answer = ev.item.text; paintBot();
+          } else if (ev.type === 'turn.failed') return fail(ev.message || ev.error?.message || 'ChatGPT backup failed.');
+        }
+        if (d.type === 'done') {
+          if (d.code) return fail(d.stderr || `ChatGPT exited with code ${d.code}`);
+          ended = true; codexWs = null; runModel = 'ChatGPT'; chat.model = 'ChatGPT'; chip('ChatGPT · backup');
+          add({ role: 'meta', text: reason ? 'Claude failed; ChatGPT answered instead.' : 'Answered by ChatGPT.' }); resolve();
+        }
+      };
+    });
+    const fallbackToChatGPT = async reason => {
+      if (usedBackup) return false;
+      usedBackup = true; backupRunning = true; modelSel.value = 'chatgpt'; Store.set('claude.model', 'chatgpt');
+      if (cur) { chat.msgs = chat.msgs.filter(m => m !== cur.m); cur.el.remove(); cur = null; }
+      try { await runChatGPT(lastPrompt, reason); backupRunning = false; finish(null); return true; }
+      catch (err) { backupRunning = false; finish(`${reason} ChatGPT backup also failed: ${err.message}`); return true; }
+    };
+    let lastPrompt = '';
     const onMsg = d => {
       if (d.type === 'start') status('Thinking…', 'busy');
       else if (d.type === 'stderr') { if (/error|invalid|not logged|login/i.test(d.text)) status(d.text.trim().slice(0, 140), 'bad'); }
-      else if (d.type === 'error') add({ role: 'error', text: d.message });
-      else if (d.type === 'done') finish(d.code ? (d.stderr ? d.stderr.trim().split('\n').slice(-3).join(' ') : `Claude exited with code ${d.code}`) : null);
+      else if (d.type === 'error') { status(`Claude error · trying ChatGPT backup…`, 'busy'); }
+      else if (d.type === 'done') { if (backupRunning) return; if (d.code && !usedBackup && modelSel.value !== 'chatgpt') fallbackToChatGPT(d.stderr ? d.stderr.trim().split('\n').slice(-3).join(' ') : `Claude exited with code ${d.code}`); else finish(d.code ? (d.stderr ? d.stderr.trim().split('\n').slice(-3).join(' ') : `Claude exited with code ${d.code}`) : null); }
       else if (d.type === 'event' && chat === runChat) onEvent(d.event);
       else if (d.type === 'desktop') runDesktop(ws, d);
       else if (d.type === 'uploaded') { const f = upWait.get(d.id); if (f) { upWait.delete(d.id); f(d); } }
@@ -8240,7 +8291,7 @@ Apps.register({
         const used = Object.keys(ev.modelUsage || {});
         if (used.length) { const main = used.find(x => x === runModel) || used[0]; chat.model = main; chip(main); }
         const bits = [used.length ? used.join(' + ') : runModel, ev.duration_ms ? fmtDuration(ev.duration_ms) : '', ev.num_turns ? `${ev.num_turns} turn${ev.num_turns > 1 ? 's' : ''}` : '', ev.total_cost_usd ? `$${ev.total_cost_usd.toFixed(3)}` : ''].filter(Boolean);
-        if (ev.is_error) add({ role: 'error', text: ev.result || ev.subtype || 'Claude stopped with an error' });
+        if (ev.is_error) { fallbackToChatGPT(`Claude failed: ${ev.result || ev.subtype || 'request error'}`); return; }
         else if (ev.permission_denials && ev.permission_denials.length) add({ role: 'meta', text: `Claude wasn’t allowed to: ${ev.permission_denials.map(p => p.tool_name).join(', ')} — choose “Can edit files” or “Full access” above and ask again.` });
         if (bits.length) add({ role: 'meta', text: bits.join(' · ') });
       }
@@ -8308,7 +8359,9 @@ Apps.register({
       runChat = chat;
       setBusy(true); status('Connecting…', 'busy');
       persist(); renderAll();
+      lastPrompt = withFiles(text, um.files); usedBackup = false;
       try {
+        if (modelSel.value === 'chatgpt') { await runChatGPT(lastPrompt); finish(null); return; }
         const s = await connect();
         const fresh = files.filter(f => f instanceof File);
         if (fresh.length) {
@@ -8322,13 +8375,13 @@ Apps.register({
           status('Thinking…', 'busy');
         }
         const desk = q('.cl-desk').value, model = modelSel.value === 'custom' ? '' : modelSel.value;
-        s.send(JSON.stringify({ type: 'prompt', prompt: withFiles(text, um.files), files: (um.files || []).map(f => f.path), sessionId: chat.sessionId, model, effort: q('.cl-effort').value, mode: q('.cl-mode').value, cwd: cwdIn.value.trim() || '~', desktop: desk,
+        s.send(JSON.stringify({ type: 'prompt', prompt: lastPrompt, files: (um.files || []).map(f => f.path), sessionId: chat.sessionId, model, effort: q('.cl-effort').value, mode: q('.cl-mode').value, cwd: cwdIn.value.trim() || '~', desktop: desk,
           system: 'The user is chatting from the Claude app inside SanjivramOS, a web desktop running in Termux on their Android phone. Replies are rendered as Markdown in a chat window — keep them concise.'
             + (desk === 'off' ? '' : ' You can see and control the SanjivramOS desktop with the mcp__sjdesktop__* tools: get_desktop_state first, then open_app, window_action, read_window, click, type_text, press_keys, apply_look/list_looks, get_settings/set_settings, system_action, notify, add_widget' + (desk === 'full' ? ', run_js' : '') + '. When the user asks about their desktop, apps, windows, wallpaper, theme or settings, use these tools rather than editing SanjivramOS files. Don\'t close or change windows the user didn\'t ask about, and never close the Claude window. Say briefly what you changed.') }));
-      } catch (err) { setBusy(false); status(''); add({ role: 'error', text: err.message }); persist(); }
+      } catch (err) { if (modelSel.value !== 'chatgpt' && !usedBackup) { await fallbackToChatGPT(`Claude connection failed: ${err.message}`); } else { setBusy(false); status(''); add({ role: 'error', text: err.message }); persist(); } }
     };
     const newChat = () => { if (busy) stop(); chat = ClaudeChats.fresh(); chip(''); renderAll(); input.focus(); };
-    const stop = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'stop' })); queue = []; status('Stopping…', 'busy'); };
+    const stop = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'stop' })); if (codexWs && codexWs.readyState === 1) codexWs.send(JSON.stringify({ type: 'stop' })); queue = []; status('Stopping…', 'busy'); };
 
     // ---------- slash commands and @file mentions ----------
     const SLASH = [
@@ -8470,7 +8523,7 @@ Apps.register({
     }
     const onChats = () => renderList();
     Bus.on('claude-chats', onChats);
-    win.onClose = () => { try { ws && ws.close(); } catch {} if (Bus.off) Bus.off('claude-chats', onChats); };
+    win.onClose = () => { try { ws && ws.close(); codexWs && codexWs.close(); } catch {} if (Bus.off) Bus.off('claude-chats', onChats); };
     win.receive = a => { if (a && a.newChat) newChat(); if (a && a.cwd) { cwdIn.value = a.cwd; Store.set('claude.cwd', a.cwd); } if (a && a.prompt) send(a.prompt); if (a && a.draft) { input.value = a.draft; grow(); input.focus(); } };
     win.onFocus = () => input.focus();
     win.onKey = e => {
@@ -8485,6 +8538,57 @@ Apps.register({
     if (!SanjServer.claude) status(SanjServer.server === false ? 'Not connected to the SanjivramOS server' : 'Turn on with: sanjivramos shell on', 'bad');
     Bus.on('server', () => { if (SanjServer.claude) status(''); });
     if (args.prompt) send(args.prompt); else { if (args.draft) { input.value = args.draft; grow(); } setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 50); }
+  }
+});
+
+/* ---------------- App: ChatGPT Codex (Codex CLI on this PC) ---------------- */
+const CodexChats = {
+  all() { return Store.get('codex.chats', []); }, save(items) { Store.set('codex.chats', items.slice(0, 60)); },
+  put(chat) { chat.updated = Date.now(); this.save([chat, ...this.all().filter(c => c.id !== chat.id)]); },
+  fresh() { return { id: 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: 'New chat', sessionId: '', msgs: [], updated: Date.now() }; }
+};
+Apps.register({
+  id: 'codex', name: 'ChatGPT Codex', icon: 'sparkle', color: 'linear-gradient(135deg,#19c37d,#0e8a63)', width: 980, height: 700, minWidth: 360, minHeight: 360,
+  keywords: 'chatgpt codex openai gpt ai assistant code files project', aliases: ['codex', 'chatgpt codex'],
+  launch(win, args = {}) {
+    const q = s => $(s, win.body);
+    win.body.innerHTML = `<div class="cl cx"><aside class="cl-side"><button class="tbtn cl-new">${svg('plus')}<span>New chat</span></button><input class="input cl-find" placeholder="Search chats"><div class="cl-list"></div><div class="cl-sidefoot">Codex CLI on this PC</div></aside><section class="cl-main"><div class="toolbar cl-bar"><button class="icon-btn cl-toggle" title="Chats">${svg('menu')}</button><b class="cl-title">New chat</b><span class="tb-spacer"></span><span class="cl-status"></span><button class="icon-btn" data-cact="export" title="Save chat as Markdown">${svg('download')}</button><button class="icon-btn" data-cact="terminal" title="Open Codex in Terminal">${svg('terminal')}</button></div><div class="cl-cwdbar">${svg('folder')}<input class="cl-cwd" spellcheck="false" title="Project folder Codex works in" placeholder="Project folder, e.g. C:\\Users\\you\\project"><input class="input cl-model" title="Codex model ID" placeholder="Default model"><select class="input cl-sandbox" title="Codex file and command access"><option value="read-only">Read-only</option><option value="workspace-write">Can edit project</option><option value="danger-full-access">Full access</option></select></div><div class="cl-log"></div><form class="cl-compose"><textarea class="cl-in" rows="1" placeholder="Ask ChatGPT to help with your project…" spellcheck="true"></textarea><button type="button" class="cl-send" title="Send">${svg('up')}</button></form></section></div>`;
+    const log = q('.cl-log'), input = q('.cl-in'), sendBtn = q('.cl-send'), cwd = q('.cl-cwd');
+    cwd.value = args.cwd || Store.get('codex.cwd', ''); q('.cl-model').value = Store.get('codex.model', ''); q('.cl-sandbox').value = Store.get('codex.sandbox', 'read-only');
+    cwd.onchange = () => Store.set('codex.cwd', cwd.value.trim()); q('.cl-model').onchange = e => Store.set('codex.model', e.target.value.trim()); q('.cl-sandbox').onchange = e => Store.set('codex.sandbox', e.target.value);
+    q('.cl-toggle').onclick = () => q('.cl').classList.toggle('side-hidden'); if (win.el && win.el.offsetWidth < 640) q('.cl').classList.add('side-hidden');
+    let chat = (!args.newChat && CodexChats.all()[0]) || CodexChats.fresh(), ws = null, busy = false, bot = null;
+    const status = (t, cls = '') => { q('.cl-status').textContent = t; q('.cl-status').className = 'cl-status ' + cls; };
+    const renderList = () => { const term = q('.cl-find').value.trim().toLowerCase(); q('.cl-list').innerHTML = CodexChats.all().filter(c => !term || (c.title + ' ' + c.msgs.map(m => m.text || '').join(' ')).toLowerCase().includes(term)).map(c => `<div class="cl-item${c.id === chat.id ? ' on' : ''}" data-id="${esc(c.id)}"><span>${esc(c.title)}</span><small>${new Date(c.updated).toLocaleDateString()}</small><button class="icon-btn" data-del="${esc(c.id)}" title="Delete">${svg('trash')}</button></div>`).join('') || '<div class="cl-none">No chats yet</div>'; };
+    const renderMessage = m => {
+      if (m.role === 'user') { const e = h('<div class="cl-msg user"><div class="cl-bubble"></div></div>'); $('.cl-bubble', e).textContent = m.text; return e; }
+      if (m.role === 'activity') { const e = h(`<details class="cl-tool"><summary>${svg('terminal')}<span></span><em>Codex</em></summary><pre></pre></details>`); $('summary span', e).textContent = m.title; $('pre', e).textContent = m.text; return e; }
+      if (m.role === 'error') return h(`<div class="cl-err">${svg('info')}<span>${esc(m.text)}</span></div>`);
+      const e = h(`<div class="cl-msg bot"><div class="cl-av">${svg('sparkle')}</div><div class="cl-body"><div class="cl-md">${renderMarkdown(m.text || '')}</div></div></div>`); if (typeof decorate === 'function') decorate($('.cl-md', e)); return e;
+    };
+    const paint = () => { log.innerHTML = ''; if (!chat.msgs.length) log.appendChild(h(`<div class="cl-welcome"><div class="cl-logo">${tile('sparkle', 'linear-gradient(135deg,#19c37d,#0e8a63)')}</div><h2>What can I help you build?</h2><p>Codex runs on this PC and can read or change files in the selected project folder. Choose the access level above before sending a request.</p></div>`)); chat.msgs.forEach(m => log.appendChild(renderMessage(m))); q('.cl-title').textContent = chat.title; win.setTitle(chat.title === 'New chat' ? 'ChatGPT Codex' : `${chat.title} — ChatGPT Codex`); log.scrollTop = log.scrollHeight; renderList(); };
+    const newChat = () => { if (busy) stop(); chat = CodexChats.fresh(); paint(); input.focus(); };
+    const connect = () => new Promise((resolve, reject) => { if (ws && ws.readyState === 1) return resolve(ws); if (!SanjServer.server) return reject(new Error('Open SanjivramOS from the PC server to use Codex.')); if (!SanjServer.codex) return reject(new Error('The SanjivramOS server shell is off. Turn on the shell and restart its server.')); const u = new URL('codex', SanjServer.base); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; const sock = new WebSocket(u); sock.onopen = () => { ws = sock; resolve(sock); }; sock.onerror = () => reject(new Error('Could not reach the Codex bridge on this PC.')); sock.onclose = () => { if (ws === sock) ws = null; if (busy) finish('Connection closed'); }; sock.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch {} }; });
+    const add = m => { chat.msgs.push(m); log.appendChild(renderMessage(m)); log.scrollTop = log.scrollHeight; };
+    const finish = err => { if (!busy) return; busy = false; sendBtn.innerHTML = svg('up'); sendBtn.classList.remove('stop'); if (err) add({ role: 'error', text: err }); if (bot && !bot.text) chat.msgs = chat.msgs.filter(m => m !== bot); bot = null; CodexChats.put(chat); status(''); paint(); };
+    const onEvent = d => {
+      if (d.type === 'start') { status('Starting Codex…', 'busy'); return; } if (d.type === 'error') { add({ role: 'error', text: d.message }); return; }
+      if (d.type === 'stderr') { if (/error|login|not found/i.test(d.text)) status(d.text.trim().slice(-160), 'bad'); return; }
+      if (d.type === 'done') { finish(d.code ? (d.stderr || `Codex exited with code ${d.code}`) : null); return; } if (d.type !== 'event') return;
+      const ev = d.event || {}; if (ev.type === 'thread.started') { chat.sessionId = ev.thread_id || chat.sessionId; return; }
+      if (ev.type === 'item.agent_message.delta') { if (!bot) { bot = { role: 'bot', text: '' }; chat.msgs.push(bot); } bot.text += ev.delta || ''; paint(); status('Writing…', 'busy'); return; }
+      if (ev.type === 'item.started' || ev.type === 'item.completed') { const item = ev.item || {}; if (item.type === 'agent_message' && ev.type === 'item.completed' && item.text) { if (!bot) { bot = { role: 'bot', text: '' }; chat.msgs.push(bot); } if (!bot.text) bot.text = item.text; paint(); status(''); } else if (['command_execution', 'file_change', 'mcp_tool_call'].includes(item.type)) { const title = item.command || item.title || item.path || item.tool || 'Codex action'; if (ev.type === 'item.started') status(String(title).slice(0, 90), 'busy'); else add({ role: 'activity', title: String(title).slice(0, 140), text: item.aggregated_output || item.changes || item.result || item.status || 'Finished' }); } return; }
+      if (ev.type === 'turn.completed') { if (ev.thread_id) chat.sessionId = ev.thread_id; status(''); } if (ev.type === 'turn.failed' || ev.type === 'error') add({ role: 'error', text: ev.message || ev.error?.message || 'Codex reported an error.' });
+    };
+    function stop() { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'stop' })); } catch {} }
+    const send = async text => { text = String(text || '').trim(); if (!text || busy) return; if (!chat.msgs.length) chat.title = text.slice(0, 52) + (text.length > 52 ? '…' : ''); add({ role: 'user', text }); busy = true; bot = null; sendBtn.innerHTML = svg('close'); sendBtn.classList.add('stop'); status('Connecting…', 'busy'); try { const sock = await connect(); sock.send(JSON.stringify({ type: 'prompt', prompt: text, cwd: cwd.value.trim() || '~', model: q('.cl-model').value.trim(), sandbox: q('.cl-sandbox').value, sessionId: chat.sessionId })); } catch (e) { finish(e.message); } };
+    input.oninput = () => { input.style.height = 'auto'; input.style.height = Math.min(180, input.scrollHeight) + 'px'; }; input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const text = input.value; input.value = ''; input.style.height = ''; send(text); } };
+    sendBtn.onclick = () => { if (busy) stop(); else if (input.value.trim()) { const text = input.value; input.value = ''; input.style.height = ''; send(text); } };
+    q('.cl-new').onclick = newChat; q('.cl-find').oninput = renderList;
+    q('.cl-list').onclick = e => { const del = e.target.closest('[data-del]'); if (del) { CodexChats.save(CodexChats.all().filter(c => c.id !== del.dataset.del)); if (chat.id === del.dataset.del) newChat(); else renderList(); return; } const item = e.target.closest('[data-id]'); if (item) { chat = CodexChats.all().find(c => c.id === item.dataset.id) || CodexChats.fresh(); paint(); } };
+    q('.cl-bar').onclick = e => { const act = e.target.closest('[data-cact]')?.dataset.cact; if (act === 'terminal') WM.open('terminal', { run: 'codex' }); if (act === 'export') downloadBlob(new Blob([`# ${chat.title}\n\n` + chat.msgs.map(m => `${m.role === 'user' ? '**You**' : m.role === 'bot' ? '**ChatGPT**' : '> Codex'}: ${m.text || m.title || ''}`).join('\n\n')], { type: 'text/markdown' }), 'chatgpt-codex.md'); };
+    win.receive = a => { if (a?.newChat) newChat(); if (a?.cwd) cwd.value = a.cwd; if (a?.prompt) send(a.prompt); }; win.onClose = () => { try { ws?.close(); } catch {} }; win.onFocus = () => input.focus(); paint();
+    if (!SanjServer.codex) status(SanjServer.server === false ? 'Not connected to the SanjivramOS PC server' : 'Turn on the server shell and restart', 'bad'); if (args.prompt) send(args.prompt);
   }
 });
 
@@ -18674,14 +18778,14 @@ Bus.on('ws', () => { if (Settings.get('wsWallpaperOn')) Theme.apply(); });
 const loadScript = src => new Promise((res, rej) => { if ($(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Couldn’t load ' + src)); document.head.appendChild(s); });
 const SanjServer = {
   base: new URL('.', location.href),
-  server: null, native: false, localTerminal: false, linuxUser: null, shell: false, claude: false, vip: false, slander: false, files: false, desktop: false, games: [],
+  server: null, native: false, localTerminal: false, linuxUser: null, shell: false, claude: false, codex: false, vip: false, slander: false, files: false, desktop: false, games: [],
   web() { return /^https?:$/.test(location.protocol) && !Desk.ok; },
   async detect() {
     if (!this.web()) { this.server = false; return false; }
     try {
       const r = await fetch(new URL('sanjivram-server.json', this.base), { cache: 'no-store' });
       const j = r.ok ? await r.json() : {};
-      this.server = j.app === 'SanjivramOS'; this.native = !!j.native; this.localTerminal = !!j.localTerminal; this.linuxUser = j.linuxUser || null; this.httpsPort = +j.httpsPort || 0; this.shell = !!j.shell; this.claude = !!j.claude; this.vip = !!j.vip; this.slander = !!j.slander; this.files = !!j.files; this.desktop = !!j.desktop; this.games = j.games || [];
+      this.server = j.app === 'SanjivramOS'; this.native = !!j.native; this.localTerminal = !!j.localTerminal; this.linuxUser = j.linuxUser || null; this.httpsPort = +j.httpsPort || 0; this.shell = !!j.shell; this.claude = !!j.claude; this.codex = !!j.codex; this.vip = !!j.vip; this.slander = !!j.slander; this.files = !!j.files; this.desktop = !!j.desktop; this.games = j.games || [];
     } catch { this.server = false; }
     Bus.emit('server'); return this.server;
   }
@@ -18771,7 +18875,8 @@ addEventListener('appinstalled', () => { Offline.prompt = null; });
 /* ---------------- App Store ---------------- */
 /** Store metadata for the built-in apps. System apps can't be removed. */
 const BUILTIN_META = {
-  chatgpt: { cat: 'Productivity', desc: 'ChatGPT in its own window, running in the real Chromium on your phone. Sign in once and you stay signed in.' },
+  chatgpt: { cat: 'Productivity', desc: 'ChatGPT in its own window, running in Chromium. Sign in once and you stay signed in.' },
+  codex: { cat: 'Productivity', desc: 'ChatGPT powered by Codex CLI on this PC: work with project files and code in a local chat window.', featured: true },
   discord: { cat: 'Internet', desc: 'Discord in its own window, running in the real Chromium on your phone. Sign in once and you stay signed in.' },
   linuxapps: { cat: 'Paartheev', desc: 'Every Linux app installed on your phone — Termux and proot-distros — sorted into Settings, System, Internet and more.', system: true },
   lxmonitor: { cat: 'Paartheev', desc: 'Memory, storage, load and running processes on your phone’s Linux.' },
@@ -21297,6 +21402,7 @@ const SJ_HTML_APPS = [
   ['sj-rooftop', 'Rooftop Run', 'rocket', 'linear-gradient(135deg,#0ea5e9,#db2777)', 'Games', 1100, 700, '3D parkour: wall-run, slide, vault and climb across the city rooftops. Three cities, gold times, endless mode, online races.', 'parkour free running 3d wallrun'],
   ['sj-clash', 'Stick Clash 3D', 'sword', 'linear-gradient(135deg,#7c3aed,#dc2626)', 'Games', 1100, 700, '3D stick-figure fighting: 9 fighters with specials, combos, blocking and ring-outs. vs CPU, 2 players or survival.', 'stickman fight 3d fighting versus'],
   ['sj-obby', 'Sky Obby', 'flag', 'linear-gradient(135deg,#38bdf8,#f0abfc)', 'Games', 1100, 700, '3D obstacle course: 40 stages in 4 worlds — spinners, lasers, movers, trampolines. Play with friends online and see their characters.', 'obby parkour 3d platformer obstacle course online'],
+  ['sj-deepcut', 'Deep Cut', 'sparkle', 'linear-gradient(135deg,#2dd4bf,#0c4a6e)', 'Games', 720, 780, 'Trivia where rare answers win: give one answer per category and score more the fewer people would say it. Claude or ChatGPT writes a new round every day, or one on any theme you type, and judges answers it missed.', 'trivia quiz ai claude chatgpt daily rare answers krillion deep cut'],
   ['sj-lava', 'Lava Rise', 'rocket', 'linear-gradient(135deg,#f97316,#7f1d1d)', 'Games', 1100, 700, '3D climber: race up a spiral tower before the lava catches you. Power-ups, gems and online races.', 'lava rising tower climb 3d online race'],
   ['sj-lantern', 'Lantern Woods', 'fire', 'linear-gradient(135deg,#f59e0b,#14532d)', 'Games', 1100, 700, '3D story survival: keep the campfire burning, explore the woods by day, hold off the Gloam at night and bring the Sunstones home.', 'forest nights survival 3d story campfire'],
   ['sj-storm', 'Stormhouse', 'home', 'linear-gradient(135deg,#0ea5e9,#1e1b4b)', 'Games', 1100, 700, '3D story game in two chapters: board up the farmhouse and protect Pip from the Grinners, then sneak across the valley.', 'break in house defend 3d story chapter'],

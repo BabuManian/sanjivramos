@@ -1740,9 +1740,19 @@ window.__lanternStep = (n, dt = 1 / 30, inputs) => { for (let i = 0; i < n; i++)
 const SHK = { union: ['chopped', 'chests', 'junkTaken', 'pages', 'stones', 'scrapsTaken'], maps: ['rocksUsed', 'berriesT'], delta: ['fire', 'placed', 'beds', 'raidsWon'],
   whole: ['posts', 'traps', 'plots', 'builds'], flags: ['beaconLit', 'wardenGone', 'caveCleared', 'finalNight'], host: ['night', 't', 'isNight', 'weather', 'wxK', 'stormNight', 'bearDay'] };
 const clone = o => JSON.parse(JSON.stringify(o));
-const NET = { base: null, pend: [], seq: 0, ack: {}, ready: false, hooked: false, lastW: 0, lastD: 0 };
+const NET = { base: null, pend: [], seq: 0, ack: {}, ready: false, hooked: false, lastW: 0, lastD: 0, lastFull: 0, sent: null, wn: 0, hw: null, askedAt: 0 };
 function isGuest() { return !!(typeof F !== 'undefined' && F && !F.isHost && NET.ready); }
-function sharedOf(s) { const o = {}; for (const g of Object.values(SHK)) for (const k of g) o[k] = s[k] === undefined ? null : s[k]; o.inv = s.inv; o.drops = s.drops; o.dropN = s.dropN; o.over = !!s.over; return clone(o); }
+function sharedOf(s) { const o = {}; for (const g of Object.values(SHK)) for (const k of g) o[k] = s[k] === undefined ? null : s[k]; o.inv = s.inv; o.dropN = s.dropN; o.over = !!s.over; const r2 = v => Math.round(v * 100) / 100;
+  o.drops = (s.drops || []).map(d => ({ u: d.u, id: d.id, x: r2(d.x), z: r2(d.z), y: r2(d.y) })); return clone(o); }
+/** host → guests between full snapshots: what changed in the host's world since the last thing it sent */
+function hostDiff(cur, sent) {
+  const d = diffShared(cur, sent) || {}; let any = Object.keys(d).length > 0;
+  for (const k of SHK.host) if (JSON.stringify(cur[k]) !== JSON.stringify(sent[k])) { (d.host = d.host || {})[k] = cur[k]; any = true; }
+  if (cur.dropN !== sent.dropN) { d.dropN = cur.dropN; any = true; }
+  if (cur.over && !sent.over) { d.over = true; any = true; }
+  return any ? d : null;
+}
+function applyHostDiff(s, d) { applyDiff(s, d); if (d.host) Object.assign(s, clone(d.host)); if (d.dropN != null) s.dropN = d.dropN; if (d.over) s.over = true; }
 function diffShared(cur, base) {
   const d = {}; let any = false; const put = (k, v) => { d[k] = v; any = true; };
   for (const k of SHK.union) { const b = new Set(base[k] || []), add = (cur[k] || []).filter(x => !b.has(x)); if (add.length) put(k, add); }
@@ -1778,8 +1788,14 @@ function worldVisuals() {
 function onWorld(m, from) {
   if (!m || !F || !S) return;
   if (m.lw === 'd' && F.isHost) { applyDiff(S, m.d); NET.ack[from] = Math.max(NET.ack[from] || 0, m.q || 0); worldVisuals(); return; }
-  if (m.lw !== 'w' || F.isHost) return;
-  const w = m.s, wasNight = S.isNight, first = !NET.ready;
+  if (m.lw === 'need' && F.isHost) { NET.lastFull = 0; return; }
+  if (F.isHost || (m.lw !== 'w' && m.lw !== 'wd')) return;
+  if (m.lw === 'w') { NET.hw = clone(m.s); NET.wn = m.n || 0; }
+  else {   // a small update on top of the last full world; if one went missing, ask the host for a full one
+    if (!NET.hw || (m.n && m.n !== NET.wn + 1)) { NET.hw = null; const now = performance.now(); if (now - NET.askedAt > 1500) { NET.askedAt = now; F.shout({ lw: 'need' }); } return; }
+    NET.wn = m.n || NET.wn + 1; if (m.d) applyHostDiff(NET.hw, m.d);
+  }
+  const w = NET.hw, wasNight = S.isNight, first = !NET.ready;
   const mine = (m.ack || {})[F.me && F.me.id] || 0;
   NET.pend = NET.pend.filter(p => p.q > mine);
   // what I changed since my last send, so a world message never wipes it
@@ -1797,11 +1813,20 @@ function onWorld(m, from) {
 function hookWorld() {
   if (NET.hooked || !F) return; NET.hooked = true;
   F.on('shout', (d, from) => { try { onWorld(d, from); } catch (e) { console.warn('world', e); } });
-  F.on('join', () => { NET.lastW = 0; });   // someone new: send the world right away
+  F.on('join', () => { NET.lastW = 0; NET.lastFull = 0; });   // someone new: send the whole world right away
+  if (F.net && F.net.on) F.net.on('host', () => { NET.sent = null; NET.lastFull = 0; NET.hw = null; });   // host moved: start fresh
 }
 function netTick(now) {
   if (!F || !S || !running) return;
-  if (F.isHost) { if (now - NET.lastW > 500) { NET.lastW = now; F.shout({ lw: 'w', s: sharedOf(S), ack: NET.ack }); } return; }
+  if (F.isHost) {
+    if (now - NET.lastW < 400) return; NET.lastW = now;
+    const cur = sharedOf(S);
+    // a full world (~60 KB, sent in pieces) when someone joins and every 8 s as a safety net; tiny diffs in between
+    if (!NET.sent || now - NET.lastFull > 8000) { NET.lastFull = now; NET.sent = cur; F.shout({ lw: 'w', s: cur, ack: NET.ack, n: ++NET.wn }); return; }
+    const d = hostDiff(cur, NET.sent); NET.sent = cur;
+    F.shout({ lw: 'wd', d, ack: NET.ack, n: ++NET.wn });
+    return;
+  }
   if (!NET.ready || !NET.base || now - NET.lastD < 200) return;
   NET.lastD = now;
   const d = diffShared(sharedOf(S), NET.base); if (!d) return;

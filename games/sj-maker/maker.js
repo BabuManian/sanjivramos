@@ -767,7 +767,7 @@ function newGameDialog() {
       <button class="gcard" data-new="topdown:1"><div class="th">🗺️</div><div class="meta"><b>Top-down example</b><small>Keys, doors, shooting</small></div></button>
       <button class="gcard" data-new="platformer:0"><div class="th">⬜</div><div class="meta"><b>Blank side view</b><small>Just ground</small></div></button>
       <button class="gcard" data-new="3d:1"><div class="th">🧊</div><div class="meta"><b>3D example</b><small>Jump, keys, lava, a castle</small></div></button>
-      <button class="gcard" data-new="claude:1"><div class="th">🤖</div><div class="meta"><b>Ask Claude</b><small>Describe it, Claude builds it</small></div></button>
+      <button class="gcard" data-new="claude:1"><div class="th">🤖</div><div class="meta"><b>Ask AI</b><small>Describe it and an AI builds it</small></div></button>
       <button class="gcard" data-new="horror:1"><div class="th">🕯️</div><div class="meta"><b>Horror house</b><small>Pitch dark, candles, zombies, shadows</small></div></button>
       <button class="gcard" data-new="story:1"><div class="th">📖</div><div class="meta"><b>Story quest</b><small>Story cards, villagers, a wizard, music</small></div></button>
       <button class="gcard" data-new="topdown:0"><div class="th">🔲</div><div class="meta"><b>Blank top-down</b><small>Just walls</small></div></button>
@@ -841,7 +841,7 @@ Make levels lively, not empty: mix block types (r stone, w wood, m metal, a sand
 Answer with ONLY JSON — no explanation, no code fences.`;
 const NEW_FORMAT = `{"title":"…","template":"platformer|topdown|3d","settings":{"win":"goal|coins","lives":1|3|5|0,"theme":0-7 (0 sunny,1 sunset,2 night,3 cave,4 space,5 candy,6 forest,7 snow),"speed":1|2|3,"jump":1|2|3,"doubleJump":true|false,"shoot":true|false,"timer":0|30|60|120},"levels":[{"rows":["…","…"],"signs":[{"x":0,"y":0,"text":"what a sign or character says"}]}]}`;
 /* Other AI providers (OpenRouter, Groq… set up in the OpenRouter AI app). Model values look like "ai:<provider>:<model id>". */
-const aiLabel = m => /^ai:/.test(m || '') ? (m.split(':').slice(2).join(':').split('/').pop().replace(/:free$/, '') || 'AI') : 'Claude';
+const aiLabel = m => m === 'codex' ? 'ChatGPT' : /^ai:/.test(m || '') ? (m.split(':').slice(2).join(':').split('/').pop().replace(/:free$/, '') || 'AI') : 'Claude';
 async function aiModelOptions(pref) {
   let out = '';
   try {
@@ -856,7 +856,31 @@ async function aiModelOptions(pref) {
   } catch {}
   return out;
 }
+async function askCodex(prompt, system = '') {
+  return new Promise((resolve, reject) => {
+    let answer = '', settled = false, failure = '';
+    const finish = (err, text) => { if (settled) return; settled = true; try { ws.close(); } catch {} err ? reject(err) : resolve(text); };
+    const wsUrl = new URL('/codex', location.origin); wsUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    let ws;
+    try { ws = new WebSocket(wsUrl); } catch (e) { reject(e); return; }
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'prompt', prompt: `${system}\n\n${prompt}`, cwd: (() => { try { return JSON.parse(localStorage.getItem('webos.codex.cwd') || '"~/games/sj-maker"') || '~/games/sj-maker'; } catch { return '~/games/sj-maker'; } })(), sandbox: 'read-only' }));
+    ws.onmessage = e => {
+      let d; try { d = JSON.parse(e.data); } catch { return; }
+      if (d.type === 'error') failure = d.message || 'Codex failed.';
+      if (d.type === 'event') {
+        const ev = d.event || {};
+        if (ev.type === 'item.agent_message.delta') answer += ev.delta || '';
+        else if (ev.type === 'item.completed' && ev.item && ev.item.type === 'agent_message' && ev.item.text && !answer) answer = ev.item.text;
+        else if (ev.type === 'turn.failed') failure = ev.message || 'Codex failed.';
+      }
+      if (d.type === 'done') { if (d.code) finish(new Error(d.stderr || failure || `Codex exited with code ${d.code}`)); else if (answer.trim()) finish(null, answer); else finish(new Error(failure || 'Codex returned an empty reply.')); }
+    };
+    ws.onerror = () => finish(new Error('Could not connect to Codex. Make sure the SanjivramOS server shell is on and Codex CLI is installed on this PC.'));
+    ws.onclose = () => { if (!settled) finish(new Error(failure || 'Codex connection closed before it replied.')); };
+  });
+}
 async function askClaude(prompt, system, model) {
+  if (model === 'codex') return askCodex(prompt, system);
   if (/^ai:/.test(model || '')) {
     const [, provider, ...rest] = model.split(':');
     const r = await fetch(location.origin + '/ai/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, model: rest.join(':'), system, max_tokens: 12000, messages: [{ role: 'user', content: prompt }] }) });
@@ -901,18 +925,18 @@ function cleanGame(j, forceTemplate) {
 function levelRows(lv) { const rows = []; for (let y = 0; y < lv.h; y++) rows.push(lv.tiles.slice(y * lv.w, (y + 1) * lv.w)); return rows; }
 function claudeDialog(tab = 'new') {
   const pref = (() => { try { return localStorage.getItem('maker.claudeModel') || 'sonnet'; } catch { return 'sonnet'; } })();
-  dialog(`<h2>🤖 AI helper — Claude, OpenRouter &amp; more</h2>
+  dialog(`<h2>🤖 AI helper — ChatGPT, Claude &amp; more</h2>
     <div class="seg" id="cTabs">${[['new', '✨ Make a new game'], ['edit', '✏️ Change this level'], ['ideas', '💡 Ideas & help']].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
     <textarea id="cAsk" rows="4" maxlength="1500" style="width:100%;margin-top:10px;font:inherit;padding:10px;border-radius:10px;box-sizing:border-box" placeholder=""></textarea>
     <div class="row" id="cNewOpts" style="flex-wrap:wrap;gap:8px;margin-top:6px"><label>Type <select id="cType"><option value="">Claude picks</option><option value="platformer">🏃 Side view</option><option value="topdown">🗺️ Top-down</option><option value="3d">🧊 3D</option></select></label><label>Levels <select id="cLv"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label></div>
-    <div class="row" style="gap:8px;margin-top:6px"><label>AI <select id="cModel"><optgroup label="Claude"><option value="sonnet" ${pref === 'sonnet' ? 'selected' : ''}>Claude · Smart (better levels)</option><option value="haiku" ${pref === 'haiku' ? 'selected' : ''}>Claude · Fast</option></optgroup></select></label></div>
+    <div class="row" style="gap:8px;margin-top:6px"><label>AI <select id="cModel"><optgroup label="ChatGPT"><option value="codex" ${pref === 'codex' ? 'selected' : ''}>ChatGPT · Codex on this PC</option></optgroup><optgroup label="Claude"><option value="sonnet" ${pref === 'sonnet' ? 'selected' : ''}>Claude · Smart (better levels)</option><option value="haiku" ${pref === 'haiku' ? 'selected' : ''}>Claude · Fast</option></optgroup></select></label></div>
     <div id="cOut" style="white-space:pre-wrap;max-height:40vh;overflow:auto;margin-top:10px;line-height:1.5"></div>
     <div class="row"><span id="cStatus" style="opacity:.8"></span><span class="sp"></span><button id="cX">Close</button><button id="cGo" class="pri">Ask Claude</button></div>`);
   const ask = $('cAsk'), tabs = $('cTabs');
   const PH = { new: 'Describe your game… e.g. "A spooky castle with 3 levels, keys and doors, lots of lava and a secret room full of coins"', edit: 'What should change on this level? e.g. "make it harder with more spikes and a moving lift over a big gap"', ideas: 'Ask anything… e.g. "how can I make my level more fun?" or "give me 5 ideas for a 3D obby"' };
-  const setTab = t => { tab = t; tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); ask.placeholder = PH[t]; $('cNewOpts').style.display = t === 'new' ? '' : 'none'; $('cGo').textContent = t === 'ideas' ? 'Ask Claude' : t === 'new' ? 'Build it' : 'Change it'; $('cOut').textContent = ''; };
+  const setTab = t => { tab = t; tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); ask.placeholder = PH[t]; $('cNewOpts').style.display = t === 'new' ? '' : 'none'; $('cGo').textContent = t === 'ideas' ? `Ask ${aiLabel($('cModel')?.value)}` : t === 'new' ? 'Build it' : 'Change it'; $('cOut').textContent = ''; };
   tabs.onclick = e => { const b = e.target.closest('[data-t]'); if (b) setTab(b.dataset.t); };
-  setTab(tab); setTimeout(() => ask.focus(), 50);
+  setTab(tab); $('cModel').onchange = () => { if (tab === 'ideas') $('cGo').textContent = `Ask ${aiLabel($('cModel').value)}`; }; setTimeout(() => ask.focus(), 50);
   aiModelOptions(pref).then(h => { const sel = $('cModel'); if (sel && h) { sel.insertAdjacentHTML('beforeend', h); if (/^ai:/.test(pref)) sel.value = pref; } });
   $('cX').onclick = closeDialog;
   $('cGo').onclick = async () => {
