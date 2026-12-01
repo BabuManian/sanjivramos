@@ -110,6 +110,36 @@ h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);m
 .ring small{display:block;color:var(--dim)}
 .used{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .used span{font-size:12px;padding:3px 8px;border-radius:8px;background:rgba(45,212,191,.12)}
+/* dive chart */
+.chart{position:relative;height:340px;margin:10px 0 4px;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,rgba(56,189,248,.28) 0%,rgba(8,40,70,.5) 30%,rgba(2,8,20,.85) 100%);border:1px solid var(--line)}
+.chart .surf{position:absolute;left:0;right:0;top:0;height:6%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.22) 0 14px,transparent 14px 28px);opacity:.5;animation:wave 3s linear infinite}
+@keyframes wave{to{background-position:28px 0}}
+.chart>b{position:absolute;right:6px;font-size:10px;font-weight:500;color:rgba(200,230,255,.35);transform:translateY(-50%)}
+.chart>b::before{content:"";position:absolute;right:100%;top:50%;width:12px;margin-right:4px;border-top:1px dashed rgba(200,230,255,.2)}
+.chart .dot{position:absolute;width:5px;height:5px;border-radius:50%;background:rgba(160,220,255,.4);transform:translate(-50%,-50%)}
+.chart .al{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+.chart .al i{width:8px;height:8px;border-radius:50%;background:var(--acc2);box-shadow:0 0 8px var(--acc2)}
+.chart .al span{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.45);white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.chart .al.pl i{background:var(--pearl);box-shadow:0 0 12px var(--pearl)}.chart .al.pl span{color:var(--pearl)}
+.chart .al.me span{background:var(--acc);color:#022;font-weight:700}
+.chart .al.me.hit i{animation:ping 1s ease-out 2}
+@keyframes ping{from{box-shadow:0 0 0 0 rgba(45,212,191,.9)}to{box-shadow:0 0 0 18px rgba(45,212,191,0)}}
+.chart .diver{position:absolute;top:2%;font-size:26px;transform:translate(-50%,-110%);transition:top 1.7s cubic-bezier(.3,.05,.2,1);z-index:2;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+.chart .diver.go::after{content:"°°";position:absolute;left:60%;top:-14px;font-size:14px;color:rgba(200,240,255,.7);animation:bub 1s linear infinite}
+@keyframes bub{to{transform:translateY(-14px);opacity:0}}
+.chart .diver.miss{animation:bob 1.8s ease-in-out forwards}
+@keyframes bob{40%{top:30%}100%{top:2%}}
+.ac{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:2px 0 6px;font-size:16px}
+.ac .typed{position:relative;color:var(--dim)}
+.ac .typed::after{content:"";position:absolute;left:-2px;right:-2px;top:52%;height:2px;background:var(--bad);transform-origin:left;transform:scaleX(0);animation:strike .45s .25s ease-out forwards}
+@keyframes strike{to{transform:scaleX(1)}}
+.ac .arr{color:var(--acc);opacity:0;animation:fin .3s .6s forwards}
+.ac b{color:var(--acc);opacity:0;animation:fin .35s .8s forwards}
+.ac small{flex-basis:100%;text-align:center;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--gold);opacity:0;animation:fin .3s 1s forwards}
+@keyframes fin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+details.all{margin-top:10px}details.all summary{cursor:pointer;color:var(--acc);font-size:14px}
+details.all .ans{max-height:320px;overflow:auto;padding-right:4px}
+@media (prefers-reduced-motion:reduce){.chart .diver{transition:none}.chart .diver.miss,.ac *{animation:none!important;opacity:1!important}}
 [hidden]{display:none!important}
 @media (max-width:520px){.tag{display:none}.q{font-size:20px}.stats b{font-size:17px}.modes{grid-template-columns:1fr 1fr}.dive{grid-template-columns:30px 1fr;gap:8px}.gauge .sub-ic{font-size:15px}.gauge .m{font-size:8px}.depth{font-size:44px}}
 </style></head><body>
@@ -189,26 +219,52 @@ const copy = o => JSON.parse(JSON.stringify(o));
 function packRound(seed, title) { return { title, source: 'Built-in', cats: shuffle(PACK, rngFrom(seed)).slice(0, PER).map(copy) }; }
 
 /* ---------- AI ---------- */
+/* Claude writes the dives (fallback: any key in the OpenRouter AI app). A fast model (Groq / OpenRouter / OpenAI key)
+   judges answers that aren't on the list; if that fails, Claude Haiku does. */
+const FAST = { groq: [/llama-3\.3-70b/, /gpt-oss-20b/, /llama-3\.1-8b-instant/, /llama/], any: [/gemini-[\d.]+-flash(?!.*(thinking|image))/, /gpt-4o-mini/, /gpt-4\.1-(nano|mini)/, /llama-3\.3-70b/, /mistral-small/, /haiku/] };
 const AI = {
-  cfg() { return LS.get('ai', { prov: 'claude', model: '' }); },
-  name(c = this.cfg()) { return c.prov === 'claude' ? 'Claude' : c.prov === 'off' ? 'No AI' : c.prov === 'openai' ? 'ChatGPT' : c.prov; },
-  on() { return SERVER && this.cfg().prov !== 'off'; },
-  async providers() { try { const r = await fetch('/ai/api/providers', { cache: 'no-store' }); if (!r.ok) return []; return (await r.json()).providers.filter(p => p.configured); } catch { return []; } },
+  cfg() { const c = LS.get('ai2', null); if (c) return c; const old = LS.get('ai', {}); return { off: old.prov === 'off', judge: 'auto', judgeModel: '' }; },
+  set(c) { LS.set('ai2', Object.assign(this.cfg(), c)); },
+  name() { return 'Claude'; },
+  on() { return SERVER && !this.cfg().off; },
+  lastBy: '',
+  _prov: null,
+  async providers() { if (this._prov) return this._prov; try { const r = await fetch('/ai/api/providers', { cache: 'no-store' }); if (!r.ok) return []; return (this._prov = (await r.json()).providers.filter(p => p.configured)); } catch { return []; } },
   async models(prov) { const r = await fetch('/ai/api/models?provider=' + encodeURIComponent(prov)); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Could not list models'); return j.models || []; },
-  async ask(prompt, system, big) {
-    const c = this.cfg();
-    if (c.prov === 'off') throw new Error('AI is switched off in settings (⚙).');
-    if (!SERVER) throw new Error('Open Deep Cut from SanjivramOS to use AI.');
-    let r;
-    if (c.prov === 'claude') r = await fetch('/linux-app/claude-ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, model: big ? 'sonnet' : 'haiku' }) });
-    else {
-      let model = c.model;
-      if (!model) { const ms = await this.models(c.prov); const pick = ms.find(m => /gpt-[\w.]*mini/i.test(m.id)) || ms.find(m => m.free) || ms[0]; if (!pick) throw new Error('That provider has no models.'); model = pick.id; LS.set('ai', { ...c, model }); }
-      r = await fetch('/ai/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: c.prov, model, system, messages: [{ role: 'user', content: prompt }], max_tokens: big ? 12000 : 400, temperature: big ? 0.9 : 0.2 }) });
-    }
+  async fastModel(prov) { if (prov === 'openai') return 'gpt-4o-mini'; const ms = await this.models(prov); for (const re of FAST[prov === 'groq' ? 'groq' : 'any']) { const m = ms.find(x => re.test(x.id)); if (m) return m.id; } return (ms.find(m => m.free) || ms[0] || {}).id; },
+  async claude(prompt, system, model) {
+    const r = await fetch('/linux-app/claude-ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, model }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || (r.status === 403 ? 'The server said no — Claude needs “sanjivramos shell on” and a Messages account. Or pick ChatGPT in ⚙.' : `AI failed (${r.status})`));
-    return String(j.text || '');
+    if (!r.ok) throw new Error(j.error || (r.status === 403 ? 'Claude needs “sanjivramos shell on” and a Messages account.' : `Claude failed (${r.status})`));
+    this.lastBy = 'Claude'; return String(j.text || '');
+  },
+  async chat(provider, model, prompt, system, max_tokens, ms) {
+    const ac = new AbortController(), t = ms ? setTimeout(() => ac.abort(), ms) : 0;
+    try {
+      const r = await fetch('/ai/api/chat', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, model, system, messages: [{ role: 'user', content: prompt }], max_tokens, temperature: max_tokens > 2000 ? 0.9 : 0 }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `${provider} failed (${r.status})`);
+      this.lastBy = model; return String(j.text || '');
+    } catch (e) { throw new Error(e.name === 'AbortError' ? `${provider} was too slow` : e.message); } finally { clearTimeout(t); }
+  },
+  /** big jobs (writing dives, filling in answers): Claude Sonnet, else the first provider with a key */
+  async write(prompt, system) {
+    if (!this.on()) throw new Error(SERVER ? 'AI is switched off in ⚙.' : 'Open Deep Cut from SanjivramOS to use AI.');
+    try { return await this.claude(prompt, system, 'sonnet'); }
+    catch (e) {
+      const ps = await this.providers(), pv = ['openai', 'openrouter', 'groq'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
+      if (!pv) throw e;
+      const ms = await this.models(pv.id).catch(() => []), model = pv.id === 'openai' ? 'gpt-4o-mini' : ((ms.find(m => /gpt-4o-mini|gemini-[\d.]+-flash|llama-3\.3-70b/.test(m.id)) || ms.find(m => m.free) || ms[0]) || {}).id;
+      if (!model) throw e;
+      return this.chat(pv.id, model, prompt, system, 12000);
+    }
+  },
+  /** quick yes/no jobs (the judge): a fast model first, Claude Haiku if that fails */
+  async quick(prompt, system) {
+    if (!this.on()) throw new Error('AI is off');
+    const c = this.cfg(), ps = await this.providers();
+    const pv = c.judge !== 'auto' && c.judge !== 'claude' ? ps.find(p => p.id === c.judge) : c.judge === 'claude' ? null : ['groq', 'openrouter', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
+    if (pv) { try { const model = (c.judge === pv.id && c.judgeModel) || await this.fastModel(pv.id); if (model) return await this.chat(pv.id, model, prompt, system, 300, 12000); } catch (e) { console.warn('fast judge failed, asking Claude:', e.message); } }
+    return this.claude(prompt, system, 'haiku');
   },
   json(text) { const s = String(text || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; } },
 };
@@ -231,10 +287,32 @@ function clean(r, min = 3) {
   })).filter(c => c.answers.length >= 5);
   return cats.length >= min ? { title: String(r.title || 'Custom dive').slice(0, 60), cats } : null;
 }
-async function aiRound(theme, n = PER) { const r = clean(AI.json(await AI.ask(genPrompt(theme, n), GEN_SYS, true))); if (!r) throw new Error('The AI sent back something I couldn’t read. Try again.'); r.source = AI.name(); return r; }
+async function aiRound(theme, n = PER) { const r = clean(AI.json(await AI.write(genPrompt(theme, n), GEN_SYS))); if (!r) throw new Error('The AI sent back something I couldn’t read. Try again.'); r.source = AI.lastBy === 'Claude' ? 'Claude' : AI.lastBy; r._exp = expand(r); return r; }
+/* second pass in the background: Claude lists the answers the first pass left out (merged in while you play) */
+const MORE_SYS = 'You complete answer lists for a trivia game. Reply with JSON only.';
+function expand(round) {
+  if (!AI.on() || round.expanding) return; round.expanding = 'busy';
+  const prompt = `For each trivia prompt below, list EVERY other correct answer that is missing from its known answers — be exhaustive (real, verifiable answers only; no duplicates of known ones under another spelling). For each give "p" (people out of 100 who'd say it) and "alt" spellings/nicknames.
+${round.cats.map((c, i) => `${i}. ${c.q}\nKnown: ${c.answers.map(x => x.a).join(', ')}`).join('\n\n')}
+JSON: {"cats":[{"i":0,"more":[{"a":"…","p":0.5,"alt":[]}]}]}`;
+  return AI.write(prompt, MORE_SYS).then(txt => {
+    const j = AI.json(txt); let n = 0;
+    for (const c of (j && Array.isArray(j.cats) ? j.cats : [])) {
+      const cat = round.cats[+c.i]; if (!cat || !Array.isArray(c.more)) continue;
+      const have = new Set(cat.answers.flatMap(x => [x.a, ...(x.alt || [])]).map(norm));
+      for (const x of c.more.slice(0, 120)) { if (!x || !x.a || have.has(norm(x.a))) continue; have.add(norm(x.a)); cat.answers.push({ a: String(x.a).slice(0, 60), p: Math.max(0, Math.min(100, +x.p || 0.3)), alt: (Array.isArray(x.alt) ? x.alt : []).map(String).slice(0, 8), more: true }); n++; }
+      cat.answers.sort((a, b) => b.p - a.p);
+    }
+    round.expanding = 'done'; round.added = n;
+  }).catch(() => { round.expanding = 'failed'; });
+}
 async function judge(cat, guess) {
-  return AI.json(await AI.ask(`Prompt: "${cat.q}"\nPlayer's answer: "${guess}"\nKnown answers: ${cat.answers.map(x => x.a).join(', ')}\nIs the player's answer a correct, real answer to the prompt (allow small typos)? If it's the same thing as a known answer, say which. Reply JSON only: {"valid":true|false,"same":"known answer or empty","canonical":"proper spelling","p":people out of 100 who'd say it,"why":"one short sentence"}`,
-    'You are a strict but fair trivia judge. Never accept wrong or made-up answers. JSON only.', false));
+  // shared daily dive: the server judges (and adds accepted answers for everyone after you)
+  if (G && G.round && G.round.shared && G.date) {
+    try { const r = await fetch('/deepcut/api/judge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date: G.date, i: G.i, guess }) }); const j = await r.json().catch(() => ({})); if (r.ok) { AI.lastBy = j.by || 'the server'; return j; } if (r.status !== 404) throw new Error(j.error || 'judge ' + r.status); } catch (e) { if (!AI.on()) throw e; }
+  }
+  return AI.json(await AI.quick(`Prompt: "${cat.q}"\nPlayer's answer: "${guess}"\nKnown answers: ${cat.answers.map(x => x.a).join(', ')}\nIs the player's answer a correct, real answer to the prompt (allow small typos)? If it's the same thing as a known answer, say which. Reply JSON only: {"valid":true|false,"same":"known answer or empty","canonical":"proper spelling","p":people out of 100 who'd say it,"why":"one short sentence"}`,
+    'You are a strict but fair trivia judge. Never accept wrong or made-up answers. JSON only.'));
 }
 
 /* ---------- matching + autocorrect ---------- */
@@ -302,7 +380,7 @@ async function daily() {
   if (!round) {
     if (AI.on() && !/AI couldn|No AI/.test(note)) { const gone = loading(`${AI.name()} is charting today’s dive…`); try { round = await aiRound(''); } catch (e) { note = e.message; } if (gone()) return; }
     if (!round) round = packRound(date, 'Daily dive');
-    round.title = 'Daily dive'; LS.set('round-' + date, round);
+    round.title = 'Daily dive'; LS.set('round-' + date, round); if (round._exp) round._exp.then(() => LS.set('round-' + date, round));
   }
   if (note && !round.shared) round.note = note + ' Using a dive made on this device.';
   start(round, 'daily', { date, counts: shared ? shared.counts : null, players: shared ? shared.players : 0 });
@@ -328,13 +406,13 @@ function ask() {
   const submit = async (guess, timeout) => {
     if (busy) return; busy = true; stopTimer();
     let m = timeout ? null : matchRaw(cat, guess), hit = m && m.x, judged = false, why = '';
-    if (!hit && !timeout && AI.on() && cat.src !== 'Built-in' && G.round.source !== 'Built-in') {
+    if (!hit && !timeout && (AI.on() || G.round.shared) && cat.src !== 'Built-in' && G.round.source !== 'Built-in') {
       $('#bGo').disabled = true; inp.disabled = true; $('#bGo').textContent = 'Judging…';
-      try { const j = await judge(cat, guess); if (j && j.valid) { const same = j.same && cat.answers.find(x => norm(x.a) === norm(j.same)); if (same) { hit = same; same.alt = [...(same.alt || []), guess]; } else { hit = { a: String(j.canonical || guess).slice(0, 60), p: Math.max(0, Math.min(100, +j.p || 0.3)), alt: [guess] }; cat.answers.push(hit); judged = true; } } else if (j) why = j.why || ''; }
+      try { const j = await judge(cat, guess); if (j && j.valid) { const same = j.same && cat.answers.find(x => norm(x.a) === norm(j.same)); if (same) { hit = same; same.alt = [...(same.alt || []), guess]; m = { x: same, via: same.a, fuzzy: true, byJudge: true }; } else { hit = { a: String(j.canonical || guess).slice(0, 60), p: Math.max(0, Math.min(100, +j.p || 0.3)), alt: [guess] }; cat.answers.push(hit); judged = true; } } else if (j) { why = j.why || ''; G.whyBy = AI.lastBy; } }
       catch (e) { why = 'Judge unavailable: ' + e.message; }
     }
     const s = score(cat, hit);
-    const pk = { guess, a: hit ? hit.a : null, p: hit ? hit.p : null, pts: s.pts, pearl: !!s.pearl, clever: !!s.clever, label: s.label, judged, timeout: !!timeout, fuzzy: !!(m && m.fuzzy), via: m && m.via, why, q: cat.q };
+    const pk = { by: judged || (m && m.byJudge) ? AI.lastBy : '', byJudge: !!(m && m.byJudge), guess, a: hit ? hit.a : null, p: hit ? hit.p : null, pts: s.pts, pearl: !!s.pearl, clever: !!s.clever, label: s.label, judged, timeout: !!timeout, fuzzy: !!(m && m.fuzzy), via: m && m.via, why, q: cat.q };
     G.picks.push(pk); G.score += pk.pts;
     if (!pk.pts) G.strikes++;
     if (pk.pearl) unlock('pearl'); if (judged) unlock('judge');
@@ -353,21 +431,49 @@ function board(cat, mine, counts) {
     <h3>Shallowest answers</h3><div class="ans">${common.map(x => row(x, cat.clever && norm(cat.clever) === norm(x.a) ? '🤓 ' : '')).join('')}</div>
     ${rare.length ? `<h3>Deep cuts you could have said</h3><div class="ans">${rare.map(x => row(x)).join('')}</div>` : ''}
     ${mine && !common.some(x => x.a === mine) && !rare.some(x => x.a === mine) && pl.a !== mine ? `<h3>Yours</h3><div class="ans">${row(top.find(x => x.a === mine))}</div>` : ''}
-    <div class="hint">${top.length} answers charted.${cat.clever ? ` 🤓 = “too clever”: the obscure pick everybody thinks of.` : ''}</div>`;
+    <details class="all"><summary>Show all ${top.length} answers</summary><div class="ans">${top.map(x => row(x, cat.clever && norm(cat.clever) === norm(x.a) ? '🤓 ' : '')).join('')}</div></details>
+    <div class="hint">${cat.clever ? '🤓 = “too clever”: the obscure pick everybody thinks of. ' : ''}${G && G.round && G.round.expanding === 'busy' ? 'Claude is still adding answers it missed…' : G && G.round && G.round.added ? `Claude’s second pass added ${G.round.added} answers to this dive.` : ''}</div>`;
+}
+/* the dive: every answer sits at its depth (rarer = deeper); your diver sinks to where yours is */
+function chart(cat, pk) {
+  const pl = pearlOf(cat), depthOf = x => x === pl ? 100 : ptsOf(x.p), Y = d => 6 + d * 0.86;
+  const hx = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return 8 + Math.abs(h % 84); };
+  const sorted = cat.answers.slice().sort((a, b) => b.p - a.p);
+  const want = [...sorted.slice(0, 3), pl, cat.answers.find(x => cat.clever && norm(x.a) === norm(cat.clever)), pk.a && cat.answers.find(x => x.a === pk.a), ...sorted.filter(x => x.p < 1).slice(-2)].filter((x, i, a) => x && a.indexOf(x) === i);
+  const placed = [], COLS = [18, 50, 82, 34, 66, 10, 90];
+  const labels = want.map(x => { const y = Y(depthOf(x)); let col = COLS.find(c => !placed.some(p => Math.abs(p.y - y) < 7 && Math.abs(p.x - c) < 26)); if (col == null) col = hx(x.a); placed.push({ x: col, y }); return { x, y, col }; });
+  const mine = pk.a ? labels.find(l => l.x.a === pk.a) : null;
+  const dots = cat.answers.filter(x => !want.includes(x)).map(x => `<i class="dot" style="left:${hx(x.a)}%;top:${Y(depthOf(x))}%"></i>`).join('');
+  const lab = l => `<div class="al${l.x === pl ? ' pl' : ''}${mine === l ? ' me' : ''}" style="left:${l.col}%;top:${l.y}%"><i></i><span>${l.x === pl ? '🦪 ' : cat.clever && norm(cat.clever) === norm(l.x.a) ? '🤓 ' : ''}${esc(l.x.a)}</span></div>`;
+  const ticks = [0, 250, 500, 750, 1000].map(m => `<b style="top:${Y(m / 10)}%">${m}m</b>`).join('');
+  const target = mine ? { x: mine.col, y: mine.y } : null;
+  return { html: `<div class="chart" id="chart"><div class="surf"></div>${ticks}${dots}${labels.map(lab).join('')}<div class="diver" id="diver" style="left:${target ? target.x : 50}%">🤿</div></div>`, target };
+}
+function animateDive(target, pk) {
+  const d = $('#diver'), big = $('#vbig'); if (!d) return;
+  const pts = pk.pts * 10, T = 1700, t0 = performance.now();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (target) { d.style.top = target.y + '%'; d.classList.add('go'); }
+    else if (!pk.timeout) d.classList.add('miss');
+  }));
+  if (big && pts) { const step = now => { const k = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - k, 3); big.textContent = '+' + Math.round(pts * e) + ' m'; if (k < 1 && document.body.contains(big)) requestAnimationFrame(step); else if (target) { const me = $('.al.me'); me && me.classList.add('hit'); } }; requestAnimationFrame(step); }
 }
 function reveal(cat, pk) {
   const last = G.mode === 'unl' ? G.strikes >= 3 : G.i === G.round.cats.length - 1;
-  const counts = G.counts && G.counts[G.i];
+  const counts = G.counts && G.counts[G.i], ch = chart(cat, pk);
   sea(depthM());
   view(`<div class="dive">${gauge()}<div class="card" style="margin:0">${prog()}<div class="q" style="font-size:18px">${esc(cat.q)}</div>
-    <div class="verdict ${pk.pearl ? 'pearl' : pk.pts >= 85 ? 'deep' : pk.pts ? '' : 'bad'}"><div class="big">${pk.pts ? '+' + pk.pts * 10 + ' m' : pk.timeout ? '⏱' : '✗'}</div>
+    ${pk.fuzzy ? `<div class="ac"><span class="typed">${esc(pk.guess)}</span><span class="arr">→</span><b>${esc(pk.byJudge ? pk.a : pk.via)}</b><small>${pk.byJudge ? 'the judge matched it' : 'autocorrected'}${pk.via && norm(pk.via) !== norm(pk.a) && !pk.byJudge ? ` · same as ${esc(pk.a)}` : ''}</small></div>` : ''}
+    <div class="verdict ${pk.pearl ? 'pearl' : pk.pts >= 85 ? 'deep' : pk.pts ? '' : 'bad'}"><div class="big" id="vbig">${pk.pts ? '+0 m' : pk.timeout ? '⏱' : '✗'}</div>
       <div class="lab">${pk.a ? `${esc(pk.a)} — ${esc(pk.label)}${pk.judged ? ' (the judge accepted it)' : ''}` : pk.timeout ? 'Out of time' : `“${esc(pk.guess)}” isn’t on the chart${pk.why ? ' — ' + esc(pk.why) : ''}`}</div>
-      ${pk.fuzzy ? `<div class="lab2">Autocorrected “${esc(pk.guess)}” → ${esc(pk.via)}</div>` : ''}${pk.clever ? '<div class="lab2">Lots of people think that one’s obscure — it isn’t.</div>' : ''}
+      ${pk.judged || pk.byJudge || (!pk.a && pk.why) ? `<div class="lab2">Judged by ${esc(pk.by || G.whyBy || 'AI')}</div>` : ''}${pk.clever ? '<div class="lab2">Lots of people think that one’s obscure — it isn’t.</div>' : ''}
       <div class="lab2">Now at ${fmtM(depthM())} · ${esc(zoneOf(depthM()))}</div></div>
+    ${ch.html}
     ${board(cat, pk.a, counts)}
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="bNext">${last ? 'Surface — see results' : 'Dive deeper ↓'}</button></div></div></div>`);
   const go = () => { if (last) return results(); if (G.mode === 'unl') { G.queue.shift(); G.i++; unlNext(); } else { G.i++; ask(); } };
-  $('#bNext').onclick = go; $('#bNext').focus();
+  $('#bNext').onclick = go; $('#bNext').focus({ preventScroll: true });
+  animateDive(ch.target, pk);
 }
 async function results() {
   const sc = G.score, m = sc * 10, grid = G.picks.map(EMO).join('');
@@ -458,7 +564,8 @@ function packs(msg) {
 async function makePack(theme) {
   if (!AI.on()) return packs('Pick an AI in ⚙ first.');
   const gone = loading(`${AI.name()} is charting a dive about “${theme}”…`);
-  try { const r = await aiRound(theme); if (gone()) return; r.at = Date.now(); if (!PACKS.some(p => p[1] === theme)) unlock('maker'); const saved = LS.get('saved', []); saved.unshift(r); LS.set('saved', saved.slice(0, 30)); start(copy(r), 'pack'); }
+  try { const r = await aiRound(theme); if (gone()) return; r.at = Date.now(); if (!PACKS.some(p => p[1] === theme)) unlock('maker'); const saved = LS.get('saved', []); saved.unshift(r); LS.set('saved', saved.slice(0, 30)); start(r, 'pack');
+    if (r._exp) r._exp.then(() => { const l = LS.get('saved', []), k = l.findIndex(x => x.at === r.at); if (k >= 0) { l[k] = r; LS.set('saved', l); } }); }
   catch (e) { if (!gone()) packs(e.message); }
 }
 
@@ -600,21 +707,25 @@ async function kelpOnline(theme) {
 /* ---------- settings + help ---------- */
 async function settings() {
   G = null;
-  view(`<div class="card"><h2>⚙ Which AI charts the dives?</h2><p class="sub">Used for themed dives, Unlimited and the answer judge. The shared daily dive is charted by the server (Claude first, then ChatGPT if a key is set). Claude runs through Claude Code on your SanjivramOS server; ChatGPT and others use keys added in the <b>OpenRouter AI</b> app (Providers). Keys never reach this page.</p>
-    <div class="list" id="provs"><div class="sub">Checking what’s set up…</div></div>
-    <div id="mrow" hidden style="margin-top:12px"><label class="sub">Model</label><select class="field" id="model"></select></div>
+  view(`<div class="card"><h2>⚙ AI</h2>
+    <p class="sub"><b>Writing dives</b> (and the second pass that adds answers it missed): <b>Claude</b> on your SanjivramOS server. If Claude can’t, the first key in the <b>OpenRouter AI</b> app is used.<br>
+    <b>Judging</b> answers that aren’t on the list: a <b>fast model</b> (Groq, OpenRouter or OpenAI key); if that fails, Claude Haiku. On the daily dive the server judges, and answers it accepts are added for everyone.</p>
+    <h3>Judge</h3><div class="list" id="provs"><div class="sub">Checking what’s set up…</div></div>
+    <div id="mrow" hidden style="margin-top:10px"><label class="sub">Judge model</label><select class="field" id="model"></select></div>
+    <h3>AI</h3><div class="list"><button id="bOff"><span>${AI.cfg().off ? 'AI is off — built-in prompts only' : 'AI is on'}<br><small>Tap to turn ${AI.cfg().off ? 'on' : 'off'}</small></span><b>${AI.cfg().off ? '⏸' : '✓'}</b></button></div>
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="bDone">Done</button></div></div>`);
   $('#bDone').onclick = () => home();
+  $('#bOff').onclick = () => { AI.set({ off: !AI.cfg().off }); settings(); };
   const ps = await AI.providers();
-  const opts = [['claude', 'Claude', 'Claude Code on the server (needs shell on + a Messages account)'], ...ps.map(p => [p.id, p.id === 'openai' ? 'ChatGPT (OpenAI)' : p.name, 'API key added in OpenRouter AI']), ['off', 'No AI', 'Built-in prompts only']];
-  if (!ps.some(p => p.id === 'openai')) opts.splice(1, 0, ['openai-missing', 'ChatGPT (OpenAI)', 'Not set up — add an OpenAI key in OpenRouter AI → Providers']);
+  const opts = [['auto', 'Automatic (fastest available)', ps.length ? 'Uses ' + (['groq', 'openrouter', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0]).name + ', then Claude' : 'No fast-model keys yet — add Groq or OpenRouter in the OpenRouter AI app. Claude is used meanwhile.'],
+    ...ps.map(p => [p.id, p.id === 'openai' ? 'ChatGPT (OpenAI)' : p.name, 'Fast model on this key, then Claude']), ['claude', 'Claude only', 'Slower but always there']];
   const models = async () => {
-    const cur = AI.cfg(); $('#mrow').hidden = cur.prov === 'claude' || cur.prov === 'off'; if ($('#mrow').hidden) return;
+    const cur = AI.cfg(), show = cur.judge !== 'auto' && cur.judge !== 'claude'; $('#mrow').hidden = !show; if (!show) return;
     const sel = $('#model'); sel.innerHTML = '<option>Loading…</option>';
-    try { const ms = await AI.models(cur.prov); sel.innerHTML = '<option value="">Automatic</option>' + ms.slice(0, 300).map(m => `<option value="${esc(m.id)}" ${m.id === cur.model ? 'selected' : ''}>${esc(m.name)}${m.free ? ' (free)' : ''}</option>`).join(''); sel.onchange = () => LS.set('ai', { ...AI.cfg(), model: sel.value }); }
+    try { const ms = await AI.models(cur.judge), auto = await AI.fastModel(cur.judge); sel.innerHTML = `<option value="">Automatic (${esc(auto || '?')})</option>` + ms.slice(0, 300).map(m => `<option value="${esc(m.id)}" ${m.id === cur.judgeModel ? 'selected' : ''}>${esc(m.name)}${m.free ? ' (free)' : ''}</option>`).join(''); sel.onchange = () => AI.set({ judgeModel: sel.value }); }
     catch (e) { sel.innerHTML = `<option>${esc(e.message)}</option>`; }
   };
-  const draw = () => { const cur = AI.cfg(), el = $('#provs'); if (!el) return; el.innerHTML = opts.map(([id, n, d]) => `<button data-p="${id}" ${id.endsWith('-missing') ? 'disabled style="opacity:.5"' : ''}><span>${esc(n)}<br><small>${esc(d)}</small></span><b>${cur.prov === id ? '✓' : ''}</b></button>`).join(''); el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { LS.set('ai', { prov: b.dataset.p, model: '' }); draw(); models(); }); };
+  const draw = () => { const cur = AI.cfg(), el = $('#provs'); if (!el) return; el.innerHTML = opts.map(([id, n, d]) => `<button data-p="${id}"><span>${esc(n)}<br><small>${esc(d)}</small></span><b>${cur.judge === id ? '✓' : ''}</b></button>`).join(''); el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { AI.set({ judge: b.dataset.p, judgeModel: '' }); draw(); models(); }); };
   draw(); models();
 }
 function help() {

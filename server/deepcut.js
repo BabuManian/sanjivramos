@@ -2,6 +2,8 @@
 //   GET  /deepcut/api/day?date=YYYY-MM-DD   → { round, players, counts:[{answer:n}], scores:[...] }  (writes the round with AI on first ask)
 //   POST /deepcut/api/score {date, score, picks:[{a, guess, pts}]} → { players, percentile, counts }  (first play per person counts)
 //   GET  /deepcut/api/archive               → [{ date, title, players }]
+//   POST /deepcut/api/judge {date, i, guess} → { valid, same, canonical, p, why, by }  (fast model first, then Claude;
+//        answers it accepts are added to that day's list so everyone after gets them)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -37,14 +39,48 @@ export function cleanRound(o, min = 3) {
   })).filter(c => c.answers.length >= 5);
   return cats.length >= min ? { title: String(r.title || 'Daily dive').slice(0, 60), cats } : null;
 }
+export const MORE_SYS = 'You complete answer lists for a trivia game. Reply with JSON only.';
+export function morePrompt(cats) {
+  return `For each trivia prompt below, list EVERY other correct answer that is missing from its known answers — be exhaustive (real, verifiable answers only; no duplicates of known ones under another spelling). For each give "p" (people out of 100 who'd say it) and "alt" spellings/nicknames.
+${cats.map((c, i) => `${i}. ${c.q}\nKnown: ${c.answers.map(x => x.a).join(', ')}`).join('\n\n')}
+JSON: {"cats":[{"i":0,"more":[{"a":"…","p":0.5,"alt":[]}]}]}`;
+}
+const normA = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(the|a|an)\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export function mergeMore(round, text) {
+  const s = String(text || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); let j; try { j = JSON.parse(s.slice(a, b + 1)); } catch { return 0; }
+  let n = 0;
+  for (const c of (j && Array.isArray(j.cats) ? j.cats : [])) {
+    const cat = round.cats[+c.i]; if (!cat || !Array.isArray(c.more)) continue;
+    const have = new Set(cat.answers.flatMap(x => [x.a, ...(x.alt || [])]).map(normA));
+    for (const x of c.more.slice(0, 120)) { if (!x || !x.a || have.has(normA(x.a))) continue; have.add(normA(x.a)); cat.answers.push({ a: String(x.a).slice(0, 60), p: Math.max(0, Math.min(100, +x.p || 0.3)), alt: (Array.isArray(x.alt) ? x.alt : []).map(String).slice(0, 8) }); n++; }
+    cat.answers.sort((x, y) => y.p - x.p);
+  }
+  return n;
+}
 async function makeRound(date) {
   let round = null, source = '';
   try { round = cleanRound(await claudeText(divePrompt(''), { system: SYSTEM, model: 'sonnet', timeout: 240000 }), 5); source = 'Claude'; } catch (e) { console.warn('[deepcut] claude:', e.message); }
   if (!round) { try { const r = await anyProviderText(divePrompt(''), SYSTEM); if (r) { round = cleanRound(r.text, 5); source = r.name; } } catch (e) { console.warn('[deepcut] provider:', e.message); } }
   if (!round) throw new Error('No AI could write today’s dive');
+  // second pass: fill in answers the first list left out
+  try { const n = mergeMore(round, await claudeText(morePrompt(round.cats), { system: MORE_SYS, model: 'sonnet', timeout: 240000 })); console.log(`[deepcut] ${date}: +${n} answers on the second pass`); } catch (e) { console.warn('[deepcut] second pass:', e.message); }
   round.title = 'Daily dive'; round.source = source; round.date = date;
   return round;
 }
+export const JUDGE_SYS = 'You are a strict but fair trivia judge. Never accept wrong or made-up answers. JSON only.';
+export function judgePrompt(cat, guess) {
+  return `Prompt: "${cat.q}"\nPlayer's answer: "${guess}"\nKnown answers: ${cat.answers.map(x => x.a).join(', ')}\nIs the player's answer a correct, real answer to the prompt (allow small typos)? If it's the same thing as a known answer, say which. Reply JSON only: {"valid":true|false,"same":"known answer or empty","canonical":"proper spelling","p":people out of 100 who'd say it,"why":"one short sentence"}`;
+}
+const parseV = t => { const s = String(t || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); try { const j = JSON.parse(s.slice(a, b + 1)); return j && typeof j.valid === 'boolean' ? j : null; } catch { return null; } };
+/** fast model (Groq / OpenRouter / OpenAI key) first; if that fails or there is none, Claude Haiku */
+async function judgeText(cat, guess) {
+  let v = null, by = '';
+  try { const r = await anyProviderText(judgePrompt(cat, guess), JUDGE_SYS, { fast: true, max_tokens: 300, timeout: 15000 }); if (r) { v = parseV(r.text); by = r.model; } } catch (e) { console.warn('[deepcut] fast judge:', e.message); }
+  if (!v) { try { v = parseV(await claudeText(judgePrompt(cat, guess), { system: JUDGE_SYS, model: 'haiku', timeout: 60000 })); by = 'Claude'; } catch (e) { console.warn('[deepcut] claude judge:', e.message); } }
+  if (!v) return null;
+  return { valid: !!v.valid, same: String(v.same || '').slice(0, 60), canonical: String(v.canonical || guess).slice(0, 60), p: Math.max(0, Math.min(100, +v.p || 0.3)), why: String(v.why || '').slice(0, 200), by };
+}
+const JR = new Map(); const rateJ = id => { const now = Date.now(), a = (JR.get(id) || []).filter(t => now - t < 60000); a.push(now); JR.set(id, a); return a.length > 20; };
 function summary(day) {
   const plays = Object.values(day.plays || {});
   const counts = day.round.cats.map((_, i) => { const c = {}; for (const p of plays) { const k = p.picks[i] && p.picks[i].a; if (k) c[k] = (c[k] || 0) + 1; } return c; });
@@ -81,6 +117,26 @@ export async function deepcutApi(req, res, url) {
     const s = summary(day), mine = day.plays[id].score;
     const below = s.scores.filter(x => x < mine).length;
     return send(res, 200, { ...s, percentile: s.players > 1 ? Math.round(below / (s.players - 1) * 100) : 100, mine: day.plays[id] });
+  }
+  if (p === '/deepcut/api/judge' && req.method === 'POST') {
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: e.message }); }
+    if (!okDate(b.date)) return send(res, 400, { error: 'Bad date' });
+    const day = load(b.date), cat = day && day.round.cats[+b.i]; if (!cat) return send(res, 404, { error: 'No such prompt' });
+    const guess = String(b.guess || '').trim().slice(0, 60), key = normA(guess); if (!key) return send(res, 400, { error: 'Empty answer' });
+    day.judged = day.judged || {}; const memo = (day.judged[b.i] = day.judged[b.i] || {});
+    if (memo[key]) return send(res, 200, { ...memo[key], cached: true });
+    if (rateJ(who(req))) return send(res, 429, { error: 'Slow down a little' });
+    let v;
+    try { v = await judgeText(cat, guess); } catch (e) { return send(res, 503, { error: e.message }); }
+    if (!v) return send(res, 503, { error: 'The judge didn’t answer' });
+    const fresh = load(b.date), fc = fresh.round.cats[+b.i]; fresh.judged = fresh.judged || {}; (fresh.judged[b.i] = fresh.judged[b.i] || {})[key] = v;
+    if (v.valid) {
+      const same = v.same && fc.answers.find(x => normA(x.a) === normA(v.same));
+      if (same) { if (!same.alt.map(normA).includes(key)) same.alt.push(guess); }
+      else if (!fc.answers.some(x => normA(x.a) === normA(v.canonical || guess))) { fc.answers.push({ a: String(v.canonical || guess).slice(0, 60), p: v.p, alt: [guess], judged: true }); fc.answers.sort((x, y) => y.p - x.p); }
+    }
+    store(b.date, fresh);
+    return send(res, 200, v);
   }
   if (p === '/deepcut/api/archive' && req.method === 'GET') {
     const list = fs.readdirSync(DIR).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse().slice(0, 120).map(f => { const d = load(f.slice(0, 10)); return d ? { date: f.slice(0, 10), title: d.round.title, players: Object.keys(d.plays).length, source: d.round.source } : null; }).filter(Boolean);

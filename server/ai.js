@@ -135,14 +135,25 @@ export async function aiApi(req, res, url) {
 }
 
 /** For server code (Deep Cut's daily round): one answer from the first configured provider (OpenAI first), or null if none. */
-export async function anyProviderText(prompt, system, { max_tokens = 9000 } = {}) {
-  const order = ['openai', 'openrouter', 'groq', ...Object.keys(conf.providers)];
-  const pv = order.map(provider).find(Boolean); if (!pv) return null;
-  const model = pv.id === 'openai' ? 'gpt-4o-mini' : ((await models(pv)).find(m => m.free) || {}).id;
+/** Pick a quick model on a provider for short yes/no jobs (Deep Cut's answer judge). */
+export async function fastModel(pv) {
+  if (pv.id === 'openai') return 'gpt-4o-mini';
+  let ms = []; try { ms = await models(pv); } catch { return null; }
+  const prefs = pv.id === 'groq' ? [/llama-3\.3-70b/, /gpt-oss-20b/, /llama-3\.1-8b-instant/, /llama/]
+    : [/gemini-[\d.]+-flash(?!.*(thinking|image))/, /gpt-4o-mini/, /gpt-4\.1-nano|gpt-4\.1-mini/, /llama-3\.3-70b/, /mistral-small/, /haiku/];
+  for (const re of prefs) { const m = ms.find(x => re.test(x.id)); if (m) return m.id; }
+  return (ms.find(m => m.free) || ms[0] || {}).id || null;
+}
+/** For server code (Deep Cut): one answer from the first configured provider, or null if none is set up.
+ *  fast: true → Groq / OpenRouter first with a quick model (for judging); otherwise OpenAI first. */
+export async function anyProviderText(prompt, system, { max_tokens = 9000, fast = false, timeout = 180000 } = {}) {
+  const order = fast ? ['groq', 'openrouter', 'openai', ...Object.keys(conf.providers)] : ['openai', 'openrouter', 'groq', ...Object.keys(conf.providers)];
+  const pv = [...new Set(order)].map(provider).find(Boolean); if (!pv) return null;
+  const model = fast ? await fastModel(pv) : pv.id === 'openai' ? 'gpt-4o-mini' : ((await models(pv)).find(m => m.free) || {}).id;
   if (!model) return null;
-  const r = await fetch(pv.base + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(180000),
+  const r = await fetch(pv.base + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(timeout),
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pv.key },
-    body: JSON.stringify({ model, max_tokens, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }) });
+    body: JSON.stringify({ model, max_tokens, temperature: fast ? 0 : 0.9, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }) });
   if (!r.ok) throw new Error(`${pv.name} said ${r.status}`);
-  const j = await r.json(); return { text: ((j.choices || [])[0] || {}).message?.content || '', name: pv.id === 'openai' ? 'ChatGPT' : pv.name };
+  const j = await r.json(); return { text: ((j.choices || [])[0] || {}).message?.content || '', name: pv.id === 'openai' ? 'ChatGPT' : pv.name, model };
 }
