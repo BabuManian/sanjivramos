@@ -151,9 +151,10 @@
         <label>Password</label><input class="sjm-in" name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" minlength="${mode === 'login' ? 1 : 6}" required>
         <div class="sjm-err"></div>
         <div style="display:flex;gap:8px;margin-top:10px"><button class="sjm-btn pri" style="flex:1">${mode === 'login' ? 'Sign in' : 'Create account'}</button></div>
-        <p style="margin:14px 0 0;font-size:13px;text-align:center">${mode === 'login' ? 'New here? <a href="#" data-m="signup">Create an account</a>' : 'Have an account? <a href="#" data-m="login">Sign in</a>'}</p></form></div>`;
+        <p style="margin:14px 0 0;font-size:13px;text-align:center">${mode === 'login' ? 'New here? <a href="#" data-m="signup">Create an account</a>' : 'Have an account? <a href="#" data-m="login">Sign in</a>'}</p>${mode === 'login' && window.PwReset ? '<p style="margin:6px 0 0;font-size:13px;text-align:center"><a href="#" data-forgot>Forgot password?</a></p>' : ''}</form></div>`;
       const f = q('form');
       f.querySelector('[data-m]').onclick = e => { e.preventDefault(); signIn(e.target.dataset.m); };
+      const fg = f.querySelector('[data-forgot]'); if (fg) fg.onclick = e => { e.preventDefault(); window.PwReset.open(f.username.value.trim()); };
       f.onsubmit = async e => {
         e.preventDefault(); const b = f.querySelector('.sjm-btn'); b.disabled = true;
         try { await S.auth(mode, f.username.value.trim(), f.password.value, f.display ? f.display.value.trim() : undefined); }
@@ -989,6 +990,7 @@
           <label>Call layout</label>${seg('callLayout', [['grid', 'Grid'], ['speaker', 'Speaker']])}`;
         if (t === 'account') sec.innerHTML = `<button class="sjm-opt" data-s="pw">${svg('lock')}<span>Change password</span></button>
           ${['admin', 'owner'].includes(me.role) ? `<button class="sjm-opt" data-s="people">${svg('users')}<span>Manage people — roles, permissions, accounts</span></button><button class="sjm-opt" data-s="mod">${svg('bell')}<span>Moderation — reports</span></button>` : ''}
+          ${me.role === 'owner' ? `<button class="sjm-opt" data-s="resets">${svg('lock')}<span>Password resets — approve “forgot password” requests</span></button>` : ''}
           <button class="sjm-opt" data-s="export">${svg('download')}<span>Save my settings to a file</span></button><button class="sjm-opt" data-s="import">${svg('upload')}<span>Load settings from a file</span></button>
           <button class="sjm-opt danger" data-s="out">${svg('logout')}<span>Sign out</span></button><div class="sjm-sub"></div><input type="file" accept="application/json" hidden class="sjm-setfile">`;
         if (t === 'people') peopleTab(sec);
@@ -1021,6 +1023,11 @@
         if (s === 'pwok') { const r = await fetch('social/api/password', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ old: sub.querySelector('[name=old]').value, password: sub.querySelector('[name=pw]').value }) }); const j = await r.json(); Toast.show(r.ok ? 'Password changed' : 'Couldn’t change it', j.error || 'Other devices were signed out.', 'user'); if (r.ok) sub.innerHTML = ''; }
         if (s === 'blocked') { const r = await S.req('blocks'); sub.innerHTML = `<div class="sjm-sec" style="padding-left:0">Blocked</div>` + ((r.users || []).map(u => `<div class="sjm-fr">${av(u, 's')}<div class="t"><b>${esc(u.display)}</b></div><button class="sjm-btn" data-unb="${u.id}">Unblock</button></div>`).join('') || '<div class="sjm-empty" style="padding:8px">Nobody blocked</div>'); }
         const ub = t.closest('[data-unb]'); if (ub) { await S.req('unblock', { id: +ub.dataset.unb }); ub.closest('.sjm-fr').remove(); }
+        if (s === 'resets') {
+          const r = await S.req('mod.resets'); const st = { pending: '⏳ Waiting for you', approved: '✅ Approved', denied: '🚫 Denied', used: '🔑 Used', replaced: '↺ Replaced' };
+          sub.innerHTML = `<div class="sjm-sec" style="padding-left:0">Password reset requests</div>` + ((r.resets || []).map(x => `<div class="sjm-res"><small>@${esc(x.username)} (${esc(x.display)}) · ${listTime(x.created)} · ${esc(x.ip || '')}</small>${x.note ? `<div>“${esc(x.note)}”</div>` : ''}<div style="margin-top:6px;display:flex;gap:6px;align-items:center">${x.status === 'pending' ? `<button class="sjm-btn pri" data-rs="${x.id}" data-ok="1">Approve</button><button class="sjm-btn" data-rs="${x.id}">Deny</button>` : `<small>${st[x.status] || esc(x.status)}</small>`}</div></div>`).join('') || `<div class="sjm-empty">${esc(r.error || 'No requests.')}</div>`);
+          sub.onclick = async ev => { const btn = ev.target.closest('[data-rs]'); if (!btn) return; const ok = !!btn.dataset.ok; const res = await S.req('mod.resetDecide', { id: +btn.dataset.rs, approve: ok }); if (res.error) { Toast.show(res.error); return; } btn.parentNode.innerHTML = `<small>${ok ? '✅ Approved — they can set a new password on their device now' : '🚫 Denied'}</small>`; };
+        }
         if (s === 'mod') { const r = await S.req('mod.reports'); sub.innerHTML = `<div class="sjm-sec" style="padding-left:0">Open reports</div>` + ((r.reports || []).map(x => `<div class="sjm-res"><small>${esc(x.by_name)} reported @${esc(x.target)} · ${listTime(x.created)}</small>${esc(x.reason || '(no reason)')}${x.body ? `<div style="opacity:.7;margin-top:4px">“${esc(String(x.body).slice(0, 140))}”</div>` : ''}<div style="display:flex;gap:6px;margin-top:6px"><button class="sjm-btn" data-res="${x.id}">Dismiss</button><button class="sjm-btn danger" data-ban="${x.user_id}" data-res2="${x.id}">Suspend @${esc(x.target)}</button></div></div>`).join('') || '<div class="sjm-empty" style="padding:8px">No open reports 🎉</div>'); }
         const rs = t.closest('[data-res]'); if (rs) { await S.req('mod.resolve', { id: +rs.dataset.res }); rs.closest('.sjm-res').remove(); }
         const bn = t.closest('[data-ban]'); if (bn && await Dialog.confirm('Suspend this account?', 'They are signed out everywhere and can’t sign in again until you undo it.', { okText: 'Suspend', danger: true })) { const r = await S.req('mod.ban', { id: +bn.dataset.ban }); if (r.error) Toast.show('Moderation', r.error, 'bell'); else { await S.req('mod.resolve', { id: +bn.dataset.res2 }); bn.closest('.sjm-res').remove(); } }

@@ -66,6 +66,10 @@ const MIGRATIONS = [
    CREATE TABLE device_bans(device TEXT PRIMARY KEY, user_id INTEGER, username TEXT, reason TEXT, by_id INTEGER, created INTEGER, ip TEXT, agent TEXT);`,
   // v8: each account's SanjivramOS desktop (settings, layout, dock, desktop icons…) so it follows you to any device
   `CREATE TABLE os_profiles(user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL, bytes INTEGER DEFAULT 0);`,
+  // v9: game saves (Seraph games' storage) per account and game, so progress follows you to any device
+  `CREATE TABLE game_saves(user_id INTEGER, game TEXT, data TEXT NOT NULL, updated INTEGER NOT NULL, bytes INTEGER DEFAULT 0, PRIMARY KEY(user_id, game));`,
+  // v10: "forgot password" requests — the owner has to approve them before a new password can be set
+  `CREATE TABLE pw_resets(id INTEGER PRIMARY KEY, user_id INTEGER, token TEXT, note TEXT, ip TEXT, created INTEGER, status TEXT DEFAULT 'pending', decided_by INTEGER, decided INTEGER);`,
 ];
 export function initSocial(dataDir) {
   DIR = path.join(dataDir, '.social'); FILES = path.join(DIR, 'files');
@@ -265,7 +269,59 @@ export async function handleSocial(req, res, url) {
     }
     const me = userFromReq(req);
     if (p === '/social/api/me') return send(res, me ? 200 : 401, me ? { me: meOf(me) } : { error: 'Not signed in' });
+    // forgot password: ask → the owner approves in Messages → set a new password with the secret token from the request
+    if (p === '/social/api/forgot' && req.method === 'POST') {
+      const ip = clientIp(req);
+      if (limited(attempts, 'forgot' + ip, 5, 3600e3)) return send(res, 429, { error: 'Too many requests — try again in an hour.' });
+      let b; try { b = JSON.parse((await body(req)).toString() || '{}'); } catch { return send(res, 400, { error: 'Bad request' }); }
+      const u = q1('SELECT * FROM users WHERE username=? COLLATE NOCASE', String(b.username || '').trim());
+      if (!u || u.role === 'bot') return send(res, 404, { error: 'There’s no account with that username.' });
+      if (u.banned) return send(res, 403, { error: 'That account is suspended.' });
+      run(`UPDATE pw_resets SET status='replaced' WHERE user_id=? AND status IN ('pending','approved')`, u.id);
+      const token = crypto.randomBytes(24).toString('hex'), note = String(b.note || '').slice(0, 300);
+      const r = run('INSERT INTO pw_resets(user_id, token, note, ip, created) VALUES(?,?,?,?,?)', u.id, sha(token), note, ip, Date.now());
+      notifyApprovers(`🔑 Password reset request\n@${u.username} (${u.display}) says they forgot their password${note ? ': “' + note + '”' : '.'}\nApprove or deny it in Messages → Settings → Password resets.`);
+      return send(res, 200, { ok: true, id: Number(r.lastInsertRowid), token, username: u.username });
+    }
+    if (p === '/social/api/forgot/status' && req.method === 'POST') {
+      let b; try { b = JSON.parse((await body(req)).toString() || '{}'); } catch { return send(res, 400, { error: 'Bad request' }); }
+      const row = q1('SELECT r.status, r.decided, u.username FROM pw_resets r JOIN users u ON u.id=r.user_id WHERE r.token=?', sha(String(b.token || '')));
+      if (!row) return send(res, 404, { error: 'That request isn’t there any more.' });
+      const expired = row.status === 'approved' && Date.now() - row.decided > 24 * 3600e3;
+      return send(res, 200, { status: expired ? 'expired' : row.status, username: row.username });
+    }
+    if (p === '/social/api/forgot/reset' && req.method === 'POST') {
+      let b; try { b = JSON.parse((await body(req)).toString() || '{}'); } catch { return send(res, 400, { error: 'Bad request' }); }
+      const row = q1('SELECT * FROM pw_resets WHERE token=?', sha(String(b.token || '')));
+      if (!row || row.status !== 'approved' || Date.now() - row.decided > 24 * 3600e3) return send(res, 403, { error: 'This reset hasn’t been approved (or it expired).' });
+      if (String(b.password || '').length < 6) return send(res, 400, { error: 'Use at least 6 characters.' });
+      const u = userById(row.user_id); if (!u || u.banned) return send(res, 403, { error: 'That account can’t be reset.' });
+      const salt = crypto.randomBytes(16).toString('hex');
+      run('UPDATE users SET salt=?, hash=? WHERE id=?', salt, hashPw(b.password, salt), u.id);
+      run('DELETE FROM sessions WHERE user_id=?', u.id); run(`UPDATE pw_resets SET status='used' WHERE id=?`, row.id);
+      newSession(res, userById(u.id), req);
+      return send(res, 200, { ok: true, username: u.username });
+    }
     if (!me) return send(res, 401, { error: 'Not signed in' });
+    // game saves: one blob per game (Seraph games' localStorage + IndexedDB), up to 8 MB each, 80 MB per account
+    if (p === '/social/api/gamesave' && req.method === 'GET') {
+      const g = String(url.searchParams.get('g') || '').slice(0, 80);
+      if (!g) return send(res, 200, { saves: q('SELECT game, updated, bytes FROM game_saves WHERE user_id=? ORDER BY updated DESC', me.id) });
+      const row = q1('SELECT data, updated FROM game_saves WHERE user_id=? AND game=?', me.id, g);
+      return send(res, 200, row ? { data: JSON.parse(row.data), updated: row.updated } : { data: null, updated: 0 });
+    }
+    if (p === '/social/api/gamesave' && req.method === 'POST') {
+      if (limited(attempts, 'gs' + me.id, 120, 60e3)) return send(res, 429, { error: 'Saving too often' });
+      let b; try { b = JSON.parse((await body(req, 9 * 1024 * 1024)).toString() || '{}'); } catch { return send(res, 413, { error: 'This game’s save is too big for your account (8 MB max).' }); }
+      const g = String(b.game || '').slice(0, 80); if (!/^[\w.-]+$/.test(g) || !b.data || typeof b.data !== 'object') return send(res, 400, { error: 'Nothing to save' });
+      const json = JSON.stringify(b.data);
+      const used = (q1('SELECT SUM(bytes) n FROM game_saves WHERE user_id=? AND game<>?', me.id, g) || {}).n || 0;
+      if (used + json.length > 80 * 1024 * 1024) return send(res, 413, { error: 'Your account’s game saves are full (80 MB).' });
+      const updated = Date.now();
+      run('INSERT INTO game_saves(user_id, game, data, updated, bytes) VALUES(?,?,?,?,?) ON CONFLICT(user_id, game) DO UPDATE SET data=excluded.data, updated=excluded.updated, bytes=excluded.bytes', me.id, g, json, updated, json.length);
+      return send(res, 200, { ok: true, updated });
+    }
+    if (p === '/social/api/gamesave' && req.method === 'DELETE') { run('DELETE FROM game_saves WHERE user_id=? AND game=?', me.id, String(url.searchParams.get('g') || '')); return send(res, 200, { ok: true }); }
     // the account's saved desktop
     if (p === '/social/api/os' && req.method === 'GET') {
       const row = q1('SELECT data, updated FROM os_profiles WHERE user_id=?', me.id);
@@ -678,6 +734,9 @@ function initBots() {
   }
 }
 const isBot = uid => Object.values(botIds).includes(uid);
+/** who can approve "forgot password" requests: the owner (op) */
+const approvers = () => q(`SELECT * FROM users WHERE role='owner' AND banned=0`);
+function notifyApprovers(text) { if (!botIds.sanjivramos) return; for (const a of approvers()) try { addMessage(dmFor(a.id, botIds.sanjivramos).id, botIds.sanjivramos, 'text', text); } catch (e) { log('notify:', e.message); } }
 /** nobody can text the SanjivramOS account: it only posts updates */
 function noTextBot(me, cid) { if (botIds.sanjivramos && me.id !== botIds.sanjivramos && isMember(cid, botIds.sanjivramos)) throw new Error('You can’t text SanjivramOS'); }
 /** erase messages for good: no "deleted" placeholder, reactions, pins, thread replies or (unused) uploads left behind */
@@ -944,6 +1003,16 @@ const OPS = {
     const uid = m ? m.user_id : +a.user; if (!userById(uid)) throw new Error('No such user');
     run('INSERT INTO reports(reporter,user_id,msg_id,reason,created) VALUES(?,?,?,?,?)', me.id, uid, m ? m.id : null, String(a.reason || '').slice(0, 500), Date.now());
     for (const ad of q(`SELECT id FROM users WHERE role IN ('admin','owner')`)) emit(ad.id, { t: 'mod.report' });
+    return { ok: true };
+  },
+  'mod.resets'(me) {
+    if (me.role !== 'owner') throw new Error('Only the owner can approve password resets');
+    return { resets: q(`SELECT r.id, r.note, r.ip, r.created, r.status, r.decided, u.username, u.display, u.avatar FROM pw_resets r JOIN users u ON u.id=r.user_id WHERE r.status='pending' OR r.created > ? ORDER BY r.created DESC LIMIT 50`, Date.now() - 7 * 864e5) };
+  },
+  'mod.resetDecide'(me, a) {
+    if (me.role !== 'owner') throw new Error('Only the owner can approve password resets');
+    const r = q1('SELECT * FROM pw_resets WHERE id=?', +a.id); if (!r || r.status !== 'pending') throw new Error('That request was already handled');
+    run('UPDATE pw_resets SET status=?, decided_by=?, decided=? WHERE id=?', a.approve ? 'approved' : 'denied', me.id, Date.now(), r.id);
     return { ok: true };
   },
   'mod.reports'(me) { needAdmin(me); return { reports: q('SELECT r.*, u.username target, ru.username by_name, m.body FROM reports r JOIN users u ON u.id=r.user_id JOIN users ru ON ru.id=r.reporter LEFT JOIN messages m ON m.id=r.msg_id WHERE resolved=0 ORDER BY r.id DESC LIMIT 100') }; },

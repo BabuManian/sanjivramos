@@ -4437,6 +4437,16 @@ body { letter-spacing: var(--tw-letter, normal); }
 .np-biggut { left: 0; width: 64px; text-align: right; padding-right: 10px; box-sizing: border-box; color: var(--text-2); opacity: .55; user-select: none; }
 .np-bigtxt { left: 72px; padding-right: 20px; }
 .np-bigtxt mark { background: #faa41a; color: #000; border-radius: 2px; }
+.pwr{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(5,8,16,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:16px;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#e8ecf4}
+.pwr-card{position:relative;width:min(400px,100%);background:rgba(24,29,42,.96);border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:24px 22px 20px;box-shadow:0 24px 60px rgba(0,0,0,.5);text-align:center}
+.pwr-card h2{margin:6px 0 6px;font-size:20px}.pwr-card p{margin:0 0 14px;opacity:.8}
+.pwr-ic{font-size:40px}.pwr-pulse{animation:pwrp 1.4s ease-in-out infinite}@keyframes pwrp{50%{transform:scale(1.12)}}
+.pwr-x{position:absolute;top:10px;right:10px;width:30px;height:30px;border:none;border-radius:50%;background:rgba(255,255,255,.08);color:inherit;cursor:pointer}
+.pwr form{display:flex;flex-direction:column;gap:8px}
+.pwr-in{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.3);color:inherit;font:inherit;resize:none}
+.pwr-in:focus{outline:none;border-color:#6d8bff}
+.pwr-btn{border:none;padding:11px 16px;border-radius:10px;background:#3b6cff;color:#fff;font:inherit;font-weight:650;cursor:pointer}.pwr-btn.sec{background:rgba(255,255,255,.1)}.pwr-btn:disabled{opacity:.5}
+.pwr-err{min-height:18px;color:#fca5a5;font-size:13px}
 </style>
 </head>
 <body>
@@ -4469,7 +4479,7 @@ body { letter-spacing: var(--tw-letter, normal); }
       <input id="la-name" class="lock-in" placeholder="Your name (optional)" aria-label="Your name" maxlength="40" hidden>
       <button class="lock-btn" id="la-go" type="submit">Sign in →</button>
       <div class="lock-msg2" id="la-msg"></div>
-      <div class="lock-links"><button type="button" id="la-mode">Create an account</button><button type="button" id="la-local">Use without an account</button></div>
+      <div class="lock-links"><button type="button" id="la-mode">Create an account</button><button type="button" id="la-forgot">Forgot password?</button><button type="button" id="la-local">Use without an account</button></div>
     </form>
   </div>
   <div class="lock-hint">Click anywhere or press Enter to sign in</div>
@@ -21902,6 +21912,137 @@ Apps.register({
 
 
 /* ---------------- Seraph games: every game on the Seraph site as its own app (category "Seraph Games") ---------------- */
+/* ---------------- Game saves in your account (Seraph games) ----------------
+   Seraph games keep progress in this browser's localStorage / IndexedDB, which is shared by everything on this site.
+   While a game is open we notice which keys and databases change and remember they belong to it; then its save
+   is uploaded to your SanjivramOS account (/social/api/gamesave) every 45 s and when you close it, and put back
+   before it starts on any other device. */
+const GameSaves = {
+  SKIP_LS: /^(webos\.|sj|sgsave\.|kush|debug|loglevel)/i, SKIP_DB: /cache|^(sj|webos)|workbox|firebase|social/i,
+  open: new Map(),   // id → { ls: Map(key → sig), dbs: Set, t0 }
+  on() { return !!(typeof Social !== 'undefined' && Social.me && Settings.get('gameSaves') !== false); },
+  sig(v) { if (v == null) return ''; let h = v.length; for (let i = 0; i < v.length; i += Math.max(1, v.length >> 9)) h = (h * 31 + v.charCodeAt(i)) | 0; return h + ':' + v.length; },
+  reg(id, v) { const k = 'sgsave.reg.' + id; if (v === undefined) { try { return JSON.parse(localStorage.getItem(k)) || { keys: [], dbs: {} }; } catch { return { keys: [], dbs: {} }; } } try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  meta(id, v) { const k = 'sgsave.meta.' + id; if (v === undefined) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } } try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  lsSnap() { const m = new Map(); for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!this.SKIP_LS.test(k)) m.set(k, this.sig(localStorage.getItem(k))); } return m; },
+  async dbNames() { try { return (await indexedDB.databases()).map(d => d.name).filter(n => n && !this.SKIP_DB.test(n)); } catch { return []; } },
+  /* ----- IndexedDB <-> JSON ----- */
+  b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+  unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; },
+  async enc(v) {
+    if (v == null || typeof v !== 'object') return v;
+    if (v instanceof Date) return { $d: +v };
+    if (v instanceof ArrayBuffer) return { $ab: this.b64(new Uint8Array(v)) };
+    if (ArrayBuffer.isView(v)) return { $ta: v.constructor.name, b: this.b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
+    if (v instanceof Blob) return { $blob: v.type, b: this.b64(new Uint8Array(await v.arrayBuffer())) };
+    if (Array.isArray(v)) { const a = []; for (const x of v) a.push(await this.enc(x)); return a; }
+    const o = {}; for (const [k, x] of Object.entries(v)) o[k] = await this.enc(x); return o;
+  },
+  dec(v) {
+    if (v == null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map(x => this.dec(x));
+    if ('$d' in v) return new Date(v.$d);
+    if ('$ab' in v) return this.unb64(v.$ab).buffer;
+    if ('$ta' in v) { const u = this.unb64(v.b), C = window[v.$ta] || Uint8Array; return C === Uint8Array ? u : new C(u.buffer, 0, u.byteLength / (C.BYTES_PER_ELEMENT || 1)); }
+    if ('$blob' in v) return new Blob([this.unb64(v.b)], { type: v.$blob });
+    const o = {}; for (const [k, x] of Object.entries(v)) o[k] = this.dec(x); return o;
+  },
+  idbOpen(name, version, upgrade) { return new Promise((ok, bad) => { const r = version ? indexedDB.open(name, version) : indexedDB.open(name); if (upgrade) r.onupgradeneeded = () => upgrade(r.result, r.transaction); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); r.onblocked = () => bad(new Error('blocked')); }); },
+  req(r) { return new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); }); },
+  keyStr(k) { return typeof k === 'string' ? k : JSON.stringify(k); },
+  /** prefixes: null = whole database, or a list of key prefixes (shared databases like Unity's /idbfs) */
+  async dumpDb(name, prefixes) {
+    const db = await this.idbOpen(name); const out = { version: db.version, stores: {} };
+    try {
+      for (const sn of db.objectStoreNames) {
+        const st = db.transaction(sn, 'readonly').objectStore(sn);
+        const [keys, vals] = await Promise.all([this.req(st.getAllKeys()), this.req(st.getAll())]);
+        const entries = [];
+        for (let i = 0; i < keys.length; i++) { if (prefixes && !prefixes.some(p => this.keyStr(keys[i]).startsWith(p))) continue; entries.push([await this.enc(keys[i]), await this.enc(vals[i])]); }
+        out.stores[sn] = { keyPath: st.keyPath, autoIncrement: st.autoIncrement, indexes: [...st.indexNames].map(n => { const ix = st.index(n); return { n, kp: ix.keyPath, u: ix.unique, m: ix.multiEntry }; }), entries };
+      }
+    } finally { db.close(); }
+    return out;
+  },
+  async loadDb(name, dump) {
+    let db = await this.idbOpen(name);
+    const missing = Object.keys(dump.stores).filter(s => !db.objectStoreNames.contains(s));
+    if (missing.length || db.version < (dump.version || 1)) {
+      const v = Math.max(db.version + 1, dump.version || 1); db.close();
+      db = await this.idbOpen(name, v, d => { for (const [sn, s] of Object.entries(dump.stores)) if (!d.objectStoreNames.contains(sn)) { const st = d.createObjectStore(sn, { keyPath: s.keyPath == null ? undefined : s.keyPath, autoIncrement: !!s.autoIncrement }); for (const ix of s.indexes || []) try { st.createIndex(ix.n, ix.kp, { unique: ix.u, multiEntry: ix.m }); } catch {} } });
+    }
+    try {
+      for (const [sn, s] of Object.entries(dump.stores)) {
+        const tx = db.transaction(sn, 'readwrite'), st = tx.objectStore(sn);
+        for (const [k, v] of s.entries) { const val = this.dec(v); s.keyPath == null ? st.put(val, this.dec(k)) : st.put(val); }
+        await new Promise((ok, bad) => { tx.oncomplete = ok; tx.onerror = () => bad(tx.error); tx.onabort = () => bad(tx.error); });
+      }
+    } finally { db.close(); }
+  },
+  /* ----- tracking ----- */
+  async begin(id) { this.open.set(id, { ls: this.lsSnap(), dbs: new Set(await this.dbNames()), t0: Date.now() }); },
+  async learn(id) {
+    const o = this.open.get(id); if (!o) return;
+    const r = this.reg(id), keys = new Set(r.keys), now = this.lsSnap();
+    for (const [k, s] of now) if (o.ls.get(k) !== s) keys.add(k);
+    for (const k of o.ls.keys()) if (!now.has(k) && keys.has(k)) keys.add(k);
+    r.keys = [...keys];
+    for (const n of await this.dbNames()) {
+      if (!o.dbs.has(n)) { r.dbs[n] = null; continue; }        // made while this game was open: all of it is the game's
+      if (n === '/idbfs') {                                      // Unity games share /idbfs: keep the folders this game touched
+        try { const db = await this.idbOpen(n); try { if (db.objectStoreNames.contains('FILE_DATA')) { const st = db.transaction('FILE_DATA', 'readonly').objectStore('FILE_DATA'); const [ks, vs] = await Promise.all([this.req(st.getAllKeys()), this.req(st.getAll())]); const pre = new Set(r.dbs[n] || []); ks.forEach((k, i) => { const ts = vs[i] && vs[i].timestamp; if (ts && +ts >= o.t0 - 2000) { const seg = String(k).split('/').slice(0, 3).join('/'); if (seg.length > 7) pre.add(seg); } }); if (pre.size) r.dbs[n] = [...pre]; } } finally { db.close(); } } catch {}
+      }
+    }
+    this.reg(id, r);
+  },
+  async pack(id) {
+    const r = this.reg(id), data = { ls: {}, idb: {} };
+    for (const k of r.keys) { const v = localStorage.getItem(k); if (v != null) data.ls[k] = v; }
+    for (const [n, pre] of Object.entries(r.dbs)) try { data.idb[n] = await this.dumpDb(n, pre); } catch (e) { console.warn('game save: skipped database', n, e.message); }
+    return data;
+  },
+  async upload(id, force) {
+    if (!this.on()) return;
+    try {
+      await this.learn(id);
+      const r = this.reg(id); if (!r.keys.length && !Object.keys(r.dbs).length) return;
+      const data = await this.pack(id), json = JSON.stringify(data), h = this.sig(json), m = this.meta(id);
+      if (!force && m.hash === h) return;
+      const res = await fetch(new URL('social/api/gamesave', SanjServer.base), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: id, data }) });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok) { this.meta(id, { updated: j.updated, hash: h }); this.status(id, '☁ Saved to your account'); } else this.status(id, '⚠ ' + (j.error || 'Couldn’t save'));
+    } catch (e) { this.status(id, '⚠ Couldn’t save: ' + e.message); }
+  },
+  async restore(id) {
+    if (!this.on()) return;
+    const res = await fetch(new URL('social/api/gamesave?g=' + encodeURIComponent(id), SanjServer.base), { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) return; const j = await res.json(); if (!j.data) return;
+    const m = this.meta(id); if ((m.updated || 0) >= j.updated) return;
+    const r = this.reg(id), keys = new Set(r.keys);
+    for (const [k, v] of Object.entries(j.data.ls || {})) { try { localStorage.setItem(k, v); } catch {} keys.add(k); }
+    for (const [n, dump] of Object.entries(j.data.idb || {})) { try { await this.loadDb(n, dump); if (!(n in r.dbs)) r.dbs[n] = n === '/idbfs' ? [...new Set(Object.values(dump.stores).flatMap(s => s.entries.map(e => this.keyStr(this.dec(e[0])).split('/').slice(0, 3).join('/'))))] : null; } catch (e) { console.warn('game save: restore', n, e.message); } }
+    r.keys = [...keys]; this.reg(id, r);
+    this.meta(id, { updated: j.updated, hash: '' });
+    return true;
+  },
+  status(id, text) { for (const w of WM.windowsOf(id)) { const b = w.body && w.body.querySelector('[data-act="gsave"]'); if (b) b.title = text + ' — click to save now'; } },
+  /** wrap a Seraph game's launch: restore first, then watch it */
+  wrap(win, id, launch) {
+    if (!this.on()) return launch([]);
+    const extra = [{ act: 'gsave', icon: 'cloud', title: 'Your progress is saved to your SanjivramOS account — click to save now', run: () => { this.upload(id, true); Toast.show('Saving to your account…'); } }];
+    const go = async () => {
+      let restored = false; try { restored = await Promise.race([this.restore(id), new Promise(r => setTimeout(r, 5000))]); } catch {}
+      await this.begin(id);
+      launch(extra);
+      if (restored) Toast.show('☁ Loaded your saved progress');
+      const iv = setInterval(() => this.upload(id), 45000);
+      const prev = win.onClose; win.onClose = () => { clearInterval(iv); try { prev && prev(); } catch {} this.upload(id).finally(() => this.open.delete(id)); };
+    };
+    go();
+  },
+};
+addEventListener('pagehide', () => { for (const id of GameSaves.open.keys()) GameSaves.upload(id); });
+window.GameSaves = GameSaves;
 const SeraphGames = {
   data: Object.assign({ games: [], at: 0 }, Store.get('seraph.games', null) || {}),
   _ids: new Set(), _busy: null,
@@ -21930,7 +22071,7 @@ const SeraphGames = {
         id, name, icon: g.thumb ? new URL(g.thumb, base).href : 'emoji:🎮', color: 'linear-gradient(135deg,#d8b4fe,#7c3aed)',
         width: 1100, height: 700, minWidth: 320, keywords: `seraph game games ${g.name} ${g.genre}`.toLowerCase(), aliases: [g.name.toLowerCase()],
         findExisting() { return WM.windowsOf(id)[0] || null; },
-        launch(win, args) { launchWebApp(win, args, { home: url, label: `${name} — Seraph`, local: SeraphGames.local() }); }
+        launch(win, args) { GameSaves.wrap(win, id, extra => launchWebApp(win, args, { home: url, label: `${name} — Seraph`, local: SeraphGames.local(), extra })); }
       });
       BUILTIN_META[id] = { cat: 'Seraph Games', desc: `${name} — a ${g.genre ? g.genre + ' ' : ''}game from Seraph${this.local() ? ', played from your own server' : ''}.` };
     }
@@ -21962,6 +22103,62 @@ Social.init();
    The lock screen signs in with your Messages account (password checked by the server). Everything SanjivramOS keeps in
    this browser (settings, layout, dock, desktop icons, notes, apps…, the localStorage "webos." keys) is saved to the account
    and loaded on any device you sign in on. "Use without an account" keeps the old local-only behaviour. */
+/** "Forgot password?": ask → the owner approves it in Messages → you pick a new password on this device.
+    The secret token for the request stays on this device (localStorage), so only you can finish it. */
+const PwReset = {
+  KEY: 'sj.pwreset',
+  saved() { try { return JSON.parse(localStorage.getItem(this.KEY)); } catch { return null; } },
+  save(v) { try { v ? localStorage.setItem(this.KEY, JSON.stringify(v)) : localStorage.removeItem(this.KEY); } catch {} },
+  async api(path, body) { const r = await fetch(new URL('social/api/' + path, SanjServer.base || location.href), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || 'Something went wrong (' + r.status + ')'); e.status = r.status; throw e; } return j; },
+  open(username) {
+    this.close();
+    const el = this.el = document.createElement('div'); el.className = 'pwr'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Forgot password');
+    el.innerHTML = '<div class="pwr-card"><button class="pwr-x" aria-label="Close">✕</button><div class="pwr-body"></div></div>';
+    el.querySelector('.pwr-x').onclick = () => this.close();
+    el.addEventListener('mousedown', e => { if (e.target === el) this.close(); });
+    document.body.appendChild(el);
+    const s = this.saved(); s ? this.wait(s) : this.ask(username);
+  },
+  close() { clearTimeout(this.t); if (this.el) this.el.remove(); this.el = null; },
+  body(html) { const b = this.el && this.el.querySelector('.pwr-body'); if (b) b.innerHTML = html; return b; },
+  ask(username = '', err = '') {
+    const b = this.body(`<div class="pwr-ic">🔑</div><h2>Forgot your password?</h2>
+      <p>Ask the owner, <b>Sanjivram</b>, to let you reset it. They get a message, and once they approve, you can choose a new password right here.</p>
+      <form><input class="pwr-in" name="u" placeholder="Your username" maxlength="24" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(username)}" required>
+      <textarea class="pwr-in" name="n" rows="2" maxlength="300" placeholder="Anything that shows it’s really you (optional)"></textarea>
+      <div class="pwr-err">${esc(err)}</div><button class="pwr-btn">Ask the owner</button></form>`);
+    if (!b) return; const f = b.querySelector('form'); (username ? f.n : f.u).focus();
+    f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('.pwr-btn'); btn.disabled = true;
+      try { const j = await this.api('forgot', { username: f.u.value.trim(), note: f.n.value.trim() }); const s = { token: j.token, username: j.username, at: Date.now() }; this.save(s); this.wait(s); }
+      catch (e2) { f.querySelector('.pwr-err').textContent = e2.status === 404 && /Not found|^Something/.test(e2.message) ? 'Run sanjivramos restart in Termux to turn this on.' : e2.message; btn.disabled = false; } };
+  },
+  async wait(s) {
+    clearTimeout(this.t); if (!this.el) return;
+    let st; try { st = await this.api('forgot/status', { token: s.token }); } catch (e) { if (e.status === 404) { this.save(null); return this.ask(s.username, 'That request is gone — send a new one.'); } st = { status: 'pending' }; }
+    if (!this.el) return;
+    if (st.status === 'approved') return this.newPw(s);
+    if (st.status === 'pending') {
+      const b = this.body(`<div class="pwr-ic pwr-pulse">⏳</div><h2>Waiting for the owner</h2><p>Your request to reset <b>@${esc(s.username)}</b> was sent to Sanjivram. Keep this open, or come back later — it stays on this device.</p><button class="pwr-btn sec" data-a="cancel">Cancel request</button>`);
+      b.querySelector('[data-a=cancel]').onclick = () => { this.save(null); this.ask(s.username); };
+      this.t = setTimeout(() => this.wait(s), 4000); return;
+    }
+    this.save(null);
+    const why = { denied: 'The owner said no to this reset.', expired: 'The approval expired (24 hours). Ask again.', replaced: 'A newer request replaced this one.', used: 'This reset was already used.' }[st.status] || 'This request can’t be used.';
+    const b = this.body(`<div class="pwr-ic">🚫</div><h2>Not this time</h2><p>${esc(why)}</p><button class="pwr-btn" data-a="again">Ask again</button>`);
+    b.querySelector('[data-a=again]').onclick = () => this.ask(s.username);
+  },
+  newPw(s, err = '') {
+    const b = this.body(`<div class="pwr-ic">✅</div><h2>Approved!</h2><p>Choose a new password for <b>@${esc(s.username)}</b>.</p>
+      <form><input class="pwr-in" name="a" type="password" placeholder="New password (6+ characters)" minlength="6" autocomplete="new-password" required>
+      <input class="pwr-in" name="b" type="password" placeholder="Type it again" minlength="6" autocomplete="new-password" required>
+      <div class="pwr-err">${esc(err)}</div><button class="pwr-btn">Set password and sign in</button></form>`);
+    const f = b.querySelector('form'); f.a.focus();
+    f.onsubmit = async e => { e.preventDefault(); if (f.a.value !== f.b.value) return this.newPw(s, 'Those don’t match.'); const btn = f.querySelector('.pwr-btn'); btn.disabled = true;
+      try { await this.api('forgot/reset', { token: s.token, password: f.a.value }); this.save(null); this.body('<div class="pwr-ic">🎉</div><h2>Password changed</h2><p>Signing you in…</p>'); setTimeout(() => location.reload(), 900); }
+      catch (e2) { this.newPw(s, e2.message); } };
+  },
+};
+window.PwReset = PwReset;
 const Account = {
   META: 'sj.acct',     // device-only: { user, updated } — not synced
   meta() { try { return JSON.parse(localStorage.getItem(this.META)) || {}; } catch { return {}; } },
@@ -22051,6 +22248,7 @@ const Account = {
       Session.syncUser(); Session.login(true);
     });
     $('#la-mode').onclick = () => { this.creating = !this.creating; this.renderSignIn(); };
+    $('#la-forgot').onclick = () => PwReset.open($('#la-user').value.trim());
     $('#la-local').onclick = () => { Settings.set('localOnly', true); $('#lock-acct').hidden = true; Session.login(); };
     const lp = $('#lp-in');
     lp.addEventListener('keydown', async e => {
