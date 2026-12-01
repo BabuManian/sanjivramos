@@ -133,3 +133,16 @@ export async function aiApi(req, res, url) {
   }
   send(res, 404, { error: 'Not found' });
 }
+
+/** For server code (Deep Cut's daily round): one answer from the first configured provider (OpenAI first), or null if none. */
+export async function anyProviderText(prompt, system, { max_tokens = 9000 } = {}) {
+  const order = ['openai', 'openrouter', 'groq', ...Object.keys(conf.providers)];
+  const pv = order.map(provider).find(Boolean); if (!pv) return null;
+  const model = pv.id === 'openai' ? 'gpt-4o-mini' : ((await models(pv)).find(m => m.free) || {}).id;
+  if (!model) return null;
+  const r = await fetch(pv.base + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(180000),
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pv.key },
+    body: JSON.stringify({ model, max_tokens, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }) });
+  if (!r.ok) throw new Error(`${pv.name} said ${r.status}`);
+  const j = await r.json(); return { text: ((j.choices || [])[0] || {}).message?.content || '', name: pv.id === 'openai' ? 'ChatGPT' : pv.name };
+}
