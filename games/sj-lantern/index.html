@@ -103,6 +103,7 @@ h2{margin:0 0 8px;font:700 22px Georgia,serif;color:#fde68a}
 <div class="panel" id="craft" hidden><div class="card"><h2>🛠 Workbench</h2><p class="sub" style="margin:0 0 10px">Drop anything into the grinder hopper on the end of the bench (X): junk turns into scrap, logs, stone, food and batteries go into the camp stock.</p><div class="recipes" id="recipes"></div><h2 style="margin-top:14px">⚙️ Grinder</h2><p class="sub" id="grindInfo" style="margin:0 0 10px"></p><div class="recipes" id="grecipes"></div><h2 style="margin-top:14px">🏗 Build &amp; place</h2><p class="sub" style="margin:0 0 10px">What you build here goes on your <b>🔨 Build</b> hotbar slot. Hold it, aim where you want it (green = OK) and click. <b>R</b> turns it, <b>B</b> picks the next thing, and with 🔨 in your hand <b>E</b> picks a placed thing back up.</p><div class="recipes" id="brecipes"></div><div class="btns"><button class="btn" data-close>Close (C)</button></div></div></div>
 <div class="panel" id="sackp" hidden><div class="card"><h2 id="sackTitle">🎒 Sack</h2><div class="cap"><i id="sackCap"></i></div><div class="slots" id="slots"></div><div id="sackInfo" style="min-height:20px;opacity:.85"></div><div class="btns"><button class="btn" id="sDrop">Drop</button><button class="btn" id="sEat">Eat</button><button class="btn" id="sDropAll">Drop everything</button><button class="btn" data-close>Close (Tab)</button></div><p style="opacity:.65;font-size:13px">Unload logs, stone, food and batteries at the <b>camp pile</b>. Junk (bolts, pipes, tires, radios) goes in the <b>grinder on the workbench</b>.</p></div></div>
 <div class="panel" id="store" hidden><div class="card"><h2 id="storeTitle">🧰 Chest</h2><p class="sub" style="margin:0 0 6px">Tap a thing to move it between the chest and your sack.</p><h3 style="margin:6px 0 0">📦 In here</h3><div class="slots" id="storeSlots"></div><h3 style="margin:6px 0 0">🎒 Your sack</h3><div class="slots" id="storeSack"></div><div class="btns"><button class="btn" id="stIn">Put everything in</button><button class="btn" id="stOut">Take everything</button><button class="btn" id="stPick">Pick it up</button><button class="btn" data-close>Close (E)</button></div></div></div>
+<div class="panel" id="ops" hidden><div class="card"><h2>🛡 Ops</h2><p class="sub" style="margin:0 0 10px">Ops can use mod commands like <b>summon</b> and can add or remove other ops. Changes are sent to everyone in your world.</p><h3 style="margin:6px 0 4px">👥 Players in your world</h3><div class="oplist" id="opPlayers"></div><h3 style="margin:12px 0 4px">🛡 Current ops</h3><div class="oplist" id="opList"></div><h3 style="margin:12px 0 4px">➕ Add by username</h3><form id="opForm" class="oprow" autocomplete="off"><input id="opName" maxlength="40" placeholder="username" aria-label="Username to make op"><button class="btn" type="submit">Make op</button></form><p class="sub" id="opMsg" style="margin:6px 0 0;min-height:1em"></p><div class="btns"><button class="btn" data-close>Close (Esc)</button></div></div></div>
 <div class="panel" id="journal" hidden><div class="card"><div class="tabs"><button data-t="pages" class="on">📖 Journal</button><button data-t="map">🗺 Map</button><button data-t="goals">⭐ Goals</button></div><div id="jbody"></div><div class="btns"><button class="btn" data-close>Close (Tab)</button></div></div></div>
 <div class="panel" id="reader" hidden><div class="card" style="max-width:560px"><div class="page" id="ptext"></div><div class="btns"><button class="btn pri" data-close>Close</button></div></div></div>
 <div class="panel" id="over" hidden><div class="card" style="text-align:center"><div id="story"></div><div class="btns" style="justify-content:center" id="overBtns"></div></div></div>
@@ -1613,10 +1614,10 @@ function renderGrinder() {
 }
 
 /* =================== PANELS =================== */
-function openPanel(id) { closePanels(); $(id).hidden = false; paused = true; if (document.pointerLockElement) document.exitPointerLock(); if (id === 'craft') { renderCraft(); renderGrinder(); } if (id === 'sackp') { sackSel = -1; renderSack(); } if (id === 'grinder') renderGrinder(); if (id === 'journal') renderJournal('pages'); if (id === 'store') renderStore(); }
-function closePanels() { for (const id of ['craft', 'journal', 'reader', 'pause', 'over', 'sackp', 'store']) $(id).hidden = true; paused = false; last = performance.now(); }
+function openPanel(id) { closePanels(); $(id).hidden = false; paused = true; if (document.pointerLockElement) document.exitPointerLock(); if (id === 'craft') { renderCraft(); renderGrinder(); } if (id === 'sackp') { sackSel = -1; renderSack(); } if (id === 'grinder') renderGrinder(); if (id === 'journal') renderJournal('pages'); if (id === 'store') renderStore(); if (id === 'ops') renderOps(); }
+function closePanels() { for (const id of ['craft', 'journal', 'reader', 'pause', 'over', 'sackp', 'store', 'ops']) $(id).hidden = true; paused = false; last = performance.now(); }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closePanels);
-addEventListener('keydown', e => { if (!running) return; const open = ['craft', 'journal', 'reader', 'pause', 'sackp', 'store'].find(id => !$(id).hidden); if (!open) return; if (e.code === 'Escape' || (open === 'store' && e.code === 'KeyE') || (open === 'craft' && e.code === 'KeyC') || (open === 'journal' && e.code === 'KeyM') || (open === 'sackp' && (e.code === 'Tab' || e.code === 'KeyI')) || (open === 'reader' && (e.code === 'KeyE' || e.code === 'Enter'))) { e.preventDefault(); closePanels(); IN.endFrame(); } });
+addEventListener('keydown', e => { if (!running) return; const open = ['craft', 'journal', 'reader', 'pause', 'sackp', 'store', 'ops'].find(id => !$(id).hidden); if (!open) return; if (e.code === 'Escape' || (open === 'store' && e.code === 'KeyE') || (open === 'craft' && e.code === 'KeyC') || (open === 'journal' && e.code === 'KeyM') || (open === 'sackp' && (e.code === 'Tab' || e.code === 'KeyI')) || (open === 'reader' && (e.code === 'KeyE' || e.code === 'Enter'))) { e.preventDefault(); closePanels(); IN.endFrame(); } });
 function renderCraft() {
   $('recipes').innerHTML = RECIPES.map((r, i) => { const have = (r.tool && S.tools[r.id]) || (r.once && S.tools[r.id]), can = !have && Object.entries(r.cost).every(([k, v]) => (S.inv[k] || 0) >= v); return `<button class="rec${have ? ' done' : can ? '' : ' no'}" data-i="${i}" ${have ? 'disabled' : ''}><b>${r.name}${have ? ' ✓' : ''}</b><small>${r.desc}</small><span class="cost">${Object.entries(r.cost).map(([k, v]) => `${ICON[k] || k} ${S.inv[k] || 0}/${v}`).join(' · ')}</span></button>`; }).join('');
   $('recipes').querySelectorAll('[data-i]').forEach(b => b.onclick = () => craft(RECIPES[+b.dataset.i]));
@@ -1834,15 +1835,19 @@ function netTick(now) {
 }
 /* =================== CHAT + MODS (summon) =================== */
 // Enter or T opens chat. Players with mods (MODS below, by SanjivramOS username) can type "summon <thing> [count]".
-const MODS = ['y8tireu'];
+const MODS = ['y8tireu'];   // owners: always ops, can't be removed
+const OPKEY = 'sj-lantern-ops';
+let OPS = []; try { OPS = (JSON.parse(localStorage.getItem(OPKEY)) || []).filter(u => typeof u === 'string').slice(0, 50); } catch {}
+const saveOps = () => { try { localStorage.setItem(OPKEY, JSON.stringify(OPS)); } catch {} };
 const CHAT = { me: null, open: false };
 fetch('/social/api/me', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.me) CHAT.me = j.me; }).catch(() => {});
 const myUser = () => (F && F.net && F.net.me) || CHAT.me || null;
 const normU = s => String(s || '').trim().replace(/^@/, '').toLowerCase();
-const isMod = u => !!u && MODS.includes(normU(u.username));
+const isOpName = n => MODS.includes(normU(n)) || OPS.includes(normU(n));
+const isMod = u => !!u && isOpName(u.username);
 const myName = () => { const u = myUser(); return (u && (u.display || u.username)) || 'You'; };
 const chatBox = document.createElement('div'); chatBox.id = 'chatbox';
-chatBox.innerHTML = '<div id="chatlines"></div><form id="chatform" hidden autocomplete="off"><input id="chatin" maxlength="200" placeholder="Say something… (mods: summon wolf 3 · summon list)" aria-label="Chat"></form>';
+chatBox.innerHTML = '<div id="chatlines"></div><form id="chatform" hidden autocomplete="off"><input id="chatin" maxlength="200" placeholder="Say something… (mods: summon wolf 3 · summon list · addop)" aria-label="Chat"></form>';
 document.body.appendChild(chatBox);
 const chatBtn = document.createElement('button'); chatBtn.id = 'chatbtn'; chatBtn.textContent = '💬'; chatBtn.title = 'Chat (Enter)'; document.body.appendChild(chatBtn);
 const cs = document.createElement('style');
@@ -1881,19 +1886,69 @@ $('chatform').onsubmit = e => {
   e.preventDefault(); const t = $('chatin').value.trim(); closeChat(); if (!t) return;
   const cmd = t.replace(/^\//, '');
   if (/^summon\b/i.test(cmd)) return summonCmd(cmd.slice(6).trim());
-  if (/^(help|mods)$/i.test(cmd)) return chatLine('', isMod(myUser()) ? 'Mod commands: summon <thing> [count] · summon list' : 'Just type to chat with everyone in your world.', 'sys');
+  if (/^(addop|op|ops)\b/i.test(cmd)) return addopCmd(cmd.replace(/^\S+\s*/, ''));
+  if (/^deop\b/i.test(cmd)) return deopCmd(cmd.slice(4).trim());
+  if (/^(help|mods)$/i.test(cmd)) return chatLine('', isMod(myUser()) ? 'Mod commands: summon <thing> [count] · summon list · addop (opens the ops menu) · addop <name> · deop <name>' : 'Just type to chat with everyone in your world.', 'sys');
   const u = myUser(), mod = isMod(u);
   chatLine(myName() + (mod ? ' 🛡' : ''), t, mod ? 'mod' : '');
   if (F) F.shout({ lw: 'chat', t: t.slice(0, 200) });
 };
 function chatHook() {
   if (!F || CHAT.hooked) return; CHAT.hooked = true;
+  F.on('join', () => { if (isMod(myUser()) && OPS.length) setTimeout(() => shareOps(), 800); });
+  F.on('room', () => { if (!$('ops').hidden) renderOps(); });
   F.on('shout', (d, from, who) => {
     if (!d || !who) return;
     if (d.lw === 'chat') { const mod = isMod(who); chatLine((who.display || who.username || 'Player') + (mod ? ' 🛡' : ''), String(d.t || '').slice(0, 200), mod ? 'mod' : ''); }
+    else if (d.lw === 'ops' && isMod(who) && Array.isArray(d.list)) {
+      const before = OPS.join(','); OPS = [...new Set(d.list.map(normU).filter(u => u && u.length <= 40 && !MODS.includes(u)))].slice(0, 50); saveOps();
+      if (d.note) chatLine('', '🛡 ' + String(d.note).slice(0, 120), 'sys');
+      if (before !== OPS.join(',') && !$('ops').hidden) renderOps();
+    }
     else if (d.lw === 'summon' && isMod(who)) chatLine('', `🛡 ${who.display || who.username} summoned ${String(d.what || '').slice(0, 80)}`, 'sys');
   });
 }
+/* ---- ops menu: "addop" ---- */
+const os2 = document.createElement('style');
+os2.textContent = `.oplist{display:flex;flex-direction:column;gap:6px;max-height:30vh;overflow:auto}
+.oprow{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border-radius:10px;padding:6px 8px}
+.oprow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.oprow small{opacity:.6;margin-left:6px}
+.oprow .btn{padding:6px 12px;margin:0;flex:none}.oprow .btn.rm{background:#7f1d1d}
+#opName{flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.5);color:#fff;font:inherit}
+.opnone{opacity:.6;font-size:13px;padding:4px 2px}`;
+document.head.appendChild(os2);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function shareOps(note) { if (F) F.shout({ lw: 'ops', list: OPS, note }); }
+function setOp(name, on) {
+  const u = normU(name), me = myUser();
+  if (!isMod(me)) return '⛔ Only ops can change ops.';
+  if (!/^[a-z0-9_.-]{1,40}$/.test(u)) return '❓ That isn’t a valid username.';
+  if (MODS.includes(u)) return on ? `@${u} is an owner — always an op.` : `@${u} is an owner and can’t be removed.`;
+  if (on === OPS.includes(u)) return on ? `@${u} is already an op.` : `@${u} isn’t an op.`;
+  if (on) OPS.push(u); else OPS = OPS.filter(x => x !== u);
+  saveOps(); const note = `${myName()} ${on ? 'made' : 'removed'} @${u} ${on ? 'an op' : 'as op'}`;
+  chatLine('', '🛡 ' + note, 'sys'); shareOps(note); sfx('power');
+  if (!$('ops').hidden) renderOps(); return '';
+}
+function renderOps(msg) {
+  const meU = normU((myUser() || {}).username);
+  let ppl = []; try { ppl = F ? F.players() : []; } catch {}
+  ppl = ppl.filter(p => p && p.username && normU(p.username) !== meU);
+  $('opPlayers').innerHTML = ppl.length ? ppl.map(p => { const u = normU(p.username), own = MODS.includes(u), op = own || OPS.includes(u); return `<div class="oprow"><span>${esc(p.display || u)}<small>@${esc(u)}</small></span>${own ? '<small>owner</small>' : `<button class="btn${op ? ' rm' : ''}" data-u="${esc(u)}" data-on="${op ? 0 : 1}">${op ? 'Remove op' : 'Make op'}</button>`}</div>`; }).join('')
+    : `<div class="opnone">${F ? 'Nobody else is here right now.' : 'You’re playing alone — invite friends with “Play with friends”, or add someone by username below.'}</div>`;
+  $('opList').innerHTML = [...MODS.map(u => `<div class="oprow"><span>👑 @${esc(u)}${u === meU ? ' <small>you</small>' : ''}</span><small>owner</small></div>`),
+    ...OPS.map(u => `<div class="oprow"><span>🛡 @${esc(u)}${u === meU ? ' <small>you</small>' : ''}</span><button class="btn rm" data-u="${esc(u)}" data-on="0">Remove</button></div>`)].join('');
+  document.querySelectorAll('#ops [data-u]').forEach(b => b.onclick = () => { const r = setOp(b.dataset.u, b.dataset.on === '1'); if (r) $('opMsg').textContent = r; });
+  $('opMsg').textContent = msg || '';
+}
+$('opForm').onsubmit = e => { e.preventDefault(); const r = setOp($('opName').value, true); $('opMsg').textContent = r || '✅ Added.'; if (!r) $('opName').value = ''; };
+$('opName').addEventListener('keydown', e => e.stopPropagation());
+function addopCmd(arg) {
+  if (!isMod(myUser())) { chatLine('', myUser() ? '⛔ Only ops can use addop.' : '⛔ Sign in to your SanjivramOS account to use mod commands.', 'sys'); return; }
+  if (arg) { const r = setOp(arg, true); if (r) chatLine('', r, 'sys'); return; }
+  openPanel('ops');
+}
+function deopCmd(arg) { if (!arg) return addopCmd(''); const r = setOp(arg, false); if (r) chatLine('', r, 'sys'); }
 const SUMMON_MOBS = { wolf: 'wolf', wolves: 'wolf', alpha: 'alpha', bear: 'bear', gloam: 'gloam', shadow: 'gloam', enemy: 'gloam', monster: 'gloam', raider: 'raider', raiders: 'raider', hood: 'raider', ashhood: 'raider', warden: 'warden', palewarden: 'warden' };
 function findThing(q) {
   const k = q.toLowerCase().replace(/[\s_-]+/g, '');
@@ -1950,7 +2005,7 @@ function summonCmd(arg) {
   if (F) F.shout({ lw: 'summon', what });
 }
 setInterval(() => chatBtn.classList.toggle('on', running && !!IN.touch), 1000);
-window.__lanternApi = { summonCmd, openChat, chatLine, isMod, CHAT,  BUILDS, BUILD_R, PROC, OILS, placeBuild, ghostSpot, nextBuild, pickBuild, openStore, loadProc, updBuilds, eat, useHeal, drawMini, lightAt, decor, get mapBase() { return mapBase; }, sharedOf, diffShared, applyDiff, worldVisuals, onWorld, NET, quickDrop, feed, feedAll, ITEMS, openPanel, get sack() { return S.sack; }, get raiders() { return raiders; }, maybeRaid, rollWeather, FARMSPOTS, useRod, landFish, placeTrap, updTraps, inLake, LAKE, fireR, rayTarget, aim: () => { const f = aimDir(); return { eye: aimEye || [P.x - f[0] * camDist, P.y + 1.9 - f[1] * camDist, P.z - f[2] * camDist], f }; }, collectAround, get animals() { return animals; }, spawnWildlife, fire, reload, WEAP, CHESTS, openChest, hurtAnimal, AN, DENS, get arrows() { return arrows; }, hotbar, GRINDER, BEDSPOTS, nightLen, save, startGame, attack, usable, craft, RECIPES, LM, SPOTS, trees, rocks, PAGES, STONES, groundH, lightAt, placeStones, eat, placePost, closePanels, get P() { return P; }, get S() { return S; }, IN, setCam: (y, p) => { camYaw = y; camPitch = p; } };
+window.__lanternApi = { summonCmd, addopCmd, deopCmd, setOp, get OPS() { return OPS; }, openChat, chatLine, isMod, CHAT,  BUILDS, BUILD_R, PROC, OILS, placeBuild, ghostSpot, nextBuild, pickBuild, openStore, loadProc, updBuilds, eat, useHeal, drawMini, lightAt, decor, get mapBase() { return mapBase; }, sharedOf, diffShared, applyDiff, worldVisuals, onWorld, NET, quickDrop, feed, feedAll, ITEMS, openPanel, get sack() { return S.sack; }, get raiders() { return raiders; }, maybeRaid, rollWeather, FARMSPOTS, useRod, landFish, placeTrap, updTraps, inLake, LAKE, fireR, rayTarget, aim: () => { const f = aimDir(); return { eye: aimEye || [P.x - f[0] * camDist, P.y + 1.9 - f[1] * camDist, P.z - f[2] * camDist], f }; }, collectAround, get animals() { return animals; }, spawnWildlife, fire, reload, WEAP, CHESTS, openChest, hurtAnimal, AN, DENS, get arrows() { return arrows; }, hotbar, GRINDER, BEDSPOTS, nightLen, save, startGame, attack, usable, craft, RECIPES, LM, SPOTS, trees, rocks, PAGES, STONES, groundH, lightAt, placeStones, eat, placePost, closePanels, get P() { return P; }, get S() { return S; }, IN, setCam: (y, p) => { camYaw = y; camPitch = p; } };
 })();
 </script>
 <script>window.GL3D && (GL3D.fullscreenButton(), GL3D.viewButton());</script>
