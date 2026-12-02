@@ -97,7 +97,7 @@ h2{margin:0 0 8px;font:700 22px Georgia,serif;color:#fde68a}
     <div class="btns"><button class="btn pri" id="bStory">▶ New story</button><button class="btn" id="bCont" hidden>⏵ Continue</button><button class="btn" id="bEndless">♾ Endless nights</button><button class="btn" id="bOnline">🌐 Play with friends</button></div>
     <div class="btns"><button class="btn" id="bKeys">⌨ Controls</button><button class="btn" id="bView">👁 View: third person</button><button class="btn" id="bLook">🧍 Edit my character</button><button class="btn" id="bQual">⚙️ Graphics: Auto</button></div>
   </div><div style="text-align:center"><canvas id="me" width="300" height="400"></canvas><div style="font-size:12px;opacity:.7;margin-top:4px">This is you — change it in Character Creator</div></div></div>
-  <div id="keys" hidden style="margin-top:12px"><div class="keys"><div><b>WASD</b> move</div><div><b>Shift</b> run</div><div><b>X</b> drop (into the grinder at the bench)</div><div><b>V</b> first person / third person</div><div><b>Mouse</b> look (click to lock)</div><div><b>Space</b> jump</div><div><b>Click / J</b> hit · chop · mine</div><div><b>E</b> use · pick up · add wood</div><div><b>Q</b> eat</div><div><b>F</b> flashlight</div><div><b>L</b> lantern</div><div><b>C</b> craft (at the workbench)</div><div><b>G</b> place a light post</div><div><b>B</b> next thing to build</div><div><b>R</b> turn it (holding 🔨)</div><div><b>1–0</b> hotbar</div><div><b>Right-click</b> aim</div><div><b>R</b> reload</div><div><b>Click / J</b> use the held item</div><div><b>Tab</b> open the sack</div><div><b>M</b> journal &amp; map</div><div><b>Esc</b> pause</div></div><p style="opacity:.7;font-size:13px">Phone: left side of the screen = walk, right side = look, buttons on the right. A game controller works too.</p></div>
+  <div id="keys" hidden style="margin-top:12px"><div class="keys"><div><b>WASD</b> move</div><div><b>Shift</b> run</div><div><b>X</b> drop (into the grinder at the bench)</div><div><b>V</b> first person / third person</div><div><b>Mouse</b> look (click to lock)</div><div><b>Space</b> jump</div><div><b>Click / J</b> hit · chop · mine</div><div><b>E</b> use · pick up · add wood</div><div><b>Q</b> eat</div><div><b>F</b> flashlight</div><div><b>L</b> lantern</div><div><b>C</b> craft (at the workbench)</div><div><b>G</b> place a light post</div><div><b>B</b> next thing to build</div><div><b>R</b> turn it (holding 🔨)</div><div><b>1–0</b> hotbar</div><div><b>Right-click</b> aim</div><div><b>R</b> reload</div><div><b>Click / J</b> use the held item</div><div><b>Tab</b> open the sack</div><div><b>M</b> journal &amp; map</div><div><b>Enter / T</b> chat</div><div><b>Esc</b> pause</div></div><p style="opacity:.7;font-size:13px">Phone: left side of the screen = walk, right side = look, buttons on the right. A game controller works too.</p></div>
 </div></div>
 <div class="panel" id="pause" hidden><div class="card" style="max-width:420px;text-align:center"><h2>Paused</h2><div class="btns" style="justify-content:center"><button class="btn pri" id="bResume">Resume</button><button class="btn" id="bSave">Save &amp; quit</button></div></div></div>
 <div class="panel" id="craft" hidden><div class="card"><h2>🛠 Workbench</h2><p class="sub" style="margin:0 0 10px">Drop anything into the grinder hopper on the end of the bench (X): junk turns into scrap, logs, stone, food and batteries go into the camp stock.</p><div class="recipes" id="recipes"></div><h2 style="margin-top:14px">⚙️ Grinder</h2><p class="sub" id="grindInfo" style="margin:0 0 10px"></p><div class="recipes" id="grecipes"></div><h2 style="margin-top:14px">🏗 Build &amp; place</h2><p class="sub" style="margin:0 0 10px">What you build here goes on your <b>🔨 Build</b> hotbar slot. Hold it, aim where you want it (green = OK) and click. <b>R</b> turns it, <b>B</b> picks the next thing, and with 🔨 in your hand <b>E</b> picks a placed thing back up.</p><div class="recipes" id="brecipes"></div><div class="btns"><button class="btn" data-close>Close (C)</button></div></div></div>
@@ -1030,7 +1030,7 @@ function updEnemies(dt) {
     if (e.stun > 0) { e.stun -= dt; e.x += e.vx * dt * 2; e.z += e.vz * dt * 2; e.vx *= 0.9; e.vz *= 0.9; continue; }
     const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1;
     // daylight burns the ones outside; light keeps them out
-    if (!night && !e.cave) { e.burn += dt; if (e.burn > 1.5) e.hp = 0; continue; }
+    if (!night && !e.cave && !e.sum) { e.burn += dt; if (e.burn > 1.5) e.hp = 0; continue; }
     let mx = dx / d, mz = dz / d;
     const nx = e.x + mx * 1.5, nz = e.z + mz * 1.5, L = lightAt(nx, nz);
     if (L >= 0.95) { // circle the light instead of entering
@@ -1062,7 +1062,7 @@ function die() {
 }
 // the Pale Warden: every 5th night and on the Long Night. Shine your flashlight on it (or hit it) until it leaves.
 function updWarden(dt) {
-  if (!S.isNight) { if (warden) { warden = null; } return; }
+  if (!S.isNight && !(warden && warden.sum)) { if (warden) { warden = null; } return; }
   if (!warden && (S.night % 5 === 0 || S.finalNight) && S.t > 20 && S.wardenGone < S.night + (S.finalNight ? 1 : 0)) {
     const a = Math.random() * 6.283; warden = { x: P.x + Math.cos(a) * 30, z: P.z + Math.sin(a) * 30, y: 0, hp: 100 + S.night * 10, fear: 0, t: 0 };
     log('🕯 A cold blue light moves between the trees…'); G3.tone(70, 1.5, 'sine', 0.08, 50);
@@ -1071,7 +1071,7 @@ function updWarden(dt) {
   const w = warden, dx = P.x - w.x, dz = P.z - w.z, d = Math.hypot(dx, dz) || 1; w.t += dt;
   if (S.flashOn && S.flash > 0 && d < 22) { const f = dirOf(camYaw, camPitch), dot = (-dx * f[0] + -dz * f[2]) / d; if (dot > 0.9) w.fear += dt * 0.35; }
   if (w.hp <= 0) w.fear = 9;
-  if (w.fear >= 1.5) { w.x -= dx / d * 9 * dt; w.z -= dz / d * 9 * dt; if (d > 40) { S.wardenGone = S.night + (S.finalNight ? 1 : 0); warden = null; log('🕯 The Pale Warden turns away.'); kit && kit.unlock('warden'); sfx('win'); } return; }
+  if (w.fear >= 1.5) { w.x -= dx / d * 9 * dt; w.z -= dz / d * 9 * dt; if (d > 40) { if (!w.sum) S.wardenGone = S.night + (S.finalNight ? 1 : 0); warden = null; log('🕯 The Pale Warden turns away.'); kit && kit.unlock('warden'); sfx('win'); } return; }
   // it drinks light: drains the campfire when close to camp, and hunts you
   if (Math.hypot(w.x, w.z) < 20) S.fire = Math.max(0, S.fire - dt * 3);
   const sp = d > 6 ? 2.2 : 1.4; w.x += dx / d * sp * dt; w.z += dz / d * sp * dt; w.y = groundH(w.x, w.z); w.face = Math.atan2(-dx, -dz);
@@ -1811,7 +1811,7 @@ function onWorld(m, from) {
   if (w.over && !S.over) winGame();
 }
 function hookWorld() {
-  if (NET.hooked || !F) return; NET.hooked = true;
+  if (NET.hooked || !F) return; NET.hooked = true; chatHook();
   F.on('shout', (d, from) => { try { onWorld(d, from); } catch (e) { console.warn('world', e); } });
   F.on('join', () => { NET.lastW = 0; NET.lastFull = 0; });   // someone new: send the whole world right away
   if (F.net && F.net.on) F.net.on('host', () => { NET.sent = null; NET.lastFull = 0; NET.hw = null; });   // host moved: start fresh
@@ -1832,7 +1832,125 @@ function netTick(now) {
   const d = diffShared(sharedOf(S), NET.base); if (!d) return;
   const q = ++NET.seq; F.shout({ lw: 'd', d, q }); applyDiff(NET.base, d); NET.pend.push({ q, d });
 }
-window.__lanternApi = { BUILDS, BUILD_R, PROC, OILS, placeBuild, ghostSpot, nextBuild, pickBuild, openStore, loadProc, updBuilds, eat, useHeal, drawMini, lightAt, decor, get mapBase() { return mapBase; }, sharedOf, diffShared, applyDiff, worldVisuals, onWorld, NET, quickDrop, feed, feedAll, ITEMS, openPanel, get sack() { return S.sack; }, get raiders() { return raiders; }, maybeRaid, rollWeather, FARMSPOTS, useRod, landFish, placeTrap, updTraps, inLake, LAKE, fireR, rayTarget, aim: () => { const f = aimDir(); return { eye: aimEye || [P.x - f[0] * camDist, P.y + 1.9 - f[1] * camDist, P.z - f[2] * camDist], f }; }, collectAround, get animals() { return animals; }, spawnWildlife, fire, reload, WEAP, CHESTS, openChest, hurtAnimal, AN, DENS, get arrows() { return arrows; }, hotbar, GRINDER, BEDSPOTS, nightLen, save, startGame, attack, usable, craft, RECIPES, LM, SPOTS, trees, rocks, PAGES, STONES, groundH, lightAt, placeStones, eat, placePost, closePanels, get P() { return P; }, get S() { return S; }, IN, setCam: (y, p) => { camYaw = y; camPitch = p; } };
+/* =================== CHAT + MODS (summon) =================== */
+// Enter or T opens chat. Players with mods (MODS below, by SanjivramOS username) can type "summon <thing> [count]".
+const MODS = ['y8tireu'];
+const CHAT = { me: null, open: false };
+fetch('/social/api/me', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.me) CHAT.me = j.me; }).catch(() => {});
+const myUser = () => (F && F.net && F.net.me) || CHAT.me || null;
+const normU = s => String(s || '').trim().replace(/^@/, '').toLowerCase();
+const isMod = u => !!u && MODS.includes(normU(u.username));
+const myName = () => { const u = myUser(); return (u && (u.display || u.username)) || 'You'; };
+const chatBox = document.createElement('div'); chatBox.id = 'chatbox';
+chatBox.innerHTML = '<div id="chatlines"></div><form id="chatform" hidden autocomplete="off"><input id="chatin" maxlength="200" placeholder="Say something… (mods: summon wolf 3 · summon list)" aria-label="Chat"></form>';
+document.body.appendChild(chatBox);
+const chatBtn = document.createElement('button'); chatBtn.id = 'chatbtn'; chatBtn.textContent = '💬'; chatBtn.title = 'Chat (Enter)'; document.body.appendChild(chatBtn);
+const cs = document.createElement('style');
+cs.textContent = `#chatbox{position:fixed;left:12px;bottom:190px;z-index:4;width:min(440px,calc(100vw - 24px));pointer-events:none;font:13px system-ui,sans-serif;color:#fff}
+#chatlines{display:flex;flex-direction:column;gap:3px;max-height:40vh;overflow:hidden;justify-content:flex-end}
+#chatlines div{background:rgba(0,0,0,.5);padding:4px 10px;border-radius:10px;width:fit-content;max-width:100%;overflow-wrap:anywhere;animation:fi .25s;transition:opacity .6s}
+#chatlines div.gone{opacity:0}#chatbox.open #chatlines div.gone{opacity:1}
+#chatlines .sys{color:#fcd34d}#chatlines .mod b{color:#f87171}
+#chatform{margin-top:6px;pointer-events:auto}#chatform[hidden]{display:none}
+#chatin{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.7);color:#fff;font:inherit;outline:none}
+#chatbtn{position:fixed;left:12px;top:150px;z-index:4;width:42px;height:42px;border-radius:50%;border:none;background:rgba(0,0,0,.45);color:#fff;font-size:20px;cursor:pointer;display:none}
+#chatbtn.on{display:block}`;
+document.head.appendChild(cs);
+function chatLine(name, text, cls) {
+  const d = document.createElement('div'); if (cls) d.className = cls;
+  if (name) { const b = document.createElement('b'); b.textContent = name + ': '; d.appendChild(b); }
+  d.appendChild(document.createTextNode(text)); $('chatlines').appendChild(d);
+  while ($('chatlines').children.length > 30) $('chatlines').firstChild.remove();
+  setTimeout(() => d.classList.add('gone'), 9000);
+}
+function openChat(prefill = '') {
+  if (!running || CHAT.open) return; CHAT.open = true; chatBox.classList.add('open'); $('chatform').hidden = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  const i = $('chatin'); i.value = prefill; setTimeout(() => i.focus(), 0);
+}
+function closeChat() { CHAT.open = false; chatBox.classList.remove('open'); $('chatform').hidden = true; $('chatin').blur(); last = performance.now(); }
+chatBtn.onclick = () => CHAT.open ? closeChat() : openChat();
+addEventListener('keydown', e => {
+  if (CHAT.open) { if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeChat(); } return; }
+  if (!running || paused || e.repeat || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+  if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); openChat(); }
+  else if (e.code === 'Slash') { e.preventDefault(); openChat('/'); }
+}, true);
+$('chatin').addEventListener('keydown', e => e.stopPropagation());
+$('chatform').onsubmit = e => {
+  e.preventDefault(); const t = $('chatin').value.trim(); closeChat(); if (!t) return;
+  const cmd = t.replace(/^\//, '');
+  if (/^summon\b/i.test(cmd)) return summonCmd(cmd.slice(6).trim());
+  if (/^(help|mods)$/i.test(cmd)) return chatLine('', isMod(myUser()) ? 'Mod commands: summon <thing> [count] · summon list' : 'Just type to chat with everyone in your world.', 'sys');
+  const u = myUser(), mod = isMod(u);
+  chatLine(myName() + (mod ? ' 🛡' : ''), t, mod ? 'mod' : '');
+  if (F) F.shout({ lw: 'chat', t: t.slice(0, 200) });
+};
+function chatHook() {
+  if (!F || CHAT.hooked) return; CHAT.hooked = true;
+  F.on('shout', (d, from, who) => {
+    if (!d || !who) return;
+    if (d.lw === 'chat') { const mod = isMod(who); chatLine((who.display || who.username || 'Player') + (mod ? ' 🛡' : ''), String(d.t || '').slice(0, 200), mod ? 'mod' : ''); }
+    else if (d.lw === 'summon' && isMod(who)) chatLine('', `🛡 ${who.display || who.username} summoned ${String(d.what || '').slice(0, 80)}`, 'sys');
+  });
+}
+const SUMMON_MOBS = { wolf: 'wolf', wolves: 'wolf', alpha: 'alpha', bear: 'bear', gloam: 'gloam', shadow: 'gloam', enemy: 'gloam', monster: 'gloam', raider: 'raider', raiders: 'raider', hood: 'raider', ashhood: 'raider', warden: 'warden', palewarden: 'warden' };
+function findThing(q) {
+  const k = q.toLowerCase().replace(/[\s_-]+/g, '');
+  if (SUMMON_MOBS[k]) return { mob: SUMMON_MOBS[k] };
+  const strip = s => s.toLowerCase().replace(/[\s_\-’']+/g, '');
+  for (const [id, it] of Object.entries(ITEMS)) if (strip(id) === k || strip(it.n) === k || (it.pile && strip(it.pile) === k) || it.i === q) return { item: id };
+  if (k === 'scrap') return { pile: 'scrap' }; if (k === 'wood' || k === 'logs') return { item: 'log' }; if (k === 'stones') return { item: 'stone' };
+  if (k === 'post' || k === 'posts' || k === 'lightpost') return { pile: 'posts' }; if (k === 'trap' || k === 'traps') return { pile: 'traps' };
+  const r = [...RECIPES, ...GRINDER].find(r => (r.tool || r.armor || r.once) && (strip(r.id) === k || strip(r.name.replace(/^\P{L}+/u, '')) === k));
+  if (r) return { recipe: r };
+  for (const [id, b] of Object.entries(BUILDS)) if (strip(id) === k || strip(b.n) === k) return { build: id };
+  for (const [id, it] of Object.entries(ITEMS)) if (strip(it.n).includes(k) && k.length >= 3) return { item: id };
+  return null;
+}
+const giveAmmo = (k, n) => { const w = WEAP[k]; if (!w || !w.ammo) return; if (w.mag) S.mag[k] = w.mag; S.ammo[w.ammo] = (S.ammo[w.ammo] || 0) + 12 * n; };
+function summonCmd(arg) {
+  if (!isMod(myUser())) { chatLine('', myUser() ? '⛔ Only players with mods can use summon.' : '⛔ Sign in to your SanjivramOS account to use mod commands.', 'sys'); return; }
+  if (!arg || /^(list|help|\?)$/i.test(arg)) {
+    chatLine('', 'Summon: wolf · alpha · bear · gloam · raider · warden · scrap · posts · traps', 'sys');
+    chatLine('', 'Items: ' + Object.entries(ITEMS).map(([id, it]) => it.i + ' ' + id).join(' · '), 'sys');
+    chatLine('', 'Tools: ' + [...RECIPES, ...GRINDER].filter(r => r.tool || r.armor).map(r => r.id).join(' · '));
+    chatLine('', 'Builds (go to 🔨 on the hotbar): ' + Object.entries(BUILDS).map(([id, b]) => b.i + ' ' + id).join(' · ') + '  — e.g. "summon chainsaw", "summon meat 10"', 'sys');
+    return;
+  }
+  const m = arg.match(/^(.*?)(?:\s+x?(\d+))?$/i), q = (m[1] || '').trim(), n = Math.max(1, Math.min(m[2] ? +m[2] : 1, 200));
+  const th = q && findThing(q); if (!th) { chatLine('', `❓ Don't know "${q}". Type "summon list".`, 'sys'); return; }
+  const f = dirOf(P.face), ax = P.x + f[0] * 3, az = P.z + f[2] * 3; let what = '';
+  if (th.item) {
+    const it = ITEMS[th.item];
+    if (it.tool) { S.tools[it.tool] = true; S.held = it.tool; giveAmmo(it.tool, n); what = `${it.i} ${it.n}`; }
+    else { for (let k = 0; k < n; k++) dropItem(th.item, ax, az, Math.min(3, 0.8 + n * 0.05)); what = `${n} × ${it.i} ${it.n}`; }
+  } else if (th.build) { S.place = S.place || {}; S.place[th.build] = (S.place[th.build] || 0) + n; S.buildK = th.build; what = `${n} × ${BUILDS[th.build].i} ${BUILDS[th.build].n} (to place)`;
+  } else if (th.pile) { S.inv[th.pile] = (S.inv[th.pile] || 0) + n; what = `${n} ${ICON[th.pile] || ''} ${th.pile}`; }
+  else if (th.recipe) {
+    const r = th.recipe; S.tools[r.id] = true; if (r.armor) S.armor = Math.max(S.armor, r.armor);
+    if (r.tool && r.id !== 'lantern' && r.id !== 'flash2' && r.id !== 'pickaxe') S.held = r.id; if (r.id === 'lantern') S.lanternOn = true;
+    giveAmmo(r.id, n);
+    what = r.name; renderCraft();
+  } else {
+    const mob = th.mob, c = Math.min(n, 30);
+    for (let k = 0; k < c; k++) {
+      const a = (k / c) * 6.283 + Math.random() * 0.5, d = 6 + Math.random() * 4 + (c > 6 ? 3 : 0), x = clamp(P.x + f[0] * 8 + Math.cos(a) * d * 0.5, -HALF + 3, HALF - 3), z = clamp(P.z + f[2] * 8 + Math.sin(a) * d * 0.5, -HALF + 3, HALF - 3);
+      if (mob === 'wolf' || mob === 'alpha' || mob === 'bear') {
+        let den = -1; if (mob !== 'bear') { let best = 1e9; DENS.forEach((dn, i) => { const dd = Math.hypot(dn.x - x, dn.z - z); if (dd < best) { best = dd; den = i; } }); }
+        animals.push({ id: ++animalN, kind: mob, den, x, z, y: groundAt(x, z), hp: AN[mob].hp, st: 'roam', cd: 1, stun: 0, face: 0, walk: 0, slot: 9 + k, tx: x, tz: z, wait: 0, flee: 0, sum: true });
+      } else if (mob === 'gloam') enemies.push({ x, z, y: groundH(x, z), hp: 40 + S.night * 6, spd: 2.6 + Math.min(2.2, S.night * 0.15) + Math.random() * 0.6, stun: 0, cd: 0, vx: 0, vz: 0, phase: Math.random() * 6, cave: false, burn: 0, sum: true });
+      else if (mob === 'raider') raiders.push({ x, z, y: groundH(x, z), hp: 70 + S.night * 3, cd: 1, face: 0, walk: 0, st: 'march', stun: 0, douse: 2 });
+      else if (mob === 'warden') { warden = { x: P.x + f[0] * 14, z: P.z + f[2] * 14, y: 0, hp: 100 + S.night * 10, fear: 0, t: 0, sum: true }; break; }
+    }
+    const names = { wolf: '🐺 wolf', alpha: '👑 alpha wolf', bear: '🐻 bear', gloam: '👁 Gloam', raider: '🔥 Ash Hood', warden: '🕯 the Pale Warden' };
+    what = mob === 'warden' ? names.warden : `${c} × ${names[mob]}`;
+  }
+  log(`🛡 Summoned ${what}`); sfx('power'); hbKey = '';
+  if (F) F.shout({ lw: 'summon', what });
+}
+setInterval(() => chatBtn.classList.toggle('on', running && !!IN.touch), 1000);
+window.__lanternApi = { summonCmd, openChat, chatLine, isMod, CHAT,  BUILDS, BUILD_R, PROC, OILS, placeBuild, ghostSpot, nextBuild, pickBuild, openStore, loadProc, updBuilds, eat, useHeal, drawMini, lightAt, decor, get mapBase() { return mapBase; }, sharedOf, diffShared, applyDiff, worldVisuals, onWorld, NET, quickDrop, feed, feedAll, ITEMS, openPanel, get sack() { return S.sack; }, get raiders() { return raiders; }, maybeRaid, rollWeather, FARMSPOTS, useRod, landFish, placeTrap, updTraps, inLake, LAKE, fireR, rayTarget, aim: () => { const f = aimDir(); return { eye: aimEye || [P.x - f[0] * camDist, P.y + 1.9 - f[1] * camDist, P.z - f[2] * camDist], f }; }, collectAround, get animals() { return animals; }, spawnWildlife, fire, reload, WEAP, CHESTS, openChest, hurtAnimal, AN, DENS, get arrows() { return arrows; }, hotbar, GRINDER, BEDSPOTS, nightLen, save, startGame, attack, usable, craft, RECIPES, LM, SPOTS, trees, rocks, PAGES, STONES, groundH, lightAt, placeStones, eat, placePost, closePanels, get P() { return P; }, get S() { return S; }, IN, setCam: (y, p) => { camYaw = y; camPitch = p; } };
 })();
 </script>
 <script>window.GL3D && (GL3D.fullscreenButton(), GL3D.viewButton());</script>
