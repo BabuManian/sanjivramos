@@ -704,7 +704,15 @@ function refreshMenu() { const un = +(localStorage.getItem('sj-storm-ch') || 1);
 $('c1').onclick = () => startChapter(1);
 $('c2').onclick = () => { if (+(localStorage.getItem('sj-storm-ch') || 1) < 2 && !confirm('Chapter 2 is meant to be played after Chapter 1. Play it anyway?')) return; startChapter(2); };
 $('bKeys').onclick = () => { $('keys').hidden = !$('keys').hidden; };
-$('bOnline').onclick = () => goOnline('storm', 'Stormhouse', () => { $('bOnline').textContent = '🌐 Friends on — pick a chapter'; });
+$('bOnline').onclick = () => goOnline('storm', 'Stormhouse', () => {
+  $('bOnline').textContent = F.isHost ? '🌐 Friends on — pick a chapter' : '🌐 Friends on — waiting for the host…';
+  // friends follow the host: when the host is in a chapter and we're on the menu, jump into the same chapter
+  if (!F._follow) F._follow = setInterval(() => {
+    if (F.isHost || running || $('menu').hidden || !F.net.room) return;
+    const h = F.list().find(o => o.id === F.net.room.hostId); const ch = h && h.t && +h.t.ch;
+    if (ch === 1 || ch === 2) startChapter(ch);
+  }, 700);
+});
 if (/[?&](join|online)=/.test(location.search)) setTimeout(() => $('bOnline').click(), 600);
 $('bDiff').onclick = () => { DIFF = (DIFF + 1) % 3; try { localStorage.setItem('sj-storm-diff', DIFF); } catch {} refreshMenu(); };
 $('bLook').onclick = () => { location.href = '../sj-avatar/'; };

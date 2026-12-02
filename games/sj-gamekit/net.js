@@ -72,7 +72,15 @@
 
   /* ---------- connection ---------- */
   class Conn {
-    constructor() { this.n = 0; this.pend = new Map(); this.h = {}; this.ping = 0; this.closedByUs = false; this.code = null; }
+    constructor() { this.n = 0; this.pend = new Map(); this.h = {}; this.ping = 0; this.closedByUs = false; this.code = null; this.big = new Map(); this.bigN = 0; }
+    /** game message. The server drops anything over ~32 KB, so big ones go out in pieces and are put back together on arrival. */
+    sendM(d, to) {
+      const s = JSON.stringify(d === undefined ? null : d);
+      if (s.length <= 24000) { this.raw({ op: 'm', d, to }); return; }
+      const id = ++this.bigN, n = Math.ceil(s.length / 24000);
+      for (let i = 0; i < n; i++) this.raw({ op: 'm', d: { __ck: id, i, n, p: s.slice(i * 24000, (i + 1) * 24000) }, to });
+      const now = Date.now(); for (const [k, b] of this.big) if (now - b.at > 20000) this.big.delete(k);
+    }
     on(t, f) { (this.h[t] = this.h[t] || []).push(f); return this; }
     off(t, f) { this.h[t] = (this.h[t] || []).filter(x => x !== f); }
     emit(t, ...a) { for (const f of this.h[t] || []) try { f(...a); } catch (e) { console.error(e); } }
@@ -89,7 +97,18 @@
           if (d.t === 'pong') { this.ping = Math.round(performance.now() - d.ts); this.emit('ping', this.ping); return; }
           if (d.t === 'hello') { this.me = d.me; this.server = d.server; }
           if (d.t === 'room') this.room = d.room;
-          if (d.t === 'm') { this.emit('m', d.d, d.from); return; }
+          if (d.t === 'm') {
+            const c = d.d;
+            if (c && c.__ck) {   // a piece of a big message (see send): collect in order, then deliver it whole
+              const key = d.from + ':' + c.__ck; let b = this.big.get(key);
+              if (!b) { if (c.i !== 0) return; b = { n: c.n, got: [], at: Date.now() }; this.big.set(key, b); }
+              if (c.i !== b.got.length) { this.big.delete(key); return; }
+              b.got.push(c.p); if (b.got.length < b.n) return;
+              this.big.delete(key); let v; try { v = JSON.parse(b.got.join('')); } catch { return; }
+              this.emit('m', v, d.from); return;
+            }
+            this.emit('m', c, d.from); return;
+          }
           this.emit(d.t, d);
         };
       });
@@ -273,7 +292,7 @@
       conn, me: conn.me, get room() { return conn.room; }, get isHost() { return conn.room && conn.room.hostId === conn.me.id; }, seed: d.seed, late: !!d.late, get ping() { return conn.ping; },
       players() { return (conn.room ? conn.room.members : []).filter(m => !m.spectator); },
       spectating() { const m = conn.room && conn.room.members.find(x => x.id === conn.me.id); return !!(m && m.spectator); },
-      send(data, to) { conn.raw({ op: 'm', d: data, to }); },
+      send(data, to) { conn.sendM(data, to); },
       on(t, f) { conn.on(t, t === 'm' ? f : d => f(d)); return net; },
       say(text) { return conn.req({ op: 'chat', text }); },
       stats(s) { return conn.req({ op: 'stats', d: s }); },

@@ -70,7 +70,7 @@
       catch { return; }
       go(net.room.code, net.seed);
     }
-    function go(code, seed) { const u = new URL(location.href); u.searchParams.delete('join'); u.searchParams.set('vs', code); u.searchParams.set('seed', seed); location.replace(u.href); }
+    function go(code, seed) { const u = new URL(location.href); u.searchParams.delete('join'); u.searchParams.delete('online'); u.searchParams.set('vs', code); u.searchParams.set('seed', seed); location.replace(u.href); }
 
     /* ---------- in a room: the race ---------- */
     let forceEnd = false, conn = null, me = null, room = null, isHost = false, done = null, ended = false, board = new Map(), endAt = 0, startT = 0, lastLive = null;

@@ -42,7 +42,7 @@ select.field{padding:9px 10px;font-size:15px}
 .list .it s{color:var(--bad)}
 .mode{text-align:left;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(10px);transition:transform .12s,border-color .15s}
 .mode:hover{transform:translateY(-2px);border-color:rgba(45,212,191,.5)}
-.mode b{display:block;font-size:16px;margin:4px 0 2px}.mode span{font-size:13px;color:var(--dim)}.mode i{font-style:normal;font-size:24px}
+.mode b{display:block;font-size:16px;margin:4px 0 2px}.mode span,.mode small{font-size:13px;color:var(--dim)}.mode i{font-style:normal;font-size:24px}
 .hero{text-align:center;padding:24px 18px}
 .hero .dive-n{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--acc)}
 .hero h1{margin:6px 0 4px;font-size:30px}
@@ -158,6 +158,7 @@ details.all .ans{max-height:320px;overflow:auto;padding-right:4px}
 </main>
 
 <script src="prompts.js"></script>
+<script src="prompts2.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -229,6 +230,34 @@ if (window.DC_PROMPTS) for (const line of window.DC_PROMPTS.trim().split('\n')) 
   const answers = ans.split(', ').map(x => { const m = /^(.*) ([\d.]+)$/.exec(x.trim()); if (!m || !(+m[2] > 0)) return null; const [a, ...alt] = m[1].split('/'); return { a, p: +m[2], alt }; }).filter(Boolean);
   const seen = new Set(); PACK.push({ q, pearl, clever, answers: answers.filter(x => !seen.has(x.a.toLowerCase()) && seen.add(x.a.toLowerCase())) });
 }
+/* + part 2 (prompts2.js): same format, grouped under "# Theme" lines */
+if (window.DC_PROMPTS2) { let theme = ''; for (const line of window.DC_PROMPTS2.trim().split('\n')) {
+  if (line.startsWith('# ')) { theme = line.slice(2).trim(); continue; }
+  const [q, pearl, clever, ans] = line.split(' | ').map(s => (s || '').trim()); if (!ans || PACK.some(c => c.q === q)) continue;
+  const answers = ans.split(', ').map(x => { const m = /^(.*) ([\d.]+)$/.exec(x.trim()); if (!m || !(+m[2] > 0)) return null; const [a, ...alt] = m[1].split('/'); return { a, p: +m[2], alt }; }).filter(Boolean);
+  const seen = new Set(); PACK.push({ q, pearl, clever, theme, answers: answers.filter(x => !seen.has(x.a.toLowerCase()) && seen.add(x.a.toLowerCase())) });
+} }
+/* themes for the older built-in prompts (so offline Themed dives can use them too) */
+const THEME_RX = [
+  ['Geography', /country|countries|state|capital|river|mountain|desert|\bsea\b|ocean|island|lakes|currency|language spoken|province|city/i],
+  ['Animals', /animal|breed|cat\b|dog\b|bird|shark|whale|insect|dinosaur|marsupial|creature|with a shell/i],
+  ['Food', /cheese|pasta|fruit|vegetable|herb|spice|\bnut\b|bread|cocktail|\btea\b|coffee|fast food|kitchen/i],
+  ['Movies', /film|avenger|star wars|pixar|disney|bond actor|batman|superhero|harry potter|hogwarts|dwarfs/i],
+  ['TV', /simpsons|friends character|doctor who|ninja turtle|spice girl|tv/i],
+  ['Music', /instrument|beatles|one direction|composer|song|dance/i],
+  ['Sports', /sport|tennis|footballer|nba|racket|olympic|chess piece/i],
+  ['Science', /element|gas|metal|gemstone|scientist|unit|noble|programming|phobia/i],
+  ['History', /president|wonder of the ancient|famous ship|beatles \(ever\)/i],
+  ['Words & language', /word|rhymes|palindrome|silent|greek letter|letter/i],
+  ['Video games', /pokémon|pokemon|mario|video game|console/i],
+  ['Human body', /bone|organ|muscle|human body/i],
+  ['Space', /planet|moon|constellation|zodiac|solar system/i],
+  ['Mythology', /god|goddess|norse|myth|reindeer/i],
+  ['Art', /painter|colour|color|shade of/i],
+  ['Everyday', /beach|camping|uniform|part of a car|board game|card game|social media|car brand|happy|wings/i],
+];
+for (const c of PACK) if (!c.theme) { const t = THEME_RX.find(([, rx]) => rx.test(c.q)); c.theme = t ? t[0] : 'Everyday'; }
+const THEMES = [...new Set(PACK.map(c => c.theme))];
 const rngFrom = str => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
 const shuffle = (arr, r = Math.random) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -635,12 +664,22 @@ async function unlNext() {
 }
 
 /* ---------- Themed dives ---------- */
-const PACKS = [['🔤', 'Words & language'], ['🎬', 'Movies'], ['⚽', 'Sports'], ['🌍', 'Geography'], ['🎵', 'Music'], ['🧪', 'Science'], ['🍜', 'Food'], ['🎮', 'Video games']];
+const PACKS = [['🔤', 'Words & language'], ['🎬', 'Movies'], ['⚽', 'Sports'], ['🌍', 'Geography'], ['🎵', 'Music'], ['🧪', 'Science'], ['🍜', 'Food'], ['🎮', 'Video games'], ['🐾', 'Animals'], ['📺', 'TV'], ['🏛️', 'History'], ['🫀', 'Human body'], ['🚀', 'Space'], ['🐉', 'Mythology'], ['🎨', 'Art'], ['🏠', 'Everyday']];
+/** a themed dive from the built-in prompts — no AI needed. Typed themes match words in the prompts. */
+function builtinPack(theme) {
+  const low = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), t = low(theme).trim();
+  let pool = PACK.filter(c => low(c.theme) === t);
+  if (pool.length < 3) { const words = t.split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/s$/, ''));
+    pool = PACK.filter(c => words.some(w => low(c.q).includes(w) || low(c.theme).includes(w))); }
+  if (!pool.length) return null;
+  const extra = pool.length < PER ? shuffle(PACK.filter(c => !pool.includes(c) && c.theme === pool[0].theme)) : [];
+  return { title: theme + ' · built-in', source: 'Built-in', cats: shuffle(pool).concat(extra).slice(0, PER).map(c => Object.assign(copy(c), { src: 'Built-in' })) };
+}
 function packs(msg) {
   G = null; sea(0);
   const saved = LS.get('saved', []);
-  view(`<div class="card"><h2>🗺️ Themed dives</h2><p class="sub">${AI.on() ? `${esc(AI.name())} charts a fresh ${PER}-prompt dive on the theme — every answer, a pearl, and the “too clever” traps.` : 'Turn on an AI in ⚙ to chart themed dives.'}</p>
-    <div class="modes">${PACKS.map(([i, n]) => `<button class="mode" data-t="${esc(n)}"><i>${i}</i><b>${esc(n)}</b></button>`).join('')}</div>
+  view(`<div class="card"><h2>🗺️ Themed dives</h2><p class="sub">${AI.on() ? `${esc(AI.name())} charts a fresh ${PER}-prompt dive on the theme — every answer, a pearl, and the “too clever” traps.` : `No AI set up, so dives come from the ${PACK.length} built-in prompts. Turn on an AI in ⚙ for fresh ones on any theme.`}</p>
+    <div class="modes">${PACKS.map(([i, n]) => `<button class="mode" data-t="${esc(n)}"><i>${i}</i><b>${esc(n)}</b><small>${PACK.filter(c => c.theme === n).length} built-in</small></button>`).join('')}</div>
     <form class="row" id="fTheme" style="margin-top:12px"><input class="field grow" id="theme" maxlength="80" placeholder="Or any theme: Pokémon, 90s cartoons, Roman history…" autocomplete="off"><button class="btn">Chart it</button></form>
     ${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div>
   ${saved.length ? `<div class="card"><h2>Your charts</h2><div class="list">${saved.slice(0, 15).map((r, i) => `<button data-s="${i}"><span>${esc(r.title)}<br><small>${esc(r.source || '')}</small></span><small>best ${fmtM((r.best || 0) * 10)}</small></button>`).join('')}</div></div>` : ''}
@@ -651,11 +690,11 @@ function packs(msg) {
   app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const r = LS.get('saved', [])[+b.dataset.s]; if (r) start(copy(r), 'pack'); });
 }
 async function makePack(theme) {
-  if (!AI.on()) return packs('Pick an AI in ⚙ first.');
+  if (!AI.on()) { const r = builtinPack(theme); return r ? start(r, 'pack') : packs(`No built-in prompts about “${theme}”. Pick one of the themes above, or turn on an AI in ⚙.`); }
   const gone = loading(`${AI.name()} is charting a dive about “${theme}”…`);
   try { const r = await aiRound(theme); if (gone()) return; r.at = Date.now(); if (!PACKS.some(p => p[1] === theme)) unlock('maker'); const saved = LS.get('saved', []); saved.unshift(r); LS.set('saved', saved.slice(0, 30)); start(r, 'pack');
     if (r._exp) r._exp.then(() => { const l = LS.get('saved', []), k = l.findIndex(x => x.at === r.at); if (k >= 0) { l[k] = r; LS.set('saved', l); } }); }
-  catch (e) { if (!gone()) packs(e.message); }
+  catch (e) { if (gone()) return; const r = builtinPack(theme); if (r) { r.title += ' (AI unavailable)'; start(r, 'pack'); } else packs(e.message); }
 }
 
 /* ---------- Archive ---------- */
