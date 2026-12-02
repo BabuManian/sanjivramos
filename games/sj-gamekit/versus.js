@@ -66,7 +66,7 @@
     async function openLobby(join) {
       let net;
       const modes = cfg.mode === 'time' && cfg.final !== false ? ['Until everyone finishes', '3 minutes', '5 minutes', '10 minutes'] : cfg.final === false ? ['3 minutes', '5 minutes', '2 minutes', '10 minutes'] : ['Until everyone finishes', '3 minutes', '5 minutes', '2 minutes'];
-      try { net = await SJNet.lobby({ game, gameName: title, max: 8, min: 2, modes, settings: { hostGrace: 20000, versus: true }, join }); }
+      try { net = await SJNet.lobby({ game, gameName: title, max: 8, min: 2, modes, settings: { hostGrace: 20000, versus: true, p2p: true }, join }); }
       catch { return; }
       go(net.room.code, net.seed);
     }
@@ -189,8 +189,12 @@
       conn.on('closed', () => { toast('The room closed'); setTimeout(leave, 1500); });
       conn.on('left', d => { if (d.why === 'kicked') { toast('The host removed you'); setTimeout(leave, 1200); } });
       conn.on('reconnected', () => report());
+      // live data between players for games that want it (e.g. Turbo Drive shows everyone's car): SJG.peer.send / SJG.peer.on
+      const peerH = [];
+      SJG.peer = { send: d => conn.raw({ op: 'm', d: { vs: 'g', d }, to: 'all' }), on: f => { peerH.push(f); }, get me() { return me; }, people, name: uid => { const m = people().find(x => x.id === uid); return m ? m.display : 'Player'; } };
       conn.on('m', (d, from) => {
         if (!d || !d.vs) return;
+        if (d.vs === 'g') { if (from !== me.id) for (const f of peerH) try { f(d.d, from); } catch (e) { console.error(e); } return; }
         if (d.vs === 'live' && isHost) take(from, d);
         if ((d.vs === 'pick' || d.vs === 'set') && !isHost && from === room.hostId) applyPick(d);
         if (d.vs === 'board' && !isHost) { if (d.endAt) endAt = d.endAt; drawHud(d.rows, d.left); if (d.end) endRound(d.rows); }

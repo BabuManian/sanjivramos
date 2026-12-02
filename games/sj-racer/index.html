@@ -745,6 +745,9 @@ function drawView(view, w, h) {
   for (const c of cars) if (!c.out && Math.abs(c.x - eye[0]) < 200 && Math.abs(c.z - eye[2]) < 200) drawCube(chain(T(c.x, 0.1, c.z), RY(c.yaw + c.spinVis), Sc(2.5, 0.02, c.spec.name === 'Truck' ? 5.2 : 4.7)), [0, 0, 0], 1);
   gl.uniform1f(U.uA, 1); gl.depthMask(true); gl.disable(gl.BLEND);
   for (const c of cars) if (!c.out && !(c === view && camMode === 2)) drawCar(c);
+  tagsNow = [];
+  if (remote.size && me && view === me) { const VP = mul(P, V); for (const r of remote.values()) { const rc = remoteCar(r); gl.enable(gl.BLEND); gl.depthMask(false); gl.uniform1f(U.uA, 0.35); drawCube(chain(T(r.x, 0.1, r.z), RY(r.yaw), Sc(2.5, 0.02, 4.7)), [0, 0, 0], 1); gl.uniform1f(U.uA, 1); gl.depthMask(true); gl.disable(gl.BLEND); drawCar(rc);
+    const q = [r.x, 3.2, r.z, 1], o = [0, 1, 2, 3].map(i => VP[i] * q[0] + VP[4 + i] * q[1] + VP[8 + i] * q[2] + VP[12 + i]); if (o[3] > 0.5) tagsNow.push({ x: (o[0] / o[3] * 0.5 + 0.5) * w, y: (1 - (o[1] / o[3] * 0.5 + 0.5)) * h, d: Math.hypot(r.x - eye[0], r.z - eye[2]), name: r.name, lap: r.lap }); } }
   if (ghostOn && ghost && me && opts.mode === 3 && (state === 'race' || state === 'count')) {
     const k = Math.max(0, (state === 'race' ? raceT - me.lapStart : 0) / 0.1), i = Math.min(ghost.d.length / 3 - 2, Math.floor(k)), f = Math.min(1, k - i), d = ghost.d;
     if (i >= 0) { const gc = Object.assign({}, me, { x: d[i * 3] + (d[i * 3 + 3] - d[i * 3]) * f, z: d[i * 3 + 1] + (d[i * 3 + 4] - d[i * 3 + 1]) * f, yaw: d[i * 3 + 2], spinVis: 0, boost: 0, shieldT: 0, phaseT: 0, drift: 0, inp: null, spec: { ...me.spec, color: '#a5f3fc' } });
@@ -806,12 +809,14 @@ function drawHud(w, h, dpr, me) {
     if (incoming && Math.floor(performance.now() / 150) % 2) { H.font = 'bold 20px system-ui'; H.fillStyle = '#f87171'; H.fillText('⚠ ROCKET INCOMING', w / 2, h / 2 + 60); }
   }
   if (me.spinT > 0) { H.font = 'bold 30px system-ui'; H.fillStyle = '#f87171'; H.fillText('SPIN OUT!', w / 2, h / 2); }
+  for (const t of tagsNow) if (t.d < 220 && t.x > 0 && t.x < w && t.y > 0 && t.y < h) { H.textAlign = 'center'; H.font = 'bold 13px system-ui'; const tx = `🌐 ${t.name}`, tw = H.measureText(tx).width + 14; H.fillStyle = 'rgba(0,0,0,.55)'; H.beginPath(); H.roundRect(t.x - tw / 2, t.y - 20, tw, 20, 10); H.fill(); H.fillStyle = '#e0f2fe'; H.fillText(tx, t.x, t.y - 6); }
   // minimap
   const mw = 150, mx = w - mw - 16, my = 16, sc = mw / 700;
   H.fillStyle = 'rgba(0,0,0,.4)'; H.beginPath(); H.roundRect(mx - 6, my - 6, mw + 12, mw + 12, 10); H.fill();
   H.strokeStyle = 'rgba(255,255,255,.75)'; H.lineWidth = 3; H.beginPath();
   center.forEach((p, i) => { const X = mx + mw / 2 + p[0] * sc, Y = my + mw / 2 + p[1] * sc; i ? H.lineTo(X, Y) : H.moveTo(X, Y); }); H.closePath(); H.stroke();
   if (PUON) for (const r of rockets) { H.fillStyle = '#ef4444'; H.fillRect(mx + mw / 2 + r.x * sc - 2, my + mw / 2 + r.z * sc - 2, 4, 4); }
+  for (const r of remote.values()) { H.fillStyle = '#fff'; H.strokeStyle = '#0ea5e9'; H.lineWidth = 2; H.beginPath(); H.arc(mx + mw / 2 + r.x * sc, my + mw / 2 + r.z * sc, 4.5, 0, 7); H.fill(); H.stroke(); }
   for (const c of live) { H.fillStyle = !c.ai ? (c.pnum ? '#38bdf8' : '#fb923c') : c.spec.color; H.beginPath(); H.arc(mx + mw / 2 + c.x * sc, my + mw / 2 + c.z * sc, c === me ? 5 : !c.ai ? 4.5 : 3.5, 0, 7); H.fill(); }
   if (state === 'count' || (state === 'race' && raceT < 1)) { const lit = state === 'race' ? 4 : Math.min(3, Math.floor(3.5 - stateT) + 1); H.fillStyle = 'rgba(0,0,0,.6)'; H.beginPath(); H.roundRect(w / 2 - 96, h / 2 - 210, 192, 64, 14); H.fill(); for (let k = 0; k < 3; k++) { H.fillStyle = lit === 4 ? '#22c55e' : k < lit ? '#ef4444' : '#3f3f46'; H.beginPath(); H.arc(w / 2 - 56 + k * 56, h / 2 - 178, 22, 0, 7); H.fill(); } }
   if (state === 'count') { const n = Math.ceil(stateT - 0.5); H.font = 'bold 90px system-ui'; H.fillStyle = n > 0 ? '#fbbf24' : '#4ade80'; H.fillText(n > 0 && n <= 3 ? n : n <= 0 ? 'GO!' : '', w / 2, h / 2 - 40); }
@@ -883,8 +888,19 @@ document.querySelectorAll('#touch button').forEach(b => {
 window.__racer = () => ({ items: cars.map(c => c.item || '-').join(','), rockets: rockets.length, hazards: hazards.length, boxes: boxes.filter(b => b.t <= 0).length + '/' + boxes.length, pads: pads.length, spins: cars.reduce((a, c) => a + c.hitsTaken, 0), used: cars.reduce((a, c) => a + c.itemsUsed, 0), mts: cars.reduce((a, c) => a + c.mtCount, 0), split, humans: humans.map(h => h.name + ':' + h.lap + (h.done ? '✓' : '')).join(' '), state, raceT: +raceT.toFixed(1), elimLap, endlessLaps, banner: banner && banner.text, res: document.getElementById('resT').textContent, cars: cars.map(c => `${c.name}:${c.lap}/${c.prog}/${Math.round(c.speed)}${c.out ? '✝' : ''}`) });
 let last = performance.now();
 window.__racerStep = (n, fn) => { for (let i = 0; i < n; i++) { if (fn) fn(); update(1 / 60); } return window.__racer(); };
-window.__racerDbg = () => ({ cars, me, me2, boxes, pads, PU, opts, rollItem, useItem, spinOut, myInput, aiInput, tk, parts, skN, ghost, PUON, LIGHT, sky: skyMesh && skyMesh.n, far: farMesh && farMesh.n, glow: glowMesh && glowMesh.n, track: trackMesh && trackMesh.n, render, drawView });
+window.__racerDbg = () => ({ remote, peerTick, cars, me, me2, boxes, pads, PU, opts, rollItem, useItem, spinOut, myInput, aiInput, tk, parts, skN, ghost, PUON, LIGHT, sky: skyMesh && skyMesh.n, far: farMesh && farMesh.n, glow: glowMesh && glowMesh.n, track: trackMesh && trackMesh.n, render, drawView });
 let padStart = false;
+// ---------- online races: everyone's car is on your track (live positions through the SanjivramOS room) ----------
+const remote = new Map(); let peerHooked = false, peerSendT = 0, tagsNow = [];
+function peerTick(dt) {
+  const P = window.SJG && SJG.peer; if (!P) return;
+  if (!peerHooked) { peerHooked = true; P.on((d, from) => { if (!d || d.rc !== 1) return; let r = remote.get(from); if (!r) { r = { id: from, x: d.x, z: d.z, yaw: d.y, name: P.name(from) }; remote.set(from, r); }
+    Object.assign(r, { tx: d.x, tz: d.z, tyaw: d.y, speed: d.s || 0, carI: d.c || 0, lap: d.l || 0, steer: d.st || 0, boost: d.b ? 1 : 0, seen: performance.now() }); }); }
+  if (me && !split && (state === 'race' || state === 'count')) { peerSendT -= dt; if (peerSendT <= 0) { peerSendT = 0.1; P.send({ rc: 1, x: +me.x.toFixed(2), z: +me.z.toFixed(2), y: +me.yaw.toFixed(3), s: Math.round(me.speed), c: opts.car, l: me.lap, st: +me.steer.toFixed(2), b: me.boost > 0 ? 1 : 0 }); } }
+  const now = performance.now(), k = Math.min(1, dt * 10);
+  for (const [id, r] of remote) { if (now - r.seen > 6000) { remote.delete(id); continue; } r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k; let dy = r.tyaw - r.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); r.yaw += dy * k; r.wheelSpin = (r.wheelSpin || 0) + r.speed * dt; }
+}
+function remoteCar(r) { return { x: r.x, z: r.z, yaw: r.yaw, spinVis: 0, steer: r.steer, wheelSpin: r.wheelSpin || 0, boost: r.boost, speed: r.speed, drift: 0, mt: 0, shieldT: 0, phaseT: 0, inp: null, spec: CARS[r.carI % CARS.length] }; }
 // engine: two detuned oscillators through a low-pass, pitch follows speed with gear changes; tyre squeal = filtered noise
 const Engine = (() => {
   let ac = null, o1, o2, filt, g, ng;
@@ -917,6 +933,7 @@ const Engine = (() => {
 })();
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t; frameDt = dt || 1 / 60;
+  peerTick(frameDt);
   Engine.set(me, (state === 'race' || state === 'count' || state === 'ending') && !split);
   const gp = padInput(0), st = !!(gp && gp.start) || !!(padInput(1) && padInput(1).start);
   if (st && !padStart) { if (state === 'race' || state === 'count') pause(); else if (state === 'paused') { state = prevState; hideAll(); } else if (state === 'menu' || state === 'results') startRace(); }

@@ -61,7 +61,7 @@
 <!-- Fira Sans / Fira Mono: the Pop!_OS typefaces (falls back to locally installed fonts when offline) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Mono:wght@400;500&family=Fira+Sans:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Mono:wght@400;500&family=Fira+Sans:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
 /* =====================================================================
    SanjivramOS — a web-based operating system in one file.
@@ -7977,9 +7977,10 @@ async function openLinkFromClipboard() {
 /* ---------------- App: File Explorer (NoxuiaDrive) ---------------- */
 const DRIVE_URL = 'https://noxuiadrive.vercel.app';
 Apps.register({
-  id: 'explorer', name: 'File Explorer', icon: 'app-files', color: 'linear-gradient(135deg,#ffd45e,#f59e0b)',
-  width: 1040, height: 660, minWidth: 360, keywords: 'files drive cloud noxuia storage', aliases: ['files', 'drive', 'explorer', 'noxuiadrive'],
-  launch(win, args) { launchWebApp(win, args, { home: DRIVE_URL, label: 'NoxuiaDrive' }); }
+  // NoxuiaDrive (noxuiadrive.vercel.app) was shut down by its host, so "File Explorer" (Ctrl+E, Super+E, pinned icons) now opens the built-in Files app.
+  id: 'explorer', name: 'File Explorer', icon: 'app-files', color: 'linear-gradient(135deg,#ffd45e,#f59e0b)', hidden: true,
+  width: 1040, height: 660, minWidth: 360, keywords: 'files drive explorer', aliases: ['explorer', 'noxuiadrive'],
+  launch(win, args) { setTimeout(() => { WM.close(win, true); WM.open('linuxfiles', args); }, 0); }
 });
 
 /* ---------------- App: Claude (Claude Code on this phone) ---------------- */
@@ -9891,9 +9892,10 @@ Apps.register({
   launch(win, args) { launchGameSite(win, args, 'seraph', SERAPH_URL, 'Seraph'); }
 });
 Apps.register({
-  id: 'monkeygg2', name: 'MonkeyGG2', icon: 'app-monkeygg2', color: 'linear-gradient(135deg,#fbbf24,#b45309)',
+  // monkeygg2.github.io now redirects to an unrelated, unknown domain — hidden, and it no longer loads the site.
+  id: 'monkeygg2', name: 'MonkeyGG2', icon: 'app-monkeygg2', color: 'linear-gradient(135deg,#fbbf24,#b45309)', hidden: true,
   width: 1180, height: 720, minWidth: 380, keywords: 'games monkeygg2 monkey play arcade 150 games', aliases: ['monkeygg2', 'monkey', 'monkeygg'],
-  launch(win, args) { launchGameSite(win, args, 'monkeygg2', 'https://monkeygg2.github.io/', 'MonkeyGG2'); }
+  launch(win, args) { if ((SanjServer.games || []).includes('monkeygg2')) return launchGameSite(win, args, 'monkeygg2', 'about:blank', 'MonkeyGG2'); win.body.innerHTML = '<div style="padding:28px;text-align:center;line-height:1.6">MonkeyGG2’s website now sends visitors to an unrelated site, so SanjivramOS no longer opens it.<br>Try <b>Sakthula</b> (the Games hub) instead.</div>'; }
 });
 
 
@@ -10602,7 +10604,7 @@ Apps.register({
         if (!app) return text(`open: no such app: ${a.join(' ')}`, 't-err');
         WM.open(app.id); text(`launching ${app.name}…`, 't-dim');
       } },
-      drive: { d: 'Open File Explorer (NoxuiaDrive)', f: () => { WM.open('explorer'); text(`opening ${DRIVE_URL} …`, 't-dim'); } },
+      drive: { d: 'Open Files', f: () => { WM.open('linuxfiles'); text('opening Files …', 't-dim'); } },
       gx: { d: 'Open GX Launcher', f: () => { WM.open('gx'); text(`opening ${GX_URL} …`, 't-dim'); } },
       seraph: { d: 'Open Seraph games', f: () => { WM.open('seraph'); text(`opening ${SERAPH_URL} …`, 't-dim'); } },
       fortune: { d: 'A random quote', f: () => { const [q, a] = QUOTES[Math.floor(Math.random() * QUOTES.length)]; text(`“${q}” — ${a}`, 't-yel'); } },
@@ -10846,7 +10848,7 @@ const NTP_DEFAULT = () => ({
   bg: 'wallpaper', color: '#1b1a19', image: '', gradient: 'aurora', text: 'light', engine: isElectron() ? 'google' : 'wikipedia', customEngine: '',
   clock: true, greeting: true, quote: true, shortcuts: true, title: '', customUrl: '', bookmarksBar: false, blur: 0, dim: 20,
   sites: [{ n: 'YouTube', u: 'https://www.youtube.com/' }, { n: 'Wikipedia', u: 'https://en.wikipedia.org/' }, { n: 'GitHub', u: 'https://github.com/' },
-    { n: 'Reddit', u: 'https://www.reddit.com/' }, { n: 'NoxuiaDrive', u: DRIVE_URL }, { n: 'Seraph', u: SERAPH_URL }, { n: 'GX Launcher', u: GX_URL }, { n: 'Chrome Web Store', u: 'https://chromewebstore.google.com/' }]
+    { n: 'Reddit', u: 'https://www.reddit.com/' }, { n: 'Seraph', u: SERAPH_URL }, { n: 'GX Launcher', u: GX_URL }, { n: 'Chrome Web Store', u: 'https://chromewebstore.google.com/' }]
 });
 const ntpOpts = () => Object.assign(NTP_DEFAULT(), Store.get('browser.ntp', {}));
 const BrowserData = {
