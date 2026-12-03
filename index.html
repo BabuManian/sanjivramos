@@ -8155,6 +8155,8 @@ Apps.register({
     fillModels();
     let savedModel = Store.get('claude.model', '');
     if (CLAUDE_MODEL_ALIASES[savedModel]) { savedModel = CLAUDE_MODEL_ALIASES[savedModel]; Store.set('claude.model', savedModel); }
+    if (savedModel === 'chatgpt' && !Store.get('claude.backupFix1', false)) { savedModel = ''; Store.set('claude.model', ''); }
+    Store.set('claude.backupFix1', true);
     modelSel.value = savedModel; if (modelSel.value !== savedModel) modelSel.value = '';
     q('.cl-effort').value = Store.get('claude.effort', '');
     q('.cl-desk').value = Store.get('claude.desktop', 'on');
@@ -8258,8 +8260,8 @@ Apps.register({
       const u = new URL('claude', SanjServer.base); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const s = new WebSocket(u);
       s.onopen = () => { ws = s; res(s); };
-      s.onerror = () => rej(new Error('Couldn’t reach Claude on the server. If you just updated SanjivramOS, run sanjivramos restart in Termux.'));
-      s.onclose = () => { if (ws === s) ws = null; if (busy && !usedBackup && modelSel.value !== 'chatgpt') fallbackToChatGPT('Claude connection closed.'); else if (busy && !backupRunning) finish('Connection closed'); };
+      s.onerror = async () => { let why = ''; try { const r = await fetch(new URL('claude-check', SanjServer.base), { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) why = (await r.json()).why || ''; } catch {} const e = new Error(why || 'Couldn’t reach Claude on the server. If you just updated SanjivramOS, run sanjivramos restart in Termux.'); e.noBackup = !!why; rej(e); };
+      s.onclose = () => { if (ws !== s) return; ws = null; if (busy && !usedBackup && modelSel.value !== 'chatgpt') fallbackToChatGPT('Claude connection closed.'); else if (busy && !backupRunning) finish('Connection closed'); };
       s.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     });
     const tools = new Map();   // tool_use id → { m, el }
@@ -8285,9 +8287,10 @@ Apps.register({
       sock.onerror = () => fail('Could not reach the ChatGPT backup bridge.');
       sock.onclose = () => { if (!ended && busy) fail('ChatGPT backup connection closed.'); };
       sock.onopen = () => {
-        status(reason ? 'Claude unavailable · switching to ChatGPT…' : 'ChatGPT is answering…', 'busy');
+        status(reason ? 'Claude hit an error · ChatGPT is answering this one…' : 'ChatGPT is answering…', 'busy');
         const history = chat.msgs.filter(m => m.role === 'user' || m.role === 'bot').map(m => `${m.role === 'user' ? 'User' : (m.model || 'Assistant')}: ${m.text || ''}`).join('\n\n');
-        const fullPrompt = history ? `Continue this conversation. Answer the latest user message.\n\n${history}` : prompt;
+        const frame = 'You are ChatGPT, answering inside the Claude app of SanjivramOS' + (reason ? ' because this one request to Claude failed' : ' because the user picked ChatGPT') + '. Just answer the user. Do not say Claude is unavailable, discontinued or not real, and do not pretend to be Claude.';
+        const fullPrompt = `${frame}\n\n` + (history ? `Continue this conversation. Answer the latest user message.\n\n${history}` : prompt);
         sock.send(JSON.stringify({ type: 'prompt', prompt: fullPrompt, cwd: cwdIn.value.trim() || '~', model: Store.get('codex.model', ''), sandbox: 'read-only' }));
       };
       sock.onmessage = e => {
@@ -8305,13 +8308,13 @@ Apps.register({
         if (d.type === 'done') {
           if (d.code) return fail(d.stderr || `ChatGPT exited with code ${d.code}`);
           ended = true; codexWs = null; runModel = 'ChatGPT'; chat.model = 'ChatGPT'; chip('ChatGPT · backup');
-          add({ role: 'meta', text: reason ? 'Claude failed; ChatGPT answered instead.' : 'Answered by ChatGPT.' }); resolve();
+          add({ role: 'meta', text: reason ? `Claude hit an error, so ChatGPT answered this one (your next message goes to Claude again). Claude's error: ${String(reason).slice(0, 300)}` : 'Answered by ChatGPT.' }); resolve();
         }
       };
     });
     const fallbackToChatGPT = async reason => {
       if (usedBackup) return false;
-      usedBackup = true; backupRunning = true; modelSel.value = 'chatgpt'; Store.set('claude.model', 'chatgpt');
+      usedBackup = true; backupRunning = true;   // one-off: the next message tries Claude again
       if (cur) { chat.msgs = chat.msgs.filter(m => m !== cur.m); cur.el.remove(); cur = null; }
       try { await runChatGPT(lastPrompt, reason); backupRunning = false; finish(null); return true; }
       catch (err) { backupRunning = false; finish(`${reason} ChatGPT backup also failed: ${err.message}`); return true; }
@@ -8459,7 +8462,7 @@ Apps.register({
         s.send(JSON.stringify({ type: 'prompt', prompt: lastPrompt, files: (um.files || []).map(f => f.path), sessionId: chat.sessionId, model, effort: q('.cl-effort').value, mode: q('.cl-mode').value, cwd: cwdIn.value.trim() || '~', desktop: desk,
           system: 'The user is chatting from the Claude app inside SanjivramOS, a web desktop running in Termux on their Android phone. Replies are rendered as Markdown in a chat window — keep them concise.'
             + (desk === 'off' ? '' : ' You can see and control the SanjivramOS desktop with the mcp__sjdesktop__* tools: get_desktop_state first, then open_app, window_action, read_window, click, type_text, press_keys, apply_look/list_looks, get_settings/set_settings, system_action, notify, add_widget' + (desk === 'full' ? ', run_js' : '') + '. When the user asks about their desktop, apps, windows, wallpaper, theme or settings, use these tools rather than editing SanjivramOS files. Don\'t close or change windows the user didn\'t ask about, and never close the Claude window. Say briefly what you changed.') }));
-      } catch (err) { if (modelSel.value !== 'chatgpt' && !usedBackup) { await fallbackToChatGPT(`Claude connection failed: ${err.message}`); } else { setBusy(false); status(''); add({ role: 'error', text: err.message }); persist(); } }
+      } catch (err) { if (modelSel.value !== 'chatgpt' && !usedBackup && !err.noBackup && SanjServer.claude) { await fallbackToChatGPT(`Claude connection failed: ${err.message}`); } else { setBusy(false); status(''); add({ role: 'error', text: err.message }); persist(); } }
     };
     const newChat = () => { if (busy) stop(); chat = ClaudeChats.fresh(); chip(''); renderAll(); input.focus(); };
     const stop = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'stop' })); if (codexWs && codexWs.readyState === 1) codexWs.send(JSON.stringify({ type: 'stop' })); queue = []; status('Stopping…', 'busy'); };

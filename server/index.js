@@ -190,6 +190,10 @@ const server = http.createServer((req, res) => {
     }).catch(() => reply(400, { error: 'Bad request' }));
     return;
   }
+  if (url.pathname === '/claude-check') {   // why the Claude app's WebSocket would be refused (a bare 403 tells the browser nothing)
+    const why = !shellOk(req) ? 'Claude is off: in Termux run sanjivramos shell on, then sanjivramos restart. (It also stays off on the public tunnel link.)' : claudeGate(req);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ok: !why, why: why || '' })); return;
+  }
   if (url.pathname === '/sanjivram-server.json') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), codex: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
