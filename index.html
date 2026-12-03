@@ -20758,6 +20758,16 @@ class FindBar {
 }
 const LF_KINDS = [['image', /\.(png|jpe?g|gif|webp|bmp|avif|svg|ico|heic)$/i], ['video', /\.(mp4|m4v|webm|mov|mkv|ogv|3gp)$/i], ['audio', /\.(mp3|m4a|ogg|oga|opus|wav|flac|aac)$/i],
   ['pdf', /\.pdf$/i], ['archive', /\.(zip|tar|gz|tgz|xz|bz2|7z|rar|deb|apk|zst)$/i], ['text', TEXT_EXT]];
+// Open a Linux file in SanjivramOffice: hand it over through the office kit's IndexedDB slot (same as Kit.handoff.put), then open the app with ?handoff=1
+const OfficeOpen = async (path, appId) => {
+  try {
+    const r = await fetch(LinuxFS.url(path)); if (!r.ok) throw new Error('Could not read the file (' + r.status + ')');
+    const name = LinuxFS.baseOf(path), blob = await r.blob();
+    const db = await new Promise((res, rej) => { const q = indexedDB.open('sjoffice-handoff', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    await new Promise((res, rej) => { const t = db.transaction('f', 'readwrite'); t.objectStore('f').put({ name, type: blob.type, blob }, 'file'); t.oncomplete = () => { db.close(); res(); }; t.onerror = () => { db.close(); rej(t.error); }; });
+    WM.open(appId, { handoff: 1 });
+  } catch (err) { Toast.show('SanjivramOffice', err.message || String(err), 'info', 3500); }
+};
 const lfKind = e => e.dir ? 'dir' : (LF_KINDS.find(([, re]) => re.test(e.name)) || ['other'])[0];
 
 /* ---- HTML files on this phone: open them as web pages ----
@@ -21008,6 +21018,8 @@ Apps.register({
       if (pick) { if (pickable(e)) { const cb = args.onPick; win.close(); cb && cb(p, k); } return; }
       if (k === 'dir') return go(p);
       if (k === 'pdf') return window.open(LinuxFS.url(p), '_blank', 'noopener');
+      const office = /\.pptx$/i.test(e.name) ? 'html-present' : /\.docx$/i.test(e.name) ? 'html-write' : /\.xlsx$/i.test(e.name) ? 'html-sheets' : null;
+      if (office && Apps.get(office)) return OfficeOpen(p, office);
       if (isHtmlName(e.name)) return HtmlFile.open(p);
       if (k === 'image' || k === 'video' || k === 'audio') return showMedia(e.name);
       if (k === 'text' || (e.size < 512 * 1024 && k === 'other' && !/\.(so|bin|exe|o|a|class|jar|db|sqlite|dex|odex|img|iso)$/i.test(e.name))) return editText(p);
