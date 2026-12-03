@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sheets</title>
-<script src="../sj-officekit/kit.js"></script>
+<title>SanjivramOffice Calc</title>
+<script src="../sj-officekit/kit.js?v=20261203"></script>
 <script src="engine.js"></script>
 <style>
 :root{--k-acc:#1f8a4c;--grid:#e2e5e9;--hdr:#f3f4f6;--cell:#fff;--ctext:#1b1b1b}
@@ -86,8 +86,8 @@ const TEMPLATES = [
 TEMPLATES.forEach(t => t.preview = `<div class="tpl-grid">${t.name === 'Blank spreadsheet' ? '' : `<b>${esc(t.name)}</b>`}</div>`);
 
 // ---------- home ----------
-const showHome = () => { flush(); book = null; $('#ed').classList.remove('on'); $('#home').classList.remove('off'); refreshHome(); document.title = 'Sheets'; };
-const refreshHome = Kit.home({ el: $('#home'), title: 'Sheets', accent: '#1f8a4c', lib, templates: TEMPLATES, importLabel: 'Open a file…',
+const showHome = () => { flush(); book = null; $('#ed').classList.remove('on'); $('#home').classList.remove('off'); refreshHome(); document.title = 'SanjivramOffice Calc'; };
+const refreshHome = Kit.home({ el: $('#home'), title: 'Calc', accent: '#1f8a4c', lib, templates: TEMPLATES, importLabel: 'Open a file…',
   onNew: t => openBook(K_new(t.name === 'Blank spreadsheet' ? 'Untitled spreadsheet' : t.name, JSON.parse(JSON.stringify(t.sheets))), true),
   onOpen: id => { const d = lib.load(id); if (d) { docId = id; openBook(d); } else Kit.toast('That file is gone'); },
   onImport: () => importFile() });
@@ -96,13 +96,13 @@ const K_new = (name, sheets) => { docId = Kit.uid(); return { name, sheets: shee
 const openBook = (b, isNew) => {
   book = b; book.sheets.forEach(s => { s.cells = s.cells || {}; s.colW = s.colW || {}; });
   calc = new E.Calc(book); si = Math.min(book.active || 0, book.sheets.length - 1); undoS = []; redoS = [];
-  $('#title').value = book.name; $('#home').classList.add('off'); $('#ed').classList.add('on'); document.title = book.name + ' — Sheets';
+  $('#title').value = book.name; $('#home').classList.add('off'); $('#ed').classList.add('on'); document.title = book.name + ' — Calc';
   sel = { c: 0, r: 0, c2: 0, r2: 0 }; build(); renderTabs(); if (isNew) save(); status.textContent = 'Saved'; gw.focus();
 };
 const save = () => { if (!book) return; book.name = $('#title').value.trim() || 'Untitled spreadsheet'; book.active = si; lib.save(docId, book.name, book); status.textContent = 'Saved'; clearTimeout(saveT); saveT = 0; };
 const flush = () => { if (saveT) save(); };
 const changed = () => { status.textContent = 'Saving…'; clearTimeout(saveT); saveT = setTimeout(save, 600); };
-$('#title').oninput = () => { document.title = $('#title').value + ' — Sheets'; changed(); };
+$('#title').oninput = () => { document.title = $('#title').value + ' — Calc'; changed(); };
 $('#title').onkeydown = e => { if (e.key === 'Enter') gw.focus(); };
 addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 const snapshot = () => { undoS.push(JSON.stringify({ sheets: book.sheets, si })); if (undoS.length > 100) undoS.shift(); redoS = []; };
@@ -437,6 +437,7 @@ const MENUS = {
     { label: 'Save as Excel (.xlsx)', hint: 'Ctrl+S', act: exportXlsx },
     { label: 'Save this sheet as .csv', act: exportCsv },
     { label: 'Print / Save as PDF', hint: 'Ctrl+P', act: () => print() }, '-',
+    { label: 'SanjivramOffice Start Center', act: () => { flush(); Kit.openApp('html-office'); } },
     { label: 'Close', act: showHome }
   ],
   edit: () => [

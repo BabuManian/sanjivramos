@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Present</title>
-<script src="../sj-officekit/kit.js"></script>
+<title>SanjivramOffice Impress</title>
+<script src="../sj-officekit/kit.js?v=20261203"></script>
+<script src="pptx-import.js?v=20261203"></script>
+<script src="pptx-export.js?v=20261203"></script>
 <style>
 :root{--k-acc:#d2552b}
 #app{display:flex;flex-direction:column;height:100%}
@@ -11,7 +13,7 @@
 .thumbs{width:180px;flex:none;overflow-y:auto;background:var(--k-panel);border-right:1px solid var(--k-line);padding:10px 8px 40px}
 .th{display:flex;gap:6px;align-items:flex-start;margin-bottom:10px;cursor:pointer}
 .th .n{width:16px;font-size:11px;color:var(--k-sub);text-align:right;padding-top:2px}
-.th .box{flex:1;aspect-ratio:16/9;position:relative;overflow:hidden;border-radius:4px;border:2px solid transparent;box-shadow:0 0 0 1px var(--k-line)}
+.th .box{flex:1;aspect-ratio:var(--ar,16/9);position:relative;overflow:hidden;border-radius:4px;border:2px solid transparent;box-shadow:0 0 0 1px var(--k-line)}
 .th.on .box{border-color:var(--k-acc)}
 .th.drop .box{box-shadow:0 -3px 0 var(--k-acc)}
 .th .box>.slide{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
@@ -20,13 +22,27 @@
 .stagewrap{flex:1;position:relative;overflow:hidden;min-height:0}
 .stage{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 14px rgba(0,0,0,.25)}
 .notes{height:74px;flex:none;border:none;border-top:1px solid var(--k-line);background:var(--k-panel);color:var(--k-text);font:13px/1.4 system-ui;padding:8px 12px;resize:vertical;outline:none}
-.slide{width:960px;height:540px;position:relative;overflow:hidden;background:#fff;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#222}
+.slide{width:960px;height:540px;position:relative;overflow:hidden;background:#fff;-webkit-font-smoothing:antialiased;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:#222}
 .el{position:absolute;box-sizing:border-box;line-height:1.2;word-wrap:break-word;overflow:visible}
 .el .tx{width:100%;height:100%;display:flex;flex-direction:column;outline:none;padding:6px 10px;box-sizing:border-box}
 .el .tx>*{margin:0} .el .tx p{margin:0 0 .25em} .el .tx ul,.el .tx ol{margin:0 0 .25em;padding-left:1.2em} .el .tx li{margin:0 0 .3em}
 .el.v-m .tx{justify-content:center} .el.v-b .tx{justify-content:flex-end}
 .el img{width:100%;height:100%;display:block;object-fit:fill;pointer-events:none;user-select:none}
-.el svg.shp{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.el svg.shp{position:absolute;left:0;top:0;overflow:visible}
+.el .tx li::marker{color:var(--bc,inherit);font-size:var(--bs,1em)}
+.el.raw .tx{padding:0} .el.raw .tx>p:last-child{margin-bottom:0!important}
+.el .tx a{color:inherit}
+.el .pic{position:absolute;inset:0;overflow:hidden}
+.el .pic img{position:absolute;max-width:none}
+.ptbl td{overflow:hidden;word-wrap:break-word}
+.ed .el.bgl{pointer-events:none}
+#show .el.pre{opacity:0}
+#show .el.a-fade{animation:afade var(--d,.5s) ease both}
+#show .el.a-fly{animation:afly var(--d,.5s) ease-out both}
+#show .el.a-zoom{animation:azoom var(--d,.5s) ease-out both}
+#show .el.a-rise{animation:arise var(--d,.5s) ease-out both}
+#show .el.a-wipe{animation:awipe var(--d,.5s) ease-out both}
+@keyframes afade{from{opacity:0}} @keyframes afly{from{opacity:0;translate:0 60px}} @keyframes azoom{from{opacity:0;scale:.6}} @keyframes arise{from{opacity:0;translate:0 24px}} @keyframes awipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 .ed .el{cursor:move} .ed .el.editing{cursor:text}
 .ed .el.empty .tx::before{content:attr(data-ph);color:rgba(127,127,127,.7)}
 .ed .el.sel{outline:1.5px solid #3b82f6;outline-offset:1px}
@@ -86,7 +102,7 @@
 'use strict';
 const { $, $$, h, esc, x } = Kit;
 const lib = new Kit.Library('present');
-const W = 960, H = 540;
+let W = 960, H = 540;
 const stage = $('#stage'), sw = $('#sw'), status = $('#status');
 let deck = null, docId = null, cur = 0, selId = null, editingEl = null, undoS = [], redoS = [], saveT = 0, scale = 1, clipEl = null;
 
@@ -131,21 +147,33 @@ const TEMPLATES = [
 TEMPLATES.forEach(t => { const th = THEMES.find(x => x.id === t.theme); t.preview = `<div style="position:absolute;inset:0;background:${th.bg2 ? `linear-gradient(135deg,${th.bg},${th.bg2})` : th.bg};display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:${th.font};color:${th.title};padding:6px;text-align:center"><b style="font-size:12px">${esc(t.name === 'Blank presentation' ? '' : t.name)}</b><span style="width:40%;height:3px;background:${th.accent};margin-top:5px;border-radius:2px;${t.name === 'Blank presentation' ? 'display:none' : ''}"></span></div>`; });
 
 // ---------- home ----------
-const showHome = () => { flush(); deck = null; $('#ed').classList.remove('on'); $('#home').classList.remove('off'); refreshHome(); document.title = 'Present'; };
-const refreshHome = Kit.home({ el: $('#home'), title: 'Present', accent: '#d2552b', lib, templates: TEMPLATES, importLabel: 'Open a file…',
+const showHome = () => { flush(); deck = null; $('#ed').classList.remove('on'); $('#home').classList.remove('off'); refreshHome(); document.title = 'SanjivramOffice Impress'; };
+const refreshHome = Kit.home({ el: $('#home'), title: 'Impress', accent: '#d2552b', lib, templates: TEMPLATES, importLabel: 'Open a file…',
   onNew: t => { docId = uid(); openDeck({ name: t.name === 'Blank presentation' ? 'Untitled presentation' : t.name, theme: t.theme, slides: t.slides() }, true); },
   onOpen: id => { const d = lib.load(id); if (d) { docId = id; openDeck(d); } else Kit.toast('That file is gone'); },
   onImport: () => importFile() });
 $('#home').style.setProperty('--tp-ar', String(16 / 9));
+// Web fonts used by imported decks (e.g. Lexend from Google Slides); ignored when offline
+const SYS_FONTS = /^(arial|calibri|calibri light|cambria|georgia|verdana|tahoma|times new roman|courier new|trebuchet ms|segoe ui|impact|comic sans ms|helvetica|system-ui|consolas|carlito|caladea|symbol|wingdings)$/i;
+const loadFonts = list => {
+  for (const f of list || []) {
+    if (!f || SYS_FONTS.test(f) || document.querySelector(`link[data-font="${CSS.escape(f)}"]`)) continue;
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.font = f;
+    l.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(f).replace(/%20/g, '+')}:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,700&display=swap`;
+    l.onload = () => document.fonts.ready.then(() => { if (deck) { renderStage(); renderThumbs(); } });
+    document.head.appendChild(l);
+  }
+};
 const openDeck = (d, isNew) => {
+  W = d.w || 960; H = d.h || 540; document.documentElement.style.setProperty('--ar', `${W}/${H}`); loadFonts(d.fonts);
   deck = d; if (!deck.slides.length) deck.slides.push(newSlide('title')); cur = 0; selId = null; undoS = []; redoS = [];
-  $('#title').value = deck.name; $('#home').classList.add('off'); $('#ed').classList.add('on'); document.title = deck.name + ' — Present';
+  $('#title').value = deck.name; $('#home').classList.add('off'); $('#ed').classList.add('on'); document.title = deck.name + ' — Impress';
   renderAll(); if (isNew) save(); status.textContent = 'Saved';
 };
 const save = () => { if (!deck) return; deck.name = $('#title').value.trim() || 'Untitled presentation'; lib.save(docId, deck.name, deck); status.textContent = 'Saved'; clearTimeout(saveT); saveT = 0; };
 const flush = () => { if (editingEl) stopEdit(); if (saveT) save(); };
 const changed = () => { status.textContent = 'Saving…'; clearTimeout(saveT); saveT = setTimeout(save, 600); };
-$('#title').oninput = () => { document.title = $('#title').value + ' — Present'; changed(); };
+$('#title').oninput = () => { document.title = $('#title').value + ' — Impress'; changed(); };
 addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 const snap = () => { undoS.push(JSON.stringify(deck)); if (undoS.length > 80) undoS.shift(); redoS = []; };
 const undoRedo = (from, to) => { if (editingEl) stopEdit(); if (!from.length) return; to.push(JSON.stringify(deck)); const d = JSON.parse(from.pop()); deck.slides = d.slides; deck.theme = d.theme; cur = Math.min(cur, deck.slides.length - 1); selId = null; renderAll(); changed(); };
@@ -153,22 +181,94 @@ const slide = () => deck.slides[cur];
 const elById = id => slide().els.find(e => e.id === id);
 
 // ---------- rendering ----------
-const shapeSvg = (e, t) => {
-  const f = e.fill || t.accent, l = e.line || 'none', lw = e.line ? (e.lw || 2) : 0, w = e.w, hh = e.h;
-  const pathOf = { rect: `<rect x="0" y="0" width="${w}" height="${hh}"/>`, roundRect: `<rect x="0" y="0" width="${w}" height="${hh}" rx="${Math.min(w, hh) * 0.16}"/>`, ellipse: `<ellipse cx="${w / 2}" cy="${hh / 2}" rx="${w / 2}" ry="${hh / 2}"/>`, triangle: `<polygon points="${w / 2},0 ${w},${hh} 0,${hh}"/>`, rightArrow: `<polygon points="0,${hh * .25} ${w * .6},${hh * .25} ${w * .6},0 ${w},${hh / 2} ${w * .6},${hh} ${w * .6},${hh * .75} 0,${hh * .75}"/>`, star5: `<polygon points="${[...Array(10)].map((_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .4 : 1; return `${w / 2 + Math.cos(a) * w / 2 * r},${hh / 2 + Math.sin(a) * hh / 2 * r}`; }).join(' ')}"/>`, line: `<line x1="0" y1="${hh / 2}" x2="${w}" y2="${hh / 2}" stroke-width="${e.lw || 4}" stroke="${e.line || f}"/>`, diamond: `<polygon points="${w / 2},0 ${w},${hh / 2} ${w / 2},${hh} 0,${hh / 2}"/>` };
-  return `<svg class="shp" viewBox="0 0 ${w} ${hh}" preserveAspectRatio="none"><g fill="${e.shape === 'line' ? 'none' : f}" stroke="${l}" stroke-width="${lw}" vector-effect="non-scaling-stroke">${pathOf[e.shape] || pathOf.rect}</g></svg>`;
+const med = src => src && src.startsWith('m:') ? ((deck && deck.media && deck.media[src.slice(2)]) || '') : src;
+const n2 = v => Math.round(v * 100) / 100;
+// Geometry for a preset shape inside a w×h box (SVG markup without styling)
+const geomSvg = (e, w, hh) => {
+  const P = pts => `<polygon points="${pts.map(p => n2(p[0]) + ',' + n2(p[1])).join(' ')}"/>`, D = d => `<path d="${d}"/>`;
+  const m = Math.min(w, hh), r = Math.min(e.rad != null ? e.rad : m * .16, w / 2, hh / 2);
+  const star = (n, inner) => P([...Array(n * 2)].map((_, i) => { const a = -Math.PI / 2 + i * Math.PI / n, k = i % 2 ? inner : 1; return [w / 2 + Math.cos(a) * w / 2 * k, hh / 2 + Math.sin(a) * hh / 2 * k]; }));
+  const poly = n => P([...Array(n)].map((_, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [w / 2 + Math.cos(a) * w / 2, hh / 2 + Math.sin(a) * hh / 2]; }));
+  switch (e.shape) {
+    case 'custom': return e.path ? D(e.path) : `<rect width="${w}" height="${hh}"/>`;
+    case 'roundRect': case 'flowChartAlternateProcess': case 'flowChartTerminator': return `<rect width="${w}" height="${hh}" rx="${n2(r)}"/>`;
+    case 'round2SameRect': return D(`M${r} 0H${w - r}A${r} ${r} 0 0 1 ${w} ${r}V${hh}H0V${r}A${r} ${r} 0 0 1 ${r} 0Z`);
+    case 'round1Rect': return D(`M0 0H${w - r}A${r} ${r} 0 0 1 ${w} ${r}V${hh}H0Z`);
+    case 'snip1Rect': return P([[0, 0], [w - r, 0], [w, r], [w, hh], [0, hh]]);
+    case 'ellipse': case 'flowChartConnector': return `<ellipse cx="${w / 2}" cy="${hh / 2}" rx="${w / 2}" ry="${hh / 2}"/>`;
+    case 'triangle': return P([[w / 2, 0], [w, hh], [0, hh]]);
+    case 'rtTriangle': return P([[0, 0], [w, hh], [0, hh]]);
+    case 'diamond': case 'flowChartDecision': return P([[w / 2, 0], [w, hh / 2], [w / 2, hh], [0, hh / 2]]);
+    case 'parallelogram': return P([[m * .25, 0], [w, 0], [w - m * .25, hh], [0, hh]]);
+    case 'trapezoid': return P([[m * .25, 0], [w - m * .25, 0], [w, hh], [0, hh]]);
+    case 'pentagon': return poly(5);
+    case 'hexagon': return P([[m * .25, 0], [w - m * .25, 0], [w, hh / 2], [w - m * .25, hh], [m * .25, hh], [0, hh / 2]]);
+    case 'octagon': { const c = m * .29; return P([[c, 0], [w - c, 0], [w, c], [w, hh - c], [w - c, hh], [c, hh], [0, hh - c], [0, c]]); }
+    case 'homePlate': return P([[0, 0], [w - hh / 2, 0], [w, hh / 2], [w - hh / 2, hh], [0, hh]]);
+    case 'chevron': return P([[0, 0], [w - hh / 2, 0], [w, hh / 2], [w - hh / 2, hh], [0, hh], [hh / 2, hh / 2]]);
+    case 'star4': return star(4, .38); case 'star5': return star(5, .4); case 'star6': return star(6, .5);
+    case 'rightArrow': return P([[0, hh * .25], [w - m * .5, hh * .25], [w - m * .5, 0], [w, hh / 2], [w - m * .5, hh], [w - m * .5, hh * .75], [0, hh * .75]]);
+    case 'leftArrow': return P([[w, hh * .25], [m * .5, hh * .25], [m * .5, 0], [0, hh / 2], [m * .5, hh], [m * .5, hh * .75], [w, hh * .75]]);
+    case 'upArrow': return P([[w * .25, hh], [w * .25, m * .5], [0, m * .5], [w / 2, 0], [w, m * .5], [w * .75, m * .5], [w * .75, hh]]);
+    case 'downArrow': return P([[w * .25, 0], [w * .25, hh - m * .5], [0, hh - m * .5], [w / 2, hh], [w, hh - m * .5], [w * .75, hh - m * .5], [w * .75, 0]]);
+    case 'leftRightArrow': return P([[0, hh / 2], [m * .5, 0], [m * .5, hh * .25], [w - m * .5, hh * .25], [w - m * .5, 0], [w, hh / 2], [w - m * .5, hh], [w - m * .5, hh * .75], [m * .5, hh * .75], [m * .5, hh]]);
+    case 'plus': { const c = m * .25, x1 = w / 2 - c, x2 = w / 2 + c, y1 = hh / 2 - c, y2 = hh / 2 + c; return P([[x1, 0], [x2, 0], [x2, y1], [w, y1], [w, y2], [x2, y2], [x2, hh], [x1, hh], [x1, y2], [0, y2], [0, y1], [x1, y1]]); }
+    case 'heart': return D(`M${w / 2} ${hh * .25}C${w / 2} 0 0 0 0 ${hh * .3}C0 ${hh * .6} ${w / 2} ${hh * .8} ${w / 2} ${hh}C${w / 2} ${hh * .8} ${w} ${hh * .6} ${w} ${hh * .3}C${w} 0 ${w / 2} 0 ${w / 2} ${hh * .25}Z`);
+    case 'cloud': return D(`M${w * .22} ${hh * .9}C0 ${hh * .9} 0 ${hh * .5} ${w * .17} ${hh * .48}C${w * .12} ${hh * .2} ${w * .42} ${hh * .05} ${w * .52} ${hh * .25}C${w * .6} ${hh * .02} ${w * .92} ${hh * .1} ${w * .84} ${hh * .4}C${w * 1.04} ${hh * .45} ${w * 1.02} ${hh * .9} ${w * .8} ${hh * .9}Z`);
+    case 'teardrop': return D(`M${w / 2} 0H${w}V${hh / 2}A${w / 2} ${hh / 2} 0 1 1 ${w / 2} 0Z`);
+    case 'donut': { const t = m * .25; return `<path fill-rule="evenodd" d="M${w / 2} 0A${w / 2} ${hh / 2} 0 1 1 ${w / 2 - .01} 0ZM${w / 2} ${t}A${w / 2 - t} ${hh / 2 - t} 0 1 0 ${w / 2 + .01} ${t}Z"/>`; }
+    case 'frame': { const t = m * .12; return `<path fill-rule="evenodd" d="M0 0H${w}V${hh}H0ZM${t} ${t}V${hh - t}H${w - t}V${t}Z"/>`; }
+    case 'can': { const ry = Math.min(hh * .12, w * .25); return D(`M0 ${ry}A${w / 2} ${ry} 0 0 1 ${w} ${ry}V${hh - ry}A${w / 2} ${ry} 0 0 1 0 ${hh - ry}Z`) + `<ellipse cx="${w / 2}" cy="${ry}" rx="${w / 2}" ry="${ry}" fill-opacity=".25"/>`; }
+    case 'wedgeRectCallout': case 'wedgeRoundRectCallout': return D(`M0 0H${w}V${hh * .8}H${w * .42}L${w * .2} ${hh}L${w * .28} ${hh * .8}H0Z`);
+    case 'line': return e.raw ? `<line x1="0" y1="0" x2="${w}" y2="${hh}"/>` : `<line x1="0" y1="${hh / 2}" x2="${w}" y2="${hh / 2}"/>`;
+    default: return `<rect width="${w}" height="${hh}"/>`;
+  }
 };
-const textStyle = (e, t) => `font-size:${e.fs || 24}px;color:${e.color || (e.role === 'title' ? t.title : t.text)};font-family:'${(e.font || t.font).replace(/'/g, '')}',Calibri,Arial,sans-serif;text-align:${e.align || 'left'};${e.bold ? 'font-weight:700;' : ''}${e.italic ? 'font-style:italic;' : ''}${e.underline ? 'text-decoration:underline;' : ''}`;
+const shapeSvg = (e, t) => {
+  const w = Math.max(e.w, .01), hh = Math.max(e.h, .01), id = 'g' + e.id;
+  const isLine = e.shape === 'line';
+  let defs = '', fill = e.fill === 'none' || isLine ? 'none' : e.fill || (e.type === 'shape' ? t.accent : 'none');
+  if (e.grad && !isLine) {
+    const g = e.grad, st = g.stops.map(s => { const m = /rgba\(([^)]+),\s*([\d.]+)\)/.exec(s[1]); return `<stop offset="${s[0]}%" stop-color="${m ? `rgb(${m[1]})` : s[1]}"${m ? ` stop-opacity="${m[2]}"` : ''}/>`; }).join('');
+    defs += g.radial ? `<radialGradient id="${id}" cx=".5" cy=".5" r=".7">${st}</radialGradient>` : `<linearGradient id="${id}" gradientTransform="rotate(${g.ang || 0} .5 .5)">${st}</linearGradient>`;
+    fill = `url(#${id})`;
+  }
+  if (e.img && !isLine) { defs += `<pattern id="${id}i" patternUnits="userSpaceOnUse" width="${w}" height="${hh}"><image href="${med(e.img)}" width="${w}" height="${hh}" preserveAspectRatio="none"/></pattern>`; fill = `url(#${id}i)`; }
+  const lw = e.line ? (e.lw || 2) : isLine ? (e.lw || 4) : 0, stroke = e.line || (isLine ? e.fill && e.fill !== 'none' ? e.fill : t.accent : 'none');
+  const dash = e.dash === 'd' ? ` stroke-dasharray="${n2(lw * 4)} ${n2(lw * 3)}"` : e.dash === 'o' ? ` stroke-dasharray="${n2(lw)} ${n2(lw * 1.6)}" stroke-linecap="round"` : '';
+  let marks = '';
+  if (isLine && (e.head || e.tail)) {
+    const mk = (n, rev) => `<marker id="${id}${n}" viewBox="0 0 10 10" refX="${rev ? 1 : 9}" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${stroke}"/></marker>`;
+    if (e.head) defs += mk('h', 1); if (e.tail) defs += mk('t');
+    marks = `${e.head ? ` marker-start="url(#${id}h)"` : ''}${e.tail ? ` marker-end="url(#${id}t)"` : ''}`;
+  }
+  return `<svg class="shp" width="${n2(w)}" height="${n2(hh)}">${defs ? `<defs>${defs}</defs>` : ''}<g fill="${fill}" stroke="${stroke}" stroke-width="${lw}"${dash}${marks} stroke-linejoin="round">${geomSvg(e, w, hh)}</g></svg>`;
+};
+const textStyle = (e, t) => `font-size:${e.fs || 24}px;color:${e.color || (e.role === 'title' ? t.title : t.text)};font-family:'${(e.font || t.font).replace(/'/g, '')}',Calibri,Carlito,'Segoe UI',Arial,sans-serif;text-align:${e.align || 'left'};${e.bold ? 'font-weight:700;' : ''}${e.italic ? 'font-style:italic;' : ''}${e.underline ? 'text-decoration:underline;' : ''}`;
 const elHtml = (e, t, edit) => {
-  const cls = `el v-${e.valign || 't'}${edit && e.type === 'text' && !stripHtml(e.html) ? ' empty' : ''}${edit && e.type === 'text' && !e.fill && !e.line ? ' ghost' : ''}`;
-  const box = `left:${e.x}px;top:${e.y}px;width:${e.w}px;height:${e.h}px;${e.rot ? `transform:rotate(${e.rot}deg);` : ''}`;
-  if (e.type === 'image') return `<div class="${cls}" data-id="${e.id}" style="${box}"><img src="${e.src}" alt="" draggable="false"></div>`;
-  const inner = e.type === 'shape' ? shapeSvg(e, t) : (e.fill || e.line ? `<div style="position:absolute;inset:0;background:${e.fill || 'transparent'};${e.line ? `border:${e.lw || 2}px solid ${e.line};` : ''}"></div>` : '');
-  const txt = e.type === 'text' || (e.type === 'shape' && e.html) ? `<div class="tx" data-ph="${esc(e.ph || '')}" style="${textStyle(e, t)};position:relative${e.type === 'shape' ? ';justify-content:center;text-align:' + (e.align || 'center') + ';color:' + (e.color || '#fff') : ''}">${e.html || ''}</div>` : '';
-  return `<div class="${cls}" data-id="${e.id}" style="${box}">${inner}${txt}</div>`;
+  const cls = `el v-${e.valign || 't'}${e.raw ? ' raw' : ''}${e.bgLayer ? ' bgl' : ''}${edit && e.type === 'text' && !stripHtml(e.html) ? ' empty' : ''}${edit && e.type === 'text' && !e.fill && !e.line && !e.raw ? ' ghost' : ''}`;
+  const tf = [e.rot ? `rotate(${e.rot}deg)` : '', e.flipH ? 'scaleX(-1)' : '', e.flipV ? 'scaleY(-1)' : ''].filter(Boolean).join(' ');
+  const box = `left:${e.x}px;top:${e.y}px;width:${e.w}px;height:${e.h}px;${tf ? `transform:${tf};` : ''}${e.shadow ? `filter:${e.shadow};` : ''}${e.op != null && e.op < 1 ? `opacity:${e.op};` : ''}`;
+  const anim = e.anim ? ` data-anim="${e.anim.i}"` : '';
+  if (e.type === 'image') {
+    const c = e.crop || [0, 0, 0, 0], sw = 1 - c[0] - c[2] || 1, sh = 1 - c[1] - c[3] || 1;
+    const rad = e.clip === 'ellipse' ? 'border-radius:50%;' : e.clip === 'roundRect' ? `border-radius:${e.rad || 12}px;` : '';
+    const img = e.crop ? `<img src="${esc(med(e.src))}" alt="" draggable="false" style="width:${n2(100 / sw)}%;height:${n2(100 / sh)}%;left:${n2(-c[0] / sw * 100)}%;top:${n2(-c[1] / sh * 100)}%">` : `<img src="${esc(med(e.src))}" alt="" draggable="false" style="position:static;width:100%;height:100%">`;
+    return `<div class="${cls}" data-id="${e.id}"${anim} style="${box}"><div class="pic" style="${rad}${e.line ? `box-shadow:inset 0 0 0 ${e.lw || 1}px ${e.line};` : ''}">${img}</div></div>`;
+  }
+  const geo = e.type === 'shape' || e.raw || e.fill || e.line ? ((e.type === 'shape' || (e.fill && e.fill !== 'none') || e.line || e.grad || e.img) ? shapeSvg(e.type === 'text' ? { ...e, shape: e.shape || 'rect' } : e, t) : '') : '';
+  let txt = '';
+  if (e.type === 'text' || (e.type === 'shape' && e.html)) {
+    const ins = e.ins ? `padding:${e.ins.map(v => v + 'px').join(' ')};` : '';
+    const counter = e.flipH || e.flipV ? `transform:${e.flipH ? 'scaleX(-1)' : ''} ${e.flipV ? 'scaleY(-1)' : ''};` : '';
+    const vert = e.vert === 'vert270' ? 'writing-mode:vertical-rl;transform:rotate(180deg);' : e.vert ? 'writing-mode:vertical-rl;' : '';
+    const shapeTxt = e.type === 'shape' && !e.raw ? `;justify-content:center;text-align:${e.align || 'center'};color:${e.color || '#fff'}` : '';
+    txt = `<div class="tx" data-ph="${esc(e.ph || '')}" style="${textStyle(e, t)};position:relative;${ins}${counter}${vert}${e.nowrap ? 'white-space:nowrap;' : ''}${shapeTxt}">${e.html || ''}</div>`;
+  }
+  return `<div class="${cls}" data-id="${e.id}"${anim} style="${box}">${geo}${txt}</div>`;
 };
 const stripHtml = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
-const slideHtml = (sl, edit) => { const t = theme(); return `<div class="slide" style="background:${bgCss(sl, t)}">${sl.els.map(e => elHtml(e, t, edit)).join('')}</div>`; };
+const slideHtml = (sl, edit) => { const t = theme(); return `<div class="slide" style="width:${W}px;height:${H}px;background:${bgCss(sl, t).replace(/url\((m:[^)]+)\)/g, (m0, r) => `url(${med(r)})`)}">${sl.els.map(e => elHtml(e, t, edit)).join('')}</div>`; };
 const renderStage = () => {
   stage.innerHTML = slideHtml(slide(), true); stage.firstElementChild.classList.add('ed');
   fit(); drawHandles(); $('#notes').value = slide().notes || '';
@@ -340,6 +440,7 @@ const MENUS = {
     { label: 'Save as PowerPoint (.pptx)', hint: 'Ctrl+S', act: exportPptx },
     { label: 'Save as PDF / Print', hint: 'Ctrl+P', act: printDeck },
     { label: 'Save this slide as a picture (.png)', act: slidePng }, '-',
+    { label: 'SanjivramOffice Start Center', act: () => { flush(); Kit.openApp('html-office'); } },
     { label: 'Close', act: showHome }
   ],
   edit: () => [{ label: 'Undo', hint: 'Ctrl+Z', act: TOOLS.undo }, { label: 'Redo', hint: 'Ctrl+Y', act: TOOLS.redo }, '-', { label: 'Copy', hint: 'Ctrl+C', act: copyEl }, { label: 'Paste', hint: 'Ctrl+V', act: pasteEl }, { label: 'Duplicate', hint: 'Ctrl+D', act: () => { copyEl(); pasteEl(); } }, { label: 'Delete', hint: 'Del', act: delEl }],
@@ -379,24 +480,50 @@ document.addEventListener('keydown', ev => {
 
 // ---------- slideshow ----------
 const show = $('#show'); let showI = 0;
-const showRender = dir => {
+// Entrance animations: steps start on a click; "with"/"after previous" effects join the current step
+let steps = [], stepI = 0, stepTimers = [];
+const buildSteps = sl => {
+  const list = sl.els.filter(e => e.anim).sort((a, b) => a.anim.i - b.anim.i), out = []; let curS = null, t = 0, lastStart = 0;
+  for (const e of list) {
+    const a = e.anim;
+    if (!curS || a.trig === 'click') { curS = { auto: !out.length && a.trig !== 'click', items: [] }; out.push(curS); t = 0; lastStart = 0; }
+    const start = a.trig === 'with' ? lastStart + (a.delay || 0) : t + (a.delay || 0);
+    curS.items.push({ id: e.id, start, fx: a.fx, dur: a.dur || 500 }); lastStart = start; t = Math.max(t, start + (a.fx === 'appear' ? 0 : a.dur || 500));
+  }
+  return out;
+};
+const playStep = (n, instant) => {
+  const st = steps[n]; if (!st) return;
+  for (const it of st.items) {
+    const node = show.querySelector(`.slide .el[data-id="${it.id}"]`); if (!node) continue;
+    const go2 = () => { node.classList.remove('pre'); if (!instant && it.fx !== 'appear') { node.style.setProperty('--d', it.dur + 'ms'); node.classList.add('a-' + it.fx); } };
+    if (instant || !it.start) go2(); else stepTimers.push(setTimeout(go2, it.start));
+  }
+};
+const finishSteps = () => { stepTimers.forEach(clearTimeout); stepTimers = []; show.querySelectorAll('.slide .el.pre').forEach(n => n.classList.remove('pre')); };
+const showRender = (dir, built) => {
+  finishSteps();
   const sl = deck.slides[showI]; $$('.slide', show).forEach(n => n.remove());
   const n = h(slideHtml(sl, false)); const k = Math.min(innerWidth / W, innerHeight / H); n.style.transform = `scale(${k})`; n.style.left = (innerWidth - W * k) / 2 + 'px'; n.style.top = (innerHeight - H * k) / 2 + 'px';
   if (dir && sl.transition !== 'none') n.classList.add('in-' + (sl.transition || 'fade'));
+  steps = built ? [] : buildSteps(sl); stepI = 0;
+  if (steps.length) { const ids = new Set(steps.flatMap(s2 => s2.items.map(i => i.id))); n.querySelectorAll('.el[data-id]').forEach(el => { if (ids.has(el.dataset.id)) el.classList.add('pre'); }); }
   show.prepend(n); $('.cnt', show).textContent = `${showI + 1} / ${deck.slides.length}`;
+  if (steps.length && steps[0].auto) { playStep(0); stepI = 1; }
 };
 const play = from => { if (editingEl) stopEdit(); showI = from || 0; show.classList.add('on'); showRender(); (document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen().catch(() => {}) : 0); };
-const endShow = () => { show.classList.remove('on'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); cur = showI; renderAll(); };
-const go = d => { const n = showI + d; if (n < 0) return; if (n >= deck.slides.length) { if (showI === deck.slides.length) return endShow(); showI = deck.slides.length; $$('.slide', show).forEach(x => x.remove()); $('.cnt', show).textContent = 'End of slide show — click to exit'; return; } showI = n; showRender(d > 0); };
+const endShow = () => { finishSteps(); show.classList.remove('on'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); cur = Math.max(0, Math.min(showI, deck.slides.length - 1)); renderAll(); };
+const go = d => { if (d > 0 && showI < deck.slides.length && stepI < steps.length) { finishSteps(); playStep(stepI++); return; }
+  let n = showI + d; while (n >= 0 && n < deck.slides.length && deck.slides[n].hidden) n += d; if (n < 0) return; if (n >= deck.slides.length) { if (showI === deck.slides.length) return endShow(); showI = deck.slides.length; $$('.slide', show).forEach(x => x.remove()); $('.cnt', show).textContent = 'End of slide show — click to exit'; return; } showI = n; showRender(d > 0, d < 0); };
 const showKey = ev => { const k = ev.key; if (['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter', 'n'].includes(k)) { ev.preventDefault(); go(1); } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p'].includes(k)) { ev.preventDefault(); if (showI === deck.slides.length) { showI--; showRender(); } else go(-1); } else if (k === 'Escape') { ev.preventDefault(); endShow(); } else if (k === 'Home') { showI = 0; showRender(); } else if (k === 'End') { showI = deck.slides.length - 1; showRender(); } };
 show.addEventListener('click', ev => { if (showI >= deck.slides.length) return endShow(); go(ev.clientX < innerWidth * 0.25 ? -1 : 1); });
 let tx0 = null; show.addEventListener('touchstart', ev => { tx0 = ev.touches[0].clientX; }, { passive: true }); show.addEventListener('touchend', ev => { if (tx0 == null) return; const d = ev.changedTouches[0].clientX - tx0; tx0 = null; if (Math.abs(d) > 50) { ev.preventDefault(); go(d < 0 ? 1 : -1); } }, { passive: false });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && show.classList.contains('on')) { /* keep showing until Esc/click; nothing to do */ } });
-addEventListener('resize', () => { if (show.classList.contains('on') && showI < deck.slides.length) showRender(); });
+addEventListener('resize', () => { const n = show.classList.contains('on') && $('.slide', show); if (!n) return; const k = Math.min(innerWidth / W, innerHeight / H); n.style.transform = `scale(${k})`; n.style.left = (innerWidth - W * k) / 2 + 'px'; n.style.top = (innerHeight - H * k) / 2 + 'px'; });
 $('#playBtn').onclick = () => play(0);
 
 // ---------- print / png ----------
-const printDeck = () => { if (editingEl) stopEdit(); $('#printout').innerHTML = deck.slides.map(s => `<div class="pg">${slideHtml(s, false)}</div>`).join(''); setTimeout(() => print(), 50); };
+const printDeck = () => { if (editingEl) stopEdit(); const ph = 1280 * H / W; let st = $('#printsz'); if (!st) { st = document.createElement('style'); st.id = 'printsz'; document.head.appendChild(st); } st.textContent = `@media print{@page{size:13.333in ${(13.333 * H / W).toFixed(3)}in;margin:0} #printout .pg{width:1280px!important;height:${ph}px!important} #printout .slide{transform:scale(${1280 / W})!important;width:${W}px!important;height:${H}px!important}}`; $('#printout').innerHTML = deck.slides.filter(s2 => !s2.hidden).map(s2 => `<div class="pg">${slideHtml(s2, false)}</div>`).join(''); setTimeout(() => print(), 50); };
 const slidePng = async () => {
   const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; const g = c.getContext('2d'); g.scale(2, 2);
   const html = slideHtml(slide(), false).replace(/<img src="([^"]+)"/g, (m, s) => `<img src="${s}"`);
@@ -408,159 +535,20 @@ const slidePng = async () => {
 const hex = c => { if (!c) return null; c = String(c).trim(); let m = /^#([0-9a-f]{6})$/i.exec(c); if (m) return m[1].toUpperCase(); m = /^#([0-9a-f]{3})$/i.exec(c); if (m) return m[1].split('').map(v => v + v).join('').toUpperCase(); m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c); if (m) return [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join('').toUpperCase(); return null; };
 const EMU = 12700; // 1 slide px = 1pt
 async function exportPptx() {
-  if (editingEl) stopEdit(); status.textContent = 'Making .pptx…'; const t = theme();
-  const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
-  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-  const media = []; let mediaN = 0;
-  const fillXml = c => c ? `<a:solidFill><a:srgbClr val="${hex(c) || '000000'}"/></a:solidFill>` : '<a:noFill/>';
-  const bgXml = sl => { const b = sl.bg || (t.bg2 ? null : t.bg); if (b && /^#/.test(b)) return `<p:bg><p:bgPr>${fillXml(b)}<a:effectLst/></p:bgPr></p:bg>`; const g = /linear-gradient\([^,]+,\s*(#[0-9a-f]{3,6})\s*,\s*(#[0-9a-f]{3,6})/i.exec(sl.bg || '') || (t.bg2 && [0, t.bg, t.bg2]); if (g) return `<p:bg><p:bgPr><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="${hex(g[1])}"/></a:gs><a:gs pos="100000"><a:srgbClr val="${hex(g[2])}"/></a:gs></a:gsLst><a:lin ang="2700000" scaled="0"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>`; return ''; };
-  const runsOf = (node, st, links) => {
-    let o = '';
-    for (const c of node.childNodes) {
-      if (c.nodeType === 3) { const txt = c.nodeValue.replace(/\s+/g, ' '); if (txt) o += `<a:r><a:rPr lang="en-US" sz="${Math.round(st.fs * 100)}"${st.b ? ' b="1"' : ''}${st.i ? ' i="1"' : ''}${st.u ? ' u="sng"' : ''} dirty="0"><a:solidFill><a:srgbClr val="${hex(st.color) || '000000'}"/></a:solidFill><a:latin typeface="${x(st.font)}"/><a:cs typeface="${x(st.font)}"/></a:rPr><a:t>${x(txt)}</a:t></a:r>`; }
-      else if (c.nodeType === 1) {
-        if (c.tagName === 'BR') { o += `<a:br><a:rPr lang="en-US" sz="${Math.round(st.fs * 100)}"/></a:br>`; continue; }
-        const s = { ...st }, cs = c.style || {}; const tg = c.tagName;
-        if (tg === 'B' || tg === 'STRONG') s.b = true; if (tg === 'I' || tg === 'EM') s.i = true; if (tg === 'U') s.u = true;
-        if (tg === 'FONT' && c.color) s.color = c.color; if (cs.color) s.color = cs.color; if (cs.fontWeight === 'bold' || +cs.fontWeight >= 600) s.b = true; if (cs.fontStyle === 'italic') s.i = true; if (/underline/.test(cs.textDecoration || '')) s.u = true;
-        if (cs.fontSize) { const px = parseFloat(cs.fontSize); if (px) s.fs = /pt/.test(cs.fontSize) ? px * 4 / 3 : px; } if (cs.fontFamily) s.font = cs.fontFamily.split(',')[0].replace(/["']/g, '');
-        o += runsOf(c, s, links);
-      }
-    }
-    return o;
-  };
-  const parasOf = (html, st, algn) => {
-    const d = document.createElement('div'); d.innerHTML = html || ''; const out = [];
-    const para = (node, bullet, lvl) => { const al = (node.style && node.style.textAlign) || algn; const a = { left: 'l', center: 'ctr', right: 'r', justify: 'just' }[al] || 'l'; const bu = bullet === 'ul' ? `<a:buFont typeface="Arial"/><a:buChar char="•"/>` : bullet === 'ol' ? '<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>' : '<a:buNone/>'; const ind = bullet ? ` marL="${Math.round((lvl + 1) * 0.36 * 914400 / 1.2)}" indent="-${Math.round(0.3 * 914400)}"` : ' marL="0" indent="0"'; out.push(`<a:p><a:pPr algn="${a}"${ind}>${bu}</a:pPr>${runsOf(node, st)}<a:endParaRPr lang="en-US" sz="${Math.round(st.fs * 100)}" dirty="0"/></a:p>`); };
-    const walk = (n, lvl) => { for (const c of [...n.childNodes]) { if (c.nodeType === 1 && (c.tagName === 'UL' || c.tagName === 'OL')) { for (const li of [...c.children]) { const sub = [...li.querySelectorAll(':scope>ul,:scope>ol')]; const cl = li.cloneNode(true); cl.querySelectorAll(':scope>ul,:scope>ol').forEach(z => z.remove()); para(cl, c.tagName.toLowerCase(), lvl); sub.forEach(s => walk({ childNodes: [s] }, lvl + 1)); } } else if (c.nodeType === 1 && /^(P|DIV|H[1-6])$/.test(c.tagName)) para(c, null, 0); else if (c.nodeType === 3 && !c.nodeValue.trim()) continue; else { const w = document.createElement('span'); w.appendChild(c.cloneNode(true)); para(w, null, 0); } } };
-    walk(d, 0); if (!out.length) out.push(`<a:p><a:endParaRPr lang="en-US" sz="${Math.round(st.fs * 100)}" dirty="0"/></a:p>`);
-    return out.join('');
-  };
-  const xfrm = e => `<a:xfrm${e.rot ? ` rot="${Math.round(e.rot * 60000)}"` : ''}><a:off x="${Math.round(e.x * EMU)}" y="${Math.round(e.y * EMU)}"/><a:ext cx="${Math.max(1, Math.round(e.w * EMU))}" cy="${Math.max(1, Math.round(e.h * EMU))}"/></a:xfrm>`;
-  const slidesXml = [], slideRels = [];
-  for (const [si, sl] of deck.slides.entries()) {
-    let id = 2, shapes = ''; const rels = [`<Relationship Id="rId1" Type="${R}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`];
-    for (const e of sl.els) {
-      const nm = `${e.type === 'image' ? 'Picture' : e.type === 'shape' ? 'Shape' : e.role === 'title' ? 'Title' : 'TextBox'} ${id}`;
-      if (e.type === 'image') {
-        const d = await Kit.officeImage(e.src); if (!d) continue; mediaN++; const name = `image${mediaN}.${d.ext}`; media.push([`ppt/media/${name}`, d.data]); const rid = 'rId' + (rels.length + 1); rels.push(`<Relationship Id="${rid}" Type="${R}/image" Target="../media/${name}"/>`);
-        shapes += `<p:pic><p:nvPicPr><p:cNvPr id="${id++}" name="${nm}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm(e)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
-        continue;
-      }
-      const isShape = e.type === 'shape', st = { fs: e.fs || (isShape ? 20 : 24), color: e.color || (isShape ? '#ffffff' : e.role === 'title' ? t.title : t.text), font: e.font || t.font, b: !!e.bold, i: !!e.italic, u: !!e.underline };
-      const prst = isShape ? ({ rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', rightArrow: 'rightArrow', star5: 'star5', line: 'line', diamond: 'diamond' }[e.shape] || 'rect') : 'rect';
-      const fill = isShape ? (e.shape === 'line' ? '<a:noFill/>' : fillXml(e.fill || t.accent)) : fillXml(e.fill);
-      const ln = (e.line || (isShape && e.shape === 'line')) ? `<a:ln w="${Math.round((e.lw || (e.shape === 'line' ? 4 : 2)) * EMU)}">${fillXml(e.line || e.fill || t.accent)}</a:ln>` : '<a:ln><a:noFill/></a:ln>';
-      const hasText = !!stripHtml(e.html) || e.type === 'text';
-      const anchor = { t: 't', m: 'ctr', b: 'b' }[e.valign || (isShape ? 'm' : 't')];
-      const body = hasText ? `<p:txBody><a:bodyPr wrap="square" lIns="${10 * EMU}" tIns="${6 * EMU}" rIns="${10 * EMU}" bIns="${6 * EMU}" rtlCol="0" anchor="${anchor}"><a:noAutofit/></a:bodyPr><a:lstStyle/>${parasOf(e.html, st, e.align || (isShape ? 'center' : 'left'))}</p:txBody>` : '';
-      shapes += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="${nm}"/><p:cNvSpPr${e.type === 'text' ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(e)}<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${fill}${ln}</p:spPr>${body}</p:sp>`;
-    }
-    const tr = { fade: '<p:transition spd="med"><p:fade/></p:transition>', push: '<p:transition spd="med"><p:push dir="l"/></p:transition>', zoom: '<p:transition spd="med"><p:zoom/></p:transition>' }[sl.transition || 'fade'] || '';
-    slidesXml.push(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld ${NS}><p:cSld>${bgXml(sl)}<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${tr}</p:sld>`);
-    slideRels.push(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`);
-  }
-  const font = x(t.font);
-  const themeXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="${x(t.name)}"><a:themeElements><a:clrScheme name="${x(t.name)}"><a:dk1><a:srgbClr val="${hex(t.title)}"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="${hex(t.text)}"/></a:dk2><a:lt2><a:srgbClr val="${hex(t.bg)}"/></a:lt2><a:accent1><a:srgbClr val="${hex(t.accent)}"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="SJ"><a:majorFont><a:latin typeface="${font}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="${font}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="SJ"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`;
-  const spTreeEmpty = '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree>';
-  const lvl = '<a:lvl1pPr marL="0" algn="l" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1"><a:defRPr sz="1800" kern="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr>';
-  const master = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster ${NS}><p:cSld><p:bg><p:bgPr>${fillXml(t.bg)}<a:effectLst/></p:bgPr></p:bg>${spTreeEmpty}</p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle>${lvl}</p:titleStyle><p:bodyStyle>${lvl}</p:bodyStyle><p:otherStyle>${lvl}</p:otherStyle></p:txStyles></p:sldMaster>`;
-  const layout = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout ${NS} type="blank" preserve="1"><p:cSld name="Blank">${spTreeEmpty}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`;
-  const pres = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation ${NS} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${deck.slides.map((s, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 3}"/>`).join('')}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle>${lvl}</p:defaultTextStyle></p:presentation>`;
-  const presRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="${R}/theme" Target="theme/theme1.xml"/>${deck.slides.map((s, i) => `<Relationship Id="rId${i + 3}" Type="${R}/slide" Target="slides/slide${i + 1}.xml"/>`).join('')}</Relationships>`;
-  const masterRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="${R}/theme" Target="../theme/theme1.xml"/></Relationships>`;
-  const layoutRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>`;
-  const types = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${deck.slides.map((s, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('')}</Types>`;
-  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="ppt/presentation.xml"/></Relationships>`;
-  const blob = await Kit.zip([['[Content_Types].xml', types], ['_rels/.rels', rootRels], ['ppt/presentation.xml', pres], ['ppt/_rels/presentation.xml.rels', presRels], ['ppt/slideMasters/slideMaster1.xml', master], ['ppt/slideMasters/_rels/slideMaster1.xml.rels', masterRels], ['ppt/slideLayouts/slideLayout1.xml', layout], ['ppt/slideLayouts/_rels/slideLayout1.xml.rels', layoutRels], ['ppt/theme/theme1.xml', themeXml], ...slidesXml.map((s, i) => [`ppt/slides/slide${i + 1}.xml`, s]), ...slideRels.map((s, i) => [`ppt/slides/_rels/slide${i + 1}.xml.rels`, s]), ...media], 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-  window.__lastPptx = blob; status.textContent = 'Saved';
-  Kit.download(blob, Kit.safeName(deck.name) + '.pptx');
+  if (editingEl) stopEdit(); status.textContent = 'Making .pptx…';
+  try {
+    const blob = await PptxExport(deck, { W, H, theme: theme(), med, stripHtml });
+    window.__lastPptx = blob; status.textContent = 'Saved';
+    Kit.download(blob, Kit.safeName(deck.name) + '.pptx');
+  } catch (e) { console.error(e); status.textContent = 'Saved'; Kit.toast('Couldn’t make the .pptx: ' + e.message, 4000); }
 }
 
-// ---------- PPTX import ----------
-const pptxToDeck = async (buf, name) => {
-  const files = await Kit.unzip(buf), A = Kit.attr, kid = Kit.kid, kids = Kit.kids, all = Kit.all;
-  if (!files.has('ppt/presentation.xml')) throw new Error('No presentation inside — is it really a .pptx?');
-  const pres = Kit.xml(files.get('ppt/presentation.xml')), prels = Kit.rels(files, 'ppt/_rels/presentation.xml.rels');
-  const sz = all(pres, 'sldSz')[0], cx = +A(sz, 'cx') || 12192000, cy = +A(sz, 'cy') || 6858000, k = W / cx, ky = H / cy;
-  // theme colours
-  const clr = {}; const themeRel = Object.values(prels).find(r => /theme$/.test(r.type));
-  if (themeRel) { const tf = files.get(Kit.resolve('ppt/presentation.xml', themeRel.target)); if (tf) { const cs = all(Kit.xml(tf), 'clrScheme')[0]; if (cs) for (const c of cs.children) { const v = kid(c, 'srgbClr'), s = kid(c, 'sysClr'); clr[c.localName] = A(v, 'val') || A(s, 'lastClr'); } } }
-  const MAP = { bg1: 'lt1', tx1: 'dk1', bg2: 'lt2', tx2: 'dk2' };
-  const colorOf = el => { if (!el) return null; const s = kid(el, 'srgbClr'), sc = kid(el, 'schemeClr'), sy = kid(el, 'sysClr'); let v = s ? A(s, 'val') : sc ? clr[MAP[A(sc, 'val')] || A(sc, 'val')] : sy ? A(sy, 'lastClr') : null; if (!v) return null; const mod = s || sc; const lm = kid(mod, 'lumMod'), lo = kid(mod, 'lumOff'); if (lm || lo) { let [r, g, b] = [0, 2, 4].map(i => parseInt(v.substr(i, 2), 16)); const m = lm ? +A(lm, 'val') / 1e5 : 1, o = lo ? +A(lo, 'val') / 1e5 : 0; [r, g, b] = [r, g, b].map(c => Math.round(Kit.clamp(c * m + 255 * o, 0, 255))); v = [r, g, b].map(c => c.toString(16).padStart(2, '0')).join(''); } return '#' + v.toLowerCase(); };
-  const bgOf = doc => { const bg = all(doc, 'bg')[0]; if (!bg) return null; const pr = kid(bg, 'bgPr'); if (pr) { const sf = kid(pr, 'solidFill'); if (sf) return colorOf(sf); const gf = kid(pr, 'gradFill'); if (gf) { const gs = all(gf, 'gs'); if (gs.length >= 2) return `linear-gradient(135deg,${colorOf(gs[0])},${colorOf(gs[gs.length - 1])})`; } } const ref = kid(bg, 'bgRef'); if (ref) return colorOf(ref); return null; };
-  const phMap = doc => { const m = {}; if (!doc) return m; for (const sp of all(doc, 'sp')) { const ph = all(kid(sp, 'nvSpPr'), 'ph')[0]; const xf = all(kid(sp, 'spPr'), 'xfrm')[0]; if (ph && xf) { const key = A(ph, 'type') || 'body'; const v = { xf, sp }; m['t:' + key] = m['t:' + key] || v; if (A(ph, 'idx')) m['i:' + A(ph, 'idx')] = v; } } return m; };
-  const slides = [];
-  for (const sid of all(pres, 'sldId')) {
-    const rel = prels[Kit.rid(sid)]; if (!rel) continue; const path = Kit.resolve('ppt/presentation.xml', rel.target); const f = files.get(path); if (!f) continue;
-    const doc = Kit.xml(f), srels = Kit.rels(files, path.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels'));
-    const layRel = Object.values(srels).find(r => /slideLayout$/.test(r.type)), layPath = layRel && Kit.resolve(path, layRel.target), layDoc = layPath && files.get(layPath) ? Kit.xml(files.get(layPath)) : null;
-    const lrels = layPath ? Kit.rels(files, layPath.replace(/slideLayouts\/(slideLayout\d+\.xml)$/, 'slideLayouts/_rels/$1.rels')) : {}; const mRel = Object.values(lrels).find(r => /slideMaster$/.test(r.type)); const mPath = mRel && Kit.resolve(layPath, mRel.target); const mDoc = mPath && files.get(mPath) ? Kit.xml(files.get(mPath)) : null;
-    const lph = phMap(layDoc), mph = phMap(mDoc);
-    const sl = { id: uid(), layout: 'blank', els: [], notes: '', transition: 'fade', bg: bgOf(doc) || bgOf(layDoc) || bgOf(mDoc) || '#ffffff' };
-    const imgUrl = (rels, base, rid) => { const r = rels[rid]; if (!r) return null; const p = Kit.resolve(base, r.target), d = files.get(p); return d ? `data:${Kit.mimeOf(p)};base64,${Kit.b64(d)}` : null; };
-    const walk = (tree, g) => {
-      for (const n of tree.children) {
-        const ln = n.localName;
-        if (ln === 'grpSp') { const xf = all(kid(n, 'grpSpPr'), 'xfrm')[0]; let ng = g; if (xf) { const off = kid(xf, 'off'), ext = kid(xf, 'ext'), co = kid(xf, 'chOff'), ce = kid(xf, 'chExt'); const sx = ce && +A(ce, 'cx') ? +A(ext, 'cx') / +A(ce, 'cx') : 1, sy = ce && +A(ce, 'cy') ? +A(ext, 'cy') / +A(ce, 'cy') : 1; ng = { ox: g.ox + (+A(off, 'x') - (co ? +A(co, 'x') : 0) * sx) * g.sx, oy: g.oy + (+A(off, 'y') - (co ? +A(co, 'y') : 0) * sy) * g.sy, sx: g.sx * sx, sy: g.sy * sy }; } walk(n, ng); continue; }
-        if (ln !== 'sp' && ln !== 'pic' && ln !== 'cxnSp') continue;
-        const spPr = kid(n, 'spPr'); let xf = all(spPr, 'xfrm')[0]; const ph = all(n.firstElementChild, 'ph')[0];
-        let phSp = null; if (!xf && ph) { const key = A(ph, 'type') || 'body', idx = A(ph, 'idx'); const hit = (idx && lph['i:' + idx]) || lph['t:' + key] || (idx && mph['i:' + idx]) || mph['t:' + key] || (key === 'ctrTitle' && (lph['t:title'] || mph['t:title'])) || (key === 'subTitle' && (lph['t:body'] || mph['t:body'])); if (hit) { xf = hit.xf; phSp = hit.sp; } }
-        if (!xf) continue; const off = kid(xf, 'off'), ext = kid(xf, 'ext');
-        const box = { x: Math.round((g.ox + +A(off, 'x') * g.sx) * k), y: Math.round((g.oy + +A(off, 'y') * g.sy) * ky), w: Math.round(+A(ext, 'cx') * g.sx * k), h: Math.round(+A(ext, 'cy') * g.sy * ky) }; const rot = +A(xf, 'rot') || 0; if (rot) box.rot = Math.round(rot / 60000);
-        if (ln === 'pic') { const blip = all(n, 'blip')[0]; const url = blip && imgUrl(srels, path, A(blip, 'embed')); if (url) sl.els.push({ id: uid(), type: 'image', src: url, ...box }); continue; }
-        const geom = A(kid(spPr, 'prstGeom'), 'prst') || 'rect'; const sf = kid(spPr, 'solidFill'), noFill = kid(spPr, 'noFill'), lnEl = kid(spPr, 'ln');
-        const fill = sf ? colorOf(sf) : null, line = lnEl && !kid(lnEl, 'noFill') ? colorOf(kid(lnEl, 'solidFill')) : null;
-        const styleFill = !sf && !noFill && all(kid(n, 'style'), 'fillRef')[0] ? colorOf(all(kid(n, 'style'), 'fillRef')[0]) : null;
-        const tb = kid(n, 'txBody'); let html = '', fs0 = null, color0 = null, align0 = null, bold0 = false;
-        const isTitle = ph && /title/i.test(A(ph, 'type') || '');
-        const phDefSz = (() => { const lv = phSp && all(kid(phSp, 'txBody'), 'defRPr')[0]; return lv && A(lv, 'sz') ? +A(lv, 'sz') / 100 : isTitle ? 40 : ph ? 24 : 18; })();
-        if (tb) {
-          let list = null;
-          for (const p of kids(tb, 'p')) {
-            const pPr = kid(p, 'pPr'), algn = A(pPr, 'algn'), al = { ctr: 'center', r: 'right', just: 'justify' }[algn];
-            const bullet = pPr && (kid(pPr, 'buChar') ? 'ul' : kid(pPr, 'buAutoNum') ? 'ol' : null) || (!kid(pPr, 'buNone') && ph && !isTitle && (A(ph, 'type') || 'body') === 'body' && !/subTitle/.test(A(ph, 'type') || '') ? 'ul' : null);
-            let inner = '';
-            for (const r of p.children) {
-              if (r.localName === 'br') { inner += '<br>'; continue; }
-              if (r.localName !== 'r' && r.localName !== 'fld') continue;
-              const rp = kid(r, 'rPr'), t = kid(r, 't'); if (!t) continue; let s = esc(t.textContent), css = '';
-              const szv = rp && A(rp, 'sz'); if (szv) { const px = +szv / 100; if (fs0 == null) fs0 = px; else if (px !== fs0) css += `font-size:${px}px;`; }
-              const c = rp && colorOf(kid(rp, 'solidFill')); if (c) { if (color0 == null) color0 = c; else if (c !== color0) css += `color:${c};`; }
-              if (rp && A(rp, 'b') === '1') { if (!inner && !html) bold0 = true; s = bold0 ? s : `<b>${s}</b>`; } else if (bold0 && rp) s = `<span style="font-weight:400">${s}</span>`;
-              if (rp && A(rp, 'i') === '1') s = `<i>${s}</i>`; if (rp && A(rp, 'u') && A(rp, 'u') !== 'none') s = `<u>${s}</u>`;
-              inner += css ? `<span style="${css}">${s}</span>` : s;
-            }
-            if (align0 == null && al) align0 = al;
-            if (bullet && inner) { if (list !== bullet) { if (list) html += `</${list}>`; html += `<${bullet}>`; list = bullet; } html += `<li>${inner}</li>`; }
-            else { if (list) { html += `</${list}>`; list = null; } html += `<p${al && al !== align0 ? ` style="text-align:${al}"` : ''}>${inner || '<br>'}</p>`; }
-          }
-          if (list) html += `</${list}>`;
-          html = html.replace(/(<p><br><\/p>)+$/, '');
-        }
-        const anchor = A(kid(tb, 'bodyPr'), 'anchor'); const valign = anchor === 'ctr' ? 'm' : anchor === 'b' ? 'b' : isTitle ? 'm' : 't';
-        const base = { id: uid(), ...box, html: stripHtml(html) || /<img/.test(html) ? html : '', fs: fs0 || phDefSz, color: color0 || (fill ? null : null), align: align0 || undefined, valign, bold: bold0 || undefined, role: isTitle ? 'title' : undefined };
-        if (geom !== 'rect' || ((fill || styleFill) && ln === 'sp' && !ph)) {
-          const map = { rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', rightArrow: 'rightArrow', star5: 'star5', line: 'line', diamond: 'diamond', straightConnector1: 'line' };
-          if (map[geom] || fill || styleFill) { sl.els.push({ ...base, type: 'shape', shape: map[geom] || 'rect', fill: fill || styleFill || '#4f7fd9', line: line || undefined, color: color0 || '#ffffff', align: align0 || 'center' }); continue; }
-        }
-        if (!base.html && !fill && !line) continue;
-        sl.els.push({ ...base, type: 'text', fill: fill || undefined, line: line || undefined, color: color0 || (/^#(f|e|d)/i.test(sl.bg || '') || !/^#/.test(sl.bg || '#fff') ? '#222222' : '#ffffff') });
-      }
-    };
-    const tree = all(doc, 'spTree')[0]; if (tree) walk(tree, { ox: 0, oy: 0, sx: 1, sy: 1 });
-    // speaker notes
-    const nRel = Object.values(srels).find(r => /notesSlide$/.test(r.type)); if (nRel) { const nf = files.get(Kit.resolve(path, nRel.target)); if (nf) { const nd = Kit.xml(nf); sl.notes = all(nd, 'sp').filter(sp => (A(all(sp, 'ph')[0], 'type') || 'body') === 'body').map(sp => all(sp, 'p').map(p => all(p, 't').map(t => t.textContent).join('')).join('\n')).join('\n').trim(); } }
-    const tr = all(doc, 'transition')[0]; if (tr) { const c = tr.firstElementChild && tr.firstElementChild.localName; sl.transition = c === 'push' || c === 'cover' || c === 'pull' ? 'push' : c === 'zoom' ? 'zoom' : 'fade'; } else sl.transition = 'none';
-    slides.push(sl);
-  }
-  if (!slides.length) throw new Error('No slides found');
-  return { name, theme: 'clean', slides };
-};
+// ---------- PPTX import (pptx-import.js) ----------
+const pptxToDeck = (buf, name) => PptxImport(buf, name, { W: 960 });
 async function importFile() {
   const f = await Kit.pick('.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation'); if (!f) return;
   try { if (/\.ppt$/i.test(f.name)) throw new Error('Old .ppt files aren’t supported. Save it as .pptx first.'); const d = await pptxToDeck(await Kit.readAs(f, 'readAsArrayBuffer'), f.name.replace(/\.[^.]+$/, '')); docId = uid(); openDeck(d, true); Kit.toast(`Opened ${f.name} — ${d.slides.length} slides`); }
   catch (e) { console.error(e); Kit.toast('Couldn’t open that file: ' + e.message, 4000); }
 }
-window.__present = { exportPptx, pptxToDeck, openDeck, get deck() { return deck; }, startEdit, stopEdit, play, endShow, go, get showI() { return showI; } };
+window.__present = { showAt: (i, built = true) => { show.classList.add('on'); showI = i; showRender(false, built); }, get steps() { return steps; }, get stepI() { return stepI; }, exportPptx, pptxToDeck, openDeck, get deck() { return deck; }, startEdit, stopEdit, play, endShow, go, get showI() { return showI; } };
 </script></body></html>

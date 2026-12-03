@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Write</title>
-<script src="../sj-officekit/kit.js"></script>
+<title>SanjivramOffice Writer</title>
+<script src="../sj-officekit/kit.js?v=20261203"></script>
 <style>
 :root{--k-acc:#2b6cd8}
 #app{display:flex;flex-direction:column;height:100%}
@@ -96,15 +96,15 @@ const TEMPLATES = [
 TEMPLATES.forEach(t => t.preview = `<div class="tpl-page"><b>${esc(t.name === 'Blank document' ? '' : t.name)}</b>${t.name === 'Blank document' ? '' : '<i></i><i style="width:80%"></i><i></i><i style="width:60%"></i><i></i><i style="width:70%"></i>'}</div>`);
 
 // ---------- home / open ----------
-const showHome = () => { flush(); doc = null; $('#ed').classList.remove('on'); $('#home').classList.remove('off'); refreshHome(); document.title = 'Write'; };
-const refreshHome = Kit.home({ el: $('#home'), title: 'Write', accent: '#2b6cd8', lib, templates: TEMPLATES, importLabel: 'Open a file…',
+const showHome = () => { flush(); doc = null; $('#ed').classList.remove('on'); $('#home').classList.remove('off'); refreshHome(); document.title = 'SanjivramOffice Writer'; };
+const refreshHome = Kit.home({ el: $('#home'), title: 'Writer', accent: '#2b6cd8', lib, templates: TEMPLATES, importLabel: 'Open a file…',
   onNew: t => openDoc({ id: Kit.uid(), name: t.name === 'Blank document' ? 'Untitled document' : t.name, html: t.html, page: 'letter' }, true),
   onOpen: id => { const d = lib.load(id); if (d) openDoc({ ...d, id }); else Kit.toast('That document is gone'); },
   onImport: () => importFile() });
 const openDoc = (d, isNew) => {
   doc = d; paper.innerHTML = d.html || '<p><br></p>'; title.value = d.name;
   paper.classList.toggle('a4', d.page === 'a4');
-  $('#home').classList.add('off'); $('#ed').classList.add('on'); document.title = d.name + ' — Write';
+  $('#home').classList.add('off'); $('#ed').classList.add('on'); document.title = d.name + ' — Writer';
   fitZoom(); if (isNew) save(); dirty = false; counts();
   paper.focus(); placeCaretStart();
 };
@@ -113,7 +113,7 @@ const save = () => { if (!doc) return; clearFound(); doc.html = paper.innerHTML;
 const flush = () => { if (dirty) save(); };
 const changed = () => { dirty = true; status.textContent = 'Saving…'; clearTimeout(saveT); saveT = setTimeout(save, 700); counts(); };
 paper.addEventListener('input', changed);
-title.addEventListener('input', () => { document.title = title.value + ' — Write'; changed(); });
+title.addEventListener('input', () => { document.title = title.value + ' — Writer'; changed(); });
 title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); paper.focus(); } });
 addEventListener('beforeunload', flush); addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -238,6 +238,7 @@ const MENUS = {
     { label: 'Page size: Letter', checked: doc.page !== 'a4', act: () => setPage('letter') },
     { label: 'Page size: A4', checked: doc.page === 'a4', act: () => setPage('a4') },
     '-',
+    { label: 'SanjivramOffice Start Center', act: () => { flush(); Kit.openApp('html-office'); } },
     { label: 'Close document', act: showHome }
   ],
   edit: () => [

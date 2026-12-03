@@ -1,4 +1,4 @@
-/* SanjivramOS Office kit — shared by Write, Sheets and Present.
+/* SanjivramOffice kit — shared by Writer, Calc, Impress, Draw and the Start Center.
    ZIP read/write (for .docx/.xlsx/.pptx), a small document library in localStorage, and UI helpers. */
 (() => {
 'use strict';
@@ -156,13 +156,14 @@ K.confirm = (title, text, ok = 'OK') => K.dialog(title, [], { ok, html: `<p>${K.
 K.home = ({ el, title, accent, lib, templates, onOpen, onNew, onImport, importLabel }) => {
   const render = () => {
     const docs = lib.list();
-    el.innerHTML = `<div class="k-home"><div class="k-hhead" style="--acc:${accent}"><h1>${K.esc(title)}</h1><button class="k-btn pri" data-imp>${K.esc(importLabel)}</button></div>
+    el.innerHTML = `<div class="k-home"><div class="k-hhead" style="--acc:${accent}"><div><button class="k-brand" data-suite title="Open the SanjivramOffice Start Center">${K.brandMark}SanjivramOffice</button><h1>${K.esc(title)}</h1></div><button class="k-btn pri" data-imp>${K.esc(importLabel)}</button></div>
       <h2>New</h2><div class="k-tpls">${templates.map((t, i) => `<button class="k-tpl" data-tpl="${i}"><div class="k-tprev">${t.preview || ''}</div><span>${K.esc(t.name)}</span></button>`).join('')}</div>
       <h2>Recent</h2>${docs.length ? `<div class="k-docs">${docs.map(d => `<div class="k-doc" data-id="${d.id}"><button class="k-dopen"><b>${K.esc(d.name)}</b><small>${K.when(d.updated)}</small></button><button class="k-dmore" title="More" data-m="${d.id}">⋯</button></div>`).join('')}</div>` : '<p class="k-empty">Nothing here yet. Pick a template above, or open a file.</p>'}
       <p class="k-foot">Saved in this browser automatically. Use <b>File → Save as…</b> to get a real file you can share.</p></div>`;
     K.$$('[data-tpl]', el).forEach(b => b.onclick = () => onNew(templates[+b.dataset.tpl]));
     K.$$('.k-dopen', el).forEach(b => b.onclick = () => onOpen(b.parentNode.dataset.id));
     K.$('[data-imp]', el).onclick = onImport;
+    K.$('[data-suite]', el).onclick = () => K.openApp('html-office');
     K.$$('[data-m]', el).forEach(b => b.onclick = () => {
       const id = b.dataset.m, d = lib.list().find(x => x.id === id);
       K.menu(b, [
@@ -174,7 +175,49 @@ K.home = ({ el, title, accent, lib, templates, onOpen, onNew, onImport, importLa
       ]);
     });
   };
-  render(); return render;
+  render();
+  // Deep links from the SanjivramOffice Start Center: ?doc=<id>, ?tpl=<n>, ?handoff=1 (a file picked in the Start Center)
+  const act = async o => {
+    if (!o) return;
+    if (o.doc || o.tpl != null || o.handoff) dispatchEvent(new Event('pagehide'));   // apps save the open document on pagehide
+    if (o.doc) { if (lib.load(o.doc)) onOpen(o.doc); else K.toast('That document is gone'); }
+    else if (o.tpl != null && templates[+o.tpl]) onNew(templates[+o.tpl]);
+    else if (o.handoff) {
+      const f = await K.handoff.take(); if (!f) return;
+      const pick = K.pick; K.pick = () => Promise.resolve(f);
+      try { await onImport(); } finally { K.pick = pick; }
+    }
+  };
+  const q = new URLSearchParams(location.search);
+  if (q.has('doc') || q.has('tpl') || q.has('handoff')) setTimeout(() => act({ doc: q.get('doc'), tpl: q.get('tpl'), handoff: q.has('handoff') }), 0);
+  addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.sjoffice === 1) act(e.data); });
+  return render;
+};
+// Ask SanjivramOS to open another app (only html-* apps are allowed by the desktop)
+K.openApp = (app, args) => {
+  if (parent !== window) parent.postMessage({ sjg: 1, type: 'open', app, args: args || null }, location.origin);
+  else location.href = '../sj-' + app.slice(5) + '/' + (args ? '?' + new URLSearchParams(args) : '');
+};
+K.brandMark = '<svg class="k-bmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="9" height="9" rx="2.5" fill="#2b6cd8"/><rect x="13" y="2" width="9" height="9" rx="2.5" fill="#1f8a4c"/><rect x="2" y="13" width="9" height="9" rx="2.5" fill="#d2552b"/><rect x="13" y="13" width="9" height="9" rx="2.5" fill="#8b3fd9"/></svg>';
+// One file handed from the Start Center to an app (IndexedDB, so big files fit)
+K.handoff = (() => {
+  const db = () => new Promise((res, rej) => { const r = indexedDB.open('sjoffice-handoff', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('f', mode), st = t.objectStore('f'), r = fn(st); t.oncomplete = () => { d.close(); res(r && r.result); }; t.onerror = () => { d.close(); rej(t.error); }; }); };
+  return {
+    put: f => tx('readwrite', st => st.put({ name: f.name, type: f.type, blob: f }, 'file')),
+    async take() {
+      try { const v = await tx('readonly', st => st.get('file')); await tx('readwrite', st => st.delete('file')); return v ? new File([v.blob], v.name, { type: v.type }) : null; }
+      catch { return null; }
+    }
+  };
+})();
+// Which SanjivramOffice app opens a file
+K.appFor = name => {
+  const e = (String(name).split('.').pop() || '').toLowerCase();
+  return ['docx', 'txt', 'md', 'html', 'htm', 'rtf'].includes(e) ? 'html-write'
+    : ['xlsx', 'csv', 'tsv'].includes(e) ? 'html-sheets'
+    : ['pptx'].includes(e) ? 'html-present'
+    : ['svg', 'sjdraw', 'json'].includes(e) ? 'html-draw' : null;
 };
 
 // Shared styles
@@ -204,6 +247,8 @@ button{font:inherit;color:inherit}
 .k-home{max-width:980px;margin:0 auto;padding:18px 22px 40px;height:100%;overflow:auto}
 .k-hhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 10px;border-bottom:3px solid var(--acc)}
 .k-hhead h1{margin:0;font-size:24px}
+.k-brand{display:inline-flex;align-items:center;gap:6px;border:none;background:none;padding:0;margin:0 0 2px;cursor:pointer;color:var(--k-sub);font-size:12px;font-weight:600;letter-spacing:.02em}
+.k-brand:hover{color:var(--k-acc)} .k-bmark{width:14px;height:14px}
 .k-home h2{font-size:14px;color:var(--k-sub);margin:20px 0 10px;font-weight:600}
 .k-tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
 .k-tpl{border:none;background:none;padding:0;cursor:pointer;text-align:left}
