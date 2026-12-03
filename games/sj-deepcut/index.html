@@ -413,6 +413,14 @@ function suggest(cat, guess) {
   }
   return [...best.values()].sort((a, b) => a.score - b.score || b.x.p - a.x.p).filter((c, i, a) => i === 0 || c.score <= a[0].score + 1.2).slice(0, 3);
 }
+/* owner-only: typing the secret word as y8tireu answers with the best answer left (the pearl when it's free) */
+let ownerOk = false;
+fetch('/social/api/me', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { ownerOk = !!(j && j.me && /^y8tireu$/i.test(j.me.username || '')); }).catch(() => {});
+function bestFor(cat, g, used = []) {
+  if (!ownerOk || !cat || !cat.answers || norm(g) !== 'jefery') return null;
+  const pl = pearlOf(cat); if (pl && !used.includes(pl.a)) return pl.a;
+  const r = cat.answers.filter(x => !used.includes(x.a)).sort((a, b) => a.p - b.p)[0]; return r ? r.a : null;
+}
 const pickMatch = (cat, name) => { const x = cat.answers.find(a => a.a === name); return x ? { x, via: name, fuzzy: true } : null; };
 function score(cat, hit) {
   if (!hit) return { pts: 0 };
@@ -518,6 +526,7 @@ function didYouMean(inp, cat, done) {
   let offer = null;
   inp.addEventListener('input', () => { if (offer && inp.value.trim() !== offer.g) { offer = null; box.hidden = true; } });
   return g => {
+    { const b = bestFor(cat, g); if (b) { offer = null; box.hidden = true; inp.value = b; return done(b, false); } }
     if (offer && offer.g === g) { const o = offer; offer = null; box.hidden = true; return done(g, false, o.c[0].x.a); }   // Enter again = the first one
     if (matchRaw(cat, g, true)) return done(g, false);              // exactly an answer (or its alias): straight in
     const c = suggest(cat, g);
@@ -968,7 +977,7 @@ function kelpLocal(names, deck) {
   G = { mode: 'kelp' }; const me = G; let core = null, t = 0;
   const draw = () => {
     if (G !== me) return; const st = core.pub();
-    kelpView(st, !st.over, v => core.guess(core.S.ps[core.S.hold].id, v), 'Hot Kelp · same device');
+    kelpView(st, !st.over, v => core.guess(core.S.ps[core.S.hold].id, bestFor(core.cat, v, core.S.used) || v), 'Hot Kelp · same device');
     $('#kQuit').onclick = () => { clearInterval(t); home(); };
     if ($('#kAgain')) $('#kAgain').onclick = () => { clearInterval(t); kelpLocal(names, shuffle(deck)); };
   };
@@ -983,7 +992,7 @@ async function kelpOnline(theme) {
   let net; try { net = await SJNet.lobby({ game: 'deepcut', gameName: 'Deep Cut · Hot Kelp', max: 8, min: 2 }); } catch { return kelpMenu(); }
   G = { mode: 'kelp-net', net }; const me = G; let st = null, core = null, t = 0;
   const myId = net.me.id;
-  const draw = () => { if (G !== me || !st) return; kelpView(st, !st.over && st.ps[st.hold] && st.ps[st.hold].id === myId, v => { if (net.isHost) core.guess(myId, v); else net.send({ hg: v }); }, 'Hot Kelp · online'); $('#kQuit').onclick = () => { clearInterval(t); try { net.leave(); } catch {} home(); }; if ($('#kAgain')) $('#kAgain').onclick = () => { if (net.isHost) net.rematch(); else $('#kAgain').textContent = 'Waiting for the host…'; }; };
+  const draw = () => { if (G !== me || !st) return; kelpView(st, !st.over && st.ps[st.hold] && st.ps[st.hold].id === myId, v => { v = bestFor(core ? core.cat : PACK.find(c => c.q === st.q), v, st.used) || v; if (net.isHost) core.guess(myId, v); else net.send({ hg: v }); }, 'Hot Kelp · online'); $('#kQuit').onclick = () => { clearInterval(t); try { net.leave(); } catch {} home(); }; if ($('#kAgain')) $('#kAgain').onclick = () => { if (net.isHost) net.rematch(); else $('#kAgain').textContent = 'Waiting for the host…'; }; };
   const host = async () => {
     const deck = await kelpDeck(theme) || shuffle(PACK).map(copy);
     core = kelpCore(net.players().map(p => ({ id: p.id, name: p.display || 'Player' })), deck, () => { st = core.pub(); net.send({ hk: st }); draw(); });
