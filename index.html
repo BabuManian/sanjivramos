@@ -4439,6 +4439,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 .mt-panes[data-dir="grid"] { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
 .mt-pane { flex: 1; min-width: 0; min-height: 0; position: relative; padding: 4px 0 0 6px; box-sizing: border-box; outline: 1px solid rgba(255,255,255,.08); }
 .mt-pane.mt-on { outline: 1px solid var(--accent); outline-offset: -1px; }
+.mt-claude { background: linear-gradient(135deg, #d97757, #c15f3c) !important; color: #fff !important; border: none; margin-right: 4px; }
 .mt-term { position: absolute; inset: 4px 2px 2px 6px; }
 /* sudo prompt overlay on a terminal (SudoAsk) — looks like the kitty overlay from claude-sudo-prompt */
 .sjask { position: absolute; inset: 0; z-index: 20; background: rgba(12, 12, 14, .94); color: #e8e8e8; font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: auto; animation: sjaskIn .16s ease-out; }
@@ -5858,7 +5859,11 @@ const Theme = {
     if (id === 'custom' && Settings.get('customWallpaper')) {
       return `url("${Settings.get('customWallpaper').replace(/["\\\n\r]/g, encodeURIComponent)}") center / cover no-repeat, #111`;
     }
-    return (WALLPAPERS.find(w => w.id === id) || WALLPAPERS[0]).css;
+    const w = WALLPAPERS.find(x => x.id === id);
+    // Remember the current generated wallpaper while the GitHub pack is loading.
+    if (w) { const css = w.css; if (this._wpc !== id + css.length && css.length < 300000) { this._wpc = id + css.length; try { localStorage.setItem('sjlocal.wpcss', JSON.stringify({ id, css })); } catch {} } return css; }
+    try { const c = JSON.parse(localStorage.getItem('sjlocal.wpcss')); if (c && c.id === id && c.css) return c.css; } catch {}
+    return WALLPAPERS[0].css;
   },
   /** Switch colour scheme; also applies its signature accent and (for some) a matching wallpaper. */
   setScheme(id, opts = {}) {
@@ -10570,6 +10575,7 @@ async function multiShell(win) {
       <button class="mt-btn" data-mt="right" title="Split right (Ctrl+Shift+D)"><i class="mt-ico mt-ico-r"></i></button>
       <button class="mt-btn" data-mt="down" title="Split down (Ctrl+Shift+E)"><i class="mt-ico mt-ico-d"></i></button>
       <button class="mt-btn" data-mt="closepane" title="Close this pane (Ctrl+Shift+W)">${svg('close')}</button>
+      <button class="btn sm mt-claude" data-mt="claude" title="Open Claude Code in a new tab — it asks for sudo with the password prompt on this window">✦ Claude</button>
       <button class="btn sm" data-mt="sanjsh" title="The built-in SanjivramOS shell">sanjsh</button></div>
     <div class="mt-body"></div></div>`;
   const root = $('.mt', win.body), tabsEl = $('.mt-tabs', win.body), bodyEl = $('.mt-body', win.body);
@@ -10595,7 +10601,7 @@ async function multiShell(win) {
     pane.connect = () => {
       const ws = pane.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${b}shell`);
       ws.binaryType = 'arraybuffer';
-      ws.onopen = () => { sendSize(); if (pane === activePane()) term.focus(); };
+      ws.onopen = () => { sendSize(); if (pane === activePane()) term.focus(); if (pane.initCmd) { const c = pane.initCmd; pane.initCmd = null; setTimeout(() => { if (ws.readyState === 1) ws.send(enc.encode(c + '\r')); }, 500); } };
       ws.onmessage = SudoAsk.wrap(term, () => pane.ws);
       ws.onclose = e => {
         if (e.code === 1000) { closePane(pane); return; }   // the shell exited (exit / Ctrl+D): close this pane
@@ -10615,10 +10621,10 @@ async function multiShell(win) {
     setTimeout(() => { try { fit.fit(); } catch {} term.focus(); }, 0);
     return pane;
   }
-  function newTab() {
-    const tab = { id: ++seq, name: '', panes: [], active: null, dir: 'row', panesEl: h('<div class="mt-panes"></div>') };
+  function newTab(initCmd, name) {
+    const tab = { id: ++seq, name: name || '', panes: [], active: null, dir: 'row', panesEl: h('<div class="mt-panes"></div>') };
     bodyEl.appendChild(tab.panesEl);
-    tabs.push(tab); makePane(tab); show(tab);
+    tabs.push(tab); const pane = makePane(tab); if (initCmd && pane) pane.initCmd = initCmd; show(tab); renderTabs();
     return tab;
   }
   function show(tab) {
@@ -10690,6 +10696,7 @@ async function multiShell(win) {
     if (k.mt === 'new') newTab(); else if (k.mt === 'right') split('row'); else if (k.mt === 'down') split('col');
     else if (k.mt === 'closepane') { const pn = activePane(); pn && closePane(pn); }
     else if (k.mt === 'sanjsh') WM.open('terminal', { sanjsh: true });
+    else if (k.mt === 'claude') newTab(CLAUDE_TERM_CMD, 'Claude');
   });
   function movePane(dx, dy) {
     if (!cur || cur.panes.length < 2) return;
@@ -10721,6 +10728,8 @@ async function multiShell(win) {
 /** sudo prompt in the Terminal (recreates github.com/BabuManian/claude-sudo-prompt): when something in this shell runs
  *  `sudo -A`, the server sends a request over the shell's WebSocket and we show the prompt as an overlay on this very
  *  terminal. Enter allows (the password goes straight back to sudo, nothing is kept); Esc or Ctrl+C refuses. */
+/** ✦ Claude opens Claude Code in a new terminal tab and tells it to use the per-window sudo prompt. */
+const CLAUDE_TERM_CMD = ` clear; claude --append-system-prompt "$SANJIVRAM_CLAUDE_HINT"`;
 const SudoAsk = {
   MARK: '\u0000sj-askpass:',
   /** use as ws.onmessage: terminal output goes to the terminal, prompt requests open the overlay */
@@ -12039,7 +12048,7 @@ Apps.register({
           row('Recent files', 'Show recently edited notes.', sw('menuRecent')))}`,
       wallpaper: () => `<h2>Wallpaper</h2>
         <div class="set-card">
-          <div class="wp-cats">${WALLPAPER_CATS.map(c => `<button class="btn sm${c === wpCat ? ' primary' : ''}" data-wpcat="${c}">${c} <small>${c === 'All' ? WALLPAPERS.length : WALLPAPERS.filter(w => w.cat === c).length}</small></button>`).join('')}<span class="tb-spacer"></span><button class="btn sm wp-random">${svg('sparkle')}Random photo</button></div>
+          <div class="wp-cats">${[...(typeof WALLPAPER_CATS !== 'undefined' ? WALLPAPER_CATS : ['All', 'SanjivramOS', 'Nature', 'Space', 'Abstract', 'Minimal', 'Retro', 'Scenes', 'Gradients', 'Patterns', 'Solid']), 'GitHub'].filter((c, i, a) => a.indexOf(c) === i).map(c => `<button class="btn sm${c === wpCat ? ' primary' : ''}" data-wpcat="${c}">${c} <small>${c === 'All' ? WALLPAPERS.length : WALLPAPERS.filter(w => w.cat === c).length}</small></button>`).join('')}<span class="tb-spacer"></span><button class="btn sm wp-random">${svg('sparkle')}Random photo</button></div>
           <div class="wp-grid">${WALLPAPERS.filter(w => wpCat === 'All' || w.cat === wpCat).map(w => `<div class="wp-thumb" data-wp="${w.id}"${w.id === Settings.get('wallpaper') && !w.gen ? ` style="background:${esc(w.css)}"` : ' data-lazywp'}>${w.live ? '<i class="wp-live">LIVE</i>' : ''}<span>${esc(w.name)}</span></div>`).join('')}
             <div class="wp-thumb custom-thumb" data-wp="custom" title="Custom image"><span>Custom image</span></div></div>
           <div class="set-row" style="margin-top:12px;flex-wrap:nowrap">
@@ -12374,7 +12383,7 @@ ${cat}`;
       const custom = $('.accent-custom', main);
       if (custom) { custom.value = Settings.get('accent'); on(custom.parentElement, !ACCENTS.includes(Settings.get('accent'))); }
       $$('[data-wp]', main).forEach(b => on(b, b.dataset.wp === Settings.get('wallpaper')));
-      WpLazy.observe(main);
+      if (typeof WpLazy !== 'undefined') WpLazy.observe(main);
       const ct = $('.custom-thumb', main);
       if (ct) ct.style.background = Settings.get('customWallpaper') ? Theme.wallpaperCss('custom') : 'repeating-linear-gradient(45deg, var(--surface-3) 0 10px, var(--surface-2) 10px 20px)';
       const av = $('.acct-av', main); if (av) av.textContent = name.charAt(0).toUpperCase();
@@ -12403,6 +12412,7 @@ ${cat}`;
       if (wu) { const cw = Settings.get('customWallpaper'); wu.value = isDataUri(cw) ? '' : cw; if (isDataUri(cw)) wu.placeholder = `Current: uploaded image (${shortUrl(cw)}) — paste a new URL to replace`; }
       sync();
     };
+    Bus.on('settings', ({ key }) => { if (['wallpaperPack', 'wallpaperCatalog'].includes(key)) { if (section === 'wallpaper') render(); else sync(); } });
 
     win.body.addEventListener('click', async e => {
       // Only match elements inside this window: <html> itself carries data-* attributes
@@ -12466,7 +12476,7 @@ ${cat}`;
       if (pick('.clear-notifs')) { NotifHistory.length = 0; sync(); Toast.show('Notifications cleared', '', 'trash', 1500); return; }
       if (pick('.open-shortcuts')) { WM.open('shortcuts'); return; }
       if ((el = pick('[data-sec-go]'))) { section = el.dataset.secGo; render(); return; }
-      if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; render(); return; }
+      if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; render();  return; }
       if ((el = pick('[data-snip]'))) { const sn = CSS_SNIPPETS[+el.dataset.snip]; Settings.set('customCSS', ((Settings.get('customCSS') || '').trim() + `\n/* ${sn[0]} */\n${sn[1]}\n`).trim()); $('.css-ed', main).value = Settings.get('customCSS'); return; }
       if (pick('.css-clear')) { Settings.set('customCSS', ''); $('.css-ed', main).value = ''; return; }
       if ((el = pick('[data-gf]'))) { Settings.set('googleFont', el.dataset.gf); $('.gf-in', main).value = el.dataset.gf; return; }
@@ -16182,7 +16192,7 @@ const LiveWallpaper = {
     this.style = style; this.overlay = overlay;
     cancelAnimationFrame(this.raf); clearInterval(this.timer);
     if (this.cv) { this.cv.remove(); this.cv = null; }
-    if (style === 'off' || !(SCENES.some(s => s[0] === style) || GEN_SCENES[style] || style.startsWith('al:'))) return;
+    if (style === 'off' || !(SCENES.some(s => s[0] === style) || (typeof GEN_SCENES !== 'undefined' && GEN_SCENES[style]) || style.startsWith('al:'))) return;
     this.cv = h('<canvas id="live-wp"></canvas>');
     $('#wallpaper').appendChild(this.cv);
     this.resize();
@@ -17785,316 +17795,75 @@ const sjRibbons = (seed, colors) => {
   return o;
 };
 
-WALLPAPERS.push(
-  { id: 'sj-aurora', name: 'Sanjivram Aurora', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#050816'], [1, '#0f1d3a']])}${sjGlow('g', 18)}<linearGradient id='a' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#22d3ee' stop-opacity='0'/><stop offset='.5' stop-color='#22d3ee'/><stop offset='1' stop-color='#a78bfa' stop-opacity='0'/></linearGradient></defs><rect width='1600' height='900' fill='url(#s)'/>${stars(160, 7, 900)}<path d='M0 360 C 300 220, 600 420, 900 300 S 1400 180, 1600 260' stroke='url(#a)' stroke-width='90' fill='none' opacity='.35' filter='url(#g)'/><path d='M0 430 C 360 320, 700 500, 1000 380 S 1450 300, 1600 350' stroke='url(#a)' stroke-width='50' fill='none' opacity='.3' filter='url(#g)'/>${sjLogo(800, 470, 1.6, '#e0f2fe', 'g')}`)); } },
-  { id: 'sj-sunrise', name: 'Sanjivram Sunrise', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#2b1055'], [.55, '#d6457a'], [1, '#ffb36b']])}</defs><rect width='1600' height='900' fill='url(#s)'/><circle cx='800' cy='560' r='170' fill='#ffd29a' opacity='.9'/>${sjLogo(800, 560, 1.4, '#d6457a')}${ridge(600, 120, 3, '#7a2a6b')}${ridge(680, 110, 11, '#4b1c55')}${ridge(770, 90, 29, '#2a0f3b')}`)); } },
-  { id: 'sj-glass', name: 'Sanjivram Glass', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#1e1b4b'], [1, '#0f172a']], 1, 1)}<filter id='bl'><feGaussianBlur stdDeviation='60'/></filter></defs><rect width='1600' height='900' fill='url(#s)'/><g filter='url(#bl)'><circle cx='420' cy='300' r='260' fill='#7c3aed'/><circle cx='1200' cy='620' r='300' fill='#06b6d4'/><circle cx='980' cy='220' r='180' fill='#ec4899'/></g><rect x='640' y='290' width='320' height='320' rx='76' fill='#ffffff' fill-opacity='.1' stroke='#ffffff' stroke-opacity='.35' stroke-width='2'/>${sjLogo(800, 450, 1.5, '#ffffff')}`)); } },
-  { id: 'sj-neon', name: 'Sanjivram Neon', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjGlow('g', 12)}</defs><rect width='1600' height='900' fill='#06010f'/>${synthGrid()}${sjLogo(800, 360, 2.2, '#ff3d81', 'g')}${sjLogo(806, 366, 2.2, '#22d3ee')}`)); } },
-  { id: 'sj-waves', name: 'Sanjivram Waves', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#0b3b4f'], [1, '#48b9c7']])}</defs><rect width='1600' height='900' fill='url(#s)'/>${sjLogo(800, 260, 1.2, '#e0fbff')}${sjWaves(6, 470, 70, 34, ['#2a8c9e', '#1f7486', '#165d6e', '#0f4757', '#0a3543', '#062530'], 5)}`)); } },
-  { id: 'sj-night-peaks', name: 'Night Peaks', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#030712'], [1, '#1e293b']])}${sjGlow('g', 20)}</defs><rect width='1600' height='900' fill='url(#s)'/>${stars(260, 41, 620)}<circle cx='1220' cy='210' r='70' fill='#f8fafc' filter='url(#g)'/><circle cx='1248' cy='196' r='62' fill='#0b1220'/>${ridge(560, 220, 17, '#1e293b')}${ridge(660, 160, 23, '#111827')}${ridge(760, 120, 31, '#030712')}`)); } },
-  { id: 'sj-circuit', name: 'Circuit', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#03140c'], [1, '#062a1a']], 1, 1)}${sjGlow('g', 10)}</defs><rect width='1600' height='900' fill='url(#s)'/>${sjCircuit(13, '#34d399')}${sjLogo(800, 450, 1.8, '#6ee7b7', 'g')}`)); } },
-  { id: 'sj-orbit', name: 'Orbit', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs><radialGradient id='p' cx='.35' cy='.35' r='.8'><stop offset='0' stop-color='#fbbf24'/><stop offset='1' stop-color='#b45309'/></radialGradient></defs><rect width='1600' height='900' fill='#05040c'/>${stars(300, 77, 900)}<ellipse cx='800' cy='450' rx='420' ry='90' fill='none' stroke='#fde68a' stroke-opacity='.35' stroke-width='18' transform='rotate(-14 800 450)'/><circle cx='800' cy='450' r='190' fill='url(#p)'/><path d='M392 552 A 420 90 -14 0 0 1208 348' fill='none' stroke='#fde68a' stroke-opacity='.7' stroke-width='18'/>${sjLogo(800, 450, 1.3, '#78350f')}`)); } },
-  { id: 'sj-lowpoly', name: 'Low Poly', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#1e1b4b'/>${sjLowPoly(19, '#312e81', '#db2777')}${sjLogo(800, 450, 1.5, '#ffffff')}`)); } },
-  { id: 'sj-topo', name: 'Topographic', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#0c1a17'/>${sjTopo(5, '#5eead4')}${sjLogo(1380, 760, .7, '#5eead4')}`)); } },
-  { id: 'sj-galaxy', name: 'Galaxy', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs><radialGradient id='c'><stop offset='0' stop-color='#fdf4ff' stop-opacity='.9'/><stop offset='.2' stop-color='#c084fc' stop-opacity='.45'/><stop offset='1' stop-color='#000' stop-opacity='0'/></radialGradient></defs><rect width='1600' height='900' fill='#000'/>${stars(200, 3, 900)}<ellipse cx='800' cy='450' rx='520' ry='240' fill='url(#c)'/>${sjGalaxy(9)}`)); } },
-  { id: 'sj-hex', name: 'Hexagons', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#0f172a'], [1, '#1d4ed8']], 1, 1)}${sjGlow('g', 10)}</defs><rect width='1600' height='900' fill='url(#s)'/><g opacity='.25'>${sjHex('#93c5fd')}</g>${sjLogo(800, 450, 1.6, '#dbeafe', 'g')}`)); } },
-  { id: 'sj-ribbons', name: 'Ribbons', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#140b1f'/>${sjRibbons(21, ['#f43f5e', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#8b5cf6'])}`)); } },
-  { id: 'sj-bokeh', name: 'Bokeh', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#1a1033'], [1, '#3b0d2e']], 1, 1)}<filter id='bl'><feGaussianBlur stdDeviation='6'/></filter></defs><rect width='1600' height='900' fill='url(#s)'/><g filter='url(#bl)'>${sjBokeh(60, 31, ['#f472b6', '#fbbf24', '#a78bfa', '#60a5fa'])}</g>`)); } },
-  { id: 'sj-light', name: 'Minimal Light', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#f8fafc'], [1, '#e2e8f0']], 1, 1)}</defs><rect width='1600' height='900' fill='url(#s)'/><circle cx='800' cy='450' r='120' fill='#ffffff' stroke='#cbd5e1' stroke-width='2'/>${sjLogo(800, 450, .9, '#64748b')}`)); } },
-  { id: 'sj-dark', name: 'Minimal Dark', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#18181b'], [1, '#09090b']], 1, 1)}</defs><rect width='1600' height='900' fill='url(#s)'/><circle cx='800' cy='450' r='120' fill='#18181b' stroke='#3f3f46' stroke-width='2'/>${sjLogo(800, 450, .9, '#a1a1aa')}`)); } },
-  { id: 'sj-lake', name: 'Sunset Lake', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#1e1b4b'], [.5, '#be185d'], [1, '#fb923c']])}${sjSky('w', [[0, '#fb923c'], [1, '#1e1b4b']])}</defs><rect width='1600' height='520' fill='url(#s)'/><circle cx='800' cy='500' r='130' fill='#fde68a'/>${ridge(470, 90, 51, '#3b0764')}<rect y='520' width='1600' height='380' fill='url(#w)' opacity='.85'/>${Array.from({ length: 14 }, (_, i) => `<rect x='${700 - i * 4}' y='${540 + i * 22}' width='${200 + i * 8}' height='4' rx='2' fill='#fde68a' opacity='${(.7 - i * .045).toFixed(2)}'/>`).join('')}`)); } },
-  // Desktop-environment flavoured wallpapers (abstract, no logos)
-  { id: 'sj-xfce', name: 'Mouse Blue', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#16324f'], [1, '#2f6fb5']], 1, 1)}</defs><rect width='1600' height='900' fill='url(#s)'/>${sjWaves(3, 600, 80, 50, ['#2a5f99', '#1f4e80', '#173d66'], 71)}`)); } },
-  { id: 'sj-lxde', name: 'Lightweight', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#3a6ea5'], [1, '#86b3d1']])}</defs><rect width='1600' height='900' fill='url(#s)'/>${ridge(700, 80, 61, '#4f8a5b')}${ridge(780, 60, 67, '#3d6f47')}`)); } },
-  { id: 'sj-mate', name: 'Mate Leaf', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#2c3a1f'], [1, '#87a556']], 1, 1)}</defs><rect width='1600' height='900' fill='url(#s)'/>${sjBokeh(26, 83, ['#a7c770', '#d7e8b4'], 90)}`)); } },
-  { id: 'sj-budgie', name: 'Budgie Dusk', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#101418'/>${sjLowPoly(97, '#102030', '#3d6b8c', 10, 6)}`)); } },
-  { id: 'sj-deepin', name: 'Deep Ocean', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#00142b'], [1, '#0081ff']])}</defs><rect width='1600' height='900' fill='url(#s)'/>${sjWaves(5, 520, 60, 26, ['#0a5cc2', '#0749a0', '#05367a', '#032657', '#011838'], 101)}`)); } },
-  // Phone launcher wallpapers
-  { id: 'sj-android', name: 'Material You', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#1b1f2b'/><circle cx='300' cy='120' r='420' fill='#8ab4f8' opacity='.55'/><circle cx='1350' cy='820' r='480' fill='#c58af9' opacity='.45'/><circle cx='1100' cy='120' r='220' fill='#81c995' opacity='.35'/>`)); } },
-  { id: 'sj-ios', name: 'Ocean Blur', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs><filter id='bl'><feGaussianBlur stdDeviation='80'/></filter></defs><rect width='1600' height='900' fill='#0a0f2c'/><g filter='url(#bl)'><circle cx='400' cy='700' r='380' fill='#0a84ff'/><circle cx='1200' cy='250' r='360' fill='#bf5af2'/><circle cx='900' cy='800' r='260' fill='#ff375f'/></g>`)); } },
-  { id: 'sj-oneui', name: 'Soft Shapes', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#cfe3ff'], [1, '#5a8dee']])}</defs><rect width='1600' height='900' fill='url(#s)'/><rect x='-120' y='420' width='900' height='900' rx='300' fill='#3e6fd8' opacity='.55' transform='rotate(-18 300 800)'/><rect x='900' y='-200' width='800' height='800' rx='280' fill='#ffffff' opacity='.35' transform='rotate(22 1300 200)'/>`)); } },
-  { id: 'sj-smart', name: 'Teal Flow', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#062a2a'/>${sjRibbons(57, ['#00c4b4', '#00a99d', '#008c84', '#00706a'])}`)); } },
-  { id: 'sj-niagara', name: 'Mono Mist', cat: 'SanjivramOS', get css() { return lazyCss(this, () => svgWallpaper(`<defs>${sjSky('s', [[0, '#1c1c1e'], [1, '#000000']])}<filter id='bl'><feGaussianBlur stdDeviation='70'/></filter></defs><rect width='1600' height='900' fill='url(#s)'/><g filter='url(#bl)'><ellipse cx='1200' cy='200' rx='380' ry='200' fill='#3a3a3c'/><ellipse cx='300' cy='800' rx='420' ry='220' fill='#2c2c2e'/></g>`)); } }
-);
-
-WALLPAPERS.forEach(w => { w.cat = w.cat || (w.css.startsWith('url(') ? 'Scenes' : /gradient/.test(w.css) ? 'Gradients' : 'Solid'); });
-WALLPAPERS.push(
-  { id: 'ocean-sunset', name: 'Ocean Sunset', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#3b1d5e'], [.45, '#e8556d'], [.62, '#ffb35c']]) + `<circle cx='800' cy='560' r='130' fill='#ffd88a'/>${wave(600, 8, 60, '#c0396b', 0)}${wave(650, 10, 70, '#8e2a63', 1)}${wave(720, 12, 90, '#5c1f57', 2)}${wave(800, 14, 110, '#341746', 3)}`)); } },
-  { id: 'lavender', name: 'Lavender Fields', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#c9b6ff'], [1, '#ffd6e8']]) + `<circle cx='1250' cy='250' r='90' fill='#fff6d6'/>${wave(560, 30, 260, '#9b7fd4', 0)}${wave(640, 26, 200, '#7d5cc4', 1.5)}${wave(730, 22, 160, '#6141a8', 3)}${wave(820, 18, 120, '#46287f', 4)}`)); } },
-  { id: 'night-lake', name: 'Night Lake', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#050a1f'], [.6, '#1c2a5a']]) + stars(140, 17, 460) + `<circle cx='1180' cy='200' r='60' fill='#f4f1de'/>${ridge(520, 200, 23, '#111a3a')}<rect y='600' width='1600' height='300' fill='#0b1230'/><rect x='1150' y='610' width='60' height='220' fill='#f4f1de' opacity='.18'/>${ridge(600, 40, 31, '#080e26')}`)); } },
-  { id: 'galaxy', name: 'Galaxy', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#04030c'/><defs><radialGradient id='g' cx='.5' cy='.5' r='.5'><stop offset='0' stop-color='#ffd6f5' stop-opacity='.9'/><stop offset='.25' stop-color='#a855f7' stop-opacity='.5'/><stop offset='1' stop-color='#04030c' stop-opacity='0'/></radialGradient></defs><ellipse cx='800' cy='450' rx='700' ry='220' fill='url(#g)' transform='rotate(-18 800 450)'/>` + stars(260, 41, 900))); } },
-  { id: 'aurora-peaks', name: 'Aurora Peaks', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#020617'], [1, '#0f2a3d']]) + stars(90, 7, 400) + `<path d='M0 260 C300 120 600 340 900 200 S1400 140 1600 260 L1600 420 C1300 300 1000 470 700 360 S200 380 0 420Z' fill='#34d399' opacity='.35'/><path d='M0 320 C400 200 700 420 1100 260 S1500 300 1600 330 L1600 400 C1200 360 900 480 500 400 S100 420 0 430Z' fill='#a78bfa' opacity='.25'/>${ridge(600, 240, 5, '#0b1f2a')}${ridge(700, 160, 9, '#06131b')}`)); } },
-  { id: 'sakura', name: 'Sakura', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#ffe4ec'], [1, '#ffb7c9']]) + `<circle cx='300' cy='260' r='110' fill='#fff' opacity='.7'/>${ridge(700, 120, 13, '#f48fb1')}${ridge(780, 90, 19, '#d6648f')}` + petals(29))); } },
-  { id: 'vapor', name: 'Vaporwave', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#120458'], [.6, '#ff2a6d'], [1, '#05d9e8']]) + `<defs><linearGradient id='sun' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fffb96'/><stop offset='1' stop-color='#ff2a6d'/></linearGradient></defs><circle cx='800' cy='420' r='200' fill='url(#sun)'/>${[0, 1, 2, 3, 4, 5].map(i => `<rect x='560' y='${450 + i * 28}' width='480' height='${4 + i * 2}' fill='#ff2a6d'/>`).join('')}<rect y='560' width='1600' height='340' fill='#120458'/>` + synthGrid())); } },
-  { id: 'island', name: 'Island', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#7dd3fc'], [.6, '#e0f7ff']]) + `<rect y='560' width='1600' height='340' fill='#0ea5e9'/><ellipse cx='800' cy='600' rx='260' ry='60' fill='#fcd9a4'/><path d='M780 580 C790 480 800 420 820 360' stroke='#8b5a2b' stroke-width='14' fill='none'/><path d='M820 360 c-60 -10 -120 20 -150 60 M820 360 c50 -30 120 -20 150 20 M820 360 c-20 -50 -80 -70 -120 -60 M820 360 c30 -50 90 -60 130 -40' stroke='#15803d' stroke-width='18' fill='none' stroke-linecap='round'/>${wave(660, 6, 40, '#0284c7', 0)}${wave(740, 8, 50, '#0369a1', 2)}`)); } },
-  { id: 'canyon', name: 'Canyon', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#fde68a'], [1, '#fb923c']]) + `${ridge(480, 160, 3, '#c2410c')}${ridge(580, 200, 8, '#9a3412')}${ridge(690, 160, 12, '#7c2d12')}${ridge(800, 120, 18, '#431407')}`)); } },
-  { id: 'snowy-pines', name: 'Snowy Pines', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#a5b4fc'], [1, '#e0e7ff']]) + `${ridge(520, 200, 4, '#c7d2fe')}${pineRow(700, 220, 9, '#1e3a5f', 22)}${pineRow(820, 160, 15, '#0f2438', 28)}<rect y='840' width='1600' height='60' fill='#f8fafc'/>` + stars(80, 3, 900).replace(/fill='#fff'/g, "fill='#ffffff'"))); } },
-  { id: 'mars', name: 'Red Planet', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#1a0505'], [1, '#7f1d1d']]) + stars(60, 51, 500) + `<circle cx='1200' cy='260' r='150' fill='#ea580c'/><circle cx='1150' cy='220' r='30' fill='#c2410c' opacity='.6'/><circle cx='1250' cy='300' r='20' fill='#c2410c' opacity='.6'/>${ridge(680, 120, 21, '#991b1b')}${ridge(780, 100, 27, '#7f1d1d')}`)); } },
-  { id: 'moonrise', name: 'Moonrise', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#0b132b'], [1, '#3a506b']]) + stars(120, 61, 600) + `<circle cx='800' cy='520' r='260' fill='#f1f5f9' opacity='.92'/><circle cx='720' cy='460' r='40' fill='#cbd5e1' opacity='.6'/><circle cx='880' cy='580' r='30' fill='#cbd5e1' opacity='.6'/>${ridge(640, 140, 33, '#1c2541')}${ridge(760, 100, 37, '#0b132b')}`)); } },
-  { id: 'hexes', name: 'Hexagons', cat: 'Patterns', get css() { return lazyCss(this, () => svgWallpaper(`<defs><pattern id='h' width='56' height='97' patternUnits='userSpaceOnUse'><path d='M28 0L56 16V48L28 64L0 48V16Z M28 64L28 97' fill='none' stroke='#faa41a' stroke-opacity='.35' stroke-width='2'/></pattern><radialGradient id='v' cx='.5' cy='.5' r='.7'><stop offset='0' stop-color='#2b2928'/><stop offset='1' stop-color='#111010'/></radialGradient></defs><rect width='1600' height='900' fill='url(#v)'/><rect width='1600' height='900' fill='url(#h)'/>`)); } },
-  { id: 'topo', name: 'Topographic', cat: 'Patterns', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#14213d'/>${topo(500, 400, 12, '#fca311')}${topo(1250, 650, 9, '#e5e5e5')}`)); } },
-  { id: 'lowpoly', name: 'Low Poly', cat: 'Patterns', get css() { return lazyCss(this, () => svgWallpaper(triangles(77, ['#1e3a8a', '#1d4ed8', '#2563eb', '#3b82f6', '#1e40af', '#172554']))); } },
-  { id: 'lowpoly-warm', name: 'Low Poly Sunset', cat: 'Patterns', get css() { return lazyCss(this, () => svgWallpaper(triangles(91, ['#7c2d12', '#c2410c', '#ea580c', '#f97316', '#fb923c', '#9a3412']))); } },
-  { id: 'dots', name: 'Dot Grid', cat: 'Patterns', css: 'radial-gradient(circle, rgba(255,255,255,.18) 1.5px, transparent 1.6px) 0 0 / 26px 26px, linear-gradient(160deg, #1e1b4b, #0f172a)' },
-  { id: 'blueprint', name: 'Blueprint', cat: 'Patterns', css: 'linear-gradient(rgba(255,255,255,.12) 1px, transparent 1px) 0 0 / 100px 100px, linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px) 0 0 / 100px 100px, linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px) 0 0 / 20px 20px, linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px) 0 0 / 20px 20px, #1d4e89' },
-  { id: 'circuit', name: 'Circuit', cat: 'Patterns', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#04140c'/>${circuit(13)}`)); } },
-  { id: 'stripes', name: 'Candy Stripes', cat: 'Patterns', css: 'repeating-linear-gradient(135deg, #ff6b9d 0 40px, #ffc3a0 40px 80px, #a0e7e5 80px 120px, #b4f8c8 120px 160px)' },
-  { id: 'bokeh', name: 'Bokeh', cat: 'Patterns', get css() { return lazyCss(this, () => svgWallpaper(`<rect width='1600' height='900' fill='#0d0221'/>${bokeh(5, 70, [300, 330, 200, 40, 270])}`)); } },
-  { id: 'checker', name: 'Checkerboard', cat: 'Patterns', css: 'conic-gradient(#2b2928 25%, #3a3735 0 50%, #2b2928 0 75%, #3a3735 0) 0 0 / 80px 80px' },
-  { id: 'cotton', name: 'Cotton Candy', cat: 'Gradients', css: 'radial-gradient(circle at 20% 20%, #ffc8dd 0, transparent 45%), radial-gradient(circle at 80% 30%, #bde0fe 0, transparent 45%), radial-gradient(circle at 50% 90%, #cdb4db 0, transparent 50%), #ffafcc' },
-  { id: 'mint-ice', name: 'Mint Ice', cat: 'Gradients', css: 'radial-gradient(circle at 25% 75%, #b8f2e6 0, transparent 45%), radial-gradient(circle at 80% 20%, #aed9e0 0, transparent 50%), linear-gradient(135deg, #5e6472, #2b2d42)' },
-  { id: 'peach', name: 'Peach Fuzz', cat: 'Gradients', css: 'linear-gradient(160deg, #ffbe98 0%, #ff8c69 45%, #c94b4b 100%)' },
-  { id: 'cyber', name: 'Cyber Neon', cat: 'Gradients', css: 'radial-gradient(circle at 15% 85%, #00f5d4 0, transparent 40%), radial-gradient(circle at 85% 15%, #f15bb5 0, transparent 42%), radial-gradient(circle at 60% 60%, #9b5de5 0, transparent 45%), #0b0221' },
-  { id: 'deep-sea', name: 'Deep Sea', cat: 'Gradients', css: 'linear-gradient(180deg, #0f766e 0%, #134e4a 35%, #042f2e 70%, #011614 100%)' },
-  { id: 'ember-glow', name: 'Ember Glow', cat: 'Gradients', css: 'radial-gradient(circle at 50% 110%, #ff6b35 0, #c0392b 25%, #3b0d0c 55%, #0d0302 100%)' },
-  { id: 'silver', name: 'Silver', cat: 'Gradients', css: 'linear-gradient(135deg, #e5e7eb 0%, #9ca3af 50%, #e5e7eb 100%)' },
-  { id: 'rainbow', name: 'Soft Rainbow', cat: 'Gradients', css: 'conic-gradient(from 90deg at 50% 50%, #fca5a5, #fde68a, #86efac, #93c5fd, #c4b5fd, #f9a8d4, #fca5a5)' },
-  { id: 'forest-fog', name: 'Forest Fog', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#d1d5db'], [1, '#9ca3af']]) + `${pineRow(560, 260, 3, '#6b7280', 18)}${pineRow(660, 240, 6, '#4b5563', 22)}${pineRow(760, 220, 9, '#374151', 26)}${pineRow(860, 200, 12, '#1f2937', 30)}`)); } },
-  { id: 'dawn', name: 'Dawn', cat: 'Scenes', get css() { return lazyCss(this, () => svgWallpaper(sky('s', [[0, '#4f6d9a'], [.55, '#f7b9a1'], [1, '#ffe2b8']]) + `<circle cx='420' cy='640' r='110' fill='#fff1c9'/>${ridge(620, 160, 44, '#7d6e8f')}${ridge(720, 120, 48, '#5b4e6e')}${ridge(820, 90, 52, '#3b3249')}`)); } }
-);
-/* ---------- 50 more wallpapers (v16): Nature, Space, Abstract, Minimal, Retro, Patterns ---------- */
-const wxSky = stops => `<defs>${sjSky('s', stops)}</defs><rect width='1600' height='900' fill='url(#s)'/>`;
-const wxSun = (cx, cy, r, c, glow = .35) => `<circle cx='${cx}' cy='${cy}' r='${r * 2.2}' fill='${c}' opacity='${glow * .35}'/><circle cx='${cx}' cy='${cy}' r='${r * 1.45}' fill='${c}' opacity='${glow}'/><circle cx='${cx}' cy='${cy}' r='${r}' fill='${c}'/>`;
-const wxMtns = (layers, seed) => layers.map(([y, amp, c], i) => ridge(y, amp, seed + i * 7, c)).join('');
-const wxClouds = (seed, n, c, op = .7, y0 = 80, y1 = 380) => { const R = sjRand(seed); let o = ''; for (let i = 0; i < n; i++) { const x = R() * 1600, y = y0 + R() * (y1 - y0), w = 90 + R() * 160; o += `<g fill='${c}' opacity='${op}'><ellipse cx='${x.toFixed(0)}' cy='${y.toFixed(0)}' rx='${w.toFixed(0)}' ry='${(w * .28).toFixed(0)}'/><ellipse cx='${(x - w * .3).toFixed(0)}' cy='${(y - w * .12).toFixed(0)}' rx='${(w * .45).toFixed(0)}' ry='${(w * .3).toFixed(0)}'/><ellipse cx='${(x + w * .25).toFixed(0)}' cy='${(y - w * .16).toFixed(0)}' rx='${(w * .4).toFixed(0)}' ry='${(w * .32).toFixed(0)}'/></g>`; } return o; };
-const wxBlobs = (bg, colors, seed, blur = 110) => { const R = sjRand(seed); return `<defs><filter id='b' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='${blur}'/></filter></defs><rect width='1600' height='900' fill='${bg}'/><g filter='url(#b)'>${colors.map(c => `<ellipse cx='${(R() * 1600).toFixed(0)}' cy='${(R() * 900).toFixed(0)}' rx='${(260 + R() * 320).toFixed(0)}' ry='${(200 + R() * 260).toFixed(0)}' fill='${c}'/>`).join('')}</g>`; };
-const wxPlanet = (cx, cy, r, c1, c2, ring) => `<defs><radialGradient id='p${cx}' cx='.35' cy='.3' r='.8'><stop offset='0' stop-color='${c1}'/><stop offset='1' stop-color='${c2}'/></radialGradient></defs>${ring ? `<ellipse cx='${cx}' cy='${cy}' rx='${r * 2}' ry='${r * .45}' fill='none' stroke='${ring}' stroke-width='${r * .12}' opacity='.75' transform='rotate(-14 ${cx} ${cy})'/>` : ''}<circle cx='${cx}' cy='${cy}' r='${r}' fill='url(#p${cx})'/>${ring ? `<path d='M${cx - r * 1.94} ${cy + r * .1} A ${r * 2} ${r * .45} 0 0 0 ${cx + r * 1.94} ${cy - r * .1}' fill='none' stroke='${ring}' stroke-width='${r * .12}' opacity='.75' transform='rotate(-14 ${cx} ${cy})'/>` : ''}`;
-const wxNebula = (bg, colors, seed) => wxBlobs(bg, colors, seed, 90) + stars(260, seed, 900);
-const wxRings = (cx, cy, n, gap, c, w = 2, op = .5) => Array.from({ length: n }, (_, i) => `<circle cx='${cx}' cy='${cy}' r='${(i + 1) * gap}' fill='none' stroke='${c}' stroke-width='${w}' opacity='${(op * (1 - i / n * .7)).toFixed(2)}'/>`).join('');
-const wxStripes = (colors, w, angle) => `<g transform='rotate(${angle} 800 450)'>${Array.from({ length: Math.ceil(3400 / w) }, (_, i) => `<rect x='${-900 + i * w}' y='-900' width='${w + 1}' height='2700' fill='${colors[i % colors.length]}'/>`).join('')}</g>`;
-const wxDots = (bg, c, gap, r) => `<defs><pattern id='d' width='${gap}' height='${gap}' patternUnits='userSpaceOnUse'><circle cx='${gap / 2}' cy='${gap / 2}' r='${r}' fill='${c}'/></pattern></defs><rect width='1600' height='900' fill='${bg}'/><rect width='1600' height='900' fill='url(#d)'/>`;
-const wxRain = (seed, n, c) => { const R = sjRand(seed); let o = ''; for (let i = 0; i < n; i++) { const x = R() * 1700, y = R() * 900, l = 20 + R() * 40; o += `<line x1='${x.toFixed(0)}' y1='${y.toFixed(0)}' x2='${(x - l * .3).toFixed(0)}' y2='${(y + l).toFixed(0)}' stroke='${c}' stroke-width='1.5' opacity='.35'/>`; } return o; };
-const wxTrees = (y, seed, n, c, h = 120) => { const R = sjRand(seed); let o = ''; for (let i = 0; i < n; i++) { const x = R() * 1600, s = h * (.5 + R() * .8); o += `<rect x='${(x - s * .04).toFixed(0)}' y='${(y - s * .35).toFixed(0)}' width='${(s * .08).toFixed(0)}' height='${(s * .4).toFixed(0)}' fill='${c}'/><circle cx='${x.toFixed(0)}' cy='${(y - s * .55).toFixed(0)}' r='${(s * .3).toFixed(0)}' fill='${c}'/>`; } return o; };
-const wxPalms = (y, xs, c) => xs.map(x => `<path d='M${x} ${y} Q ${x + 14} ${y - 120} ${x + 6} ${y - 220}' stroke='${c}' stroke-width='12' fill='none'/>${[-150, -100, -40, 20, 70, 130].map(a => `<path d='M${x + 6} ${y - 220} q ${Math.cos(a * Math.PI / 180) * 70} ${Math.sin(a * Math.PI / 180) * 30 - 30} ${Math.cos(a * Math.PI / 180) * 130} ${Math.sin(a * Math.PI / 180) * 60 + 20}' stroke='${c}' stroke-width='10' fill='none' stroke-linecap='round'/>`).join('')}`).join('');
-const wxGrid = (c, horizon = 560) => { let o = ''; for (let i = 1; i <= 14; i++) { const y = horizon + Math.pow(i / 14, 2) * (900 - horizon); o += `<line x1='0' y1='${y.toFixed(0)}' x2='1600' y2='${y.toFixed(0)}' stroke='${c}' stroke-opacity='.6' stroke-width='2'/>`; } for (let i = -14; i <= 14; i++) o += `<line x1='800' y1='${horizon}' x2='${800 + i * 160}' y2='900' stroke='${c}' stroke-opacity='.6' stroke-width='2'/>`; return o; };
-const wxStripedSun = (cx, cy, r, c1, c2) => `<defs><linearGradient id='ss' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${c1}'/><stop offset='1' stop-color='${c2}'/></linearGradient><clipPath id='sc'><circle cx='${cx}' cy='${cy}' r='${r}'/></clipPath></defs><g clip-path='url(#sc)'><rect x='${cx - r}' y='${cy - r}' width='${r * 2}' height='${r * 2}' fill='url(#ss)'/>${Array.from({ length: 6 }, (_, i) => `<rect x='${cx - r}' y='${cy + r * .1 + i * r * .16}' width='${r * 2}' height='${4 + i * 3}' fill='#000' opacity='.55'/>`).join('')}</g>`;
-const wxCity = (seed, base, c, win) => { const R = sjRand(seed); let o = '', x = 0; while (x < 1600) { const w = 50 + R() * 90, h = 120 + R() * 300; o += `<rect x='${x.toFixed(0)}' y='${(base - h).toFixed(0)}' width='${w.toFixed(0)}' height='${h.toFixed(0)}' fill='${c}'/>`; if (win) for (let k = 0; k < 7; k++) o += `<rect x='${(x + 8 + R() * (w - 20)).toFixed(0)}' y='${(base - h + 14 + R() * (h - 30)).toFixed(0)}' width='6' height='9' fill='${win}' opacity='${(.5 + R() * .5).toFixed(2)}'/>`; x += w + 4; } return o + `<rect y='${base}' width='1600' height='${900 - base}' fill='${c}'/>`; };
-const WX = (id, name, cat, body) => ({ id: 'wx-' + id, name, cat, get css() { return lazyCss(this, () => svgWallpaper(body)); } });
-
-WALLPAPERS.push(
-  // ---- Nature ----
-  WX('alpine', 'Alpine Dawn', 'Nature', wxSky([[0, '#ffb88c'], [.5, '#ffd9b3'], [1, '#e8f0ff']]) + wxSun(1150, 330, 70, '#fff3d6', .3) + wxMtns([[420, 260, '#9aa8c7'], [520, 220, '#6f7fa6'], [640, 180, '#4a5a82'], [760, 120, '#2e3b5e']], 11)),
-  WX('mistforest', 'Misty Forest', 'Nature', wxSky([[0, '#cfd9d6'], [1, '#8fa7a0']]) + pineRow(520, 200, 3, '#7c968f', 26) + pineRow(640, 230, 5, '#58756d', 22) + pineRow(780, 260, 9, '#2f4a43', 18)),
-  WX('desertnight', 'Desert Night', 'Nature', wxSky([[0, '#0b1026'], [.7, '#2b2f5a'], [1, '#6b4a6e']]) + stars(220, 13, 600) + `<circle cx='1250' cy='190' r='55' fill='#f4efe1'/>` + sjWaves(3, 620, 90, 30, ['#3b2a4a', '#2a1f37', '#1a1424'], 4)),
-  WX('tropic', 'Tropical Sunset', 'Nature', wxSky([[0, '#ff5f6d'], [.55, '#ffc371'], [1, '#ffe9b0']]) + wxSun(800, 600, 120, '#fff1c1', .3) + `<rect y='640' width='1600' height='260' fill='#1b4965'/>` + wave(660, 6, 60, '#22577a', 1) + wxPalms(900, [180, 1380], '#1a1a2e')),
-  WX('autumn', 'Autumn Hills', 'Nature', wxSky([[0, '#fde2c4'], [1, '#f7b267']]) + wave(520, 50, 300, '#f79d65', 1) + wave(620, 45, 260, '#f4845f', 3) + wave(720, 40, 220, '#d1495b', 5) + wxTrees(780, 21, 14, '#7a2e3b', 110)),
-  WX('glacier', 'Glacier', 'Nature', wxSky([[0, '#e0f4ff'], [1, '#9ad1f0']]) + wxMtns([[480, 280, '#ffffff'], [580, 200, '#d6ecfa'], [700, 150, '#a9d4ef']], 31) + `<rect y='760' width='1600' height='140' fill='#5fa8d3'/>`),
-  WX('meadow', 'Rolling Meadows', 'Nature', wxSky([[0, '#8ecae6'], [1, '#e0f7ff']]) + wxClouds(4, 7, '#fff', .9) + wave(560, 40, 320, '#a7c957', 2) + wave(660, 50, 260, '#6a994e', 4) + wave(770, 40, 230, '#386641', 1)),
-  WX('rainforest', 'Rainforest', 'Nature', wxSky([[0, '#1b4332'], [1, '#081c15']]) + wxTrees(500, 2, 22, '#2d6a4f', 220) + wxTrees(680, 5, 20, '#40916c', 240) + wxTrees(900, 8, 18, '#52b788', 280) + wxRain(7, 160, '#d8f3dc')),
-  WX('northlake', 'Northern Lake', 'Nature', wxSky([[0, '#0d1b2a'], [.6, '#1b263b'], [1, '#415a77']]) + stars(140, 41, 420) + `<path d='M0 280 C 400 160, 800 360, 1600 220' stroke='#52ffb8' stroke-width='60' fill='none' opacity='.25'/>` + pineRow(560, 160, 2, '#0b132b', 30) + `<rect y='560' width='1600' height='340' fill='#1c2541'/>` + `<path d='M0 600 C 400 700, 800 560, 1600 680' stroke='#52ffb8' stroke-width='30' fill='none' opacity='.1'/>`),
-  WX('volcano', 'Volcano', 'Nature', wxSky([[0, '#1a0b0b'], [.6, '#5c1a1a'], [1, '#c2410c']]) + `<path d='M450 900 L740 360 L860 360 L1150 900Z' fill='#2b1515'/><path d='M760 360 Q 800 300 840 360' fill='#ff7b00'/><path d='M790 360 L770 520 L810 470 L820 600 L840 360Z' fill='#ff9e00' opacity='.85'/>` + wxClouds(9, 5, '#3b2020', .8, 120, 300)),
-  WX('golden', 'Golden Hour', 'Nature', wxSky([[0, '#f9c74f'], [.6, '#f9844a'], [1, '#f94144']]) + wxSun(400, 520, 90, '#fff3b0', .4) + wave(600, 30, 240, '#c2410c', 2) + wave(700, 25, 200, '#9a3412', 4) + wave(800, 20, 180, '#7c2d12', 1)),
-  WX('rainyhills', 'Rainy Hills', 'Nature', wxSky([[0, '#5c677d'], [1, '#979dac']]) + wxClouds(13, 8, '#33415c', .85, 40, 220) + wave(600, 40, 280, '#7d8597', 1) + wave(700, 40, 240, '#5c677d', 3) + wave(800, 30, 200, '#33415c', 5) + wxRain(3, 260, '#e5e5e5')),
-  // ---- Space ----
-  WX('nebularose', 'Nebula Rose', 'Space', wxNebula('#07020f', ['#7b2cbf', '#ff4d8d', '#3a0ca3', '#f72585'], 5)),
-  WX('ringed', 'Ringed Planet', 'Space', `<rect width='1600' height='900' fill='#05060f'/>` + stars(300, 17, 900) + wxPlanet(1000, 460, 170, '#ffd6a5', '#9d4edd', '#e0c3fc')),
-  WX('twinmoons', 'Twin Moons', 'Space', wxSky([[0, '#10002b'], [1, '#3c096c']]) + stars(200, 23, 700) + wxPlanet(520, 300, 110, '#f8f9fa', '#adb5bd') + wxPlanet(820, 220, 55, '#ffd6ff', '#c77dff') + wave(760, 20, 200, '#240046', 1)),
-  WX('deepfield', 'Deep Field', 'Space', `<rect width='1600' height='900' fill='#000'/>` + stars(500, 29, 900) + wxBlobs('rgba(0,0,0,0)', ['#1d3557', '#457b9d'], 3, 160).replace("fill='rgba(0,0,0,0)'", "fill='none'")),
-  WX('eclipse', 'Eclipse', 'Space', `<rect width='1600' height='900' fill='#020202'/>` + stars(160, 31, 900) + `<defs><radialGradient id='co' cx='.5' cy='.5' r='.5'><stop offset='.55' stop-color='#fff' stop-opacity='.9'/><stop offset='.7' stop-color='#ffd166' stop-opacity='.35'/><stop offset='1' stop-color='#ff9f1c' stop-opacity='0'/></radialGradient></defs><circle cx='800' cy='450' r='300' fill='url(#co)'/><circle cx='800' cy='450' r='165' fill='#020202'/>`),
-  WX('comet', 'Comet', 'Space', wxSky([[0, '#03045e'], [1, '#000814']]) + stars(240, 37, 900) + `<defs><linearGradient id='ct' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#90e0ef' stop-opacity='0'/><stop offset='1' stop-color='#caf0f8'/></linearGradient></defs><path d='M200 120 L1100 560 L1080 590Z' fill='url(#ct)'/><circle cx='1100' cy='575' r='16' fill='#fff'/>`),
-  WX('bluegiant', 'Blue Giant', 'Space', `<rect width='1600' height='900' fill='#020617'/>` + stars(220, 43, 900) + `<defs><radialGradient id='bg2' cx='.5' cy='.5' r='.5'><stop offset='0' stop-color='#e0f2fe'/><stop offset='.35' stop-color='#38bdf8'/><stop offset='1' stop-color='#0c4a6e' stop-opacity='0'/></radialGradient></defs><circle cx='400' cy='700' r='520' fill='url(#bg2)'/>`),
-  WX('milkyway', 'Milky Way', 'Space', `<rect width='1600' height='900' fill='#03030a'/>` + stars(200, 47, 900) + `<g transform='rotate(-25 800 450)'>${wxBlobs('none', ['#3a2d5c', '#5b4a8a', '#2d3a6b'], 8, 70).replace("<rect width='1600' height='900' fill='none'/>", '')}</g>` + sjGalaxy(52, 400)),
-  WX('lunar', 'Lunar Surface', 'Space', `<rect width='1600' height='900' fill='#000'/>` + stars(180, 53, 520) + wxPlanet(1200, 220, 90, '#4cc9f0', '#3a0ca3') + `<path d='M0 620 Q 400 560 800 610 T 1600 600 V900 H0Z' fill='#6c757d'/><path d='M0 700 Q 500 650 900 700 T 1600 690 V900 H0Z' fill='#495057'/>` + [[300, 760, 50], [900, 800, 70], [1300, 740, 40]].map(([x, y, r]) => `<ellipse cx='${x}' cy='${y}' rx='${r}' ry='${r * .3}' fill='#343a40'/>`).join('')),
-  WX('saturndusk', 'Saturn Dusk', 'Space', wxSky([[0, '#1a1423'], [.6, '#372549'], [1, '#774c60']]) + stars(120, 59, 500) + wxPlanet(1150, 300, 120, '#f6bd60', '#b56576', '#eacdc2') + wxMtns([[700, 120, '#2a1e33'], [800, 80, '#140f1a']], 61)),
-  // ---- Abstract ----
-  WX('peachmesh', 'Peach Mesh', 'Abstract', wxBlobs('#ffcdb2', ['#ffb4a2', '#e5989b', '#ffe5d9', '#f4a261'], 61)),
-  WX('oceanmesh', 'Ocean Mesh', 'Abstract', wxBlobs('#023e8a', ['#00b4d8', '#48cae4', '#0077b6', '#90e0ef'], 67)),
-  WX('berrymesh', 'Berry Mesh', 'Abstract', wxBlobs('#3c096c', ['#ff006e', '#8338ec', '#fb5607', '#c77dff'], 71)),
-  WX('limemesh', 'Lime Mesh', 'Abstract', wxBlobs('#d8f3dc', ['#b7e4c7', '#80ed99', '#c7f9cc', '#38b000'], 73)),
-  WX('embermesh', 'Ember Mesh', 'Abstract', wxBlobs('#1a0a00', ['#ff5400', '#ff8500', '#9d0208', '#ffbd00'], 79)),
-  WX('icemesh', 'Ice Mesh', 'Abstract', wxBlobs('#f1f5ff', ['#c3dafe', '#e9d5ff', '#bae6fd', '#ffffff'], 83)),
-  WX('silk', 'Silk Ribbons', 'Abstract', `<rect width='1600' height='900' fill='#14051f'/>` + sjRibbons(89, ['#ff006e', '#fb5607', '#ffbe0b', '#8338ec', '#3a86ff'])),
-  WX('mintribbons', 'Mint Ribbons', 'Abstract', `<rect width='1600' height='900' fill='#f0fff4'/>` + sjRibbons(97, ['#2ec4b6', '#cbf3f0', '#ffbf69', '#ff9f1c'])),
-  WX('polyviolet', 'Low Poly Violet', 'Abstract', sjLowPoly(101, '#240046', '#ff6d00')),
-  WX('polysea', 'Low Poly Sea', 'Abstract', sjLowPoly(103, '#03045e', '#48cae4')),
-  WX('topodark', 'Contours', 'Abstract', `<rect width='1600' height='900' fill='#0b0f19'/>` + sjTopo(107, '#64ffda')),
-  WX('topolight', 'Contours Light', 'Abstract', `<rect width='1600' height='900' fill='#f5f0e8'/>` + sjTopo(109, '#b08968')),
-  // ---- Minimal ----
-  WX('rings', 'Concentric', 'Minimal', `<rect width='1600' height='900' fill='#111827'/>` + wxRings(800, 450, 14, 50, '#60a5fa', 2, .6)),
-  WX('lonesun', 'Lone Sun', 'Minimal', `<rect width='1600' height='900' fill='#fef3c7'/><circle cx='800' cy='450' r='160' fill='#f97316'/>`),
-  WX('horizon', 'Horizon', 'Minimal', wxSky([[0, '#e2e8f0'], [.62, '#cbd5e1'], [.62, '#475569'], [1, '#1e293b']])),
-  WX('halfmoon', 'Half Moon', 'Minimal', `<rect width='1600' height='900' fill='#0f172a'/><circle cx='800' cy='450' r='170' fill='#f8fafc'/><circle cx='870' cy='410' r='160' fill='#0f172a'/>`),
-  WX('arcs', 'Arcs', 'Minimal', `<rect width='1600' height='900' fill='#fdf6ec'/><circle cx='0' cy='900' r='520' fill='#e76f51'/><circle cx='0' cy='900' r='360' fill='#f4a261'/><circle cx='1600' cy='0' r='420' fill='#2a9d8f'/><circle cx='1600' cy='0' r='260' fill='#264653'/>`),
-  WX('softwave', 'Soft Wave', 'Minimal', `<rect width='1600' height='900' fill='#eef2ff'/>` + wave(560, 60, 260, '#c7d2fe', 1) + wave(660, 50, 220, '#a5b4fc', 2.5)),
-  WX('dotmatrix', 'Dot Matrix', 'Minimal', wxDots('#18181b', '#3f3f46', 32, 3)),
-  WX('nordflat', 'Nord Peaks', 'Minimal', `<rect width='1600' height='900' fill='#2e3440'/><path d='M0 900 L420 380 L640 640 L900 300 L1240 700 L1400 520 L1600 760 V900Z' fill='#3b4252'/><path d='M0 900 L300 640 L600 820 L1000 560 L1600 900Z' fill='#434c5e'/><circle cx='1250' cy='220' r='60' fill='#88c0d0'/>`),
-  // ---- Retro ----
-  WX('synthsunset', 'Synth Sunset', 'Retro', wxSky([[0, '#0d0221'], [.6, '#541388'], [.62, '#0d0221'], [1, '#0d0221']]) + stars(120, 113, 500) + wxStripedSun(800, 430, 190, '#ffd319', '#ff2975') + wxGrid('#f222ff', 560)),
-  WX('seventies', '70s Stripes', 'Retro', `<rect width='1600' height='900' fill='#f4e1c1'/><g transform='translate(-200 0)'>${['#d9480f', '#f08c00', '#fcc419', '#5c940d'].map((c, i) => `<path d='M0 ${520 + i * 70} C 500 ${520 + i * 70}, 700 ${180 + i * 70}, 1200 ${180 + i * 70} H2000' stroke='${c}' stroke-width='60' fill='none'/>`).join('')}</g>`),
-  WX('vaporgrid', 'Vapor Grid', 'Retro', wxSky([[0, '#ff71ce'], [.5, '#b967ff'], [.55, '#01cdfe'], [1, '#05ffa1']]) + wxGrid('#ffffff', 470)),
-  WX('neoncity', 'Neon City', 'Retro', wxSky([[0, '#0b0033'], [.7, '#370617'], [1, '#6a040f']]) + wxStripedSun(800, 520, 230, '#ffba08', '#dc2f02') + wxCity(117, 760, '#0b0018', '#ff4ecd')),
-  // ---- Patterns ----
-  WX('diagonal', 'Candy Stripes', 'Patterns', wxStripes(['#ffadad', '#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#a0c4ff', '#bdb2ff', '#ffc6ff'], 90, 30)),
-  WX('polka', 'Polka', 'Patterns', wxDots('#e63946', '#f1faee', 70, 14)),
-  WX('circuitgreen', 'Circuit', 'Patterns', `<rect width='1600' height='900' fill='#03120e'/>` + sjCircuit(127, '#2dd4bf')),
-  WX('hexgold', 'Gold Hex', 'Patterns', `<rect width='1600' height='900' fill='#14110f'/>` + sjHex('#d4a373', 54))
-);
-const WALLPAPER_CATS = ['All', 'SanjivramOS', 'Nature', 'Space', 'Abstract', 'Minimal', 'Retro', 'Scenes', 'Gradients', 'Patterns', 'Solid'];
-/* ---- v18: 300 generated wallpapers + 100 live wallpapers ----
-   Each is a drawing style × a colour palette. The picture is only built when it's first shown (css is a lazy getter),
-   so 400 more wallpapers cost nothing at start-up. Live ones have a base picture plus an animated scene (GEN_SCENES). */
-const WP_PALETTES = [
-  { n: 'Sunset', bg: ['#2a1b3d', '#f6a05c'], c: ['#ffd29a', '#ff7a59', '#c2577a', '#5b2a5e'] },
-  { n: 'Ocean', bg: ['#04192e', '#1b6f8f'], c: ['#9be7ff', '#38bdf8', '#0e7490', '#083344'] },
-  { n: 'Forest', bg: ['#0b1d14', '#3f7a52'], c: ['#d9f99d', '#86c06c', '#2f6b45', '#123524'] },
-  { n: 'Neon', bg: ['#0d0221', '#2b0a4a'], c: ['#ff3d81', '#06b6d4', '#a855f7', '#fcee0a'] },
-  { n: 'Sakura', bg: ['#3b1f2b', '#f5c2d1'], c: ['#ffe4ec', '#f9a8c9', '#e26d9b', '#8a3459'] },
-  { n: 'Arctic', bg: ['#e0f2fe', '#7dd3fc'], c: ['#ffffff', '#bae6fd', '#38bdf8', '#0369a1'] },
-  { n: 'Ember', bg: ['#140806', '#5a1a0c'], c: ['#ffd166', '#f97316', '#dc2626', '#7c2d12'] },
-  { n: 'Mint', bg: ['#052e2b', '#34d399'], c: ['#d1fae5', '#6ee7b7', '#10b981', '#065f46'] },
-  { n: 'Grape', bg: ['#1e0f2f', '#6d28d9'], c: ['#f0abfc', '#c084fc', '#8b5cf6', '#3b0764'] },
-  { n: 'Desert', bg: ['#fbd38d', '#c2410c'], c: ['#fff1d6', '#f6ad55', '#dd6b20', '#7b341e'] },
-  { n: 'Midnight', bg: ['#020617', '#1e293b'], c: ['#e2e8f0', '#94a3b8', '#6366f1', '#1e1b4b'] },
-  { n: 'Lagoon', bg: ['#123b45', '#48b9c7'], c: ['#e0fbff', '#7fe3ee', '#2aa3b3', '#0c4a55'] },
-  { n: 'Candy', bg: ['#ffd6e8', '#c4b5fd'], c: ['#ffffff', '#fda4af', '#a78bfa', '#60a5fa'] },
-  { n: 'Volcano', bg: ['#0f0a0a', '#3f0d0d'], c: ['#fde047', '#fb923c', '#ef4444', '#450a0a'] },
-  { n: 'Nordic', bg: ['#2e3440', '#4c566a'], c: ['#eceff4', '#88c0d0', '#81a1c1', '#3b4252'] },
-  { n: 'Autumn', bg: ['#2b1608', '#a0522d'], c: ['#fde68a', '#f59e0b', '#c2410c', '#5c2a0c'] },
-  { n: 'Cyber', bg: ['#06060c', '#13131f'], c: ['#fcee0a', '#00f0ff', '#ff2a6d', '#1a1a2e'] },
-  { n: 'Lavender', bg: ['#2e1f47', '#b8a1e3'], c: ['#f5f0ff', '#d8c8f5', '#9f7aea', '#4c3575'] },
-  { n: 'Jungle', bg: ['#04140c', '#14532d'], c: ['#bef264', '#4ade80', '#15803d', '#052e16'] },
-  { n: 'Peach', bg: ['#ffe5d0', '#ff9a8b'], c: ['#fff7ed', '#ffc4a3', '#ff8a65', '#c2410c'] },
-  { n: 'Cosmic', bg: ['#0c0a14', '#4b2a6b'], c: ['#faa41a', '#48b9c7', '#c084fc', '#1c1530'] },
-  { n: 'Glacier', bg: ['#0a1a2a', '#5b8fb9'], c: ['#f0f9ff', '#a5d8ff', '#4dabf7', '#1c3d5a'] },
-  { n: 'Rose Gold', bg: ['#2b1a1a', '#b76e79'], c: ['#fbe3d6', '#e8b4a0', '#b76e79', '#5e2f37'] },
-  { n: 'Monochrome', bg: ['#0a0a0a', '#3a3a3a'], c: ['#f5f5f5', '#a3a3a3', '#525252', '#171717'] },
-  { n: 'Tropical', bg: ['#003f5c', '#ffa600'], c: ['#fff3b0', '#ff6361', '#bc5090', '#58508d'] },
-  { n: 'Dusk', bg: ['#1a1033', '#e4572e'], c: ['#ffc857', '#f3a712', '#a4243b', '#3d1e6d'] },
-  { n: 'Cherry', bg: ['#2b0a12', '#9d0208'], c: ['#ffccd5', '#ff4d6d', '#c9184a', '#590d22'] },
-  { n: 'Sage', bg: ['#dfe7da', '#9caf88'], c: ['#f4f7f0', '#c5d5b5', '#7b9e6b', '#3f5b3a'] },
-  { n: 'Sahara', bg: ['#f4a261', '#e76f51'], c: ['#ffe8d6', '#e9c46a', '#f4a261', '#264653'] },
-  { n: 'Storm', bg: ['#1b2631', '#4a5d6e'], c: ['#d6e0ea', '#8aa1b4', '#5d7a91', '#101820'] },
-  { n: 'Bubblegum', bg: ['#ffc2d9', '#ff8fb8'], c: ['#fff0f6', '#a0e7e5', '#b4f8c8', '#ffe066'] },
-  { n: 'Espresso', bg: ['#1c1210', '#5c3d2e'], c: ['#f2e6d0', '#c8a27a', '#8b5e3c', '#3b2417'] },
-  { n: 'Sky', bg: ['#7ec8f8', '#e0f4ff'], c: ['#ffffff', '#b3e5fc', '#4fc3f7', '#0277bd'] },
-  { n: 'Aqua', bg: ['#00303f', '#00a6a6'], c: ['#b8fff2', '#00d1c1', '#0096c7', '#023047'] },
-  { n: 'Plum', bg: ['#2d1b36', '#7b2d62'], c: ['#f5d0fe', '#e879f9', '#a21caf', '#4a044e'] }
-];
-
-/** Small seeded random generator, so every wallpaper looks the same each time. */
-const wpRand = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const wpSky = (id, p, x2 = 0, y2 = 1) => `<linearGradient id='${id}' x1='0' y1='0' x2='${x2}' y2='${y2}'><stop offset='0' stop-color='${p.bg[0]}'/><stop offset='1' stop-color='${p.bg[1]}'/></linearGradient>`;
-const wpBg = (p, x2, y2) => `<defs>${wpSky('s', p, x2, y2)}</defs><rect width='1600' height='900' fill='url(#s)'/>`;
-const f0 = n => n.toFixed(0);
-
-/* Static drawing styles: [id, name, category, draw(palette, rnd) → SVG body] */
-const WP_STYLES = [
-  ['peaks', 'Peaks', 'Nature', (p, r) => wpBg(p) + `<circle cx='${f0(300 + r() * 1000)}' cy='${f0(220 + r() * 160)}' r='${f0(70 + r() * 70)}' fill='${p.c[0]}' opacity='.85'/>` + [0, 1, 2, 3].map(i => ridge(470 + i * 95, 260 - i * 40, 1 + Math.floor(r() * 9999), p.c[Math.min(3, i)])).join('')],
-  ['waves', 'Waves', 'Abstract', (p, r) => wpBg(p) + [0, 1, 2, 3, 4].map(i => { const y = 380 + i * 110, a = 40 + r() * 60, ph = r() * 1600; let d = `M0 ${y}`; for (let x = 0; x <= 1600; x += 80) d += ` L${x} ${f0(y + Math.sin((x + ph) / 230) * a)}`; return `<path d='${d} L1600 900 L0 900Z' fill='${p.c[i % 4]}' opacity='${(.55 + i * .1).toFixed(2)}'/>`; }).join('')],
-  ['poly', 'Low Poly', 'Abstract', (p, r) => { let o = wpBg(p, 1, 1); const cols = 9, rows = 6, pts = []; for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) pts.push([x * 1600 / cols + (x && x < cols ? (r() - .5) * 120 : 0), y * 900 / rows + (y && y < rows ? (r() - .5) * 110 : 0)]); const P = (x, y) => pts[y * (cols + 1) + x]; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const a = P(x, y), b = P(x + 1, y), c = P(x, y + 1), d = P(x + 1, y + 1); [[a, b, d], [a, d, c]].forEach(t => { o += `<path d='M${t.map(q => f0(q[0]) + ' ' + f0(q[1])).join(' L')}Z' fill='${p.c[Math.floor(r() * 4)]}' opacity='${(.25 + r() * .5).toFixed(2)}'/>`; }); } return o; }],
-  ['rings', 'Rings', 'Minimal', (p, r) => { const cx = 400 + r() * 800, cy = 250 + r() * 400; let o = wpBg(p); for (let i = 14; i > 0; i--) o += `<circle cx='${f0(cx)}' cy='${f0(cy)}' r='${i * 70}' fill='${p.c[i % 4]}' opacity='${(.12 + (14 - i) * .02).toFixed(2)}'/>`; return o; }],
-  ['stripes', 'Stripes', 'Patterns', (p, r) => { const ang = [-30, -45, 30, 60, -60][Math.floor(r() * 5)], w = 60 + r() * 90; let o = wpBg(p) + `<g transform='rotate(${ang} 800 450)'>`; for (let x = -1400, i = 0; x < 3000; x += w, i++) o += `<rect x='${f0(x)}' y='-1200' width='${f0(w * .5)}' height='3300' fill='${p.c[i % 4]}' opacity='.45'/>`; return o + '</g>'; }],
-  ['night', 'Night', 'Space', (p, r) => { let o = `<defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#03030a'/><stop offset='1' stop-color='${p.bg[0]}'/></linearGradient></defs><rect width='1600' height='900' fill='url(#s)'/>` + stars(220, 1 + Math.floor(r() * 9999), 700); const mx = 200 + r() * 1200; return o + `<circle cx='${f0(mx)}' cy='${f0(160 + r() * 140)}' r='70' fill='${p.c[0]}'/><circle cx='${f0(mx + 26)}' cy='${f0(150 + r() * 120)}' r='62' fill='#03030a' opacity='.85'/>` + ridge(760, 90, 7 + Math.floor(r() * 999), p.c[3]); }],
-  ['bokeh', 'Bokeh', 'Abstract', (p, r) => { let o = `<defs>${wpSky('s', p, 1, 1)}<filter id='b'><feGaussianBlur stdDeviation='14'/></filter></defs><rect width='1600' height='900' fill='url(#s)'/><g filter='url(#b)'>`; for (let i = 0; i < 38; i++) o += `<circle cx='${f0(r() * 1600)}' cy='${f0(r() * 900)}' r='${f0(20 + r() * 110)}' fill='${p.c[i % 4]}' opacity='${(.15 + r() * .4).toFixed(2)}'/>`; return o + '</g>'; }],
-  ['skyline', 'Skyline', 'Scenes', (p, r) => { let o = wpBg(p) + stars(90, 3 + Math.floor(r() * 999), 380); o += `<circle cx='${f0(200 + r() * 1200)}' cy='260' r='110' fill='${p.c[0]}' opacity='.8'/>`; [[.55, p.c[2]], [.75, p.c[3]]].forEach(([k, col], li) => { for (let x = -20; x < 1600;) { const w = 50 + r() * 110, hgt = 120 + r() * 340 * k, y = 900 - hgt - li * 0; o += `<rect x='${f0(x)}' y='${f0(y)}' width='${f0(w)}' height='${f0(hgt)}' fill='${col}'/>`; if (li) for (let wy = y + 16; wy < 880; wy += 26) for (let wx = x + 10; wx < x + w - 12; wx += 18) if (r() < .18) o += `<rect x='${f0(wx)}' y='${f0(wy)}' width='7' height='10' fill='${p.c[0]}' opacity='.8'/>`; x += w + 4; } }); return o; }],
-  ['blobs', 'Blobs', 'Abstract', (p, r) => { let o = `<defs>${wpSky('s', p, 1, 0)}<filter id='b'><feGaussianBlur stdDeviation='60'/></filter></defs><rect width='1600' height='900' fill='url(#s)'/><g filter='url(#b)'>`; for (let i = 0; i < 7; i++) o += `<ellipse cx='${f0(r() * 1600)}' cy='${f0(r() * 900)}' rx='${f0(180 + r() * 260)}' ry='${f0(140 + r() * 200)}' fill='${p.c[i % 4]}' opacity='.75'/>`; return o + '</g>'; }],
-  ['grid', 'Horizon', 'Retro', (p, r) => { let o = wpBg(p) + stars(70, 5 + Math.floor(r() * 999), 400) + `<circle cx='800' cy='540' r='${f0(170 + r() * 60)}' fill='${p.c[1]}'/>`; for (let i = 0; i < 7; i++) o += `<rect x='560' y='${560 - 25 - i * 22}' width='480' height='${4 + i}' fill='${p.bg[0]}' opacity='.9'/>`; o += `<rect y='560' width='1600' height='340' fill='${p.bg[0]}'/>`; for (let i = 1; i <= 12; i++) { const y = 560 + Math.pow(i / 12, 2) * 340; o += `<line x1='0' y1='${f0(y)}' x2='1600' y2='${f0(y)}' stroke='${p.c[0]}' stroke-opacity='.6' stroke-width='2'/>`; } for (let i = -12; i <= 12; i++) o += `<line x1='800' y1='560' x2='${800 + i * 170}' y2='900' stroke='${p.c[0]}' stroke-opacity='.6' stroke-width='2'/>`; return o; }],
-  ['topo', 'Contours', 'Patterns', (p, r) => { let o = wpBg(p); const cx = r() * 1600, cy = r() * 900, k1 = 2 + Math.floor(r() * 3), ph = r() * 6; for (let i = 1; i < 26; i++) { let d = ''; for (let a = 0; a <= 64; a++) { const t = a / 64 * Math.PI * 2, rr = i * 48 * (1 + .18 * Math.sin(t * k1 + ph + i * .15) + .08 * Math.sin(t * 5 + i)); d += `${a ? 'L' : 'M'}${f0(cx + Math.cos(t) * rr)} ${f0(cy + Math.sin(t) * rr * .75)} `; } o += `<path d='${d}Z' fill='none' stroke='${p.c[i % 3]}' stroke-width='2' opacity='.55'/>`; } return o; }],
-  ['dunes', 'Dunes', 'Nature', (p, r) => { let o = wpBg(p) + `<circle cx='${f0(200 + r() * 1200)}' cy='${f0(200 + r() * 150)}' r='${f0(90 + r() * 60)}' fill='${p.c[0]}' opacity='.9'/>`; for (let i = 0; i < 5; i++) { const y = 480 + i * 90, a = 60 + r() * 50, ph = r() * 1600; o += `<path d='M0 900 L0 ${f0(y)} C ${f0(300 + ph % 300)} ${f0(y - a)}, ${f0(700)} ${f0(y + a)}, ${f0(1000)} ${f0(y - a * .4)} S 1500 ${f0(y - a)}, 1600 ${f0(y)} L1600 900Z' fill='${p.c[Math.min(3, i)]}' opacity='${(.6 + i * .1).toFixed(2)}'/>`; } return o; }],
-  ['sunburst', 'Sunburst', 'Patterns', (p, r) => { const cx = 800 + (r() - .5) * 500, cy = 420 + (r() - .5) * 240; let o = wpBg(p); for (let i = 0; i < 24; i++) { const a = i * 15 * Math.PI / 180, b = a + 7.5 * Math.PI / 180, R = 2200; o += `<path d='M${f0(cx)} ${f0(cy)} L${f0(cx + Math.cos(a) * R)} ${f0(cy + Math.sin(a) * R)} L${f0(cx + Math.cos(b) * R)} ${f0(cy + Math.sin(b) * R)} Z' fill='${p.c[i % p.c.length]}' opacity='.16'/>`; } return o + `<circle cx='${f0(cx)}' cy='${f0(cy)}' r='${f0(110 + r() * 60)}' fill='${p.c[0]}' opacity='.92'/>`; }],
-  ['chevron', 'Chevrons', 'Patterns', (p, r) => { let o = wpBg(p); const step = 120 + r() * 60; for (let row = -1; row < 12; row++) { let d = `M-40 ${f0(row * step)}`; for (let x = -40; x <= 1640; x += 160) d += ` L${x + 80} ${f0(row * step + 70)} L${x + 160} ${f0(row * step)}`; o += `<path d='${d}' fill='none' stroke='${p.c[((row % 4) + 4) % 4]}' stroke-width='${f0(14 + r() * 10)}' stroke-linejoin='round' opacity='.42'/>`; } return o; }]
-];
-
-/* Live scenes: [id, name, makeStep(ctx, W, H, palette) → step()] — drawn over the base picture (transparent canvas). */
-const fadeOut = (ctx, W, H, a) => { ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; };
-const areaN = (W, H, n) => Math.round(n * Math.min(1.6, Math.max(.35, W * H / (1400 * 800))));
-const LIVE_STYLES = [
-  ['embers', 'Embers', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 90) }, () => ({ x: R() * W, y: R() * H, s: .5 + R() * 1.5, r: 1 + R() * 2.5, w: R() * 6, c: p.c[Math.floor(R() * 3)] })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); P.forEach(q => { q.y -= q.s; q.x += Math.sin(t / 40 + q.w) * .6; if (q.y < -5) { q.y = H + 5; q.x = R() * W; } ctx.globalAlpha = .5 + .5 * Math.sin(t / 10 + q.w); ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill(); }); ctx.globalAlpha = 1; }; }],
-  ['snow', 'Snowfall', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 200) }, () => ({ x: R() * W, y: R() * H, z: .3 + R() * .7, d: R() * 6 })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); ctx.fillStyle = p.c[0]; P.forEach(q => { q.y += q.z * 1.6; q.x += Math.sin(t / 60 + q.d) * q.z * .6; if (q.y > H + 4) { q.y = -4; q.x = R() * W; } ctx.globalAlpha = q.z; ctx.beginPath(); ctx.arc(q.x, q.y, q.z * 3, 0, 7); ctx.fill(); }); ctx.globalAlpha = 1; }; }],
-  ['rain', 'Rain', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 260) }, () => ({ x: R() * W, y: R() * H, l: 10 + R() * 22, s: 9 + R() * 9 })), S = []; return () => { ctx.clearRect(0, 0, W, H); ctx.strokeStyle = p.c[0]; ctx.globalAlpha = .45; ctx.lineWidth = 1.2; ctx.beginPath(); P.forEach(q => { q.y += q.s; q.x -= 1.5; if (q.y > H) { if (R() < .3) S.push({ x: q.x, y: H - R() * 30, r: 1, a: 1 }); q.y = -q.l; q.x = R() * (W + 200); } ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - 2, q.y + q.l); }); ctx.stroke(); ctx.strokeStyle = p.c[1]; for (let i = S.length - 1; i >= 0; i--) { const s = S[i]; s.r += 1.2; s.a -= .06; if (s.a <= 0) { S.splice(i, 1); continue; } ctx.globalAlpha = s.a * .6; ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r * 2, s.r * .5, 0, 0, 7); ctx.stroke(); } ctx.globalAlpha = 1; }; }],
-  ['warp', 'Warp Speed', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 350) }, () => ({ x: (R() - .5) * W, y: (R() - .5) * H, z: R() * W, c: p.c[Math.floor(R() * 3)] })); return () => { fadeOut(ctx, W, H, .3); P.forEach(q => { const pz = q.z; q.z -= 7; if (q.z <= 1) { q.z = W; q.x = (R() - .5) * W; q.y = (R() - .5) * H; return; } const k = 300 / q.z, k0 = 300 / pz; ctx.strokeStyle = q.c; ctx.lineWidth = Math.max(.5, 2.4 - q.z / W * 2.4); ctx.beginPath(); ctx.moveTo(q.x * k0 + W / 2, q.y * k0 + H / 2); ctx.lineTo(q.x * k + W / 2, q.y * k + H / 2); ctx.stroke(); }); }; }],
-  ['bokeh', 'Bokeh Drift', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 28) }, () => ({ x: R() * W, y: R() * H, r: 20 + R() * 80, vx: (R() - .5) * .5, vy: (R() - .5) * .5, c: p.c[Math.floor(R() * 4)], ph: R() * 6 })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); P.forEach(q => { q.x += q.vx; q.y += q.vy; if (q.x < -q.r) q.x = W + q.r; if (q.x > W + q.r) q.x = -q.r; if (q.y < -q.r) q.y = H + q.r; if (q.y > H + q.r) q.y = -q.r; const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r); g.addColorStop(0, q.c); g.addColorStop(1, 'transparent'); ctx.globalAlpha = .25 + .2 * Math.sin(t / 50 + q.ph); ctx.fillStyle = g; ctx.fillRect(q.x - q.r, q.y - q.r, q.r * 2, q.r * 2); }); ctx.globalAlpha = 1; }; }],
-  ['fireflies', 'Fireflies', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 60) }, () => ({ x: R() * W, y: R() * H, a: R() * 6, s: .2 + R() * .6, p: R() * 6 })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); ctx.fillStyle = p.c[0]; ctx.shadowColor = p.c[1]; ctx.shadowBlur = 12; P.forEach(q => { q.a += (R() - .5) * .3; q.x = (q.x + Math.cos(q.a) * q.s + W) % W; q.y = (q.y + Math.sin(q.a) * q.s + H) % H; ctx.globalAlpha = .3 + .7 * Math.abs(Math.sin(t / 40 + q.p)); ctx.beginPath(); ctx.arc(q.x, q.y, 2.2, 0, 7); ctx.fill(); }); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }; }],
-  ['aurora', 'Aurora', (ctx, W, H, p) => { let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); for (let b = 0; b < 4; b++) { ctx.beginPath(); for (let x = 0; x <= W; x += 20) { const y = H * (.28 + b * .07) + Math.sin(x / 180 + t / 90 + b) * 55 + Math.sin(x / 70 + t / 50) * 16; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.lineTo(W, 0); ctx.lineTo(0, 0); ctx.closePath(); const g = ctx.createLinearGradient(0, 0, 0, H * .7); g.addColorStop(0, 'transparent'); g.addColorStop(1, p.c[b % 3]); ctx.globalAlpha = .18; ctx.fillStyle = g; ctx.fill(); } ctx.globalAlpha = 1; }; }],
-  ['tides', 'Tides', (ctx, W, H, p) => { let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); for (let i = 0; i < 4; i++) { ctx.beginPath(); const y0 = H * (.55 + i * .1); for (let x = 0; x <= W; x += 16) { const y = y0 + Math.sin(x / (160 + i * 40) + t / (40 - i * 6) + i) * (22 + i * 6); x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.globalAlpha = .35 + i * .12; ctx.fillStyle = p.c[i]; ctx.fill(); } ctx.globalAlpha = 1; }; }],
-  ['network', 'Constellation', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 70) }, () => ({ x: R() * W, y: R() * H, vx: (R() - .5) * .7, vy: (R() - .5) * .7 })), D = 140; return () => { ctx.clearRect(0, 0, W, H); P.forEach(q => { q.x += q.vx; q.y += q.vy; if (q.x < 0 || q.x > W) q.vx *= -1; if (q.y < 0 || q.y > H) q.vy *= -1; }); ctx.strokeStyle = p.c[1]; ctx.lineWidth = 1; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const dx = P[i].x - P[j].x, dy = P[i].y - P[j].y, d = dx * dx + dy * dy; if (d < D * D) { ctx.globalAlpha = (1 - Math.sqrt(d) / D) * .6; ctx.beginPath(); ctx.moveTo(P[i].x, P[i].y); ctx.lineTo(P[j].x, P[j].y); ctx.stroke(); } } ctx.globalAlpha = 1; ctx.fillStyle = p.c[0]; P.forEach(q => { ctx.beginPath(); ctx.arc(q.x, q.y, 2.2, 0, 7); ctx.fill(); }); }; }],
-  ['galaxy', 'Galaxy', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 500) }, (_, i) => { const arm = i % 3, d = Math.pow(R(), .6) * Math.min(W, H) * .48; return { d, a: arm * 2.09 + d / 70 + (R() - .5) * .6, c: p.c[Math.floor(R() * 3)], r: R() * 1.6 + .3 }; }); return () => { ctx.clearRect(0, 0, W, H); const cx = W / 2, cy = H / 2; P.forEach(q => { q.a += 40 / (q.d + 60) * .02; ctx.globalAlpha = .4 + q.r / 3; ctx.fillStyle = q.c; ctx.fillRect(cx + Math.cos(q.a) * q.d, cy + Math.sin(q.a) * q.d * .55, q.r * 1.4, q.r * 1.4); }); ctx.globalAlpha = 1; }; }],
-  ['petals', 'Petals', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 55) }, () => ({ x: R() * W, y: R() * H, s: .6 + R() * 1.2, a: R() * 6, va: (R() - .5) * .05, r: 5 + R() * 6, c: p.c[Math.floor(R() * 3)], w: R() * 6 })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); P.forEach(q => { q.y += q.s; q.x += Math.sin(t / 50 + q.w) * 1.1 + .4; q.a += q.va; if (q.y > H + 10 || q.x > W + 10) { q.y = -10; q.x = R() * W - 60; } ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a); ctx.globalAlpha = .85; ctx.fillStyle = q.c; ctx.beginPath(); ctx.ellipse(0, 0, q.r, q.r * .55 * Math.abs(Math.cos(t / 30 + q.w)) + 1, 0, 0, 7); ctx.fill(); ctx.restore(); }); }; }],
-  ['meteors', 'Meteor Shower', (ctx, W, H, p) => { const R = Math.random, S = Array.from({ length: areaN(W, H, 140) }, () => ({ x: R() * W, y: R() * H, p: R() * 6 })), M = []; let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#fff'; S.forEach(s => { ctx.globalAlpha = .3 + .5 * Math.abs(Math.sin(t / 50 + s.p)); ctx.fillRect(s.x, s.y, 1.5, 1.5); }); if (R() < .05) M.push({ x: R() * W * 1.2, y: -20, l: 80 + R() * 120, v: 10 + R() * 8, a: 1 }); ctx.lineWidth = 2; for (let i = M.length - 1; i >= 0; i--) { const m = M[i]; m.x -= m.v * .8; m.y += m.v * .6; m.a -= .012; if (m.a <= 0 || m.y > H) { M.splice(i, 1); continue; } const g = ctx.createLinearGradient(m.x, m.y, m.x + m.l * .8, m.y - m.l * .6); g.addColorStop(0, p.c[0]); g.addColorStop(1, 'transparent'); ctx.globalAlpha = m.a; ctx.strokeStyle = g; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + m.l * .8, m.y - m.l * .6); ctx.stroke(); } ctx.globalAlpha = 1; }; }],
-  ['ripples', 'Ripples', (ctx, W, H, p) => { const R = Math.random, C = []; return () => { ctx.clearRect(0, 0, W, H); if (R() < .06) C.push({ x: R() * W, y: R() * H, r: 0, m: 60 + R() * 160, c: p.c[Math.floor(R() * 3)] }); ctx.lineWidth = 2; for (let i = C.length - 1; i >= 0; i--) { const c = C[i]; c.r += 1.4; if (c.r > c.m) { C.splice(i, 1); continue; } ctx.strokeStyle = c.c; for (let k = 0; k < 3; k++) { const rr = c.r - k * 16; if (rr <= 0) continue; ctx.globalAlpha = (1 - c.r / c.m) * (.7 - k * .2); ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, 7); ctx.stroke(); } } ctx.globalAlpha = 1; }; }],
-  ['lava', 'Paartheev', (ctx, W, H, p) => { const R = Math.random, B = Array.from({ length: 7 }, (_, i) => ({ x: R() * W, y: R() * H, r: Math.min(W, H) * (.12 + R() * .14), vx: (R() - .5) * .8, vy: (R() - .5) * .8, c: p.c[i % 3] })); return () => { ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter'; B.forEach(b => { b.x += b.vx; b.y += b.vy; if (b.x < 0 || b.x > W) b.vx *= -1; if (b.y < 0 || b.y > H) b.vy *= -1; const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r); g.addColorStop(0, b.c); g.addColorStop(1, 'transparent'); ctx.globalAlpha = .45; ctx.fillStyle = g; ctx.fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2); }); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }; }],
-  ['flow', 'Flow Field', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 400) }, () => ({ x: R() * W, y: R() * H, c: p.c[Math.floor(R() * 3)], l: R() * 200 })); let t = 0; return () => { t++; fadeOut(ctx, W, H, .04); ctx.lineWidth = 1.2; P.forEach(q => { const a = Math.sin(q.x / 160 + t / 300) * 2 + Math.cos(q.y / 140 - t / 400) * 2, nx = q.x + Math.cos(a) * 1.6, ny = q.y + Math.sin(a) * 1.6; ctx.strokeStyle = q.c; ctx.globalAlpha = .5; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(nx, ny); ctx.stroke(); q.x = nx; q.y = ny; if (--q.l < 0 || q.x < 0 || q.x > W || q.y < 0 || q.y > H) { q.x = R() * W; q.y = R() * H; q.l = 100 + R() * 200; } }); ctx.globalAlpha = 1; }; }],
-  ['code', 'Digital Rain', (ctx, W, H, p) => { const R = Math.random, cols = Math.ceil(W / 18), Y = Array.from({ length: cols }, () => R() * -H / 18); let t = 0; return () => { t++; fadeOut(ctx, W, H, .08); if (t % 2) return; ctx.font = '16px monospace'; Y.forEach((y, i) => { ctx.fillStyle = R() < .1 ? p.c[0] : p.c[1]; ctx.fillText(String.fromCharCode(0x30A0 + R() * 96), i * 18, y * 18); Y[i] = y * 18 > H && R() > .975 ? 0 : y + 1; }); }; }],
-  ['tunnel', 'Tunnel', (ctx, W, H, p) => { let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); const cx = W / 2, cy = H / 2, M = Math.hypot(W, H) / 2; ctx.lineWidth = 2; for (let i = 0; i < 18; i++) { const k = ((i * 20 + t * 1.2) % 360) / 360, r = Math.pow(k, 2.2) * M; ctx.strokeStyle = p.c[i % 3]; ctx.globalAlpha = k * .8; ctx.save(); ctx.translate(cx, cy); ctx.rotate(t / 200 + i * .2); ctx.strokeRect(-r, -r * .62, r * 2, r * 1.24); ctx.restore(); } ctx.globalAlpha = 1; }; }],
-  ['pulse', 'Pulse Bars', (ctx, W, H, p) => { const n = Math.ceil(W / 26), ph = Array.from({ length: n }, () => Math.random() * 6); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); for (let i = 0; i < n; i++) { const v = (Math.sin(t / 18 + ph[i]) * .5 + .5) * (Math.sin(t / 47 + i / 6) * .5 + .6), h = v * H * .32; const g = ctx.createLinearGradient(0, H, 0, H - h); g.addColorStop(0, p.c[2]); g.addColorStop(1, p.c[0]); ctx.globalAlpha = .55; ctx.fillStyle = g; ctx.fillRect(i * 26 + 3, H - h, 18, h); } ctx.globalAlpha = 1; }; }],
-  ['orbits', 'Orbits', (ctx, W, H, p) => { const R = Math.random, O = Array.from({ length: 9 }, (_, i) => ({ r: (i + 1) * Math.min(W, H) * .05, a: R() * 6, v: (R() < .5 ? -1 : 1) * (.004 + R() * .012), s: 3 + R() * 6, c: p.c[i % 3] })); return () => { ctx.clearRect(0, 0, W, H); const cx = W / 2, cy = H / 2; ctx.lineWidth = 1; O.forEach(o => { o.a += o.v; ctx.globalAlpha = .18; ctx.strokeStyle = o.c; ctx.beginPath(); ctx.arc(cx, cy, o.r, 0, 7); ctx.stroke(); ctx.globalAlpha = .9; ctx.fillStyle = o.c; ctx.beginPath(); ctx.arc(cx + Math.cos(o.a) * o.r, cy + Math.sin(o.a) * o.r, o.s, 0, 7); ctx.fill(); }); ctx.globalAlpha = 1; }; }],
-  ['clouds', 'Drifting Clouds', (ctx, W, H, p) => { const R = Math.random, C = Array.from({ length: 9 }, () => ({ x: R() * W, y: R() * H * .6, s: .15 + R() * .4, w: 120 + R() * 220 })); return () => { ctx.clearRect(0, 0, W, H); ctx.fillStyle = p.c[0]; C.forEach(c => { c.x += c.s; if (c.x - c.w > W) c.x = -c.w * 1.5; ctx.globalAlpha = .13; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.ellipse(c.x + (k - 2) * c.w * .28, c.y + Math.abs(k - 2) * 8, c.w * .3, c.w * .16, 0, 0, 7); ctx.fill(); } }); ctx.globalAlpha = 1; }; }]
-];
-const GEN_SCENES = {};
-/** Background under a live wallpaper: the palette's gradient, darkened for light palettes so white particles still show. */
-const wpMix = (hex, k) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * (1 - k))); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); };
-const wpLum = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) / 255; };
-const liveBase = p => { const k = (wpLum(p.bg[0]) + wpLum(p.bg[1])) / 2 > .5 ? .6 : 0; return `linear-gradient(160deg, ${wpMix(p.bg[0], k)}, ${wpMix(p.bg[1], k)})`; };
-/** A still frame of a live wallpaper for its thumbnail: its background plus ~2 seconds of the animation. */
-const livePreview = (w, W = 256, H = 160) => {
-  if (w._thumb) return w._thumb;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const anim = document.createElement('canvas'); anim.width = W * 2; anim.height = H * 2;   // run the scene at 2x so particle sizes look right
-  try { const step = GEN_SCENES[w.live](anim.getContext('2d'), anim.width, anim.height); for (let i = 0; i < 70; i++) step(); } catch {}
-  const c = cv.getContext('2d'), m = w.css.match(/#[0-9a-f]{6}/gi) || ['#111', '#333'], g = c.createLinearGradient(0, 0, W * .5, H);
-  g.addColorStop(0, m[0]); g.addColorStop(1, m[1] || m[0]); c.fillStyle = g; c.fillRect(0, 0, W, H); c.drawImage(anim, 0, 0, W, H);
-  return (w._thumb = `url("${cv.toDataURL('image/jpeg', .8)}") center / cover no-repeat`);
-};   // 'lv-<style>-<palette>' → (ctx, W, H) => step
-
-{
-  // 12 styles × 25 palettes = 300 pictures.
-  const cache = new Map();
-  WP_STYLES.forEach(([sid, sname, cat, draw], si) => WP_PALETTES.forEach((p, pi) => {
-    const id = `g-${sid}-${pi}`;
-    WALLPAPERS.push({ id, name: `${p.n} ${sname}`, cat, gen: true, pal: p, gs: sid, get css() { if (!cache.has(id)) cache.set(id, svgWallpaper(draw(p, wpRand(si * 1000 + pi * 7 + 1)))); return cache.get(id); } });
-  }));
-  // 20 animations × 5 palettes = 100 live wallpapers. Palettes rotate so each animation gets different colours.
-  LIVE_STYLES.forEach(([sid, sname, make], si) => [0, 1, 2, 3, 4].forEach(k => {
-    const pi = (si * 3 + k * 5) % WP_PALETTES.length, p = WP_PALETTES[pi], id = `lv-${sid}-${pi}`;
-    GEN_SCENES[id] = (ctx, W, H) => make(ctx, W, H, p);
-    WALLPAPERS.push({ id, name: `${p.n} ${sname}`, cat: 'Live', live: id, gen: true, get css() { if (!cache.has(id)) cache.set(id, liveBase(p)); return cache.get(id); } });
-  }));
-}
-WALLPAPER_CATS.splice(1, 0, 'Live');
-/** Wallpaper thumbnails for the generated wallpapers are only drawn when they scroll into view. */
-const WpLazy = {
-  io: null,
-  observe(root) {
-    if (!this.io) this.io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const el = e.target, w = WALLPAPERS.find(x => x.id === el.dataset.wp); if (w) el.style.background = w.live ? livePreview(w) : w.css; el.removeAttribute('data-lazywp'); this.io.unobserve(el); }), { rootMargin: '400px' });
-    $$('[data-lazywp]', root).forEach(el => this.io.observe(el));
+/* ---- Built-in wallpapers live on GitHub (branch "wallpapers", wallpapers.js ≈100 KB) to keep the OS small. ----
+   The last copy is kept in this browser and run straight away (as a script, so its consts are globals like before);
+   a fresh copy is fetched in the background and used from the next start (or right away if there was none yet). */
+const WallpaperPack = {
+  KEY: 'sjlocal.wpjs',
+  URLS: ['https://raw.githubusercontent.com/BabuManian/sanjivramos/wallpapers/wallpapers.js', 'https://cdn.jsdelivr.net/gh/BabuManian/sanjivramos@wallpapers/wallpapers.js'],
+  loaded: false,
+  inject(txt) {
+    if (this.loaded || !txt) return this.loaded;
+    try { const s = document.createElement('script'); s.textContent = txt; document.head.appendChild(s); } catch (e) { console.warn('wallpapers:', e); }
+    this.loaded = typeof WP_PALETTES !== 'undefined';
+    return this.loaded;
+  },
+  boot() { let t = null; try { t = localStorage.getItem(this.KEY); } catch {} this.inject(t); setTimeout(() => this.refresh(), this.loaded ? 8000 : 0); },
+  async refresh() {
+    let old = null; try { old = localStorage.getItem(this.KEY); } catch {}
+    for (const u of this.URLS) {
+      try {
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
+        const r = await fetch(u, { cache: 'no-cache', signal: ac.signal }); clearTimeout(tm); if (!r.ok) continue;
+        const txt = await r.text(); if (!/WALLPAPERS\.push/.test(txt)) continue;
+        if (txt !== old) try { localStorage.setItem(this.KEY, txt); } catch {}
+        if (!this.loaded && this.inject(txt)) this.ready();
+        return;
+      } catch {}
+    }
+  },
+  /** first download finished while running: show the right wallpaper and refresh an open wallpaper picker */
+  ready() {
+    try { if (typeof Personal !== 'undefined' && Personal.apply) Personal.apply(); } catch {}
+    try { Bus.emit('settings', { key: 'wallpaperPack' }); } catch {}
   }
 };
-/* ---- v21: 250 more wallpapers, 30 more live ones, and an animation for every regular wallpaper ---- */
-const WP_STYLES2 = [
-  ['aurora', 'Aurora Sky', 'Space', (p, r) => { let o = `<defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#02030a'/><stop offset='1' stop-color='${p.bg[0]}'/></linearGradient><filter id='b'><feGaussianBlur stdDeviation='28'/></filter></defs><rect width='1600' height='900' fill='url(#s)'/>` + stars(180, 11 + Math.floor(r() * 999), 600) + `<g filter='url(#b)'>`; for (let i = 0; i < 3; i++) { const y = 200 + i * 90 + r() * 60; o += `<path d='M-50 ${f0(y)} C 300 ${f0(y - 120 - r() * 80)}, 700 ${f0(y + 100)}, 1000 ${f0(y - 40)} S 1500 ${f0(y - 140)}, 1700 ${f0(y - 30)}' stroke='${p.c[i % 3]}' stroke-width='${f0(60 + r() * 50)}' fill='none' opacity='.5'/>`; } return o + '</g>' + ridge(740, 120, 3 + Math.floor(r() * 999), p.c[3]) + ridge(820, 70, 5 + Math.floor(r() * 999), '#02030a'); }],
-  ['planet', 'Planet', 'Space', (p, r) => { const cx = 400 + r() * 800, cy = 300 + r() * 300, R = 150 + r() * 120; return `<defs><linearGradient id='s' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#03030a'/><stop offset='1' stop-color='${p.bg[0]}'/></linearGradient><radialGradient id='pl' cx='.35' cy='.3' r='.9'><stop offset='0' stop-color='${p.c[0]}'/><stop offset='.55' stop-color='${p.c[2]}'/><stop offset='1' stop-color='${p.c[3]}'/></radialGradient></defs><rect width='1600' height='900' fill='url(#s)'/>` + stars(200, 13 + Math.floor(r() * 999), 900) + `<ellipse cx='${f0(cx)}' cy='${f0(cy)}' rx='${f0(R * 1.9)}' ry='${f0(R * .38)}' fill='none' stroke='${p.c[1]}' stroke-width='10' opacity='.45' transform='rotate(-14 ${f0(cx)} ${f0(cy)})'/><circle cx='${f0(cx)}' cy='${f0(cy)}' r='${f0(R)}' fill='url(#pl)'/><path d='M${f0(cx - R * 1.86)} ${f0(cy + R * .4)} A ${f0(R * 1.9)} ${f0(R * .38)} -14 0 0 ${f0(cx + R * 1.86)} ${f0(cy - R * .5)}' fill='none' stroke='${p.c[1]}' stroke-width='10' opacity='.6'/>`; }],
-  ['mosaic', 'Mosaic', 'Patterns', (p, r) => { let o = wpBg(p, 1, 1); const s = 80; for (let y = 0; y < 900; y += s) for (let x = 0; x < 1600; x += s) if (r() < .7) o += `<rect x='${x + 4}' y='${y + 4}' width='${s - 8}' height='${s - 8}' rx='10' fill='${p.c[Math.floor(r() * 4)]}' opacity='${(.15 + r() * .6).toFixed(2)}'/>`; return o; }],
-  ['lake', 'Lake', 'Nature', (p, r) => { const sx = 300 + r() * 1000; let top = wpBg(p) + `<circle cx='${f0(sx)}' cy='${f0(260 + r() * 120)}' r='${f0(80 + r() * 50)}' fill='${p.c[0]}' opacity='.9'/>` + ridge(420, 200, 2 + Math.floor(r() * 999), p.c[2]) + ridge(480, 130, 4 + Math.floor(r() * 999), p.c[3]); let o = `<defs>${wpSky('s', p)}<clipPath id='t'><rect width='1600' height='560'/></clipPath></defs><g clip-path='url(#t)'>${top.replace(/<defs>.*?<\/defs>/, '')}</g><g transform='translate(0 1120) scale(1 -1)' opacity='.45' clip-path='url(#t)'>${top.replace(/<defs>.*?<\/defs>/, '')}</g>`; for (let i = 0; i < 14; i++) o += `<rect x='${f0(r() * 1400)}' y='${f0(580 + r() * 300)}' width='${f0(80 + r() * 240)}' height='2' fill='${p.c[0]}' opacity='.25'/>`; return o; }],
-  ['hills', 'Rolling Hills', 'Nature', (p, r) => { let o = wpBg(p) + `<circle cx='${f0(200 + r() * 1200)}' cy='${f0(180 + r() * 120)}' r='${f0(70 + r() * 40)}' fill='${p.c[0]}'/>`; for (let i = 0; i < 5; i++) { const y = 470 + i * 85, a = 50 + r() * 70; o += `<path d='M0 ${f0(y)} Q ${f0(200 + r() * 300)} ${f0(y - a)} ${f0(600 + r() * 200)} ${f0(y)} T 1600 ${f0(y - a * .3)} L1600 900 L0 900Z' fill='${p.c[Math.min(3, i)]}' opacity='${(.55 + i * .11).toFixed(2)}'/>`; } return o; }],
-  ['nebula', 'Nebula', 'Space', (p, r) => { let o = `<defs><filter id='b'><feGaussianBlur stdDeviation='70'/></filter></defs><rect width='1600' height='900' fill='#04030a'/><g filter='url(#b)'>`; for (let i = 0; i < 8; i++) o += `<ellipse cx='${f0(300 + r() * 1000)}' cy='${f0(200 + r() * 500)}' rx='${f0(150 + r() * 250)}' ry='${f0(90 + r() * 160)}' fill='${p.c[i % 4]}' opacity='.55' transform='rotate(${f0(r() * 180)} 800 450)'/>`; return o + '</g>' + stars(260, 17 + Math.floor(r() * 999), 900); }],
-  ['rays', 'Sunburst', 'Retro', (p, r) => { const n = 24, cx = 800, cy = 1000; let o = wpBg(p); for (let i = 0; i < n; i += 2) { const a1 = Math.PI + i / n * Math.PI, a2 = Math.PI + (i + 1) / n * Math.PI; o += `<path d='M${cx} ${cy} L${f0(cx + Math.cos(a1) * 2200)} ${f0(cy + Math.sin(a1) * 2200)} L${f0(cx + Math.cos(a2) * 2200)} ${f0(cy + Math.sin(a2) * 2200)}Z' fill='${p.c[1]}' opacity='.18'/>`; } for (let k = 0; k < 4; k++) o += `<circle cx='${cx}' cy='${cy}' r='${420 - k * 90}' fill='${p.c[k]}' opacity='${(.5 + k * .12).toFixed(2)}'/>`; return o; }],
-  ['confetti', 'Confetti', 'Minimal', (p, r) => { let o = wpBg(p, 1, 1); for (let i = 0; i < 140; i++) { const x = r() * 1600, y = r() * 900, c = p.c[Math.floor(r() * 4)], k = r(); o += k < .45 ? `<rect x='${f0(x)}' y='${f0(y)}' width='${f0(10 + r() * 16)}' height='${f0(5 + r() * 6)}' rx='2' fill='${c}' transform='rotate(${f0(r() * 180)} ${f0(x)} ${f0(y)})' opacity='.85'/>` : k < .8 ? `<circle cx='${f0(x)}' cy='${f0(y)}' r='${f0(3 + r() * 6)}' fill='${c}' opacity='.8'/>` : `<path d='M${f0(x)} ${f0(y)} q 10 -14 20 0 t 20 0' stroke='${c}' stroke-width='4' fill='none' stroke-linecap='round' opacity='.85'/>`; } return o; }],
-  ['arches', 'Arches', 'Minimal', (p, r) => { let o = wpBg(p); const cx = 300 + r() * 1000; for (let i = 7; i > 0; i--) o += `<path d='M${f0(cx - i * 70)} 900 L${f0(cx - i * 70)} ${f0(900 - i * 40)} A ${i * 70} ${i * 70} 0 0 1 ${f0(cx + i * 70)} ${f0(900 - i * 40)} L${f0(cx + i * 70)} 900Z' fill='${p.c[i % 4]}' opacity='.85'/>`; return o + `<circle cx='${f0(cx < 800 ? 1250 : 350)}' cy='${f0(220 + r() * 120)}' r='${f0(60 + r() * 40)}' fill='${p.c[0]}' opacity='.9'/>`; }],
-  ['forest', 'Misty Forest', 'Nature', (p, r) => { let o = wpBg(p) + `<circle cx='${f0(300 + r() * 1000)}' cy='${f0(220 + r() * 100)}' r='${f0(70 + r() * 50)}' fill='${p.c[0]}' opacity='.75'/>`; [[560, 160, p.c[1], 34, .55], [660, 200, p.c[2], 28, .75], [780, 240, p.c[3], 22, 1]].forEach(([y, h, c, n, op], i) => { o += `<g opacity='${op}'>${pineRow(y, h, 7 + i * 31 + Math.floor(r() * 999), c, n)}</g><rect y='${y - 50}' width='1600' height='70' fill='${p.bg[1]}' opacity='.18'/>`; }); return o; }]
-];
-const LIVE_STYLES2 = [
-  ['lanterns', 'Lanterns', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 26) }, () => ({ x: R() * W, y: H + R() * H, s: .3 + R() * .6, w: 8 + R() * 10, ph: R() * 6 })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); P.forEach(q => { q.y -= q.s; q.x += Math.sin(t / 70 + q.ph) * .3; if (q.y < -40) { q.y = H + 40; q.x = R() * W; } const fl = .75 + .25 * Math.sin(t / 8 + q.ph); ctx.shadowColor = p.c[1]; ctx.shadowBlur = 18; ctx.globalAlpha = .85 * fl; ctx.fillStyle = p.c[0]; ctx.beginPath(); ctx.ellipse(q.x, q.y, q.w * .7, q.w, 0, 0, 7); ctx.fill(); }); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }; }],
-  ['sparkle', 'Sparkles', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 60) }, () => ({ x: R() * W, y: R() * H, ph: R() * 6, s: .02 + R() * .04, r: 3 + R() * 7, c: p.c[Math.floor(R() * 3)] })); let t = 0; const star = (x, y, r) => { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r); ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.fill(); }; return () => { t++; ctx.clearRect(0, 0, W, H); P.forEach(q => { const v = Math.sin(t * q.s + q.ph); if (v < 0) { if (v < -.99) { q.x = R() * W; q.y = R() * H; } return; } ctx.globalAlpha = v; ctx.fillStyle = q.c; star(q.x, q.y, q.r * v); }); ctx.globalAlpha = 1; }; }],
-  ['confetti', 'Confetti Fall', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 80) }, () => ({ x: R() * W, y: R() * H, s: .6 + R() * 1.4, a: R() * 6, va: (R() - .5) * .12, w: 6 + R() * 6, c: p.c[Math.floor(R() * 4)], ph: R() * 6 })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); P.forEach(q => { q.y += q.s; q.x += Math.sin(t / 40 + q.ph) * .7; q.a += q.va; if (q.y > H + 10) { q.y = -10; q.x = R() * W; } ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a); ctx.scale(1, Math.cos(t / 15 + q.ph)); ctx.globalAlpha = .85; ctx.fillStyle = q.c; ctx.fillRect(-q.w / 2, -q.w / 4, q.w, q.w / 2); ctx.restore(); }); }; }],
-  ['drift', 'Star Drift', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 220) }, () => ({ x: R() * W, y: R() * H, z: .2 + R() * .8, c: R() < .2 ? p.c[1] : p.c[0] })); return () => { ctx.clearRect(0, 0, W, H); P.forEach(q => { q.x -= q.z * .5; if (q.x < 0) { q.x = W; q.y = R() * H; } ctx.globalAlpha = .3 + q.z * .7; ctx.fillStyle = q.c; ctx.fillRect(q.x, q.y, q.z * 2.2, q.z * 2.2); }); ctx.globalAlpha = 1; }; }],
-  ['sines', 'Neon Lines', (ctx, W, H, p) => { let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); ctx.lineWidth = 2; for (let i = 0; i < 5; i++) { ctx.beginPath(); for (let x = 0; x <= W; x += 12) { const y = H * .55 + Math.sin(x / (120 + i * 30) + t / (30 + i * 9) + i) * (40 + i * 18) * Math.sin(t / 200 + i); x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.strokeStyle = p.c[i % 3]; ctx.shadowColor = p.c[i % 3]; ctx.shadowBlur = 10; ctx.globalAlpha = .55; ctx.stroke(); } ctx.shadowBlur = 0; ctx.globalAlpha = 1; }; }],
-  ['bubbles2', 'Rising Bubbles', (ctx, W, H, p) => { const R = Math.random, P = Array.from({ length: areaN(W, H, 45) }, () => ({ x: R() * W, y: H + R() * H, r: 3 + R() * 14, s: .4 + R() * 1.2, ph: R() * 6 })); let t = 0; return () => { t++; ctx.clearRect(0, 0, W, H); ctx.lineWidth = 1.5; P.forEach(q => { q.y -= q.s; q.x += Math.sin(t / 30 + q.ph) * .5; if (q.y < -20) { q.y = H + 20; q.x = R() * W; } ctx.globalAlpha = .55; ctx.strokeStyle = p.c[0]; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.stroke(); ctx.globalAlpha = .4; ctx.fillStyle = p.c[0]; ctx.beginPath(); ctx.arc(q.x - q.r * .35, q.y - q.r * .35, q.r * .22, 0, 7); ctx.fill(); }); ctx.globalAlpha = 1; }; }]
-];
-LIVE_STYLES.push(...LIVE_STYLES2);
-{
-  const cache = new Map();
-  // 10 styles × 25 palettes = 250 more pictures.
-  WP_STYLES2.forEach(([sid, sname, cat, draw], si) => WP_PALETTES.forEach((p, pi) => {
-    const id = `g2-${sid}-${pi}`;
-    WALLPAPERS.push({ id, name: `${p.n} ${sname}`, cat, gen: true, pal: p, gs: sid, get css() { if (!cache.has(id)) cache.set(id, svgWallpaper(draw(p, wpRand(50000 + si * 1000 + pi * 7)))); return cache.get(id); } });
-  }));
-  // 6 animations × 5 palettes = 30 more live wallpapers.
-  LIVE_STYLES2.forEach(([sid, sname, make], si) => [0, 1, 2, 3, 4].forEach(k => {
-    const pi = (si * 4 + k * 5 + 2) % WP_PALETTES.length, p = WP_PALETTES[pi], id = `lv-${sid}-${pi}`;
-    GEN_SCENES[id] = (ctx, W, H) => make(ctx, W, H, p);
-    WALLPAPERS.push({ id, name: `${p.n} ${sname}`, cat: 'Live', live: id, gen: true, get css() { if (!cache.has(id)) cache.set(id, liveBase(p)); return cache.get(id); } });
-  }));
-}
+WallpaperPack.boot();
+
+/* Wallpaper pictures from the separate public Wallpaper repo. Only the tiny file list is cached; image data stays remote. */
+const GitHubWallpapers = {
+  API: 'https://api.github.com/repos/BabuManian/Wallpaper/git/trees/main?recursive=1',
+  KEY: 'sjlocal.ghwp',
+  valid(files) { return (files || []).filter(f => f && f.type === 'blob' && f.path && f.size <= 30000000 && /\.(?:jpe?g|png|webp|avif)$/i.test(f.path)); },
+  install(files) {
+    for (let i = WALLPAPERS.length - 1; i >= 0; i--) if (WALLPAPERS[i].githubRepo === 'Wallpaper') WALLPAPERS.splice(i, 1);
+    const rows = this.valid(files).map(f => {
+      const path = f.path.split('/').map(encodeURIComponent).join('/');
+      let h = 2166136261; for (const ch of f.path) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+      const name = f.path.split('/').pop().replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      return { id: `ghwp-${(h >>> 0).toString(36)}`, name, cat: 'GitHub', githubRepo: 'Wallpaper', get css() { return `url("https://raw.githubusercontent.com/BabuManian/Wallpaper/main/${path}") center / cover no-repeat`; } };
+    });
+    WALLPAPERS.push(...rows);
+  },
+  async refresh() {
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch {}
+    if (cached && Array.isArray(cached.files)) this.install(cached.files);
+    if (cached && Date.now() - cached.at < 300000) return;
+    try {
+      const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 10000);
+      const res = await fetch(this.API, { cache: 'no-store', signal: ac.signal, headers: { Accept: 'application/vnd.github+json' } }); clearTimeout(timer);
+      if (!res.ok) return;
+      const payload = await res.json();
+      const files = this.valid(payload.tree).map(f => ({ path: f.path, size: f.size, type: f.type }));
+      this.install(files);
+      try { localStorage.setItem(this.KEY, JSON.stringify({ at: Date.now(), files })); } catch {}
+      Bus.emit('settings', { key: 'wallpaperCatalog' });
+    } catch (e) { console.warn('GitHub wallpapers:', e); }
+  },
+  boot() { this.refresh(); setInterval(() => this.refresh(), 15 * 60 * 1000); }
+};
+GitHubWallpapers.boot();
 
 /** Every regular wallpaper gets an animation that suits it: the scene is picked from its name/style and coloured
  *  with the wallpaper's own colours. Setting "wpAnimate": 'auto' (match), 'off', or one scene id for all. */
