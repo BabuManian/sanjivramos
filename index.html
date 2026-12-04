@@ -418,6 +418,17 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 .su-form { max-width: 380px; margin: 0 auto; }
 .su-msg { min-height: 20px; text-align: center; color: #f87171; font-size: 13px; margin-top: 6px; }
 .su-link { border: none; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 4px 0; }
+.su-forgot { display: block; margin: -2px 0 4px auto; font-size: 13px; }
+.su-old { text-align: center; margin: 4px 0 6px; }
+.su-old-h { font: 700 18px var(--font); margin-bottom: 4px; }
+.su-old p { margin: 0 0 12px; opacity: .8; font-size: 14px; }
+.su-old-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.su-old-acct { display: flex; align-items: center; gap: 12px; width: 100%; border: none; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); padding: 10px 12px; border-radius: 14px; cursor: pointer; font: inherit; text-align: left; }
+.su-old-acct:hover, .su-old-acct:focus-visible { background: color-mix(in srgb, var(--accent) 22%, transparent); outline: none; }
+.su-old-acct > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.su-old-acct small { opacity: .65; }
+.su-old-av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; flex: none; }
+.su-old-go { color: var(--accent); font-weight: 600; font-size: 13px; }
 .su-packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .su-pack { border: none; cursor: pointer; text-align: left; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); font: 600 13px var(--font); box-shadow: inset 0 0 0 2px transparent; }
 .su-pack.on { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -5079,6 +5090,9 @@ const ICONS = {
   penguin: '<path d="M12 3c-2.6 0-4 2.2-4 5 0 1.6-.6 2.6-1.6 4.1C5.3 13.8 4.5 15.6 4.5 17c0 2.5 3.4 4 7.5 4s7.5-1.5 7.5-4c0-1.4-.8-3.2-1.9-4.9C16.6 10.6 16 9.6 16 8c0-2.8-1.4-5-4-5z"/><path d="M9.5 13c0 2 1 4 2.5 4s2.5-2 2.5-4"/><path d="M10.5 8h.01M13.5 8h.01M11 10l1 .8 1-.8"/>',
   bricks: '<rect x="3" y="4" width="8" height="4" rx="1"/><rect x="13" y="4" width="8" height="4" rx="1"/><rect x="8" y="10" width="8" height="4" rx="1"/><circle cx="12" cy="18" r="1.6"/><path d="M8 21h8"/>'
 };
+/** The owner's friends — their names pop up in random places around SanjivramOS. */
+const FRIENDS = ['Rishvik', 'Abhishek', 'Tanush', 'Smaran', 'Eeshan', 'Jaxon', 'Pranav', 'Nihaan', 'Nivan', 'Harsha', 'Jayesh', 'Addyanth', 'Kenzo'];
+const friendName = () => FRIENDS[Math.floor(Math.random() * FRIENDS.length)];
 const LOGO = '<svg viewBox="0 0 24 24" class="start-logo"><circle cx="12" cy="12" r="11" fill="currentColor" stroke="none"/><path d="M14.6 8.4c-.6-.6-1.5-.9-2.6-.9-1.7 0-2.9.9-2.9 2.2 0 1.2.9 1.7 2.6 2.1 1.5.3 2 .6 2 1.2 0 .6-.7 1-1.7 1-1.1 0-1.9-.4-2.5-1" fill="none" stroke="#1b1a19" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1" fill="#1b1a19" stroke="none"/></svg>';
 
 /* App icon aliases: each built-in app has its own icon name so the Pop style can give it artwork. */
@@ -7228,7 +7242,22 @@ const Setup = {
     this.picks = { name: Settings.get('username') === 'User' ? '' : Settings.get('username'), pin: '' };
     const el = $('#setup'); el.hidden = false;
     if (!el._wired) { el._wired = true; this.wire(el); }
+    this.known = null; this.knownSkip = false;
     this.render();
+    if (!(Social.unavailable || location.protocol === 'file:')) this.findOld();
+  },
+  /** Was SanjivramOS used from this internet address (or this browser) before? Offer to sign back in to that account. */
+  async findOld() {
+    try {
+      const r = await fetch(new URL('social/api/known-accounts', SanjServer.base || location.href), { credentials: 'same-origin', cache: 'no-store' });
+      const j = r.ok ? await r.json() : null;
+      if (!j || !j.accounts || !j.accounts.length || Session.state !== 'setup' || this.step !== 0) return;
+      this.known = j.accounts; this.render();
+    } catch {}
+  },
+  useOld(username) {
+    this.tab = 'in'; this.picks.user = username; this.knownSkip = true; this.render();
+    const p = $('.su-pass', $('#setup')); if (p) setTimeout(() => p.focus(), 40);
   },
   wire(el) {
     el.addEventListener('click', e => {
@@ -7240,8 +7269,12 @@ const Setup = {
       if ((b = pick('[data-su-pack]'))) { const t = THEME_PACKS.find(x => x.id === b.dataset.suPack); if (t) { Themes.remember(); Themes.apply(t.s, t.name); this.picks.pack = t.id; } return this.render(); }
       if ((b = pick('[data-pick-icons]'))) { Settings.set('iconStyle', b.dataset.pickIcons); return this.render(); }
       if (pick('.su-pin-toggle')) { $('.su-pinbox', el).hidden = !$('.su-pinbox', el).hidden; }
+      if ((b = pick('[data-su-old]'))) return this.useOld(b.dataset.suOld);
+      if (pick('.su-old-no')) { this.knownSkip = true; return this.render(); }
+      if (pick('.su-forgot')) return PwReset.open(this.val('.su-user').trim() || this.picks.user || '');
     });
-    el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); this.next(); } });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); this.next(); } });
+    el.addEventListener('input', e => { if (e.target.classList.contains('su-user')) this.picks.user = e.target.value; });
   },
   val: c => { const x = $(c, $('#setup')); return x ? x.value : ''; },
   async next() {
@@ -7289,15 +7322,20 @@ const Setup = {
     const sample = ['explorer', 'terminal', 'settings', 'store'].map(i => { const a = Apps.reg.get(i); return a ? tile(a.icon, a.color) : ''; }).join('');
     const tabs = noAcct ? '' : `<div class="su-tabs">${[['new', 'Create account'], ['in', 'Sign in'], ['local', 'No account']].map(([k, l]) => `<button data-su-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     const form = this.tab === 'local'
-      ? `<div class="setup-field"><label>Your name</label><input class="input su-name" maxlength="24" placeholder="e.g. Alex" spellcheck="false" value="${esc(this.picks.name)}"></div>
+      ? `<div class="setup-field"><label>Your name</label><input class="input su-name" maxlength="24" placeholder="e.g. ${friendName()}" spellcheck="false" value="${esc(this.picks.name)}"></div>
          <button class="su-link su-pin-toggle">+ Add a lock screen PIN (optional)</button><div class="setup-field su-pinbox" hidden><input class="input su-pin" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 digits"></div>
          <p class="set-desc">Everything stays in this browser only.${noAcct ? '' : ' You can sign in later in Settings → Account.'}</p>`
-      : `${this.tab === 'new' ? `<div class="setup-field"><label>Your name</label><input class="input su-name" maxlength="40" placeholder="e.g. Alex" spellcheck="false" value="${esc(this.picks.name)}"></div>` : ''}
-         <div class="setup-field"><label>Username</label><input class="input su-user" maxlength="24" autocomplete="username" spellcheck="false" autocapitalize="off" placeholder="letters and numbers"></div>
+      : `${this.tab === 'new' ? `<div class="setup-field"><label>Your name</label><input class="input su-name" maxlength="40" placeholder="e.g. ${friendName()}" spellcheck="false" value="${esc(this.picks.name)}"></div>` : ''}
+         <div class="setup-field"><label>Username</label><input class="input su-user" maxlength="24" autocomplete="username" spellcheck="false" autocapitalize="off" placeholder="letters and numbers" value="${esc(this.picks.user || '')}"></div>
          <div class="setup-field"><label>Password</label><input class="input su-pass" type="password" autocomplete="${this.tab === 'new' ? 'new-password' : 'current-password'}" placeholder="${this.tab === 'new' ? '6 or more characters' : ''}"></div>
+         ${this.tab === 'in' ? '<button type="button" class="su-link su-forgot">Forgot password?</button>' : ''}
          <p class="set-desc">${this.tab === 'new' ? 'One account for SanjivramOS and Messages. Your desktop, settings and apps are saved to it, so they follow you to any device.' : 'Your saved desktop loads automatically.'}</p>`;
+    const old = id === 'start' && this.known && this.known.length && !this.knownSkip
+      ? `<div class="su-old"><div class="su-old-h">👋 Welcome back!</div><p>${this.known.length > 1 ? 'These accounts were' : 'This account was'} used on your network before. Do you want to sign in to your old account?</p>
+         <div class="su-old-list">${this.known.map(a => `<button type="button" class="su-old-acct" data-su-old="${esc(a.username)}"><span class="su-old-av">${esc((a.display || a.username).slice(0, 1).toUpperCase())}</span><span><b>${esc(a.display || a.username)}</b><small>@${esc(a.username)}</small></span><span class="su-old-go">Sign in</span></button>`).join('')}</div>
+         <button type="button" class="su-link su-old-no">No thanks, set up a new one</button></div>` : '';
     const body = id === 'start'
-      ? `<div class="setup-hero" style="padding-top:6px">${LOGO}<h1>Welcome to SanjivramOS</h1></div>${tabs}<div class="su-form">${form}</div><div class="su-msg"></div>`
+      ? `<div class="setup-hero" style="padding-top:6px">${LOGO}<h1>Welcome to SanjivramOS</h1></div>${old}${old ? '' : tabs + `<div class="su-form">${form}</div>`}<div class="su-msg"></div>`
       : `<h1>Pick a look</h1><p class="lead">Tap one to try it — you can change everything later in Settings.</p>
          <div class="su-packs">${this.PACKS.map(i => THEME_PACKS.find(t => t.id === i)).filter(Boolean).map(t => `<button class="su-pack${this.picks.pack === t.id ? ' on' : ''}" data-su-pack="${t.id}"><span class="sw">${(t.sw || []).map(c => `<i style="background:${c}"></i>`).join('')}</span><b>${esc(t.name)}</b></button>`).join('')}</div>
          <h3 style="margin:14px 0 6px">Icons</h3><div class="icon-grid su-icons">${this.ICONS.map(i => ICON_STYLES.find(x => x.id === i)).filter(Boolean).map(x => `<button class="icon-style${document.documentElement.dataset.icons === x.id ? ' on' : ''}" data-pick-icons="${x.id}"><div class="ic-prev" data-icons="${x.id}">${sample}</div><b>${x.name}</b></button>`).join('')}</div>`;
@@ -7305,7 +7343,8 @@ const Setup = {
       <div class="setup-body">${body}</div>
       <div class="setup-foot"><div>${this.step > 0 ? `<button class="btn su-back">${svg('back')}Back</button>` : ''}</div>
         <button class="btn primary su-next">${id === 'look' ? 'Start using SanjivramOS' : this.tab === 'in' ? 'Sign in' : this.tab === 'new' ? 'Create account' : 'Continue'}${svg('forward')}</button></div></div>`;
-    const f = $('.su-name', el) || $('.su-user', el); if (f) setTimeout(() => f.focus(), 30);
+    const f = (this.tab === 'in' && this.picks.user && $('.su-pass', el)) || $('.su-name', el) || $('.su-user', el); if (f) setTimeout(() => f.focus(), 30);
+    const nx = $('.su-next', el); if (nx && old) nx.style.display = 'none';
   }
 };
 
@@ -7580,7 +7619,7 @@ const StartMenu = {
     // Greeting + date for the App Library header.
     const now = new Date(), hr = now.getHours(), nm = (Settings.get('username') || 'User').split(/\s+/)[0];
     $('#sm-greet').textContent = `${hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'}, ${nm}`;
-    $('#sm-date').textContent = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !Settings.get('clock24') });
+    $('#sm-date').textContent = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) + ' · ' + now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !Settings.get('clock24') }) + ' · ' + friendName() + ' says hi 👋';
     $('.sm-kbd', this.el).textContent = Settings.get('altSuper') !== false ? 'Alt' : 'Super';
     this.el.classList.add('sm-anim'); clearTimeout(this._animT); this._animT = setTimeout(() => this.el.classList.remove('sm-anim'), 700);
     this.el.classList.add('open');
@@ -9107,7 +9146,7 @@ Apps.register({
         onOk: v => { if (v.pass !== v.pass2) return askSetup(id, 'The passwords don’t match.'); pendingSetup = { id, user: v.user, pass: v.pass }; send({ type: 'people-account', id, user: v.user, newPass: v.pass }); } });
     };
     const askAdd = (err = '') => askForm({ title: 'Add a person', note: 'They get their own browser on this phone — their own sign-ins, cookies and history. They sign in with this username and password.', err, back: true, ok: 'Add person',
-      fields: [{ k: 'name', label: 'Name', placeholder: 'e.g. Sam' }, { k: 'user', label: 'Username', ac: 'username', placeholder: 'letters, numbers, . _ -' }, { k: 'pass', label: 'Password', type: 'password', ac: 'new-password', placeholder: 'at least 6 characters' }, { k: 'pass2', label: 'Type the password again', type: 'password', ac: 'new-password' }],
+      fields: [{ k: 'name', label: 'Name', placeholder: 'e.g. ' + friendName() }, { k: 'user', label: 'Username', ac: 'username', placeholder: 'letters, numbers, . _ -' }, { k: 'pass', label: 'Password', type: 'password', ac: 'new-password', placeholder: 'at least 6 characters' }, { k: 'pass2', label: 'Type the password again', type: 'password', ac: 'new-password' }],
       onOk: v => { if (v.pass !== v.pass2) return askAdd('The passwords don’t match.'); send({ type: 'people-add', name: v.name, user: v.user, pass: v.pass }); } });
     const askAccount = (p, err = '') => askForm({ title: 'Username & password', note: `For ${p.name}.${p.hasLogin ? ' Type their current password to change it.' : ''}`, err, back: true, ok: 'Save',
       fields: [{ k: 'user', label: 'Username', ac: 'username', value: p.user || '' }, ...(p.hasLogin ? [{ k: 'oldPass', label: 'Current password', type: 'password', ac: 'current-password' }] : []), { k: 'pass', label: p.hasLogin ? 'New password' : 'Password', type: 'password', ac: 'new-password', placeholder: 'at least 6 characters' }, { k: 'pass2', label: 'Type the password again', type: 'password', ac: 'new-password' }],
@@ -11977,6 +12016,7 @@ Apps.register({
             <span>File Explorer</span><span>${esc(DRIVE_URL)}</span>
           </div>
         </div>
+        <div class="set-card"><div class="set-label">Made with friends 💛</div><div class="set-desc">Special thanks to ${FRIENDS.slice().sort(() => Math.random() - .5).map(esc).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</div></div>
         ${stack(row('Keyboard shortcuts', 'See every shortcut SanjivramOS understands.', `<button class="btn open-shortcuts">${svg('keyboard')}Show</button>`))}`
     };
 

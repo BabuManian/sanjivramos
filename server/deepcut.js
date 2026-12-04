@@ -20,20 +20,36 @@ const load = d => { try { return JSON.parse(fs.readFileSync(file(d), 'utf8')); }
 const store = (d, o) => { fs.writeFileSync(file(d) + '.tmp', JSON.stringify(o)); fs.renameSync(file(d) + '.tmp', file(d)); };
 
 export const SYSTEM = 'You write dives for "Deep Cut", a trivia game: players get one try per prompt and score more for correct answers few people would think of. Reply with JSON only, no prose.';
-export function divePrompt(theme, n = 7) {
-  return `Write ${n} prompts${theme ? ` about: ${theme}` : ' on varied topics (geography, science, words, film, music, sport, food, history, nature) — each a different topic'}.
-Each prompt is "Name a …" with MANY valid answers (at least 20, ideally 30–60). List EVERY valid answer you can — be exhaustive, players are rewarded for obscure ones.
-For each answer give "p": how many people out of 100 would say it (obvious ones 20–40, obscure 0.1–1). Add "alt" for other spellings, short forms and nicknames.
-Also pick:
-- "pearl": the most satisfying rare answer — obscure, but one that at least a few players will land on (not the single rarest).
-- "clever": the go-to "obscure" pick that isn't actually obscure (lots of people think they're clever saying it), or "" if none.
-Only facts you are sure of. No prompts with unbounded answers.
-JSON: {"title":"short title","cats":[{"q":"Name a …","pearl":"…","clever":"…","answers":[{"a":"France","p":35,"alt":["french republic"]}]}]}`;
+const DAILY_LANES = [
+  'odd corners of geography and place names', 'animals with surprising traits and habitats',
+  'food origins, ingredients, and regional dishes', 'science you can picture in everyday life',
+  'music across eras, instruments, and performance', 'fictional worlds, characters, and memorable objects',
+  'inventions, discoveries, and people behind them', 'sports equipment, rules, and unusual records',
+  'language, word origins, and writing systems', 'the natural world: plants, weather, oceans, and space',
+  'design, architecture, art movements, and makers', 'customs, celebrations, and everyday objects around the world',
+  'mythology and folklore from a range of cultures', 'transport, exploration, and engineering',
+  'film and television details beyond the most famous leads', 'history through specific artifacts, places, and events'
+];
+function dateLanes(date) {
+  let h = 2166136261;
+  for (const c of String(date || new Date().toISOString().slice(0, 10))) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const a = DAILY_LANES.slice();
+  for (let i = a.length - 1; i > 0; i--) { h = Math.imul(h ^ (h >>> 15), 2246822507); const j = (h >>> 0) % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a.slice(0, 7);
 }
-export function cleanRound(o, min = 3) {
+export function divePrompt(theme, n = 7, date = '') {
+  const lanes = !theme && date ? dateLanes(date) : [];
+  const brief = theme ? `about “${theme}”` : lanes.length ? `across these daily topic lanes: ${lanes.join('; ')}` : 'across varied subjects';
+  return `Create ${n} lively, playable Deep Cut prompts ${brief}. ${date ? `This is the shared dive for ${date}; make this day feel distinct from a generic trivia worksheet.` : ''}
+Make each prompt concrete, surprising, and easy to understand at a glance. Use a mix of angles (specific places, unusual examples, culture, nature, objects, and clever categories), not the same “Name a country/planet/element” template repeatedly. Each prompt must have a clear, finite set of at least 12 genuinely valid answers; avoid vague opinion questions, obscure wording, duplicates, and categories where answers are impossible to verify. Cover different lanes and do not repeat an answer set.
+For every prompt, list as many real valid answers as you can (ideally 25+). Give each answer “p”: your estimate of how many people out of 100 would think of it (popular answers higher, plausible surprises lower), plus “alt” spellings, short forms, and nicknames. Keep probabilities believable and never invent facts.
+Choose “pearl”: a delightful, valid answer that feels like a discovery but is still guessable. Choose “clever”: a supposedly obscure answer many players will actually think of, or an empty string.
+Return JSON only: {"title":"short title","cats":[{"q":"A specific, fun prompt?","pearl":"…","clever":"…","answers":[{"a":"…","p":12,"alt":[]}]}]}`;
+}
+export function cleanRound(o, min = 3, max = 10) {
   const s = String(o || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); let r; try { r = JSON.parse(s.slice(a, b + 1)); } catch { return null; }
   if (!r || !Array.isArray(r.cats)) return null;
-  const cats = r.cats.filter(c => c && typeof c.q === 'string' && Array.isArray(c.answers)).slice(0, 10).map(c => ({
+  const cats = r.cats.filter(c => c && typeof c.q === 'string' && Array.isArray(c.answers)).slice(0, max).map(c => ({
     q: c.q.slice(0, 160), pearl: String(c.pearl || '').slice(0, 60), clever: String(c.clever || '').slice(0, 60),
     answers: c.answers.filter(x => x && x.a).slice(0, 150).map(x => ({ a: String(x.a).slice(0, 60), p: Math.max(0, Math.min(100, +x.p || 0)), alt: (Array.isArray(x.alt) ? x.alt : []).map(String).slice(0, 8) })).sort((x, y) => y.p - x.p),
   })).filter(c => c.answers.length >= 5);
@@ -59,8 +75,8 @@ export function mergeMore(round, text) {
 }
 async function makeRound(date) {
   let round = null, source = '';
-  try { round = cleanRound(await claudeText(divePrompt(''), { system: SYSTEM, model: 'sonnet', timeout: 240000 }), 5); source = 'Claude'; } catch (e) { console.warn('[deepcut] claude:', e.message); }
-  if (!round) { try { const r = await anyProviderText(divePrompt(''), SYSTEM); if (r) { round = cleanRound(r.text, 5); source = r.name; } } catch (e) { console.warn('[deepcut] provider:', e.message); } }
+  try { round = cleanRound(await claudeText(divePrompt('', 7, date), { system: SYSTEM, model: 'sonnet', timeout: 240000 }), 5, 7); source = 'Claude'; } catch (e) { console.warn('[deepcut] claude:', e.message); }
+  if (!round) { try { const r = await anyProviderText(divePrompt('', 7, date), SYSTEM); if (r) { round = cleanRound(r.text, 5, 7); source = r.name; } } catch (e) { console.warn('[deepcut] provider:', e.message); } }
   if (!round) throw new Error('No AI could write today’s dive');
   // second pass: fill in answers the first list left out
   try { const n = mergeMore(round, await claudeText(morePrompt(round.cats), { system: MORE_SYS, model: 'sonnet', timeout: 240000 })); console.log(`[deepcut] ${date}: +${n} answers on the second pass`); } catch (e) { console.warn('[deepcut] second pass:', e.message); }

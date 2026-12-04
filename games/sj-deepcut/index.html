@@ -187,7 +187,7 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 const today = () => ymd(new Date());
 const fmtM = m => Math.round(m).toLocaleString() + ' m';
 const SERVER = /^https?:$/.test(location.protocol);
-const TIME = 25, PER = 7;
+const TIME = 25, PER = 7, TOGETHER_PER = 15;
 
 /* ---------- the sea: gets darker the deeper you go ---------- */
 { const b = $('#sea'); for (let i = 0; i < 18; i++) { const e = document.createElement('i'), s = 4 + Math.random() * 14; e.style.cssText = `left:${Math.random() * 100}%;width:${s}px;height:${s}px;--dx:${(Math.random() - .5) * 80}px;animation-duration:${12 + Math.random() * 18}s;animation-delay:${-Math.random() * 30}s`; b.appendChild(e); } }
@@ -261,7 +261,7 @@ const THEMES = [...new Set(PACK.map(c => c.theme))];
 const rngFrom = str => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
 const shuffle = (arr, r = Math.random) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const copy = o => JSON.parse(JSON.stringify(o));
-function packRound(seed, title) { return { title, source: 'Built-in', cats: shuffle(PACK, rngFrom(seed)).slice(0, PER).map(copy) }; }
+function packRound(seed, title, count = PER) { return { title, source: 'Built-in', cats: shuffle(PACK, rngFrom(seed)).slice(0, count).map(copy) }; }
 
 /* ---------- AI ---------- */
 /* Claude writes the dives (fallback: any key in the OpenRouter AI app). A fast model (Groq / OpenRouter / OpenAI key)
@@ -315,25 +315,38 @@ const AI = {
   json(text) { const s = String(text || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; } },
 };
 const GEN_SYS = 'You write dives for "Deep Cut", a trivia game: players get one try per prompt and score more for correct answers few people would think of. Reply with JSON only, no prose.';
-function genPrompt(theme, n = PER) {
-  return `Write ${n} prompts${theme ? ` about: ${theme}` : ' on varied topics (geography, science, words, film, music, sport, food, history, nature) — each a different topic'}.
-Each prompt is "Name a …" with MANY valid answers (at least 20, ideally 30–60). List EVERY valid answer you can — be exhaustive, players are rewarded for obscure ones.
-For each answer give "p": how many people out of 100 would say it (obvious ones 20–40, obscure 0.1–1). Add "alt" for other spellings, short forms and nicknames.
-Also pick:
-- "pearl": the most satisfying rare answer — obscure, but one that at least a few players will land on (not the single rarest).
-- "clever": the go-to "obscure" pick that isn't actually obscure (lots of people think they're clever saying it), or "" if none.
-Only facts you are sure of. No prompts with unbounded answers.
-JSON: {"title":"short title","cats":[{"q":"Name a …","pearl":"…","clever":"…","answers":[{"a":"France","p":35,"alt":["french republic"]}]}]}`;
+const DAILY_LANES = [
+  'odd corners of geography and place names', 'animals with surprising traits and habitats',
+  'food origins, ingredients, and regional dishes', 'science you can picture in everyday life',
+  'music across eras, instruments, and performance', 'fictional worlds, characters, and memorable objects',
+  'inventions, discoveries, and people behind them', 'sports equipment, rules, and unusual records',
+  'language, word origins, and writing systems', 'the natural world: plants, weather, oceans, and space',
+  'design, architecture, art movements, and makers', 'customs, celebrations, and everyday objects around the world',
+  'mythology and folklore from a range of cultures', 'transport, exploration, and engineering',
+  'film and television details beyond the most famous leads', 'history through specific artifacts, places, and events'
+];
+function dailyLanes(seed) {
+  const r = rngFrom(seed || today());
+  return shuffle(DAILY_LANES, r).slice(0, 6);
 }
-function clean(r, min = 3) {
+function genPrompt(theme, n = PER, seed = '') {
+  const lanes = !theme && seed ? dailyLanes(seed) : [];
+  const brief = theme ? `about “${theme}”` : lanes.length ? `across these daily topic lanes: ${lanes.join('; ')}` : 'across varied subjects';
+  return `Create ${n} lively, playable Deep Cut prompts ${brief}. ${seed ? `This is the shared dive for ${seed}; make this day feel distinct from a generic trivia worksheet.` : ''}
+Make each prompt concrete, surprising, and easy to understand at a glance. Use a mix of angles (specific places, unusual examples, culture, nature, objects, and clever categories), not the same “Name a country/planet/element” template repeatedly. Each prompt must have a clear, finite set of at least 12 genuinely valid answers; avoid vague opinion questions, obscure wording, duplicates, and categories where answers are impossible to verify. Cover different lanes and do not repeat an answer set.
+For every prompt, list as many real valid answers as you can (ideally 25+). Give each answer “p”: your estimate of how many people out of 100 would think of it (popular answers higher, plausible surprises lower), plus “alt” spellings, short forms, and nicknames. Keep probabilities believable and never invent facts.
+Choose “pearl”: a delightful, valid answer that feels like a discovery but is still guessable. Choose “clever”: a supposedly obscure answer many players will actually think of, or an empty string.
+Return JSON only: {"title":"short title","cats":[{"q":"A specific, fun prompt?","pearl":"…","clever":"…","answers":[{"a":"…","p":12,"alt":[]}]}]}`;
+}
+function clean(r, min = 3, max = 10) {
   if (!r || !Array.isArray(r.cats)) return null;
-  const cats = r.cats.filter(c => c && typeof c.q === 'string' && Array.isArray(c.answers)).slice(0, 10).map(c => ({
+  const cats = r.cats.filter(c => c && typeof c.q === 'string' && Array.isArray(c.answers)).slice(0, max).map(c => ({
     q: c.q.slice(0, 160), pearl: String(c.pearl || '').slice(0, 60), clever: String(c.clever || '').slice(0, 60),
     answers: c.answers.filter(x => x && x.a).slice(0, 150).map(x => ({ a: String(x.a).slice(0, 60), p: Math.max(0, Math.min(100, +x.p || 0)), alt: (Array.isArray(x.alt) ? x.alt : []).map(String).slice(0, 8) })).sort((a, b) => b.p - a.p),
   })).filter(c => c.answers.length >= 5);
   return cats.length >= min ? { title: String(r.title || 'Custom dive').slice(0, 60), cats } : null;
 }
-async function aiRound(theme, n = PER) { const r = clean(AI.json(await AI.write(genPrompt(theme, n), GEN_SYS))); if (!r) throw new Error('The AI sent back something I couldn’t read. Try again.'); r.source = AI.lastBy === 'Claude' ? 'Claude' : AI.lastBy; r._exp = expand(r); return r; }
+async function aiRound(theme, n = PER, seed = '') { const r = clean(AI.json(await AI.write(genPrompt(theme, n, seed), GEN_SYS)), 3, n); if (!r) throw new Error('The AI sent back something I couldn’t read. Try again.'); r.source = AI.lastBy === 'Claude' ? 'Claude' : AI.lastBy; r._exp = expand(r); return r; }
 /* second pass in the background: Claude lists the answers the first pass left out (merged in while you play) */
 const MORE_SYS = 'You complete answer lists for a trivia game. Reply with JSON only.';
 function expand(round) {
@@ -475,7 +488,7 @@ async function daily() {
     if (shared && shared.mine) { const d = { score: shared.mine.score, grid: '', picks: shared.mine.picks, round, date }; return review(d); }
   }
   if (!round) {
-    if (AI.on() && !/AI couldn|No AI/.test(note)) { const gone = loading(`${AI.name()} is charting today’s dive…`); try { round = await aiRound(''); } catch (e) { note = e.message; } if (gone()) return; }
+    if (AI.on() && !/AI couldn|No AI/.test(note)) { const gone = loading(`${AI.name()} is charting today’s dive…`); try { round = await aiRound('', PER, date); } catch (e) { note = e.message; } if (gone()) return; }
     if (!round) round = packRound(date, 'Daily dive');
     round.title = 'Daily dive'; LS.set('round-' + date, round); if (round._exp) round._exp.then(() => LS.set('round-' + date, round));
   }
@@ -763,8 +776,8 @@ const sendBig = (net, obj) => { const s = JSON.stringify(obj), id = Date.now() %
 
 function togetherMenu(msg) {
   G = null; sea(0);
-  view(`<div class="card"><h2>🤝 Dive together</h2><p class="sub">Everyone dives the same ${PER} prompts at the same time — ${TIME} seconds, one secret answer each. Then all the divers sink together so you see who went deepest. <b>Same answer as someone else? A shared catch — you each get half.</b> So go rarer than your friends.</p>
-    <h3>Prompts</h3><div class="row"><input class="field grow" id="tTheme" maxlength="60" placeholder="Theme for the AI (or leave empty for premade prompts)"></div>
+  view(`<div class="card"><h2>🤝 Dive together</h2><p class="sub">Everyone dives the same ${TOGETHER_PER} prompts at the same time — ${TIME} seconds, one secret answer each. Then all the divers sink together so you see who went deepest. <b>Same answer as someone else? A shared catch — you each get half.</b> So go rarer than your friends.</p>
+    <h3>${TOGETHER_PER} prompts</h3><div class="row"><input class="field grow" id="tTheme" maxlength="60" placeholder="Theme for 15 AI prompts (or leave empty for a random deck)"></div>
     <h3>Same device — take turns</h3><div class="row"><input class="field grow" id="tNames" placeholder="Names, comma-separated (2–8)" value="${esc(LS.get('kelpNames', 'Player 1, Player 2'))}"><button class="btn" id="tLocal">Dive here</button></div>
     <h3>Online</h3><div class="row"><button class="btn" id="tOnline" ${SERVER ? '' : 'disabled'}>🌐 Dive with friends</button><span class="sub" style="margin:0">Make a room, share the code or invite from Messages.</span></div>
     ${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div><div class="row"><button class="btn sec" id="bBack">← Back</button></div>`);
@@ -773,8 +786,8 @@ function togetherMenu(msg) {
   $('#tOnline').onclick = () => togetherOnline($('#tTheme').value.trim());
 }
 async function partyRound(theme) {
-  if (theme && AI.on()) { const gone = loading(`Claude is charting a dive about “${theme}”…`); try { const r = await aiRound(theme); if (gone()) return null; return r; } catch (e) { if (gone()) return null; } }
-  return packRound('p' + Math.random(), theme ? `Premade (AI unavailable)` : 'Premade dive');
+  if (theme && AI.on()) { const gone = loading(`Claude is charting ${TOGETHER_PER} prompts about “${theme}”…`); try { const r = await aiRound(theme, TOGETHER_PER); if (gone()) return null; return r; } catch (e) { if (gone()) return null; } }
+  return packRound('p' + Math.random(), theme ? `Premade (AI unavailable)` : 'Premade dive', TOGETHER_PER);
 }
 /** the referee. send(msg) reaches everyone else (online) — local games pass a no-op. */
 function partyGame({ players, round, local, net, theme, meId }) {

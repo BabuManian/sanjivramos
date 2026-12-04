@@ -75,7 +75,7 @@ export function initSocial(dataDir) {
   DIR = path.join(dataDir, '.social'); FILES = path.join(DIR, 'files');
   fs.mkdirSync(FILES, { recursive: true, mode: 0o700 });
   db = new DatabaseSync(path.join(DIR, 'social.db'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;');
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;');   // NORMAL is safe with WAL and much faster
   db.exec('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)');
   const ver = +((db.prepare(`SELECT v FROM meta WHERE k='version'`).get() || {}).v || 0);
   for (let i = ver; i < MIGRATIONS.length; i++) {
@@ -90,9 +90,13 @@ export function initSocial(dataDir) {
   log('database ready', path.join(DIR, 'social.db'));
 }
 let hasFts = false;
-const q = (sql, ...a) => db.prepare(sql).all(...a);
-const q1 = (sql, ...a) => db.prepare(sql).get(...a);
-const run = (sql, ...a) => db.prepare(sql).run(...a);
+// Prepared statements are cached: compiling the same SQL again for every call was most of the server's work
+// when lots of people were online (read receipts in a big group ran thousands of queries a second).
+const stmts = new Map();
+const st = sql => { let x = stmts.get(sql); if (!x) { x = db.prepare(sql); if (stmts.size > 2000) stmts.clear(); stmts.set(sql, x); } return x; };
+const q = (sql, ...a) => st(sql).all(...a);
+const q1 = (sql, ...a) => st(sql).get(...a);
+const run = (sql, ...a) => st(sql).run(...a);
 
 /* ---------------- accounts ---------------- */
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
@@ -269,6 +273,18 @@ export async function handleSocial(req, res, url) {
     }
     const me = userFromReq(req);
     if (p === '/social/api/me') return send(res, me ? 200 : 401, me ? { me: meOf(me) } : { error: 'Not signed in' });
+    // first-run setup: accounts that were used before from this internet address (or this browser), so the setup
+    // screen can offer "sign in to your old account?". Only names are returned — the password is still needed.
+    if (p === '/social/api/known-accounts' && req.method === 'GET') {
+      const ip = clientIp(req), dev = deviceOf(req);
+      if (limited(attempts, 'ka' + ip, 30, 600e3)) return send(res, 429, { error: 'Too many requests' });
+      const since = Date.now() - 180 * 864e5, seen = new Map();
+      const add = rows => rows.forEach(r => { const o = seen.get(r.id); if (!o || r.last > o.last) seen.set(r.id, r); });
+      if (dev) add(q(`SELECT u.id, u.username, u.display, d.last FROM device_users d JOIN users u ON u.id=d.user_id WHERE d.device=? AND d.last>? AND IFNULL(u.banned,0)=0 AND IFNULL(u.role,'')!='bot'`, dev, since));
+      if (ip && !ownBrowser(req)) add(q(`SELECT u.id, u.username, u.display, i.last FROM user_ips i JOIN users u ON u.id=i.user_id WHERE i.ip=? AND i.last>? AND IFNULL(u.banned,0)=0 AND IFNULL(u.role,'')!='bot'`, ip, since));
+      const accounts = [...seen.values()].sort((a, b) => b.last - a.last).slice(0, 3).map(r => ({ username: r.username, display: r.display, last: r.last }));
+      return send(res, 200, { accounts });
+    }
     // forgot password: ask → the owner approves in Messages → set a new password with the secret token from the request
     if (p === '/social/api/forgot' && req.method === 'POST') {
       const ip = clientIp(req);
@@ -641,7 +657,25 @@ function receiptsFor(cid, viewer) {
   const meHides = hidesReads(viewer);
   return q('SELECT user_id uid, last_read read, last_delivered delivered FROM members WHERE convo_id=?', cid).map(r => (r.uid !== viewer && (meHides || hidesReads(r.uid))) ? { ...r, read: 0 } : r);
 }
-function emitReceipts(cid, except) { for (const uid of memberIds(cid)) if (uid !== except) emit(uid, { t: 'receipts', cid, members: receiptsFor(cid, uid) }); }
+/** Read receipts for a whole group: the rows and everyone's "hide read receipts" setting are read ONCE, then each member
+ *  gets their own view. Calls within 250 ms are merged (in a busy group everyone marks messages read all the time). */
+const rcptWait = new Map();   // cid -> Set of people NOT to send to (null = send to everyone)
+function emitReceipts(cid, except) {
+  const w = rcptWait.get(cid);
+  if (w) { if (except == null || !w.has(except)) w.clear(); return; }
+  rcptWait.set(cid, new Set(except != null ? [except] : []));
+  setTimeout(() => {
+    const skip = rcptWait.get(cid); rcptWait.delete(cid);
+    let rows; try { rows = q('SELECT m.user_id uid, m.last_read read, m.last_delivered delivered, u.prefs FROM members m JOIN users u ON u.id=m.user_id WHERE m.convo_id=?', cid); } catch { return; }
+    const hides = new Set(rows.filter(r => prefsOf(r).readReceipts === false).map(r => r.uid));
+    const plain = rows.map(r => ({ uid: r.uid, read: r.read, delivered: r.delivered })), masked = plain.map(r => hides.has(r.uid) ? { ...r, read: 0 } : r);
+    for (const r of rows) {
+      if (skip.has(r.uid) || !sockets.has(r.uid)) continue;
+      // same rule as receiptsFor(): someone else's "read" is hidden if either of you hides read receipts
+      emit(r.uid, { t: 'receipts', cid, members: hides.has(r.uid) ? plain.map(x => x.uid === r.uid ? x : { ...x, read: 0 }) : masked });
+    }
+  }, 250);
+}
 function convoOut(c, uid) {
   const mem = q1('SELECT * FROM members WHERE convo_id=? AND user_id=?', c.id, uid);
   const people = q('SELECT u.*, m.role mrole, m.last_read, m.last_delivered FROM members m JOIN users u ON u.id=m.user_id WHERE m.convo_id=?', c.id);
