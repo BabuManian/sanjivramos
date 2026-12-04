@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Kushtok</title>
+<title>Eeshantok</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -196,7 +196,7 @@ img{display:block}
 <body>
 <div id="app">
   <aside id="side">
-    <div class="brand"><span class="lg"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span><div>Kushtok<small>TikTok, fast</small></div></div>
+    <div class="brand"><span class="lg"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span><div>Eeshantok<small>TikTok, fast</small></div></div>
     <label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="q" placeholder="Search or @name" autocomplete="off" spellcheck="false"></label>
     <nav id="nav"></nav>
     <div class="sp"></div>
@@ -260,7 +260,7 @@ const isSaved = v => D.saved.some(x => x.id === v.id);
 let ME = null, BLOCK = '';
 async function api(path, body) {
   const r = await fetch('/tt/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({ error: r.status === 404 ? 'Kushtok needs a server update: run “sanjivramos restart” in Termux, then reopen Kushtok.' : 'The server didn’t answer. Try again.' }));
+  const j = await r.json().catch(() => ({ error: r.status === 404 ? 'Eeshantok needs a server update: run “sanjivramos restart” in Termux, then reopen Eeshantok.' : 'The server didn’t answer. Try again.' }));
   if (r.status === 404 && !j.signin && /restart/.test(j.error || '')) { BLOCK = j.error; throw Object.assign(new Error(j.error), { block: true }); }
   if (r.status === 403 || r.status === 503) { BLOCK = j.error; throw Object.assign(new Error(j.error), { block: true }); }
   if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong'), { signin: j.signin });
@@ -331,7 +331,7 @@ document.addEventListener('click', e => { if (e.target.closest('#sideSign,[data-
 let F = null;   // current feed view: { L, idx, el, io, vids }
 function render() {
   const v = $('#view'); stopFeed();
-  if (BLOCK) { v.innerHTML = `<div class="msg">${I('wifi')}<h3>Kushtok can’t start</h3><p>${esc(BLOCK)}</p></div>`; return; }
+  if (BLOCK) { v.innerHTML = `<div class="msg">${I('wifi')}<h3>Eeshantok can’t start</h3><p>${esc(BLOCK)}</p></div>`; return; }
   if (route.v === 'feed') return feedView(route);
   if (route.v === 'grid') return gridView(route);
   if (route.v === 'search') return searchView(route);
@@ -533,7 +533,7 @@ function gridView(r) {
     const head = r.kind === 'user' ? (p ? `<div class="ph-head">${avatar(p)}<div><h2>${esc(p.id)} ${vf(p)}</h2><div class="nm">${esc(p.name)}</div><div class="st"><span><b>${num(p.following)}</b>Following</span><span><b>${num(p.followers)}</b>Followers</span><span><b>${num(Math.abs(p.likes))}</b>Likes</span></div>${p.sig ? `<div class="sig">${esc(p.sig)}</div>` : '<div style="height:14px"></div>'}<div style="display:flex;gap:8px;flex-wrap:wrap">${L.items.length ? `<button class="btn" id="gPlay">${I('play')}Play all</button>` : ''}<button class="btn ghost" id="gLink">${I('link')}Copy link</button></div></div></div>` : `<h1>${esc(title)}</h1>`) : `<h1>${esc(title)}</h1>`;
     const body = L.items.length ? `<div class="grid">${L.items.map(gridItem).join('')}</div>${L.hasMore ? '<div class="more-sp" id="gMore"><div class="spin" style="display:block;position:static"></div></div>' : ''}`
       : L.busy || (L.hasMore && r.kind === 'user') ? '<div class="more-sp"><div class="spin" style="display:block;position:static"></div></div>'
-      : r.kind === 'user' && ME && r.q.toLowerCase() === (ME.id || '').toLowerCase() ? `<div class="msg" style="position:static;padding:50px">${I('user')}<h3>TikTok won’t share your own videos with Kushtok</h3><p>Your videos (including private ones) only open on TikTok’s own website or app.</p><button class="btn" onclick="window.open('https://www.tiktok.com/@${esc(r.q)}', '_blank', 'noopener')">${I('link')}Open my profile on TikTok</button></div>`
+      : r.kind === 'user' && ME && r.q.toLowerCase() === (ME.id || '').toLowerCase() ? `<div class="msg" style="position:static;padding:50px">${I('user')}<h3>TikTok won’t share your own videos with Eeshantok</h3><p>Your videos (including private ones) only open on TikTok’s own website or app.</p><button class="btn" onclick="window.open('https://www.tiktok.com/@${esc(r.q)}', '_blank', 'noopener')">${I('link')}Open my profile on TikTok</button></div>`
       : `<div class="msg" style="position:static;padding:50px">${I(r.kind === 'saved' ? 'bookmark' : r.kind === 'history' ? 'clock' : 'user')}<h3>${L.err ? 'Couldn’t load this' : p && p.private ? 'This account is private' : 'Nothing here yet'}</h3><p>${esc(L.err || (r.kind === 'saved' ? 'Tap the bookmark on any video to save it here.' : r.kind === 'history' ? 'Videos you watch show up here.' : ''))}</p></div>`;
     v.innerHTML = `<div class="page" id="pg">${back.length ? `<button class="btn ghost" id="pBack" style="height:34px;margin-bottom:14px">${I('left')}Back</button>` : ''}${head}${body}</div>`;
     const pb = $('#pBack'); if (pb) pb.onclick = () => { const x = back.pop(); if (x) go(x, false); };
@@ -577,8 +577,8 @@ $('#q').onkeydown = e => { if (e.key === 'Enter') { const s = $('#q').value.trim
 /* ---------- me + sign in ---------- */
 function meView() {
   const v = $('#view');
-  if (!ME) { v.innerHTML = `<div class="page"><h1>Profile</h1><div class="msg" style="position:static;padding:40px">${I('user')}<h3>Sign in to TikTok</h3><p>See your For You page, the people you follow, and like, comment-read and follow from Kushtok. Saved and Watched work without signing in.</p><button class="btn" data-signin>${I('key')}Sign in</button></div></div>`; return; }
-  v.innerHTML = `<div class="page"><h1>Profile</h1><div class="ph-head">${avatar(ME)}<div><h2>${ME.id ? '@' + esc(ME.id) : 'Signed in'}</h2><div class="nm">Signed in to TikTok</div><div style="display:flex;gap:8px;flex-wrap:wrap">${ME.id ? `<button class="btn" id="myP">${I('user')}My videos</button>` : ''}<button class="btn ghost" id="sOut">${I('out')}Sign out</button></div></div></div><p style="color:var(--text2)">You’re signed in on this SanjivramOS machine’s own browser. Your password was never seen by Kushtok.</p></div>`;
+  if (!ME) { v.innerHTML = `<div class="page"><h1>Profile</h1><div class="msg" style="position:static;padding:40px">${I('user')}<h3>Sign in to TikTok</h3><p>See your For You page, the people you follow, and like, comment-read and follow from Eeshantok. Saved and Watched work without signing in.</p><button class="btn" data-signin>${I('key')}Sign in</button></div></div>`; return; }
+  v.innerHTML = `<div class="page"><h1>Profile</h1><div class="ph-head">${avatar(ME)}<div><h2>${ME.id ? '@' + esc(ME.id) : 'Signed in'}</h2><div class="nm">Signed in to TikTok</div><div style="display:flex;gap:8px;flex-wrap:wrap">${ME.id ? `<button class="btn" id="myP">${I('user')}My videos</button>` : ''}<button class="btn ghost" id="sOut">${I('out')}Sign out</button></div></div></div><p style="color:var(--text2)">You’re signed in on this SanjivramOS machine’s own browser. Your password was never seen by Eeshantok.</p></div>`;
   const mp = $('#myP'); if (mp) mp.onclick = () => openUser(ME.id);
   $('#sOut').onclick = async () => { if (!confirm('Sign out of TikTok on this machine?')) return; await api('signout', {}).catch(() => {}); ME = null; lists.clear(); renderNav(); toast('Signed out', 'out'); go({ v: 'feed', kind: 'foryou' }); };
 }
@@ -613,7 +613,7 @@ function signIn() {
       body.innerHTML = `<div class="qr"><div style="display:grid;justify-items:center;gap:10px;color:#555;font-size:12.5px"><div class="spin"></div>Getting a code from TikTok…</div></div><ol class="steps"><li>Open the <b>TikTok</b> app on your phone</li><li>Tap the <b>scan</b> icon (in Search, or Profile → Add friends)</li><li>Point it at this code and confirm on your phone</li></ol><p class="fine">The code refreshes by itself. This window closes when you’re in.</p>`;
       qrLoop();
     } else {
-      body.innerHTML = `<div class="live" id="lv"><div class="spin"></div></div><div class="lrow"><input id="lt" placeholder="Type here, then press Enter" autocomplete="off"><button class="btn ghost" id="lb" title="Back">${I('left')}</button><button class="btn ghost" id="lr" title="Start over">${I('refresh')}</button></div><p class="fine">This is TikTok’s real login page. Tap it to pick fields, type in the box above, and drag to solve puzzles. What you type goes straight to TikTok; Kushtok never saves it.</p>`;
+      body.innerHTML = `<div class="live" id="lv"><div class="spin"></div></div><div class="lrow"><input id="lt" placeholder="Type here, then press Enter" autocomplete="off"><button class="btn ghost" id="lb" title="Back">${I('left')}</button><button class="btn ghost" id="lr" title="Start over">${I('refresh')}</button></div><p class="fine">This is TikTok’s real login page. Tap it to pick fields, type in the box above, and drag to solve puzzles. What you type goes straight to TikTok; Eeshantok never saves it.</p>`;
       const lv = body.querySelector('#lv'), lt = body.querySelector('#lt');
       let down = null;
       const pos = e => { const r = lv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 420, y: (e.clientY - r.top) / r.height * 760 }; };

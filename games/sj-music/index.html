@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Kush Music</title>
+<title>Rishvik Music</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -496,7 +496,7 @@ body:not(.paused) .viz.live i{animation-play-state:running}
 <div id="gbg"><img alt=""><img alt=""></div>
 <div id="app">
   <aside id="side">
-    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5a2.5 2.5 0 1 1-2-2.45V5.8l11-2.3v11.95a2.5 2.5 0 1 1-2-2.45V7.1L9 8.6v8.9z"/></svg></span><div>Kush Music<small>for SanjivramOS</small></div></div>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5a2.5 2.5 0 1 1-2-2.45V5.8l11-2.3v11.95a2.5 2.5 0 1 1-2-2.45V7.1L9 8.6v8.9z"/></svg></span><div>Rishvik Music<small>for SanjivramOS</small></div></div>
     <nav id="nav"></nav>
     <div id="sideNext"></div>
   </aside>
@@ -972,7 +972,7 @@ function songMenu(t, e, fromNP) {
   if (t.yt || D.map[t.id]) items.push({ t: 'Open in Kushtube', i: 'yt', f: () => openTube(t.yt || D.map[t.id]) });
   menu(e, items);
 }
-// Save a song as an audio file (the same full-length stream Kush Music plays).
+// Save a song as an audio file (the same full-length stream Rishvik Music plays).
 async function downloadSong(t) {
   toast('Getting “' + t.title + '” ready…', 'dl');
   try {
@@ -1050,7 +1050,7 @@ const listOf = el => PL[(el.closest('[data-list]') || {}).dataset ? el.closest('
 let actions = {};
 async function playAlbum(id, shuffle) { try { const { album, tracks } = await albumTracks(id); if (!tracks.length) return; if (shuffle) { Q.shuffle = true; setQueue(tracks, (Math.random() * tracks.length) | 0, album ? album.title : ''); } else setQueue(tracks, 0, album ? album.title : ''); } catch { toast('Couldn’t load that album', 'x'); } }
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Late Night' : h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening'; };
-function signinNotice() { return ytState === 'signin' ? `<div class="notice">${I('star')}<div><b>Sign in for full songs</b>Kush Music plays full tracks through your SanjivramOS account (the same one as Messages). Until then you’ll hear 30-second previews.</div></div>` : ''; }
+function signinNotice() { return ytState === 'signin' ? `<div class="notice">${I('star')}<div><b>Sign in for full songs</b>Rishvik Music plays full tracks through your SanjivramOS account (the same one as Messages). Until then you’ll hear 30-second previews.</div></div>` : ''; }
 
 async function render() {
   const seq = ++renderSeq, page = $('#page'), v = route.v;
@@ -1083,7 +1083,7 @@ async function render() {
       const st = D.stats, plays = Object.values(st.plays).filter(p => p.s).sort((a, b) => b.n - a.n), total = plays.reduce((s, p) => s + p.n, 0);
       const arts = Object.entries(st.artists).sort((a, b) => b[1] - a[1]).slice(0, 10), top = plays.slice(0, 25).map(p => p.s), max = arts.length ? arts[0][1] : 1;
       const mins = Math.round(st.secs / 60), days = Math.max(1, Math.round((Date.now() - (st.since || Date.now())) / 864e5));
-      set(`<h1 class="pt">Your Stats</h1><p class="cs" style="margin:-12px 0 20px">Everything you’ve played in Kush Music since ${new Date(st.since || Date.now()).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}.</p>
+      set(`<h1 class="pt">Your Stats</h1><p class="cs" style="margin:-12px 0 20px">Everything you’ve played in Rishvik Music since ${new Date(st.since || Date.now()).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}.</p>
         <div class="stg"><div class="stc"><b>${mins >= 120 ? (mins / 60).toFixed(1) + ' h' : mins + ' min'}</b><span>Time listening</span></div><div class="stc"><b>${total}</b><span>Songs played</span></div><div class="stc"><b>${Object.keys(st.artists).length}</b><span>Artists heard</span></div><div class="stc"><b>${Math.round(mins / days)} min</b><span>Per day, on average</span></div></div>
         ${arts.length ? shelf('Top Artists', `<div class="bars">${arts.map(([n, c], k) => `<div class="bari" data-act="art" data-n="${esc(n)}"><span class="n">${k + 1}</span><span class="nm">${esc(n)}</span><span class="tr"><i style="width:${Math.max(4, c / max * 100)}%"></i></span><span class="c">${c} play${c === 1 ? '' : 's'}</span></div>`).join('')}</div>`) : ''}
         ${top.length ? `<div data-list="top" data-title="Your Top Songs">${shelf('Your Top Songs', `<div class="acts" style="margin:0 0 14px"><button class="pill" data-act="p">${I('play')}Play</button><button class="pill ghost" data-act="s">${I('shuffle')}Shuffle</button></div>` + songRows(top, { chart: true }))}</div>` : emptyLib('stats', 'Play some music and your top songs and artists show up here.')}`);
