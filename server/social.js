@@ -4,6 +4,7 @@
 // then a random session token kept in an HttpOnly cookie (only its SHA-256 is stored). The OS lock-screen PIN stays
 // local to each browser, so a server identity is needed for people on different devices to talk to each other.
 import crypto from 'node:crypto';
+import { ghSave, ghDelete, ghRead, ghExportAll, ghSavesOn } from './ghsaves.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import dns from 'node:dns/promises';
@@ -86,6 +87,8 @@ export function initSocial(dataDir) {
   loadBans();
   setInterval(() => { try { db.prepare('DELETE FROM sessions WHERE last < ?').run(Date.now() - 90 * 864e5); } catch {} }, 3600e3).unref();
   try { initBots(); } catch (e) { log('bots off:', e.message); }
+  // catch up the private GitHub backup with every save already in the database
+  if (ghSavesOn()) setTimeout(() => { try { const n = ghExportAll(q('SELECT u.username, g.game, g.data FROM game_saves g JOIN users u ON u.id=g.user_id')); if (n) log(`backing up ${n} game save(s) to GitHub`); } catch (e) { log('saves backup:', e.message); } }, 15000).unref();
   try { purgeMessages(q('SELECT id FROM messages WHERE deleted=1').map(r => r.id)); } catch (e) { log('purge:', e.message); }
   log('database ready', path.join(DIR, 'social.db'));
 }
@@ -323,7 +326,11 @@ export async function handleSocial(req, res, url) {
     if (p === '/social/api/gamesave' && req.method === 'GET') {
       const g = String(url.searchParams.get('g') || '').slice(0, 80);
       if (!g) return send(res, 200, { saves: q('SELECT game, updated, bytes FROM game_saves WHERE user_id=? ORDER BY updated DESC', me.id) });
-      const row = q1('SELECT data, updated FROM game_saves WHERE user_id=? AND game=?', me.id, g);
+      let row = q1('SELECT data, updated FROM game_saves WHERE user_id=? AND game=?', me.id, g);
+      if (!row) {   // not in the database: bring it back from the private GitHub backup, if there is one
+        const b = ghRead(me.username, g);
+        if (b && typeof b === 'object') { const json = JSON.stringify(b), now = Date.now(); try { run('INSERT INTO game_saves(user_id, game, data, updated, bytes) VALUES(?,?,?,?,?)', me.id, g, json, now, json.length); } catch {} row = { data: json, updated: now }; }
+      }
       return send(res, 200, row ? { data: JSON.parse(row.data), updated: row.updated } : { data: null, updated: 0 });
     }
     if (p === '/social/api/gamesave' && req.method === 'POST') {
@@ -335,9 +342,10 @@ export async function handleSocial(req, res, url) {
       if (used + json.length > 80 * 1024 * 1024) return send(res, 413, { error: 'Your account’s game saves are full (80 MB).' });
       const updated = Date.now();
       run('INSERT INTO game_saves(user_id, game, data, updated, bytes) VALUES(?,?,?,?,?) ON CONFLICT(user_id, game) DO UPDATE SET data=excluded.data, updated=excluded.updated, bytes=excluded.bytes', me.id, g, json, updated, json.length);
+      ghSave(me.username, g, json);   // + the private GitHub backup (pushed in batches)
       return send(res, 200, { ok: true, updated });
     }
-    if (p === '/social/api/gamesave' && req.method === 'DELETE') { run('DELETE FROM game_saves WHERE user_id=? AND game=?', me.id, String(url.searchParams.get('g') || '')); return send(res, 200, { ok: true }); }
+    if (p === '/social/api/gamesave' && req.method === 'DELETE') { run('DELETE FROM game_saves WHERE user_id=? AND game=?', me.id, String(url.searchParams.get('g') || '')); ghDelete(me.username, String(url.searchParams.get('g') || '')); return send(res, 200, { ok: true }); }
     // the account's saved desktop
     if (p === '/social/api/os' && req.method === 'GET') {
       const row = q1('SELECT data, updated FROM os_profiles WHERE user_id=?', me.id);

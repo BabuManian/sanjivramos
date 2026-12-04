@@ -9,7 +9,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import ipaddr from 'ipaddr.js';
-import { handleShell } from './shell.js';
+import { handleShell, handleAskpass } from './shell.js';
 import { handleVnc, handleVncPort } from './vnc.js';
 import { handleClaude, claudeAsk, handleDesktopRelay } from './claude.js';
 import { handleCodex } from './codex.js';
@@ -145,6 +145,11 @@ const server = http.createServer((req, res) => {
   { const ban = ipBan(req); if (ban) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(bannedPage(ban)); return; } }
   noteVisit(req, res);
   // Claude app desktop control: only from this machine, authorised by the per-window token (not the site password).
+  // sudo prompt for the Terminal (server/sudo-askpass): only from this machine, authorised by the per-terminal token.
+  if (url.pathname === '/askpass' && req.method === 'POST') {
+    if (!LOOPBACK.has(req.socket.remoteAddress) || PROXY_HEADERS.some(h => h in req.headers)) { res.writeHead(403); res.end(); return; }
+    handleAskpass(req, res, readJson).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } }); return;
+  }
   if (url.pathname === '/claude-desktop') {
     if (!LOOPBACK.has(req.socket.remoteAddress) || PROXY_HEADERS.some(h => h in req.headers)) { res.writeHead(403); res.end(); return; }
     handleDesktopRelay(req, res, readJson); return;

@@ -775,6 +775,8 @@ function mediaSession() {
   try { navigator.mediaSession.metadata = new MediaMetadata({ title: cur.title, artist: cur.artist, album: cur.album || '', artwork: a ? [{ src: a, sizes: '512x512', type: 'image/jpeg' }] : [] }); } catch {}
 }
 if ('mediaSession' in navigator) { const ms = navigator.mediaSession; ms.setActionHandler('play', toggle); ms.setActionHandler('pause', toggle); ms.setActionHandler('nexttrack', () => next()); ms.setActionHandler('previoustrack', prev); try { ms.setActionHandler('seekto', e => { au.currentTime = e.seekTime; }); } catch {} }
+// SanjivramOS Dynamic Island controls (play/pause, next, previous from the top bar)
+window.__sjMedia = { toggle, next: () => next(), prev };
 
 /* ======================= lyrics (lrclib.net, time-synced) ======================= */
 let LY = { id: null, lines: null, plain: null, state: 'none' }, lyIdx = -1;

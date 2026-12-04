@@ -20,7 +20,9 @@
   };
   // Smooth animations (Motion v2): auto | on | off, per device. Auto = off on slower devices (few CPU cores / little memory / data saver).
   const M2 = { get() { try { return localStorage.getItem('sjlocal.motion2') || 'auto'; } catch { return 'auto'; } },
-    apply() { const v = this.get(), slow = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3 || !!(navigator.connection && navigator.connection.saveData);
+    // slow: ≤4 cores, ≤4 GB memory (e.g. a 4 GB MediaTek laptop), data saver, or the desktop measured under 45 fps once
+    slowFps() { try { return localStorage.getItem('sjlocal.motion2.slow') === '1'; } catch { return false; } },
+    apply() { const v = this.get(), slow = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!(navigator.connection && navigator.connection.saveData) || this.slowFps();
       document.documentElement.dataset.motion2 = v === 'off' || (v === 'auto' && slow) ? 'off' : 'on'; } };
   window.SJMotion2 = M2; M2.apply();
   document.addEventListener('change', e => {
@@ -577,6 +579,25 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 :root[data-motion2="off"] .ov-card, :root[data-motion2="off"] .dialog { animation: popLite .2s var(--out-quick); }
 :root[data-motion2="off"] .ctx { animation: popLite .13s var(--out-quick); }
 :root[data-motion2="off"] .toast { animation: toastInLite .3s var(--out-quick); }
+:root[data-motion2="off"] *, :root[data-motion2="off"] *::before, :root[data-motion2="off"] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* ---- Fluid v3 (both modes; transform + opacity only, so cheap even on slow laptops) ---- */
+/* workspace switch: windows slide out one way and the new workspace's windows slide in from the other */
+@keyframes wsIn { from { opacity: 0; transform: translateX(calc(var(--wsdx, 1) * 7vw)); } }
+@keyframes wsOut { to { opacity: 0; transform: translateX(calc(var(--wsdx, 1) * -7vw)); } }
+.window.ws-in { animation: wsIn .34s var(--spring-soft, ease-out) both; }
+.window.ws-out { animation: wsOut .24s var(--out-quick, ease-in) both; pointer-events: none; }
+:root[data-motion2="off"] .window.ws-in { animation-duration: .24s; }
+:root[data-motion2="off"] .window.ws-out { animation-duration: .18s; }
+/* logging in: the bar and dock glide in, desktop icons pop in one after another */
+@keyframes lgPanel { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes lgDock { from { opacity: 0; transform: translateY(22px) scale(.96); } }
+@keyframes lgIcon { from { opacity: 0; transform: translateY(10px) scale(.9); } }
+:root.login-anim #panel { animation: lgPanel .45s var(--out-quick, ease-out) both; }
+:root.login-anim #dock-inner { animation: lgDock .55s var(--spring-soft, ease-out) .08s both; }
+:root.login-anim .d-icon { animation: lgIcon .45s var(--spring-soft, ease-out) both; }
+:root.login-anim .d-icon:nth-child(2) { animation-delay: .04s; } :root.login-anim .d-icon:nth-child(3) { animation-delay: .08s; } :root.login-anim .d-icon:nth-child(4) { animation-delay: .12s; }
+:root.login-anim .d-icon:nth-child(5) { animation-delay: .16s; } :root.login-anim .d-icon:nth-child(6) { animation-delay: .2s; } :root.login-anim .d-icon:nth-child(n+7) { animation-delay: .24s; }
+:root[data-motion="reduce"] .window.ws-in, :root[data-motion="reduce"] .window.ws-out, :root[data-motion="reduce"].login-anim * { animation: none !important; }
 :root[data-motion2="off"] .switch::after { transition: transform .15s ease, background-color .15s ease !important; }
 
 .titlebar {
@@ -2799,6 +2820,57 @@ body.file-drag .drop-hint { display: grid; }
 #ws-dots button { width: 8px; height: 8px; padding: 0; border: none; border-radius: 4px; background: currentColor; opacity: .35; cursor: pointer; transition: width .2s var(--ease), opacity .2s; }
 #ws-dots button.used { opacity: .6; }
 #ws-dots button.on { width: 22px; opacity: 1; background: var(--accent); }
+/* ---- Dynamic Island + workspace numbers (setting "island") ---- */
+:root[data-island] #pn-workspaces, :root[data-island] #pn-apps, :root[data-island] #pn-tile { display: none !important; }
+:root[data-island] #ws-dots { gap: 3px; margin-left: 6px; }
+:root[data-island] #ws-dots button { width: 24px; height: 22px; border-radius: 7px; opacity: 1; background: transparent; color: currentColor; font: 600 12px var(--font); }
+:root[data-island] #ws-dots button::before { content: attr(data-ws); opacity: .45; }
+:root[data-island] #ws-dots button.used::before { opacity: .95; }
+:root[data-island] #ws-dots button.used::after { content: ''; position: absolute; }
+:root[data-island] #ws-dots button:hover { background: rgba(255, 255, 255, .1); }
+:root[data-island] #ws-dots button.on { width: 28px; background: var(--accent); color: var(--on-accent, #fff); }
+:root[data-island] #ws-dots button.on::before { opacity: 1; }
+:root[data-island]:not([data-c-clock="left"]):not([data-c-clock="right"]) #pn-clock { display: none; }
+:root[data-island][data-c-clock="left"] #island, :root[data-island][data-c-clock="right"] #island { display: none; }
+#island { flex: none; display: flex; justify-content: center; position: relative; height: 100%; align-items: flex-start; z-index: 2; }
+#island[hidden] { display: none; }
+.is-pill { margin-top: 3px; min-width: 96px; max-width: 420px; height: calc(var(--panel-h) - 6px); padding: 0 14px; border-radius: 999px; background: #000; color: #fff; display: flex; align-items: center; cursor: pointer; box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 6px 18px rgba(0,0,0,.35); transition: max-width .38s cubic-bezier(.3,1.3,.5,1), height .38s cubic-bezier(.3,1.3,.5,1), border-radius .3s, padding .3s; overflow: hidden; will-change: transform; outline: none; }
+.is-pill:hover { box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 6px 18px rgba(0,0,0,.35); }
+.is-pill:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.is-pill:active { transform: scale(.97); }
+.is-c { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; justify-content: center; animation: isIn .28s ease-out; font-variant-numeric: tabular-nums; }
+@keyframes isIn { from { opacity: 0; transform: scale(.92); } }
+.is-time { font-weight: 600; white-space: nowrap; }
+.is-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.is-pill.note, .is-pill.media { max-width: 420px; }
+.is-pill.note { height: 46px; margin-top: 2px; border-radius: 23px; padding: 0 16px 0 8px; }
+.is-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent, #fff); flex: none; }
+.is-ico svg { width: 17px; height: 17px; }
+.is-t { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.2; flex: 1; }
+.is-t b, .is-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-t small { opacity: .7; font-size: 12px; }
+.is-mini { width: 20px; height: 20px; border-radius: 6px; overflow: hidden; flex: none; }
+.is-mini img, .is-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.is-mini .app-tile { width: 20px; height: 20px; border-radius: 6px; }
+.is-song { min-width: 0; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; opacity: .9; }
+.is-eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; flex: none; }
+.is-eq i { width: 3px; height: 100%; border-radius: 2px; background: var(--accent); transform: scaleY(.35); transform-origin: bottom; }
+.is-eq.on i { animation: isEq .9s ease-in-out infinite alternate; }
+.is-eq.on i:nth-child(2) { animation-delay: -.3s; } .is-eq.on i:nth-child(3) { animation-delay: -.6s; }
+@keyframes isEq { to { transform: scaleY(1); } }
+.is-pill.big { max-width: 460px; width: 440px; height: 86px; margin-top: 2px; border-radius: 26px; padding: 0 12px; cursor: default; }
+.is-pill.big .is-c { justify-content: flex-start; gap: 12px; }
+.is-art { width: 60px; height: 60px; border-radius: 14px; overflow: hidden; flex: none; }
+.is-art .app-tile { width: 60px; height: 60px; border-radius: 14px; }
+.is-ctl { display: flex; gap: 2px; align-items: center; flex: none; }
+.is-ctl button { width: 34px; height: 34px; border: none; background: none; color: #fff; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+.is-ctl button:hover { background: rgba(255,255,255,.12); }
+.is-ctl button svg { width: 18px; height: 18px; }
+.is-ctl .is-pp { width: 40px; height: 40px; background: #fff; }
+.is-ctl .is-pp:hover { background: #e8e8e8; }
+.is-play { width: 0; height: 0; border-left: 12px solid #000; border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 3px; }
+.is-pause { width: 12px; height: 14px; border-left: 4px solid #000; border-right: 4px solid #000; box-sizing: border-box; }
+@media (prefers-reduced-motion: reduce) { .is-pill, .is-c { transition: none; animation: none; } .is-eq.on i { animation: none; transform: scaleY(.7); } }
 #ws-osd { position: fixed; left: 50%; top: 42%; z-index: 12600; transform: translate(-50%, -50%) scale(.9); display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-radius: 18px; background: var(--menu-bg); border: 1px solid var(--glass-border); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s var(--ease); }
 #ws-osd.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #ws-osd i { width: 34px; height: 22px; border-radius: 6px; background: var(--surface-3); }
@@ -4368,6 +4440,19 @@ body { letter-spacing: var(--tw-letter, normal); }
 .mt-pane { flex: 1; min-width: 0; min-height: 0; position: relative; padding: 4px 0 0 6px; box-sizing: border-box; outline: 1px solid rgba(255,255,255,.08); }
 .mt-pane.mt-on { outline: 1px solid var(--accent); outline-offset: -1px; }
 .mt-term { position: absolute; inset: 4px 2px 2px 6px; }
+/* sudo prompt overlay on a terminal (SudoAsk) — looks like the kitty overlay from claude-sudo-prompt */
+.sjask { position: absolute; inset: 0; z-index: 20; background: rgba(12, 12, 14, .94); color: #e8e8e8; font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: auto; animation: sjaskIn .16s ease-out; }
+.sjask.out { opacity: 0; transition: opacity .15s; }
+@keyframes sjaskIn { from { opacity: 0; } }
+.sjask-in { padding: 18px 20px; }
+.sjask-t { color: #ff8700; font-weight: 700; margin-bottom: 14px; }
+.sjask-d { opacity: .55; }
+.sjask-c { font-weight: 700; white-space: pre-wrap; word-break: break-all; margin-bottom: 14px; }
+.sjask-h { margin-bottom: 14px; }
+.sjask-p { position: relative; display: block; cursor: text; }
+.sjask-p input { position: absolute; opacity: 0; width: 1px; height: 1px; left: 0; top: 0; border: 0; padding: 0; }
+.sjask-cur { display: inline-block; width: .6em; height: 1.1em; vertical-align: text-bottom; background: #e8e8e8; animation: sjaskBlink 1s steps(1) infinite; }
+@keyframes sjaskBlink { 50% { opacity: 0; } }
 /* ---- editor kit (Notepad, Code Studio, file picker) ---- */
 .np { display: flex; flex-direction: column; height: 100%; width: 100%; }
 .np-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -4625,6 +4710,7 @@ body { letter-spacing: var(--tw-letter, normal); }
     <span class="pn-menus"><button class="pn-btn" data-gm="file">File</button><button class="pn-btn" data-gm="view">View</button><button class="pn-btn" data-gm="window">Window</button><button class="pn-btn" data-gm="help">Help</button></span>
   </div>
   <button class="pn-btn" id="pn-clock" title="Calendar &amp; notifications"><span id="tray-date"></span><span id="tray-time">--:--</span></button>
+  <div id="island" hidden><div class="is-pill" role="button" tabindex="0" aria-label="Dynamic Island"><div class="is-c"></div><div class="is-x"></div></div></div>
   <div class="pn-right">
     <button class="pn-btn" id="pn-weather" title="Weather" hidden></button>
     <button class="pn-btn pn-icon" id="pn-search" title="Search (Ctrl+Space)"></button>
@@ -5350,7 +5436,7 @@ const ACCENTS = ['#faa41a', '#48b9c7', '#73c48f', '#6aa7f8', '#a38ed1', '#e392b5
 const PERSONAL_DEFAULTS = {
   winBtnStyle: 'auto', winBtnSide: 'auto', winTitleAlign: 'auto', winTitleIcon: 'auto', winTitlebar: 'default', winTitleH: 0, winRadius: -1,
   winShadow: 'normal', winInactiveOpacity: 100, winAnim: 'zoom', winDblClick: 'max', focusHover: false, tileGap: 8,
-  panelColor: '', panelAlpha: -1, pnSearch: true, pnTile: true, pnWifi: true, pnVol: true, pnBat: true, pnBatPct: true, clockFormat: 'auto',
+  panelColor: '', panelAlpha: -1, pnSearch: true, pnTile: true, island: true, pnWifi: true, pnVol: true, pnBat: true, pnBatPct: true, clockFormat: 'auto',
   dockColor: '', dockAlpha: -1, dockIndicator: 'auto', dockMagnify: false, dockBounce: true,
   deskIconSize: 'm', deskIcons: true, deskLabel: 'shadow', cornerTL: 'workspaces', cornerTR: 'none', cornerBL: 'none', cornerBR: 'none',
   blur: true, scrollbars: 'auto', customScheme: null, autoDark: false, darkFrom: '19:00', darkTo: '07:00', nightAuto: false, nightFrom: '21:00', nightTo: '06:00',
@@ -5957,6 +6043,8 @@ const Toast = {
     if (typeof Settings !== 'undefined' && (Settings.get('dnd') || (typeof More !== 'undefined' && More.quiet()))) return;
     if (typeof Settings !== 'undefined' && Settings.get('notifSound')) Sound.ui('notify');
     if (typeof Desk !== 'undefined' && Desk.ok && Settings.get('nativeNotifs') && !document.hasFocus()) Desk.invoke('notify', { title, body: msg }).catch(() => {});
+    // Dynamic Island shows it instead of a banner (banners with buttons still pop up)
+    if (typeof Island !== 'undefined' && Island.notify(title, msg, icon, opts)) return { _kill() {}, remove() {}, classList: { add() {}, remove() {} }, querySelector() { return null; } };
     const box = $('#toasts');
     const el = h(`<div class="toast"><div class="toast-ico">${svg(icon)}</div><div class="toast-body"><div class="toast-title">${esc(title)}</div>${msg ? `<div class="toast-msg">${esc(msg)}</div>` : ''}${opts.actions ? `<div class="toast-acts">${opts.actions.map((a, i) => `<button class="toast-act${a.primary ? ' primary' : ''}" data-ta="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}</div><button class="toast-x" title="Dismiss">${svg('close')}</button></div>`);
     el._kill = () => {
@@ -6460,8 +6548,17 @@ const WM = {
   switchWs(n, opts = {}) {
     n = clamp(n, 1, this.wsCount());
     if (n === this.ws) return;
+    const old = this.ws, dir = n > old ? 1 : -1, slide = document.documentElement.dataset.motion !== 'reduce';
     this.ws = n;
-    this.wins.forEach(w => w.el.classList.toggle('ws-off', !this.onWs(w)));
+    this.wins.forEach(w => {
+      const show = this.onWs(w), el = w.el, wasShown = !el.classList.contains('ws-off');
+      clearTimeout(w._wsT); el.classList.remove('ws-in', 'ws-out');
+      if (!slide || w.minimized) { el.classList.toggle('ws-off', !show); return; }
+      el.style.setProperty('--wsdx', dir);
+      if (show && !wasShown) { el.classList.remove('ws-off'); void el.offsetWidth; el.classList.add('ws-in'); w._wsT = setTimeout(() => el.classList.remove('ws-in'), 380); }
+      else if (!show && wasShown) { el.classList.add('ws-out'); w._wsT = setTimeout(() => { el.classList.remove('ws-out'); if (!this.onWs(w)) el.classList.add('ws-off'); }, 240); }
+      else el.classList.toggle('ws-off', !show);
+    });
     if (!opts.keepFocus) { const top = this.list().find(w => this.onWs(w) && !w.minimized); if (top) this.focus(top); else this.blurAll(); }
     this.retile(false);
     Bus.emit('wm'); Bus.emit('ws');
@@ -7122,6 +7219,7 @@ const Panel = {
       const date = fmtDT(d, { weekday: 'long', month: 'long', day: 'numeric' });
       setTxt(E('#tray-time'), Settings.get('clockSeconds') ? fmtDT(d, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: h12 }) : time);
       setTxt(E('#tray-date'), Settings.get('clockDate') ? fmtPanelDate(d) : '');
+      if (typeof Island !== 'undefined' && Island.on && Island.lastT !== time) { Island.lastT = time; if (!Island.note && !Island.open) Island.render(); }
       setTxt(E('#lock-time'), time);
       setTxt(E('#lock-date'), date);
       if (Settings.get('deskClock')) {
@@ -7771,13 +7869,16 @@ const Session = {
     if (Settings.get('lockPin') && !force) { this.askPin(); return; }
     this.state = 'desktop';
     $('#lock').classList.add('hidden');
+    { const r = document.documentElement; r.classList.add('login-anim'); clearTimeout(this._lgT); this._lgT = setTimeout(() => r.classList.remove('login-anim'), 1100); }
+    // Auto smooth animations: if the desktop runs under 45 fps once settled, remember this device as slow (lighter effects)
+    setTimeout(() => { try { if (!window.SJMotion2 || SJMotion2.get() !== 'auto' || SJMotion2.slowFps() || document.hidden) return; let n = 0; const t0 = performance.now(); const f = t => { n++; if (t - t0 < 2000) return requestAnimationFrame(f); if (!document.hidden && n / ((t - t0) / 1000) < 45) { localStorage.setItem('sjlocal.motion2.slow', '1'); SJMotion2.apply(); } }; requestAnimationFrame(f); } catch {} }, 4000);
     if (Social.me && PAGE_MODE === 'main') { Account.start(); Account.pull().then(r => { if (r === 'applied') Account.reloadIn(); }); }
     // one time: put Kushtube in the dock for people who set up before it was a default
     if (PAGE_MODE === 'main' && !Store.get('mig.pinTube')) { Store.set('mig.pinTube', 1); const pins = Settings.get('pinned') || []; if (!pins.includes('html-tube')) { const at = pins.indexOf('settings'); Settings.set('pinned', at >= 0 ? [...pins.slice(0, at), 'html-tube', ...pins.slice(at)] : pins.concat('html-tube')); } }
     const name = (Social.me && Social.me.display) || Settings.get('username') || 'User';
     if (PAGE_MODE !== 'main') { $('#lock').classList.add('hidden'); Desk.afterLogin(); return; }
     if (Settings.get('firstLogin')) {
-      Toast.show(`Welcome, ${name}!`, 'Open apps from the dock or Applications in the top panel. Right-click an app to add it to your desktop.', 'user', 5500);
+      Toast.show(`Welcome, ${name}!`, Island.on ? 'Open apps from the dock (or press Super). Notifications and music show up here in the middle of the top bar.' : 'Open apps from the dock or Applications in the top panel. Right-click an app to add it to your desktop.', 'user', 5500);
       Settings.set('firstLogin', false);
     } else {
       Toast.show(`Welcome back, ${name}!`, WM.wins.size ? 'Your session was restored.' : 'Have a productive session.', 'user');
@@ -10495,7 +10596,7 @@ async function multiShell(win) {
       const ws = pane.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${b}shell`);
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => { sendSize(); if (pane === activePane()) term.focus(); };
-      ws.onmessage = e => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+      ws.onmessage = SudoAsk.wrap(term, () => pane.ws);
       ws.onclose = e => {
         if (e.code === 1000) { closePane(pane); return; }   // the shell exited (exit / Ctrl+D): close this pane
         term.write('\r\n\x1b[2m[disconnected — press Enter to reconnect]\x1b[0m\r\n');
@@ -10617,6 +10718,41 @@ async function multiShell(win) {
   win.receive = a => { if (a && a.newTab) newTab(); };
   newTab();
 }
+/** sudo prompt in the Terminal (recreates github.com/BabuManian/claude-sudo-prompt): when something in this shell runs
+ *  `sudo -A`, the server sends a request over the shell's WebSocket and we show the prompt as an overlay on this very
+ *  terminal. Enter allows (the password goes straight back to sudo, nothing is kept); Esc or Ctrl+C refuses. */
+const SudoAsk = {
+  MARK: '\u0000sj-askpass:',
+  /** use as ws.onmessage: terminal output goes to the terminal, prompt requests open the overlay */
+  wrap(term, getWs) {
+    return e => {
+      if (typeof e.data === 'string' && e.data.startsWith(this.MARK)) { let m; try { m = JSON.parse(e.data.slice(this.MARK.length)); } catch { return; } this.show(term, getWs, m); return; }
+      term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+    };
+  },
+  show(term, getWs, m) {
+    const host = term.element && term.element.parentElement; if (!host) return;
+    if (m.cancel) { const o = host.querySelector(`.sjask[data-rid="${m.rid}"]`); if (o) o.remove(); term.focus(); return; }
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    const o = document.createElement('div'); o.className = 'sjask'; o.dataset.rid = m.rid;
+    o.innerHTML = `<div class="sjask-in"><div class="sjask-t">✦ ${esc(m.who || 'Claude')} wants to run sudo</div>
+      <div class="sjask-d">Command:</div><div class="sjask-c">${esc(m.cmd || 'unknown command')}</div>
+      <div class="sjask-h">Enter your password to allow, or press Esc / Ctrl+C to refuse.</div>
+      <label class="sjask-p">Password: <span class="sjask-dots"></span><span class="sjask-cur"></span><input type="password" autocomplete="off" spellcheck="false" aria-label="sudo password"></label></div>`;
+    host.appendChild(o);
+    const inp = o.querySelector('input'), dots = o.querySelector('.sjask-dots');
+    const answer = pw => { const ws = getWs(); try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ askpass: { rid: m.rid, pw: pw || '' } })); } catch {} inp.value = ''; o.classList.add('out'); setTimeout(() => o.remove(), 160); term.focus(); };
+    inp.addEventListener('input', () => { dots.textContent = '•'.repeat(inp.value.length); });
+    inp.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); answer(inp.value); }
+      else if (e.key === 'Escape' || (e.ctrlKey && (e.key === 'c' || e.key === 'C'))) { e.preventDefault(); answer(''); }
+    });
+    o.addEventListener('mousedown', e => { if (e.target !== inp) { e.preventDefault(); inp.focus(); } });
+    setTimeout(() => inp.focus(), 30);
+    if (typeof Sound !== 'undefined') try { Sound.ui('notify'); } catch {}
+  }
+};
 async function serverShell(win, opts = {}) {
   if (!opts.app) return multiShell(win);   // plain Terminal: tabs + split panes
   const app = opts.app;   // a Linux CLI app from the App Store: runs its command instead of a plain shell
@@ -10644,7 +10780,7 @@ async function serverShell(win, opts = {}) {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${b}shell${run}`);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => { sendSize(); term.focus(); };
-    ws.onmessage = e => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+    ws.onmessage = SudoAsk.wrap(term, () => ws);
     ws.onclose = e => {
       // The app finished and the user pressed Enter (or it was set not to wait): close its window.
       if (app && e.code === 4000) { if (WM.wins.has(win.id)) WM.close(win, true); return; }
@@ -11967,7 +12103,7 @@ Apps.register({
           row('Panel opacity', '', sel('panelAlpha', [[-1, 'Auto'], [100, 'Solid'], [90, '90%'], [75, '75%'], [50, '50%'], [30, '30%'], [0, 'Transparent']])))}
         <h3 class="cust-h">Panel items</h3>
         ${stack(
-          row('Search button', '', sw('pnSearch')), row('Tiling button', '', sw('pnTile')), row('Network', '', sw('pnWifi')),
+          row('Dynamic Island', 'Notifications, music and videos in the middle of the top bar, with workspace numbers instead of the Workspaces, Applications and tiling buttons.', sw('island')), row('Search button', '', sw('pnSearch')), row('Tiling button', '', sw('pnTile')), row('Network', '', sw('pnWifi')),
           row('Volume', '', sw('pnVol')), row('Battery', '', sw('pnBat')), row('Battery percentage', '', sw('pnBatPct')),
           row('Weather', 'Current temperature next to the status icons (pick your city in the Weather app).', sw('pnWeather')))}`,
       display: () => `<h2>Display & Sound</h2>
@@ -14279,7 +14415,7 @@ const CodeStudioIDE = {
       const connect = () => {
         t.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${b}shell`); t.ws.binaryType = 'arraybuffer';
         t.ws.onopen = () => { sendSize(); if (S.root) t.ws.send(enc.encode(`cd ${shq(S.root)} && clear\r`)); t.queue.splice(0).forEach(s => t.ws.send(enc.encode(s))); };
-        t.ws.onmessage = e => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+        t.ws.onmessage = SudoAsk.wrap(term, () => t.ws);
         t.ws.onclose = () => term.write('\r\n\x1b[2m[shell closed — press Enter to restart]\x1b[0m\r\n');
       };
       term.onData(d => { if (t.ws && t.ws.readyState === 1) t.ws.send(enc.encode(d)); else if (d === '\r') connect(); });
@@ -18034,6 +18170,119 @@ const WsOsd = {
     let el = $('#ws-osd'); if (!el) { el = h('<div id="ws-osd"></div>'); document.body.appendChild(el); }
     el.innerHTML = Array.from({ length: WM.wsCount() }, (_, i) => `<i class="${i + 1 === n ? 'on' : ''}"></i>`).join('') + `<b>Workspace ${n}</b>`;
     el.classList.add('show'); clearTimeout(this.t); this.t = setTimeout(() => el.classList.remove('show'), 900);
+  }
+};
+/** Dynamic Island: the middle of the top bar. Shows the time; grows to show each notification for a few seconds, and
+ *  what's playing (music or video in any SanjivramOS window) with play/pause/next. Cheap: one 2 s check while visible,
+ *  only transform/opacity/width transitions, and no blur in Lite mode. */
+/* Media that plays without being on the page (e.g. `new Audio()` in the Music Player) is caught when play() is called;
+   the window that was in front at that moment owns it. Same for apps in same-site iframes (hooked when first seen). */
+const IslandMedia = new Set();
+function islandHook(wnd) {
+  try {
+    if (!wnd || wnd.__isHook) return; wnd.__isHook = true;
+    const P = wnd.HTMLMediaElement.prototype, play = P.play;
+    P.play = function () { try { IslandMedia.add(this); if (!this.__isWin && typeof WM !== 'undefined') this.__isWin = WM.active || null; } catch {} return play.apply(this, arguments); };
+  } catch {}
+}
+islandHook(window);
+const Island = {
+  on: false, note: null, noteT: 0, media: null, open: false,
+  init() {
+    this.el = $('#island'); this.pill = $('.is-pill', this.el); this.c = $('.is-c', this.el); this.x = $('.is-x', this.el);
+    this.apply(); Bus.on('settings', ({ key }) => { if (['island', 'layout', 'deviceMode', 'customLayout'].includes(key) || /^c[A-Z]/.test(key || '')) this.apply(); });
+    this.pill.addEventListener('click', e => this.click(e));
+    this.pill.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(e); } });
+    document.addEventListener('pointerdown', e => { if (this.open && !this.el.contains(e.target)) this.collapse(); }, true);
+    setInterval(() => { if (this.on && !document.hidden) this.scan(); }, 2000);
+    setInterval(() => { if (this.on && !this.note && !this.open) this.render(); }, 15000);
+  },
+  apply() {
+    const want = Settings.get('island') !== false && deviceMode() === 'desktop';
+    this.on = want;
+    document.documentElement.toggleAttribute('data-island', want);
+    this.el.hidden = !want;
+    if (want) this.render();
+  },
+  time() { return ($('#tray-time') || {}).textContent || ''; },
+  /** a toast came in: show it here for a few seconds. Returns true if the island took it (no banner needed). */
+  notify(title, msg, icon, opts = {}) {
+    if (!this.on || this.el.offsetParent === null || opts.actions) return false;
+    this.note = { title, msg, icon, opts }; clearTimeout(this.noteT);
+    this.render(); this.noteT = setTimeout(() => { this.note = null; this.render(); }, 4200);
+    return true;
+  },
+  click(e) {
+    const b = e.target.closest('[data-is]');
+    if (b) { e.stopPropagation(); return this.act(b.dataset.is); }
+    if (this.note) { const o = this.note.opts; this.note = null; clearTimeout(this.noteT); this.render(); if (o && o.onClick) try { o.onClick(); } catch {} else $('#pn-clock').click(); return; }
+    if (this.media && !this.open) { this.open = true; return this.render(); }
+    if (this.open) return this.collapse();
+    $('#pn-clock').click();   // calendar & notifications
+  },
+  collapse() { this.open = false; this.render(); },
+  act(a) {
+    const m = this.media; if (!m) return;
+    try {
+      if (a === 'go' && m.win) { WM.focus(m.win); return this.collapse(); }
+      const api = m.api;
+      if (a === 'toggle') { if (api && api.toggle) api.toggle(); else if (m.el) m.el.paused ? m.el.play() : m.el.pause(); }
+      if (a === 'next') { if (api && api.next) api.next(); else if (m.el) m.el.currentTime = Math.min(m.el.duration || 1e9, m.el.currentTime + 10); }
+      if (a === 'prev') { if (api && api.prev) api.prev(); else if (m.el) m.el.currentTime = Math.max(0, m.el.currentTime - 10); }
+    } catch {}
+    setTimeout(() => this.scan(), 250);
+  },
+  /** find what's playing: media in the page itself or in any same-site window (games/apps in iframes) */
+  scan() {
+    let best = null;
+    const look = (doc, win, wnd, extra) => {
+      let els; try { els = [...doc.querySelectorAll('audio, video')]; } catch { return; }
+      if (extra) els = [...new Set([...els, ...extra])];
+      let ms = null; try { ms = wnd.navigator.mediaSession; } catch {}
+      for (const el of els) {
+        if (!(el.currentSrc || el.src) || el.ended) continue;
+        let hasMeta = false; try { hasMeta = !!(ms && ms.metadata); } catch {}
+        if (el.tagName !== 'VIDEO' && isFinite(el.duration) && el.duration < 20 && !hasMeta) continue;   // UI sounds, not music
+        const ow = win || (el.__isWin && WM.wins.has(el.__isWin.id) ? el.__isWin : null);
+        const playing = !el.paused;
+        if (!playing && !(this.media && this.media.el === el)) continue;   // keep showing a paused one we already show
+        let title = '', artist = '', art = '';
+        try { const md = ms && ms.metadata; if (md) { title = md.title; artist = md.artist; art = md.artwork && md.artwork[0] && md.artwork[0].src || ''; } } catch {}
+        if (!title) { try { title = (wnd.document.title || '').trim(); } catch {} }
+        const app = ow ? ow.app.name : 'SanjivramOS';
+        const c = { el, win: ow, app, icon: ow ? ow.app.icon : 'music', color: ow ? ow.app.color : '', title: title || app, artist: artist || (el.tagName === 'VIDEO' ? 'Video' : ''), art, playing, video: el.tagName === 'VIDEO', api: (() => { try { return wnd.__sjMedia || null; } catch { return null; } })() };
+        if (!best || (c.playing && !best.playing)) best = c;
+      }
+    };
+    for (const el of IslandMedia) if (el.ended || (el.paused && !(this.media && this.media.el === el)) || (el.__isWin && !WM.wins.has(el.__isWin.id) && !document.contains(el))) { if (el.paused || el.ended) IslandMedia.delete(el); }
+    const top = [...IslandMedia].filter(el => el.ownerDocument === document);
+    look(document, null, window, top);
+    for (const w of WM.wins.values()) for (const f of w.body.querySelectorAll('iframe')) { try { if (f.contentDocument) { islandHook(f.contentWindow); look(f.contentDocument, w, f.contentWindow, [...IslandMedia].filter(el => el.ownerDocument === f.contentDocument)); } } catch {} }
+    if (best && best.win) { /* page-level media belongs to the window that contains it */ }
+    else if (best && !best.win) { for (const w of WM.wins.values()) if (w.body.contains(best.el)) { best.win = w; best.app = w.app.name; best.icon = w.app.icon; best.color = w.app.color; if (best.title === 'SanjivramOS') best.title = w.app.name; } }
+    const key = m => m ? [m.el && m.el.currentSrc, m.title, m.artist, m.playing, m.art].join('|') : '';
+    if (key(best) !== key(this.media)) { this.media = best; if (!best) this.open = false; this.render(); }
+  },
+  render() {
+    if (!this.on) return;
+    const n = this.note, m = this.media, open = this.open && m && !n;
+    let cls = 'idle', html;
+    if (n) {
+      cls = 'note';
+      html = `<span class="is-ico">${svg(n.icon || 'bell')}</span><span class="is-t"><b>${esc(n.title)}</b>${n.msg ? `<small>${esc(n.msg)}</small>` : ''}</span>`;
+    } else if (open) {
+      cls = 'big';
+      html = `<div class="is-art">${m.art ? `<img src="${esc(m.art)}" alt="">` : tile(m.icon, m.color)}</div>
+        <div class="is-t"><b>${esc(m.title)}</b><small>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</small></div>
+        <div class="is-ctl"><button data-is="prev" title="${m.api ? 'Previous' : 'Back 10 s'}">${svg('back')}</button><button data-is="toggle" class="is-pp" title="${m.playing ? 'Pause' : 'Play'}">${m.playing ? '<i class="is-pause"></i>' : '<i class="is-play"></i>'}</button><button data-is="next" title="${m.api ? 'Next' : 'Forward 10 s'}">${svg('forward')}</button><button data-is="go" title="Open ${esc(m.app)}">${svg('max')}</button></div>`;
+    } else if (m) {
+      cls = 'media';
+      html = `<span class="is-mini">${m.art ? `<img src="${esc(m.art)}" alt="">` : tile(m.icon, m.color)}</span><span class="is-song">${esc(m.title)}</span><span class="is-time">${esc(this.time())}</span><span class="is-eq${m.playing ? ' on' : ''}"><i></i><i></i><i></i></span>`;
+    } else {
+      html = `<span class="is-time">${esc(this.time())}</span>${NotifHistory.length && Date.now() - NotifHistory[0].time < 3600e3 ? '<span class="is-dot"></span>' : ''}`;
+    }
+    this.pill.className = 'is-pill ' + cls;
+    this.c.innerHTML = html;
   }
 };
 const WsDots = {
@@ -21904,6 +22153,7 @@ addEventListener('message', e => {
     for (const w of WM.wins.values()) { const f = w.body && [...w.body.querySelectorAll('iframe')].find(fr => fr.contentWindow === e.source); if (f) { WM.fullscreen(w); break; } }
     return;
   }
+  if (m.type === 'trophy' || m.type === 'best') Achievements.soon();
   if (m.type === 'trophy') Toast.show(`${m.icon || '🏆'} Trophy unlocked`, `${m.title}: ${m.name}${m.desc ? ' — ' + m.desc : ''}`, 'gamepad', 5000);
   else if (m.type === 'best' && m.mode === 'main') Toast.show(`${m.title}`, `New best score: ${typeof m.value === 'number' ? (Math.round(m.value * 100) / 100).toLocaleString() : m.value}`, 'gamepad');
   WM.windowsOf('gamehub').forEach(w => w.body.dispatchEvent(new Event('sjg-update')));
@@ -22348,6 +22598,62 @@ Social.init();
    The lock screen signs in with your Messages account (password checked by the server). Everything SanjivramOS keeps in
    this browser (settings, layout, dock, desktop icons, notes, apps…, the localStorage "webos." keys) is saved to the account
    and loaded on any device you sign in on. "Use without an account" keeps the old local-only behaviour. */
+/** Achievements follow your account: Sakthula trophies, high scores and play stats (sj-gamekit 'sjg.data') and Deep Cut
+ *  XP/levels/stats are kept with your SanjivramOS account (game save "achievements") — the server also backs that up to
+ *  the owner's private GitHub repo. Copies are MERGED (trophies from both, best scores, highest XP), never overwritten. */
+const Achievements = {
+  GAME: 'achievements', KEYS: ['sjg.data', 'sj-deepcut-prog', 'sj-deepcut-stats', 'sj-deepcut-blitzBest'],
+  busy: false, t: 0,
+  init() {
+    Bus.on('social', d => { if (d && d.t === 'auth' && Social.me) this.sync(); });
+    setInterval(() => this.sync(), 3 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.sync(); });
+    if (Social.me) this.sync();
+  },
+  soon() { clearTimeout(this.t); this.t = setTimeout(() => this.sync(), 4000); },
+  read() { const o = {}; for (const k of this.KEYS) { try { const v = localStorage.getItem(k); if (v != null) o[k] = JSON.parse(v); } catch {} } return o; },
+  mergeKit(a = {}, b = {}) {
+    const out = { ...b, ...a, games: {} }, ga = a.games || {}, gb = b.games || {};
+    for (const id of new Set([...Object.keys(ga), ...Object.keys(gb)])) {
+      const x = ga[id] || {}, y = gb[id] || {}, g = { ...y, ...x, ach: {}, scores: {}, stats: {} };
+      for (const t of new Set([...Object.keys(x.ach || {}), ...Object.keys(y.ach || {})])) g.ach[t] = Math.min((x.ach || {})[t] || Infinity, (y.ach || {})[t] || Infinity);
+      for (const m of new Set([...Object.keys(x.scores || {}), ...Object.keys(y.scores || {})])) {
+        const la = (x.scores || {})[m] || [], lb = (y.scores || {})[m] || [], ref = la.length > 1 ? la : lb;
+        const asc = ref.length > 1 && ref[0].v < ref[ref.length - 1].v, seen = new Set();
+        g.scores[m] = [...la, ...lb].filter(e => { const k = e.v + ':' + e.t; if (seen.has(k)) return false; seen.add(k); return true; }).sort((p, q) => asc ? p.v - q.v : q.v - p.v).slice(0, 10);
+      }
+      for (const k of new Set([...Object.keys(x.stats || {}), ...Object.keys(y.stats || {})])) g.stats[k] = Math.max((x.stats || {})[k] || 0, (y.stats || {})[k] || 0);
+      g.plays = Math.max(x.plays || 0, y.plays || 0); g.time = Math.max(x.time || 0, y.time || 0); g.defs = x.defs || y.defs;
+      out.games[id] = g;
+    }
+    return out;
+  },
+  merge(a = {}, b = {}) {
+    const o = { ...b, ...a };
+    if (a['sjg.data'] || b['sjg.data']) o['sjg.data'] = this.mergeKit(a['sjg.data'], b['sjg.data']);
+    const pa = a['sj-deepcut-prog'], pb = b['sj-deepcut-prog'];
+    if (pa || pb) { const x = pa || {}, y = pb || {}, p = { xp: Math.max(x.xp || 0, y.xp || 0) };
+      const ma = x.m, mb = y.m; p.m = ma && mb && ma.date === mb.date ? { date: ma.date, list: ma.list.map(m => ({ ...m, done: m.done || !!(mb.list.find(n => n.id === m.id) || {}).done })) } : (ma && mb ? (ma.date > mb.date ? ma : mb) : ma || mb);
+      if (!p.m) delete p.m; o['sj-deepcut-prog'] = p; }
+    const sa = a['sj-deepcut-stats'], sb = b['sj-deepcut-stats'];
+    if (sa || sb) { const x = sa || {}, y = sb || {}, st = { ...y, ...x }; for (const k of Object.keys(st)) if (typeof st[k] === 'number') st[k] = Math.max(x[k] || 0, y[k] || 0);
+      const later = (x.lastDaily || '') >= (y.lastDaily || '') ? x : y; st.lastDaily = later.lastDaily || ''; st.streak = later.streak || 0; o['sj-deepcut-stats'] = st; }
+    if (a['sj-deepcut-blitzBest'] != null || b['sj-deepcut-blitzBest'] != null) o['sj-deepcut-blitzBest'] = Math.max(+a['sj-deepcut-blitzBest'] || 0, +b['sj-deepcut-blitzBest'] || 0);
+    return o;
+  },
+  async sync() {
+    if (!Social.me || this.busy || PAGE_MODE !== 'main') return;
+    this.busy = true;
+    try {
+      const base = SanjServer.base || location.href, local = this.read();
+      const r = await fetch(new URL('social/api/gamesave?g=' + this.GAME, base), { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) return;
+      const remote = (await r.json()).data || {}, merged = this.merge(local, remote), mj = JSON.stringify(merged);
+      for (const k of this.KEYS) if (merged[k] !== undefined && JSON.stringify(merged[k]) !== JSON.stringify(local[k])) { try { localStorage.setItem(k, JSON.stringify(merged[k])); } catch {} }
+      if (mj !== JSON.stringify(remote) && Object.keys(merged).length) await fetch(new URL('social/api/gamesave', base), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: this.GAME, data: merged }) });
+    } catch {} finally { this.busy = false; }
+  }
+};
 /** "Forgot password?": ask → the owner approves it in Messages → you pick a new password on this device.
     The secret token for the request stays on this device (localStorage), so only you can finish it. */
 const PwReset = {
@@ -23588,6 +23894,8 @@ const OsdHint = {
   Widgets.init();
   Effects.init();
   WsDots.init();
+  Island.init();
+  Achievements.init();
   SnapLayouts.init();
   EmojiPicker.init();
   DesktopPet.init();

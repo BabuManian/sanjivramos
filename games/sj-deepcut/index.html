@@ -64,6 +64,28 @@ select.field{padding:9px 10px;font-size:15px}
 @keyframes pulse{50%{opacity:.4}}
 .q{font-size:24px;font-weight:750;margin:4px 0 14px;line-height:1.25}
 .qn{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--acc)}
+.prog{padding:14px 16px;display:block!important;text-align:left}
+.lvl{display:flex;align-items:center;gap:12px}.lvl-e{font-size:30px;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:rgba(45,212,191,.12);flex:none}
+.lvl-m{flex:1;min-width:0}.lvl-t{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:14px}.lvl-t span{margin-left:auto;font-size:12px;color:var(--dim)}
+.xpbar{height:8px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}.xpbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--acc),var(--acc2));transform-origin:left;animation:xpGrow .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes xpGrow{from{transform:scaleX(0)}}
+.mis{display:flex;flex-direction:column;gap:6px;margin-top:12px}.mis>div{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim)}.mis i{width:18px;height:18px;border-radius:6px;border:1.5px solid rgba(255,255,255,.25);display:grid;place-items:center;font-style:normal;font-size:12px;flex:none}
+.mis b{margin-left:auto;color:var(--gold);font-size:12px}.mis .done{color:var(--ink)}.mis .done i{background:var(--acc);border-color:var(--acc);color:#022}.mis .done span{text-decoration:line-through;opacity:.7}
+.combo{margin-top:8px;display:inline-block;padding:4px 12px;border-radius:999px;background:linear-gradient(90deg,#f97316,#ef4444);color:#fff;font-weight:800;font-size:13px;animation:comboPop .5s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes comboPop{from{opacity:0;transform:scale(.6)}}
+.xpgain{margin:10px 0 8px;font-weight:800;color:var(--gold);font-size:18px;animation:comboPop .5s cubic-bezier(.3,1.6,.5,1) .2s both}
+.ptoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;background:rgba(6,20,34,.96);border:1px solid rgba(45,212,191,.4);border-radius:14px;padding:10px 16px;display:flex;flex-direction:column;align-items:center;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:ptIn .35s cubic-bezier(.3,1.4,.5,1) both}
+.ptoast span{color:var(--gold);font-size:12px;font-weight:700}.ptoast.out{opacity:0;transform:translateX(-50%) translateY(10px);transition:.35s}
+@keyframes ptIn{from{opacity:0;transform:translateX(-50%) translateY(16px) scale(.95)}}
+.lvup{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(0,8,16,.55);animation:fadeIn .25s both;cursor:pointer;overflow:hidden}.lvup.out{opacity:0;transition:opacity .4s}
+@keyframes fadeIn{from{opacity:0}}
+.lvup-c{text-align:center;animation:lvPop .6s cubic-bezier(.3,1.5,.5,1) both}.lvup-e{font-size:76px;line-height:1}.lvup-t{font-size:40px;font-weight:900;background:linear-gradient(90deg,var(--acc),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}.lvup-s{color:var(--ink);font-size:16px}
+@keyframes lvPop{from{opacity:0;transform:scale(.4) rotate(-8deg)}}
+.lvup>i{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;border:2px solid rgba(160,230,255,.8);background:rgba(160,230,255,.15);animation:burst .9s ease-out var(--d) both;transform:rotate(var(--a)) translateY(0)}
+@keyframes burst{to{transform:rotate(var(--a)) translateY(-190px) scale(.4);opacity:0}}
+.blitz .btime{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin:8px 0 4px}.blitz .btime i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));transform-origin:left;transition:transform .1s linear}.blitz .btime i.low{background:linear-gradient(90deg,#f97316,#ef4444)}
+.bscore{color:var(--gold);font-size:18px}
+html.still .lvup>i{display:none}
 .cheats{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:#fde68a}.cheats span{background:rgba(253,230,138,.12);padding:4px 9px;border-radius:999px}
 .cbtn{border:none;background:#fde68a;color:#1a1300;font:700 13px inherit;padding:5px 11px;border-radius:999px;cursor:pointer}.cbtn:disabled{opacity:.5}
 .peekout{margin-top:8px;padding:9px 12px;border-radius:12px;background:rgba(253,230,138,.1);border:1px dashed rgba(253,230,138,.5);font-size:13px;line-height:1.5}
@@ -234,6 +256,50 @@ const CREATURES = [[0, '🐠', 'Reef darter'], [400, '🐢', 'Old shell'], [900,
 /* ---------- scoring: p = how many people out of 100 would say it ---------- */
 const ptsOf = p => Math.max(5, Math.min(99, Math.round(100 * (1 - Math.log(1 + p) / Math.log(41)))));
 const labelOf = p => p >= 20 ? 'Common' : p >= 8 ? 'Solid' : p >= 2 ? 'Rare' : p >= 0.5 ? 'Very rare' : 'Deep cut';
+/* ---------- progress: XP, levels, diver ranks, daily missions ---------- */
+const RANKS = [[1, '🤿', 'Snorkeler'], [3, '🐠', 'Reef Explorer'], [5, '⚓', 'Wreck Diver'], [8, '🔦', 'Cave Diver'], [12, '🦑', 'Trench Diver'], [16, '🐙', 'Abyss Diver'], [20, '🐋', 'Leviathan'], [30, '🔱', 'Poseidon']];
+const MISSIONS = {
+  dive: ['Finish any dive', 30], daily: ['Do today’s daily dive', 40], pearl: ['Find a pearl 🦪', 60], combo4: ['Get a 🔥4 combo', 50],
+  blitz: ['Score 300+ in ⚡ Blitz', 50], deep2k: ['Reach 2,000 m in one dive', 60], together: ['Play a Dive together game', 40], rare: ['Give an answer under 2% of people say', 50], kelp: ['Win a game of Hot Kelp', 40],
+};
+const Prog = {
+  get() { return LS.get('prog', { xp: 0 }); },
+  level(xp) { return Math.floor(Math.sqrt(xp / 60)) + 1; },
+  xpAt(l) { return 60 * (l - 1) * (l - 1); },
+  rank(l) { let r = RANKS[0]; for (const x of RANKS) if (l >= x[0]) r = x; return r; },
+  missions() {
+    const p = this.get(), d = today();
+    if (!p.m || p.m.date !== d) {   // three missions a day, the same for everyone on that day
+      const ids = Object.keys(MISSIONS), r = rngFrom('missions' + d), pick = shuffle(ids, r).slice(0, 3);
+      p.m = { date: d, list: pick.map(id => ({ id, done: false })) }; LS.set('prog', p);
+    }
+    return p.m.list;
+  },
+  /** something happened: tick off missions it completes; returns XP earned from missions */
+  event(id) {
+    const p = this.get(); this.missions(); const q = this.get(), m = q.m.list.find(x => x.id === id && !x.done);
+    if (!m) return 0; m.done = true; LS.set('prog', q); this.toast(`✅ Mission done: ${MISSIONS[id][0]}`, `+${MISSIONS[id][1]} XP`); return this.add(MISSIONS[id][1]).gained;
+  },
+  add(xp) {
+    xp = Math.max(0, Math.round(xp)); const p = this.get(), before = this.level(p.xp);
+    p.xp += xp; LS.set('prog', p); const after = this.level(p.xp);
+    if (after > before) { const [, e, n] = this.rank(after); setTimeout(() => this.levelUp(after, e, n), 400); }
+    return { gained: xp, level: after };
+  },
+  bar() {
+    const p = this.get(), l = this.level(p.xp), [, e, n] = this.rank(l), a = this.xpAt(l), b = this.xpAt(l + 1), f = Math.min(100, (p.xp - a) / (b - a) * 100);
+    return `<div class="lvl"><div class="lvl-e">${e}</div><div class="lvl-m"><div class="lvl-t"><b>Level ${l}</b> · ${esc(n)}<span>${(p.xp - a).toLocaleString()} / ${(b - a).toLocaleString()} XP</span></div><div class="xpbar"><i style="width:${f}%"></i></div></div></div>`;
+  },
+  toast(t, sub) { const d = document.createElement('div'); d.className = 'ptoast'; d.innerHTML = `<b>${esc(t)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`; document.body.appendChild(d); setTimeout(() => d.classList.add('out'), 2600); setTimeout(() => d.remove(), 3000); },
+  levelUp(l, e, n) {
+    document.querySelectorAll('.lvup').forEach(x => x.remove());
+    const d = document.createElement('div'); d.className = 'lvup';
+    const lite = document.documentElement.classList.contains('lite') || document.documentElement.classList.contains('still');
+    d.innerHTML = `<div class="lvup-c"><div class="lvup-e">${e}</div><div class="lvup-t">Level ${l}!</div><div class="lvup-s">You’re a <b>${esc(n)}</b> now</div></div>${lite ? '' : Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * 25.7}deg;--d:${(i % 3) * .06}s"></i>`).join('')}`;
+    document.body.appendChild(d); kit && kit.sfx && kit.sfx('win');
+    d.onclick = () => d.remove(); setTimeout(() => d.classList.add('out'), 2600); setTimeout(() => d.remove(), 3100);
+  }
+};
 const EMO = pk => pk.pearl ? '🦪' : !pk.pts ? (pk.timeout ? '⬛' : '🟥') : pk.pts >= 85 ? '🟪' : pk.pts >= 60 ? '🟦' : pk.pts >= 30 ? '🟩' : '⬜';
 function pearlOf(cat) { if (cat.pearl) { const x = matchRaw(cat, cat.pearl); if (x) return x.x; } const asc = cat.answers.slice().sort((a, b) => a.p - b.p); return asc.find(x => x.p >= 0.5) || asc[0]; }
 
@@ -553,7 +619,9 @@ function home(msg) {
     <h1>${done ? fmtM(done.score * 10) : 'How deep can you go?'}</h1>
     <p class="sub">${done ? `${esc(zoneOf(done.score * 10))} · ${done.grid}${done.pct != null ? ` · deeper than ${done.pct}% of divers` : ''}` : `${PER} prompts, ${TIME} seconds each, one answer. Every point takes you 10 m deeper — the rarer your answer, the deeper you go.`}</p>
     <button class="btn big" id="bDaily">${done ? 'See today’s dive' : '🤿 Dive'}</button>${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div>
+  <div class="card prog">${Prog.bar()}<div class="mis">${Prog.missions().map(m => `<div class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(MISSIONS[m.id][0])}</span><b>+${MISSIONS[m.id][1]} XP</b></div>`).join('')}</div></div>
   <div class="modes">
+    <button class="mode" id="bBlitz"><i>⚡</i><b>Blitz</b><span>60 seconds, as many prompts as you can. Wrong answers cost 3 s. Best ${LS.get('blitzBest', 0).toLocaleString()} pts</span></button>
     <button class="mode" id="bUnl"><i>♾️</i><b>Unlimited</b><span>Keep diving until your ${LS.get('unlLives', 5)} lives run out. Best ${fmtM(st.unlBest * 10)}</span></button>
     <button class="mode" id="bPacks"><i>🗺️</i><b>Themed dives</b><span>Movies, sport, words… or any theme you type</span></button>
     <button class="mode" id="bKelp"><i>🌿</i><b>Hot Kelp</b><span>Party game: answer and pass it before it pops</span></button>
@@ -562,6 +630,7 @@ function home(msg) {
   </div>
   <div class="card" style="margin-top:12px"><div class="stats"><div><b>${st.dives}</b><span>Dives</span></div><div><b>${fmtM(st.best * 10)}</b><span>Deepest</span></div><div><b>${st.pearls}</b><span>Pearls</span></div><div><b>${st.streak}</b><span>Streak</span></div></div></div>`);
   $('#bDaily').onclick = () => done ? review(done) : daily();
+  $('#bBlitz').onclick = blitz;
   $('#bUnl').onclick = unlimited; $('#bPacks').onclick = packs; $('#bKelp').onclick = kelpMenu; $('#bArch').onclick = archive; $('#bTog').onclick = togetherMenu;
 }
 function loading(text, sub = 'Charting every answer takes ~20–60 seconds.') { view(`<div class="card"><div class="load"><div class="spin"></div><div>${esc(text)}</div><div class="sub" style="margin:0">${esc(sub)}</div><button class="btn sec" id="bCancel">Cancel</button></div></div>`); let gone = false; $('#bCancel').onclick = () => { gone = true; home(); }; return () => gone; }
@@ -615,6 +684,8 @@ function ask() {
     if (s.pts && CHEATS.has('x2')) { s.pts *= 2; s.label = (s.label || '') + ' ✖️2'; }
     const pk = { by: judged || (m && m.byJudge) ? AI.lastBy : '', byJudge: !!(m && m.byJudge), guess, a: hit ? hit.a : null, p: hit ? hit.p : null, pts: s.pts, pearl: !!s.pearl, clever: !!s.clever, label: s.label, judged, timeout: !!timeout, fuzzy: !!(m && m.fuzzy), via: m && m.via, why, q: cat.q };
     G.picks.push(pk); G.score += pk.pts;
+    G.combo = pk.pts ? (G.combo || 0) + 1 : 0; G.maxCombo = Math.max(G.maxCombo || 0, G.combo); pk.combo = G.combo;
+    if (pk.pts && pk.p != null && pk.p < 2) G.rare = true;
     if (!pk.pts) G.strikes++;
     if (pk.pearl) unlock('pearl'); if (judged) unlock('judge');
     kit && kit.sfx && kit.sfx(pk.pts ? 'win' : 'lose');
@@ -689,7 +760,7 @@ function reveal(cat, pk) {
     <div class="verdict ${pk.pearl ? 'pearl' : pk.pts >= 85 ? 'deep' : pk.pts ? '' : 'bad'}"><div class="big" id="vbig">${pk.pts ? '+0 m' : pk.timeout ? '⏱' : '✗'}</div>
       <div class="lab">${pk.a ? `${esc(pk.a)} — ${esc(pk.label)}${pk.judged ? ' (the judge accepted it)' : ''}` : pk.timeout ? 'Out of time' : `“${esc(pk.guess)}” isn’t on the chart${pk.why ? ' — ' + esc(pk.why) : ''}`}</div>
       ${pk.judged || pk.byJudge || (!pk.a && pk.why) ? `<div class="lab2">Judged by ${esc(pk.by || G.whyBy || 'AI')}</div>` : ''}${pk.clever ? '<div class="lab2">Lots of people think that one’s obscure — it isn’t.</div>' : ''}
-      <div class="lab2">Now at ${fmtM(depthM())} · ${esc(zoneOf(depthM()))}</div></div>
+      <div class="lab2">Now at ${fmtM(depthM())} · ${esc(zoneOf(depthM()))}</div>${pk.combo >= 2 ? `<div class="combo">🔥 ${pk.combo} in a row${pk.combo >= 3 ? ` · +${(pk.combo - 2) * 5} XP` : ''}</div>` : ''}</div>
     ${ch.html}
     ${board(cat, pk.a, counts)}
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="bNext">${last ? 'Surface — see results' : 'Dive deeper ↓'}</button></div></div></div>`);
@@ -719,7 +790,12 @@ async function results() {
   if (G.mode !== 'unl' && G.picks.every(p => p.pts)) unlock('clean');
   if (m >= 3000) unlock('d3000'); if (m >= 5000) unlock('d5000'); if (m >= 6000) unlock('d6000'); if (G.mode === 'unl' && G.picks.length >= 20) unlock('unl20');
   const title = G.mode === 'daily' ? `Deep Cut · ${G.date}` : G.mode === 'unl' ? 'Deep Cut · Unlimited' : `Deep Cut · ${G.round.title}`;
-  G.res = { title, m, grid, pct, newCreature, cats: G.mode === 'unl' ? G.seen : G.round.cats };
+  // XP: a fifth of your points, plus combo bonuses, plus missions
+  const comboXp = G.picks.reduce((a, p) => a + (p.combo >= 3 ? (p.combo - 2) * 5 : 0), 0);
+  let xp = Prog.add(sc / 5 + comboXp).gained;
+  xp += Prog.event('dive'); if (G.mode === 'daily') xp += Prog.event('daily'); if (G.picks.some(p => p.pearl)) xp += Prog.event('pearl');
+  if ((G.maxCombo || 0) >= 4) xp += Prog.event('combo4'); if (m >= 2000) xp += Prog.event('deep2k'); if (G.rare) xp += Prog.event('rare');
+  G.res = { title, m, grid, pct, newCreature, cats: G.mode === 'unl' ? G.seen : G.round.cats, xp };
   G.done = true; showResults();
 }
 function showResults() {
@@ -727,7 +803,7 @@ function showResults() {
   const share = `${title}\n🤿 ${fmtM(m)} — ${zoneOf(m)}\n${grid}${pct != null ? `\nDeeper than ${pct}% of divers` : ''}`;
   sea(m);
   view(`<div class="card" style="text-align:center"><div class="qn">${esc(title)}</div><div class="depth" style="margin-top:12px">${fmtM(m)}</div><div class="sub" style="margin-top:6px">${esc(zoneOf(m))}${pct != null ? ` · deeper than <b>${pct}%</b> of today’s divers` : ''}</div>
-    <div class="grid">${grid}</div>
+    <div class="grid">${grid}</div>${G.res.xp ? `<div class="xpgain">+${G.res.xp} XP${(G.maxCombo || 0) >= 3 ? ` · best combo 🔥${G.maxCombo}` : ''}</div>${Prog.bar()}` : ''}
     ${newCreature.length ? `<div class="sub">New sighting: ${newCreature.map(c => `${c[1]} ${esc(c[2])}`).join(', ')}</div>` : ''}
     <div class="list" style="text-align:left;margin:12px 0">${G.picks.map((p, k) => `<button data-k="${k}"><span>${esc(p.q)}<br><small>${EMO(p)} ${p.a ? esc(p.a) + ' · ' + esc(p.label) : p.timeout ? 'Out of time' : '✗ ' + esc(p.guess)}</small></span><b>${p.pts ? '+' + p.pts * 10 + 'm' : '0'}</b></button>`).join('')}</div>
     <div class="row" style="justify-content:center"><button class="btn sec" id="bShare">📋 Copy result</button>${G.mode === 'unl' ? '<button class="btn sec" id="bAgain">♾️ Again</button>' : ''}<button class="btn" id="bHome">Surface</button></div></div>`);
@@ -749,6 +825,48 @@ function review(d) {
 
 /* ---------- Unlimited: keep diving until 3 misses ---------- */
 const UNL_THEMES = ['geography', 'animals', 'food and drink', 'films', 'music', 'sport', 'science', 'history', 'words and language', 'TV shows', 'video games', 'the human body', 'space', 'mythology', 'art', 'cars', 'plants'];
+/* ---------- ⚡ Blitz: 60 seconds, built-in prompts back to back, instant matching (no AI wait), wrong = -3 s ---------- */
+function blitz() {
+  const me = G = { mode: 'blitz', score: 0, n: 0, picks: [], end: performance.now() + 60000, deck: shuffle(PACK).map(copy), k: 0, combo: 0, maxCombo: 0 };
+  sea(0);
+  const next = () => {
+    if (G !== me) return;
+    const cat = me.deck[me.k++ % me.deck.length];
+    view(`<div class="card blitz"><div class="row"><span class="qn grow">⚡ Blitz · ${me.n} answered</span><b class="bscore" id="bsc">${me.score.toLocaleString()} pts</b></div>
+      <div class="btime"><i id="btb"></i></div>
+      <div class="q">${esc(cat.q)}</div>
+      <form class="row" id="fA"><input class="field grow" id="ans" maxlength="60" placeholder="Quick — any answer…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="bGo">Go</button><button class="btn sec" type="button" id="bSkip" title="Skip (−3 s)">Skip</button></form>
+      <div class="hint" id="bmsg">${me.combo >= 2 ? `🔥 ${me.combo} in a row` : 'Rarer answers score more. Wrong or skip = −3 s.'}</div></div>`);
+    const inp = $('#ans'); inp.focus();
+    const bar = $('#btb');
+    const tick = () => { if (G !== me) return stopTimer(); const left = Math.max(0, me.end - performance.now()); bar.style.transform = `scaleX(${left / 60000})`; bar.classList.toggle('low', left < 10000); if (left <= 0) { stopTimer(); blitzEnd(me); } };
+    timerT = setInterval(tick, 100); tick();
+    const miss = (txt) => { me.end -= 3000; me.combo = 0; me.picks.push({ q: cat.q, guess: txt, a: null, pts: 0 }); inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake'); kit && kit.sfx && kit.sfx('lose'); };
+    $('#fA').onsubmit = e => {
+      e.preventDefault(); const g = inp.value.trim(); if (!g) return;
+      const m = matchRaw(cat, g), hit = m && m.x;
+      if (!hit) { miss(g); $('#bmsg').textContent = `✗ “${g}” — not on the chart (−3 s)`; inp.value = ''; return; }
+      const s = score(cat, hit); let pts = s.pts; if (pts && CHEATS.has('x2')) pts *= 2;
+      me.combo++; me.maxCombo = Math.max(me.maxCombo, me.combo); me.score += pts; me.n++; me.picks.push({ q: cat.q, guess: g, a: hit.a, pts, pearl: !!s.pearl });
+      kit && kit.sfx && kit.sfx('win'); const sc = $('#bsc'); if (sc) { sc.textContent = me.score.toLocaleString() + ' pts'; }
+      next();
+    };
+    $('#bSkip').onclick = () => { miss(''); next(); };
+  };
+  next();
+}
+function blitzEnd(me) {
+  if (me.over) return; me.over = true; me.done = true;
+  const best = LS.get('blitzBest', 0), isBest = me.score > best; if (isBest) LS.set('blitzBest', me.score);
+  let xp = Prog.add(me.score / 5).gained; if (me.score >= 300) xp += Prog.event('blitz'); if (me.picks.some(p => p.pearl)) xp += Prog.event('pearl');
+  kit && kit.score(me.score, 'blitz');
+  view(`<div class="card" style="text-align:center"><div class="qn">⚡ Blitz</div><div class="depth" style="margin-top:12px">${me.score.toLocaleString()} pts</div>
+    <div class="sub" style="margin-top:6px">${me.n} right${me.maxCombo >= 3 ? ` · best combo 🔥${me.maxCombo}` : ''}${isBest ? ' · <b>new best!</b>' : ` · best ${best.toLocaleString()}`}</div>
+    <div class="xpgain">+${xp} XP</div>${Prog.bar()}
+    <div class="list" style="text-align:left;margin:12px 0">${me.picks.map(p => `<div class="it"><span>${esc(p.q)}<br><small>${p.a ? (p.pearl ? '🦪 ' : '✓ ') + esc(p.a) : p.guess ? '✗ ' + esc(p.guess) : '⏭ skipped'}</small></span><b>${p.pts ? '+' + p.pts : ''}</b></div>`).join('') || '<div class="sub">No answers this time.</div>'}</div>
+    <div class="row" style="justify-content:center"><button class="btn sec" id="bAgain">⚡ Again</button><button class="btn" id="bHome">Surface</button></div></div>`);
+  $('#bAgain').onclick = blitz; $('#bHome').onclick = () => home();
+}
 function unlimited() {
   G = null; sea(0);
   const cur = LS.get('unlLives', 5);
@@ -994,6 +1112,7 @@ function endTogether(st, isHost, onAgain) {
   const rank = st.players.slice().sort((a, b) => b.total - a.total), meId = G && G.meId;
   if (rank[0] && (rank[0].id === meId || G.P && G.P.local)) { if (rank[0].id === meId) { unlock('together'); LS.set('togetherWins', LS.get('togetherWins', 0) + 1); } }
   G.done = true;
+  if (!G.xpDone) { G.xpDone = true; const mine = st.players.find(p => p.id === meId); if (mine && !(G.P && G.P.local)) Prog.add(mine.total / 5 + (rank[0] && rank[0].id === meId ? 40 : 0)); Prog.event('together'); }
   view(`<div class="card" style="text-align:center"><div class="qn">${esc(st.title)}</div><div class="pop">🏆</div><h2>${esc(rank[0] ? rank[0].name : '')} dove deepest!</h2>
     <div class="list" style="text-align:left;margin:14px 0">${rank.map((p, k) => `<div class="it" style="border-left:4px solid ${p.col}"><span>${['🥇', '🥈', '🥉'][k] || (k + 1) + '.'} <b style="color:${p.col}">${esc(p.name)}</b></span><b>${fmtM(p.total * 10)}</b></div>`).join('')}</div>
     <div class="row" style="justify-content:center">${isHost ? '<button class="btn" id="tAgain">Dive again</button>' : '<span class="sub">The host can start another dive.</span>'}<button class="btn sec" id="tQuit">Leave</button></div></div>`);
@@ -1125,7 +1244,7 @@ function kelpLocal(names, deck) {
   t = setInterval(() => { if (G !== me) return clearInterval(t); core.tick(); if (core.S.over) clearInterval(t); }, 100);
   draw();
 }
-function kelpWon() { LS.set('kelpWins', LS.get('kelpWins', 0) + 1); unlock('kelp'); }
+function kelpWon() { LS.set('kelpWins', LS.get('kelpWins', 0) + 1); unlock('kelp'); Prog.add(30); Prog.event('kelp'); }
 async function kelpOnline(theme) {
   if (!window.SJNet) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../sj-gamekit/net.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }).catch(() => {});
   if (!window.SJNet) return kelpMenu('Online play needs SanjivramOS.');
@@ -1189,7 +1308,7 @@ function help() {
   $('#bDone').onclick = () => home();
 }
 $('#bSet').onclick = settings; $('#bHelp').onclick = help; $('#bMe').onclick = me; $('#logo').onclick = () => { if (!G || G.done || /kelp|review/.test(G.mode || '')) home(); };
-window.__deepcut = { setAiRound(f) { aiRound = f; }, CHEATS, slimCat, suggest, sound, dlev, unlimitedGo, partyGame, chartMulti, togetherMenu, match, matchRaw, norm, clean, packRound, PACK, score, pearlOf, ptsOf, kelpCore, get G() { return G; }, home, start, AI, api, unlimited, daily };
+window.__deepcut = { setAiRound(f) { aiRound = f; }, Prog, blitz, blitzEnd, CHEATS, slimCat, suggest, sound, dlev, unlimitedGo, partyGame, chartMulti, togetherMenu, match, matchRaw, norm, clean, packRound, PACK, score, pearlOf, ptsOf, kelpCore, get G() { return G; }, home, start, AI, api, unlimited, daily };
 home();
 })();
 </script>
