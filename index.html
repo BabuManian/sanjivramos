@@ -418,6 +418,13 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 .su-form { max-width: 380px; margin: 0 auto; }
 .su-msg { min-height: 20px; text-align: center; color: #f87171; font-size: 13px; margin-top: 6px; }
 .su-link { border: none; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 4px 0; }
+.dcc-list { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; }
+.dcc-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); flex-wrap: wrap; }
+.dcc-who { flex: 1; min-width: 120px; display: flex; flex-direction: column; }
+.dcc-who small { opacity: .6; }
+.dcc-kinds { display: flex; gap: 6px; flex-wrap: wrap; }
+.dcc-k { border: none; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); padding: 6px 10px; border-radius: 999px; cursor: pointer; font: 600 12px var(--font); opacity: .7; }
+.dcc-k.on { background: var(--accent); color: #fff; opacity: 1; }
 .stm { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 .stm-seg { display: flex; gap: 6px; align-self: center; background: color-mix(in srgb, var(--fg) 7%, transparent); padding: 4px; border-radius: 999px; }
 .stm-seg button { border: none; background: none; color: var(--fg); padding: 7px 16px; border-radius: 999px; cursor: pointer; font: 600 13px var(--font); }
@@ -22547,8 +22554,36 @@ const Account = {
       $('.acct-load', box).onclick = async () => { this.setMeta({}); const r = await this.pull(); if (r === 'applied') this.reloadIn(); else Toast.show('Nothing newer on your account', '', 'user'); };
       $('.acct-auto', box).onchange = e => { Settings.set('acctSync', e.target.checked); draw(); };
       $('.acct-out', box).onclick = () => this.signOut();
+      if (me.role === 'owner') this.cheatsCard(box);
     };
     draw();
+  },
+  /** Owner only: tick which Deep Cut cheats each person gets (saved on the server, works on every device they play on). */
+  async cheatsCard(box) {
+    const card = document.createElement('div'); card.className = 'dc-cheats';
+    card.innerHTML = `<h3 class="cust-h">Deep Cut cheats</h3><div class="set-card"><div class="set-desc">Give people cheats in Deep Cut. They show up next time that person opens Deep Cut.</div><input class="input dcc-q" placeholder="Search people" spellcheck="false" style="margin:10px 0 6px"><div class="dcc-list"><div class="set-desc">Loading…</div></div></div>`;
+    box.appendChild(card);
+    const KINDS = [['peek', '👀 Peek', 'See the rarest answers'], ['time', '⏱️ +20 s', 'Extra time (solo)'], ['x2', '✖️2 Points', 'Double points']];
+    let users = [];
+    try { const r = await fetch('deepcut/api/cheats/all', { credentials: 'same-origin', cache: 'no-store' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Needs a server restart (sanjivramos restart).' : 'Couldn’t load')); users = j.users || []; }
+    catch (e) { $('.dcc-list', card).innerHTML = `<div class="set-desc">${esc(e.message)}</div>`; return; }
+    const list = $('.dcc-list', card);
+    const render = () => {
+      const q = $('.dcc-q', card).value.trim().toLowerCase();
+      const shown = users.filter(u => !q || u.username.toLowerCase().includes(q) || (u.display || '').toLowerCase().includes(q)).sort((a, b) => (b.cheats.length - a.cheats.length) || a.display.localeCompare(b.display));
+      list.innerHTML = shown.length ? shown.map(u => `<div class="dcc-row" data-id="${u.id}"><div class="dcc-who"><b>${esc(u.display || u.username)}</b><small>@${esc(u.username)}</small></div><div class="dcc-kinds">${KINDS.map(([k, l, d]) => `<button class="dcc-k${u.cheats.includes(k) ? ' on' : ''}" data-k="${k}" title="${d}">${l}</button>`).join('')}</div></div>`).join('') : '<div class="set-desc">No one found.</div>';
+    };
+    $('.dcc-q', card).oninput = render;
+    list.onclick = async e => {
+      const b = e.target.closest('.dcc-k'); if (!b) return;
+      const u = users.find(x => x.id === +b.closest('.dcc-row').dataset.id); if (!u) return;
+      const k = b.dataset.k, next = u.cheats.includes(k) ? u.cheats.filter(x => x !== k) : [...u.cheats, k];
+      b.disabled = true;
+      try { const r = await fetch('deepcut/api/cheats/set', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: u.id, cheats: next }) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Couldn’t save'); u.cheats = j.cheats; }
+      catch (err) { Toast.show('Couldn’t change cheats', err.message, 'info'); }
+      const keep = list.scrollTop; render(); list.scrollTop = keep;
+    };
+    render();
   },
 };
 Bus.on('social', d => { if (d && d.t === 'auth' && Social.me && Session.state === 'desktop') Account.start(); if (Session.state === 'lock') Account.prepareLock(); });

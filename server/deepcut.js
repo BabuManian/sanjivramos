@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { claudeText } from './claude.js';
-import { userFromReq } from './social.js';
+import { userFromReq, socialDb } from './social.js';
 import { anyProviderText } from './ai.js';
 
 let DIR = '';
@@ -106,8 +106,37 @@ const who = req => { const u = userFromReq(req); if (u) return 'u' + u.id; const
 const send = (res, code, o) => { if (res.headersSent) return; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
 const body = req => new Promise((ok, bad) => { let s = ''; req.on('data', c => { s += c; if (s.length > 50000) { bad(new Error('Too big')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch { bad(new Error('Bad JSON')); } }); });
 
+/* Cheats the owner gives to people (SanjivramOS Settings → Account → Deep Cut cheats). Kept in .deepcut/cheats.json
+   as { "<user id>": ["peek", "time", "x2"] }.
+   GET  /deepcut/api/cheats             → { cheats: [...] } for whoever is signed in to Messages
+   GET  /deepcut/api/cheats/all         → { users: [{ id, username, display, cheats }] }   (owner only)
+   POST /deepcut/api/cheats/set {id, cheats} → { ok }                                       (owner only) */
+export const CHEAT_KINDS = ['peek', 'time', 'x2'];
+const cheatFile = () => path.join(DIR, 'cheats.json');
+const loadCheats = () => { try { return JSON.parse(fs.readFileSync(cheatFile(), 'utf8')) || {}; } catch { return {}; } };
+async function cheatApi(req, res, p) {
+  const me = userFromReq(req);
+  if (p === '/deepcut/api/cheats') return send(res, 200, { cheats: me ? (loadCheats()[me.id] || []) : [] });
+  if (!me || me.role !== 'owner') return send(res, 403, { error: 'Only the owner can give cheats' });
+  if (p === '/deepcut/api/cheats/all' && req.method === 'GET') {
+    const all = loadCheats(), db = socialDb();
+    const users = db ? db.prepare("SELECT id, username, display FROM users WHERE IFNULL(role,'')!='bot' AND IFNULL(banned,0)=0 ORDER BY display COLLATE NOCASE").all().map(u => ({ id: u.id, username: u.username, display: u.display, cheats: all[u.id] || [] })) : [];
+    return send(res, 200, { users, kinds: CHEAT_KINDS });
+  }
+  if (p === '/deepcut/api/cheats/set' && req.method === 'POST') {
+    try { if (new URL(req.headers.origin).host !== req.headers.host) throw 0; } catch { return send(res, 403, { error: 'Cross-site request refused' }); }
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: e.message }); }
+    const id = +b.id, list = [...new Set((Array.isArray(b.cheats) ? b.cheats : []).filter(k => CHEAT_KINDS.includes(k)))];
+    if (!id) return send(res, 400, { error: 'Bad user' });
+    const all = loadCheats(); if (list.length) all[id] = list; else delete all[id];
+    fs.writeFileSync(cheatFile() + '.tmp', JSON.stringify(all)); fs.renameSync(cheatFile() + '.tmp', cheatFile());
+    return send(res, 200, { ok: true, cheats: list });
+  }
+  return send(res, 404, { error: 'Not found' });
+}
 export async function deepcutApi(req, res, url) {
   const p = url.pathname;
+  if (p === '/deepcut/api/cheats' || p.startsWith('/deepcut/api/cheats/')) return cheatApi(req, res, p);
   if (p === '/deepcut/api/day' && req.method === 'GET') {
     const date = url.searchParams.get('date'); if (!okDate(date)) return send(res, 400, { error: 'Bad date' });
     let day = load(date);

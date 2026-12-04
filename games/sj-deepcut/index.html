@@ -64,6 +64,9 @@ select.field{padding:9px 10px;font-size:15px}
 @keyframes pulse{50%{opacity:.4}}
 .q{font-size:24px;font-weight:750;margin:4px 0 14px;line-height:1.25}
 .qn{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--acc)}
+.cheats{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:#fde68a}.cheats span{background:rgba(253,230,138,.12);padding:4px 9px;border-radius:999px}
+.cbtn{border:none;background:#fde68a;color:#1a1300;font:700 13px inherit;padding:5px 11px;border-radius:999px;cursor:pointer}.cbtn:disabled{opacity:.5}
+.peekout{margin-top:8px;padding:9px 12px;border-radius:12px;background:rgba(253,230,138,.1);border:1px dashed rgba(253,230,138,.5);font-size:13px;line-height:1.5}
 .fresh{color:#fde68a;text-shadow:0 0 10px rgba(253,230,138,.5)}
 .timer{position:relative;width:48px;height:48px;flex:none}
 .timer svg{transform:rotate(-90deg)}.timer circle{fill:none;stroke-width:5}
@@ -160,8 +163,6 @@ details.all .ans{max-height:320px;overflow:auto;padding-right:4px}
 
 <script src="prompts.js"></script>
 <script src="prompts2.js"></script>
-<script src="prompts3.js"></script>
-<script src="prompts4.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -261,6 +262,29 @@ const THEME_RX = [
 ];
 for (const c of PACK) if (!c.theme) { const t = THEME_RX.find(([, rx]) => rx.test(c.q)); c.theme = t ? t[0] : 'Everyday'; }
 const THEMES = [...new Set(PACK.map(c => c.theme))];
+/* More prompts live on GitHub (branch "prompts", online-prompts.txt) so they don't take space on the phone. They're added
+   in the background when Deep Cut opens; the last copy is remembered so they still work offline. */
+const ONLINE_PROMPTS = ['https://raw.githubusercontent.com/BabuManian/sanjivramos/prompts/online-prompts.txt', 'https://cdn.jsdelivr.net/gh/BabuManian/sanjivramos@prompts/online-prompts.txt'];
+function addPromptText(txt) {
+  let theme = '', n = 0;
+  for (const line of String(txt).split('\n')) {
+    if (line.startsWith('# ')) { theme = line.slice(2).trim(); continue; }
+    const [q, pearl, clever, ans] = line.split(' | ').map(x => (x || '').trim()); if (!ans || PACK.some(c => c.q === q)) continue;
+    const answers = ans.split(', ').map(x => { const m = /^(.*) ([\d.]+)$/.exec(x.trim()); if (!m || !(+m[2] > 0)) return null; const [a, ...alt] = m[1].split('/'); return { a, p: +m[2], alt }; }).filter(Boolean);
+    if (answers.length < 5) continue;
+    const seen = new Set(); PACK.push({ q, pearl, clever, theme: theme || 'Everyday', answers: answers.filter(x => !seen.has(x.a.toLowerCase()) && seen.add(x.a.toLowerCase())) }); n++;
+    if (!THEMES.includes(theme || 'Everyday')) THEMES.push(theme || 'Everyday');
+  }
+  return n;
+}
+(async () => {
+  try { const c = localStorage.getItem('dc.onlinePrompts'); if (c) addPromptText(c); } catch {}
+  for (const u of ONLINE_PROMPTS) {
+    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000); const r = await fetch(u, { cache: 'no-cache', signal: ac.signal }); clearTimeout(t); if (!r.ok) continue;
+      const txt = await r.text(); if (!txt.includes(' | ')) continue;
+      try { localStorage.setItem('dc.onlinePrompts', txt); } catch {} addPromptText(txt); break; } catch {}
+  }
+})();
 const rngFrom = str => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
 const shuffle = (arr, r = Math.random) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -452,6 +476,22 @@ const api = {
   async archive() { const r = await fetch('/deepcut/api/archive', { cache: 'no-store' }); if (!r.ok) throw new Error('archive'); return (await r.json()).days; },
 };
 
+/* ---------- cheats (the SanjivramOS owner gives them in Settings → Account → Deep Cut cheats) ---------- */
+const CHEATS = { list: [], has(k) { return this.list.includes(k); } };
+(async () => { try { const r = await fetch('/deepcut/api/cheats', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) CHEATS.list = (await r.json()).cheats || []; } catch {} })();
+const askTime = solo => TIME + (solo && CHEATS.has('time') ? 20 : 0);
+function cheatBar(solo) {
+  if (!CHEATS.list.length) return '';
+  const bits = [CHEATS.has('peek') ? '<button class="cbtn" id="cPeek" type="button">👀 Peek</button>' : '', CHEATS.has('time') && solo ? '<span>⏱️ +20 s</span>' : '', CHEATS.has('x2') ? '<span>✖️2 points</span>' : ''].filter(Boolean);
+  return bits.length ? `<div class="cheats">🎮 Cheats: ${bits.join('')}</div><div class="peekout" id="peekOut" hidden></div>` : '';
+}
+function wireCheats(cat) {
+  const b = document.getElementById('cPeek'); if (!b) return;
+  b.onclick = () => { const out = document.getElementById('peekOut'), pl = pearlOf(cat);
+    const rare = cat.answers.filter(x => x.p >= 0.3 && (!pl || x.a !== pl.a)).sort((a, c) => a.p - c.p).slice(0, 4).map(x => esc(x.a));
+    out.innerHTML = `${pl ? `🦪 Pearl: <b>${esc(pl.a)}</b><br>` : ''}Rare: ${rare.join(', ') || '—'}`; out.hidden = false; b.disabled = true; document.getElementById('ans') && document.getElementById('ans').focus(); };
+}
+
 /* ---------- state ---------- */
 let G = null, timerT = 0;
 const stats = () => LS.get('stats', { dives: 0, best: 0, total: 0, pearls: 0, streak: 0, bestStreak: 0, lastDaily: '', unlBest: 0, maxDepth: 0 });
@@ -511,10 +551,10 @@ function ask() {
     <div class="row"><span class="qn grow">${G.mode === 'unl' ? esc(cat.src || '') : `${esc(G.round.title)} · ${G.i + 1} of ${G.round.cats.length}`}</span><div class="timer" id="tm"><svg width="48" height="48"><circle class="bg" cx="24" cy="24" r="20"/><circle class="fg" cx="24" cy="24" r="20" stroke-dasharray="125.7" stroke-dashoffset="0"/></svg><b>${TIME}</b></div></div>
     <div class="q">${esc(cat.q)}</div>
     <form class="row" id="fA"><input class="field grow" id="ans" maxlength="60" placeholder="One answer…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="bGo">Lock in</button></form>
-    <div class="hint" id="hint">${G.round && G.round.note && G.i === 0 ? esc(G.round.note) : 'Rarer = deeper. You get one try.'}</div></div></div>`);
-  const inp = $('#ans'); inp.focus();
-  const end = performance.now() + TIME * 1000, tm = $('#tm'), fg = tm.querySelector('.fg'), tb = tm.querySelector('b');
-  timerT = setInterval(() => { const left = Math.max(0, (end - performance.now()) / 1000); tb.textContent = Math.ceil(left); fg.setAttribute('stroke-dashoffset', String(125.7 * (1 - left / TIME))); tm.classList.toggle('low', left < 6); if (left <= 0) { stopTimer(); submit('', true); } }, 100);
+    <div class="hint" id="hint">${G.round && G.round.note && G.i === 0 ? esc(G.round.note) : 'Rarer = deeper. You get one try.'}</div>${cheatBar(true)}</div></div>`);
+  const inp = $('#ans'); inp.focus(); wireCheats(cat);
+  const T = askTime(true), end = performance.now() + T * 1000, tm = $('#tm'), fg = tm.querySelector('.fg'), tb = tm.querySelector('b'); tb.textContent = T;
+  timerT = setInterval(() => { const left = Math.max(0, (end - performance.now()) / 1000); tb.textContent = Math.ceil(left); fg.setAttribute('stroke-dashoffset', String(125.7 * (1 - left / T))); tm.classList.toggle('low', left < 6); if (left <= 0) { stopTimer(); submit('', true); } }, 100);
   let busy = false;
   const submit = async (guess, timeout, exact, pick) => {
     if (busy) return; busy = true; stopTimer();
@@ -525,6 +565,7 @@ function ask() {
       catch (e) { why = 'Judge unavailable: ' + e.message; }
     }
     const s = score(cat, hit);
+    if (s.pts && CHEATS.has('x2')) { s.pts *= 2; s.label = (s.label || '') + ' ✖️2'; }
     const pk = { by: judged || (m && m.byJudge) ? AI.lastBy : '', byJudge: !!(m && m.byJudge), guess, a: hit ? hit.a : null, p: hit ? hit.p : null, pts: s.pts, pearl: !!s.pearl, clever: !!s.clever, label: s.label, judged, timeout: !!timeout, fuzzy: !!(m && m.fuzzy), via: m && m.via, why, q: cat.q };
     G.picks.push(pk); G.score += pk.pts;
     if (!pk.pts) G.strikes++;
@@ -832,11 +873,12 @@ function partyGame({ players, round, local, net, theme, meId }) {
   P.addPlayer = (id, name) => { if (!P.players.some(p => p.id === id)) P.players.push({ id, name, col: PCOL[P.players.length % PCOL.length], total: 0 }); };
   P.exact = {};
   P.pick = {};
-  P.answer = (id, i, guess, exact, pick) => { if (pick) P.pick[id] = String(pick).slice(0, 60); if (P.phase !== 'ask' || i !== P.i || !P.players.some(p => p.id === id) || id in P.ans) return; P.ans[id] = String(guess || '').slice(0, 60); P.exact[id] = !!exact; send({ dt: 'locked', ids: Object.keys(P.ans) }); if (live()) lockedBar(Object.keys(P.ans)); if (P.players.every(p => p.id in P.ans)) finish(); };
+  P.dbl = {};
+  P.answer = (id, i, guess, exact, pick, x2) => { if (pick) P.pick[id] = String(pick).slice(0, 60); if (P.phase !== 'ask' || i !== P.i || !P.players.some(p => p.id === id) || id in P.ans) return; P.ans[id] = String(guess || '').slice(0, 60); if (x2) P.dbl[id] = true; P.exact[id] = !!exact; send({ dt: 'locked', ids: Object.keys(P.ans) }); if (live()) lockedBar(Object.keys(P.ans)); if (P.players.every(p => p.id in P.ans)) finish(); };
   const startPrompt = () => {
-    P.phase = 'ask'; P.ans = {}; P.exact = {}; P.pick = {}; P.endsAt = Date.now() + TIME * 1000;
+    P.phase = 'ask'; P.ans = {}; P.exact = {}; P.pick = {}; P.dbl = {}; P.endsAt = Date.now() + TIME * 1000;
     send({ dt: 'ask', i: P.i, ms: TIME * 1000, st: pub() });
-    if (local) localTurns(0); else askTogether(P.round.cats[P.i], P.i, TIME * 1000, pub(), (g, x, pk) => P.answer(meId, P.i, g, x, pk));
+    if (local) localTurns(0); else askTogether(P.round.cats[P.i], P.i, TIME * 1000, pub(), (g, x, pk) => P.answer(meId, P.i, g, x, pk, CHEATS.has('x2')));
     clearTimeout(P.t); P.t = setTimeout(() => { if (live() && P.phase === 'ask') finish(); }, local ? 1e9 : TIME * 1000 + 1500);
   };
   const localTurns = k => {   // one phone: each player answers in secret, then hands it on
@@ -858,7 +900,7 @@ function partyGame({ players, round, local, net, theme, meId }) {
       return out;
     }));
     const cnt = {}; for (const r of res) if (r.a) cnt[r.a] = (cnt[r.a] || 0) + 1;
-    for (const r of res) { if (r.a && cnt[r.a] > 1) { r.shared = cnt[r.a]; r.pts = Math.ceil(r.pts / 2); } const p = P.players.find(x => x.id === r.id); if (p) p.total += r.pts; }
+    for (const r of res) { if (r.a && cnt[r.a] > 1) { r.shared = cnt[r.a]; r.pts = Math.ceil(r.pts / 2); } if (r.pts && P.dbl[r.id]) { r.pts *= 2; r.x2 = true; if (r.label) r.label += ' ✖️2'; } const p = P.players.find(x => x.id === r.id); if (p) p.total += r.pts; }
     P.res = res; P.phase = 'reveal';
     const extra = res.filter(r => r.judged).map(r => cat.answers.find(x => x.a === r.a)).filter(Boolean);
     send({ dt: 'reveal', i: P.i, res, add: extra, st: pub() });
@@ -877,8 +919,8 @@ function askTogether(cat, i, ms, st, onAnswer, who) {
   view(`<div class="card">${standings(st, G && G.meId)}<div class="row"><span class="qn grow">${who ? `<span style="color:${who.col}">${esc(who.name)}</span> · ` : ''}${esc(st.title)} · ${i + 1} of ${st.n}${cat.fresh ? ' · <span class="fresh">✨ new from Claude</span>' : ''}</span><div class="timer" id="tm"><svg width="48" height="48"><circle class="bg" cx="24" cy="24" r="20"/><circle class="fg" cx="24" cy="24" r="20" stroke-dasharray="125.7" stroke-dashoffset="0"/></svg><b>${Math.ceil(T)}</b></div></div>
     <div class="q">${esc(cat.q)}</div>
     <form class="row" id="fA"><input class="field grow" id="ans" maxlength="60" placeholder="Your secret answer…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="bGo">Lock in</button></form>
-    <div class="hint"><span id="locked"></span> Rarer = deeper. Same answer as a friend = you split it.</div></div>`);
-  const inp = $('#ans'); inp.focus();
+    <div class="hint"><span id="locked"></span> Rarer = deeper. Same answer as a friend = you split it.</div>${who ? '' : cheatBar(false)}</div>`);
+  const inp = $('#ans'); inp.focus(); if (!who) wireCheats(cat);
   const end = performance.now() + ms, tm = $('#tm'), fg = tm.querySelector('.fg'), tb = tm.querySelector('b'); let sent = false;
   const go = (g, exact, pick) => { if (sent) return; sent = true; stopTimer(); inp.disabled = true; $('#bGo').disabled = true; $('#bGo').textContent = 'Locked 🔒'; document.querySelectorAll('.dym').forEach(x => x.hidden = true); onAnswer(g, exact, pick); };
   timerT = setInterval(() => { const left = Math.max(0, (end - performance.now()) / 1000); tb.textContent = Math.ceil(left); fg.setAttribute('stroke-dashoffset', String(125.7 * (1 - left / TIME))); tm.classList.toggle('low', left < 6); if (left <= 0) go(''); }, 100);
@@ -922,7 +964,7 @@ async function togetherOnline(theme) {
   net.on('m', (d, from) => {
     if (!d || !d.dt) return;
     if (net.isHost && P) {
-      if (d.dt === 'ans') P.answer(from, d.i, d.g, d.x, d.pk);
+      if (d.dt === 'ans') P.answer(from, d.i, d.g, d.x, d.pk, d.x2);
       if (d.dt === 'hello') { const pl = net.players().find(p => p.id === from); P.addPlayer(from, (pl && pl.display) || 'Player'); P.hello(); }
       return;
     }
@@ -932,7 +974,7 @@ async function togetherOnline(theme) {
     if (d.st) C.st = d.st;
     const cat = C.round.cats[d.i];
     if (d.dt === 'ask') { if (G.asking === d.i && document.getElementById('ans')) return;   // already answering this one: don't wipe what you're typing
-      askTogether(cat, d.i, d.ms, C.st, (g, x, pk) => net.send({ dt: 'ans', i: d.i, g, x, pk })); }
+      askTogether(cat, d.i, d.ms, C.st, (g, x, pk) => net.send({ dt: 'ans', i: d.i, g, x, pk, x2: CHEATS.has('x2') })); }
     if (d.dt === 'locked') lockedBar(d.ids || []);
     if (d.dt === 'reveal') { G.asking = -1; for (const x of d.add || []) if (!cat.answers.some(y => y.a === x.a)) cat.answers.push(x); revealTogether(cat, d.res, C.st, false); }
     if (d.dt === 'end') endTogether(C.st, false);
