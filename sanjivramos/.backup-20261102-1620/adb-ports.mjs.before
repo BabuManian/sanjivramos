@@ -1,0 +1,17 @@
+// Prints the open TCP ports on this phone where Android's wireless debugging can be listening (it picks a new
+// random port each time it turns on). desktop.sh tries `adb connect` on each, so scrcpy reconnects by itself.
+import net from 'node:net';
+
+const FROM = 30000, TO = 50000, AT_ONCE = 400;
+const open = [];
+const probe = port => new Promise(res => {
+  const s = net.connect({ port, host: '127.0.0.1' });
+  const done = ok => { s.destroy(); if (ok) open.push(port); res(); };
+  s.setTimeout(300, () => done(false));
+  s.once('connect', () => done(true));
+  s.once('error', () => done(false));
+});
+const ports = [5555];
+for (let p = FROM; p <= TO; p++) ports.push(p);
+for (let i = 0; i < ports.length; i += AT_ONCE) await Promise.all(ports.slice(i, i + AT_ONCE).map(probe));
+console.log(open.join('\n'));
