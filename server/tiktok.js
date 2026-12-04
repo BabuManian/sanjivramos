@@ -10,6 +10,7 @@ import path from 'node:path';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
 import { chromiumPath } from './vip.js';
+import { clearProfileCacheSoon } from './cachetidy.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.SANJIVRAM_DATA || ROOT);
@@ -49,7 +50,7 @@ function launch() {
   });
   proc.stderr.on('data', () => {});
   proc.stdio[3].on('error', () => {});
-  proc.on('exit', () => { for (const p of pending.values()) p.rej(new Error('Chromium stopped')); if (C === c) { C = null; feeds.clear(); loginTab = null; guest = null; ckCache = {}; } });
+  proc.on('exit', () => { for (const p of pending.values()) p.rej(new Error('Chromium stopped')); if (C === c) { C = null; feeds.clear(); loginTab = null; guest = null; ckCache = {}; } clearProfileCacheSoon(PROFILE, () => !!C, 'tiktok'); });
   c.ready = (async () => { const v = await c.call('Browser.getVersion'); c.ua = String(v.userAgent || '').replace('HeadlessChrome', 'Chrome'); return c; })();
   c.ready.catch(() => { try { proc.kill('SIGKILL'); } catch {} });
   return c;

@@ -153,6 +153,34 @@ details.all .ans{max-height:320px;overflow:auto;padding-right:4px}
 .dym{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);animation:fin .2s}
 .dym span{flex:1 1 100%}.dym small{opacity:.7;font-weight:500}.dym b{color:var(--gold)}.dym .btn{padding:8px 14px}
 [hidden]{display:none!important}
+/* ---- motion: entrances use only transform + opacity (the GPU does them for free, even on a 4 GB / MediaTek laptop) ---- */
+#sea i,#sea .rays{will-change:transform}
+#app.enter>.card,#app.enter>.dive{animation:cardIn .34s cubic-bezier(.2,.8,.2,1) both}
+#app.enter>.card:nth-child(2){animation-delay:.05s}#app.enter>.card:nth-child(3){animation-delay:.1s}#app.enter>.card:nth-child(n+4){animation-delay:.14s}
+#app.enter .q{animation:qIn .45s cubic-bezier(.2,.8,.2,1) .06s both}
+#app.enter .modes .mode{animation:cardIn .4s cubic-bezier(.2,.8,.2,1) both}
+#app.enter .modes .mode:nth-child(2){animation-delay:.04s}#app.enter .modes .mode:nth-child(3){animation-delay:.08s}#app.enter .modes .mode:nth-child(4){animation-delay:.12s}#app.enter .modes .mode:nth-child(5){animation-delay:.16s}#app.enter .modes .mode:nth-child(n+6){animation-delay:.2s}
+#app.enter .list>*{animation:rowIn .3s ease-out both}
+#app.enter .list>:nth-child(2){animation-delay:.03s}#app.enter .list>:nth-child(3){animation-delay:.06s}#app.enter .list>:nth-child(4){animation-delay:.09s}#app.enter .list>:nth-child(5){animation-delay:.12s}#app.enter .list>:nth-child(n+6){animation-delay:.15s}
+@keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.985)}}
+@keyframes qIn{from{opacity:0;transform:translateY(8px)}}
+@keyframes rowIn{from{opacity:0;transform:translateX(-8px)}}
+.btn,.mode,.ib,.cbtn{transition:transform .12s,filter .15s,border-color .15s}
+.btn:active,.ib:active,.cbtn:active{transform:scale(.95)}.mode:active{transform:scale(.97)}
+#fA.locked .btn{animation:lockPop .3s ease-out}
+@keyframes lockPop{50%{transform:scale(1.08)}}
+.peekout,.cheats{animation:qIn .25s ease-out both}
+/* ---- Lite (slow PCs, picked automatically or in ⚙): no glass blur, no blurred moving rays, fewer bubbles, quick fades ---- */
+html.lite body{background-attachment:scroll;transition:none}
+html.lite .card,html.lite .mode{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(7,24,42,.94);box-shadow:none}
+html.lite #sea .rays{filter:none;animation:none;opacity:calc(var(--rays,1) * .5)}
+html.lite #sea i:nth-child(n+8){display:none}
+html.lite .chart .pdiver span,html.lite .chart .al.pl span{box-shadow:none}
+html.lite #app.enter *{animation-duration:.18s!important;animation-delay:0s!important}
+html.lite .mode:hover{transform:none}
+/* ---- Off: nothing moves ---- */
+html.still *,html.still *::before,html.still *::after{animation:none!important;transition:none!important}
+html.still #sea i{display:none}
 @media (max-width:520px){.tag{display:none}.q{font-size:20px}.stats b{font-size:17px}.modes{grid-template-columns:1fr 1fr}.dive{grid-template-columns:30px 1fr;gap:8px}.gauge .sub-ic{font-size:15px}.gauge .m{font-size:8px}.depth{font-size:44px}}
 </style></head><body>
 <div id="sea"><div class="rays"></div></div>
@@ -496,7 +524,26 @@ function wireCheats(cat) {
 let G = null, timerT = 0;
 const stats = () => LS.get('stats', { dives: 0, best: 0, total: 0, pearls: 0, streak: 0, bestStreak: 0, lastDaily: '', unlBest: 0, maxDepth: 0 });
 function stopTimer() { clearInterval(timerT); timerT = 0; }
-function view(html) { stopTimer(); app.innerHTML = html; window.scrollTo(0, 0); }
+function view(html) { stopTimer(); app.innerHTML = html; window.scrollTo(0, 0); app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); clearTimeout(view.t); view.t = setTimeout(() => app.classList.remove('enter'), 800); }
+/* Animations: 'auto' (Lite on slow devices), 'full', 'lite' or 'off'. Auto = Lite when the device reports ≤4 GB RAM or
+   ≤4 CPU cores, asks for reduced motion, or the first 2 seconds run below ~40 fps. */
+const Motion = {
+  slow: false,
+  mode() { return LS.get('motion', 'auto'); },
+  apply() {
+    const m = this.mode(), r = document.documentElement;
+    const weak = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    r.classList.toggle('lite', m === 'lite' || (m === 'auto' && (weak || this.slow)));
+    r.classList.toggle('still', m === 'off');
+  },
+  probe() {   // count frames for 2 s; slow ⇒ Lite (auto mode only)
+    let n = 0; const t0 = performance.now();
+    const f = t => { n++; if (t - t0 < 2000) requestAnimationFrame(f); else { if (!document.hidden && n / ((t - t0) / 1000) < 40) { this.slow = true; this.apply(); } } };
+    requestAnimationFrame(f);
+  },
+  label() { const m = this.mode(), on = document.documentElement.classList.contains('lite'); return m === 'auto' ? `Automatic (now ${on ? 'Lite' : 'Full'})` : { full: 'Full', lite: 'Lite', off: 'Off' }[m]; }
+};
+Motion.apply(); setTimeout(() => Motion.probe(), 600);
 
 function home(msg) {
   G = null; sea(0);
@@ -816,7 +863,11 @@ function chartMulti(cat, res) {
   return `<div class="chart" id="chart"><div class="surf"></div>${ticks}${dots}${labels.map(lab).join('')}${divers}</div>`;
 }
 function sinkAll() { requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.pdiver').forEach(d => { if (d.dataset.y) d.style.top = d.dataset.y + '%'; else d.classList.add('miss'); }))); }
-const sendBig = (net, obj) => { const s = JSON.stringify(obj), id = Date.now() % 1e9, n = Math.ceil(s.length / 20000); for (let i = 0; i < n; i++) net.send({ dt: 'part', id, i, n, p: s.slice(i * 20000, (i + 1) * 20000) }); };
+/* Big messages (the whole deck) go through net.js, which splits them safely. (The old own splitter wrapped pieces twice,
+   so some pieces passed the server's 32 KB limit and were dropped — guests kept an old deck and saw different prompts.) */
+const sendBig = (net, obj) => net.send(obj);
+/** the prompt itself rides along with every ask/reveal, so every player always sees exactly the host's prompt */
+const slimCat = c => c && { q: c.q, pearl: c.pearl, clever: c.clever, fresh: !!c.fresh, src: c.src, answers: c.answers.slice().sort((a, b) => b.p - a.p).slice(0, 120) };
 
 function togetherMenu(msg) {
   G = null; sea(0);
@@ -869,7 +920,7 @@ function partyGame({ players, round, local, net, theme, meId }) {
   const send = o => { if (net) net.send(o); };
   const live = () => G === me;
   const pub = () => ({ players: P.players.map(p => ({ id: p.id, name: p.name, col: p.col, total: p.total })), i: P.i, n: P.round.cats.length, title: P.round.title });
-  P.hello = () => { if (!net) return; sendBig(net, { dt: 'round', round: P.round, st: pub() }); if (P.phase === 'ask') send({ dt: 'ask', i: P.i, ms: Math.max(0, P.endsAt - Date.now()), st: pub() }); else if (P.phase === 'reveal') send({ dt: 'reveal', i: P.i, res: P.res, st: pub() }); else if (P.phase === 'end') send({ dt: 'end', st: pub() }); };
+  P.hello = () => { if (!net) return; sendBig(net, { dt: 'round', round: P.round, st: pub() }); if (P.phase === 'ask') send({ dt: 'ask', i: P.i, cat: slimCat(P.round.cats[P.i]), ms: Math.max(0, P.endsAt - Date.now()), st: pub() }); else if (P.phase === 'reveal') send({ dt: 'reveal', i: P.i, cat: slimCat(P.round.cats[P.i]), res: P.res, st: pub() }); else if (P.phase === 'end') send({ dt: 'end', st: pub() }); };
   P.addPlayer = (id, name) => { if (!P.players.some(p => p.id === id)) P.players.push({ id, name, col: PCOL[P.players.length % PCOL.length], total: 0 }); };
   P.exact = {};
   P.pick = {};
@@ -877,7 +928,7 @@ function partyGame({ players, round, local, net, theme, meId }) {
   P.answer = (id, i, guess, exact, pick, x2) => { if (pick) P.pick[id] = String(pick).slice(0, 60); if (P.phase !== 'ask' || i !== P.i || !P.players.some(p => p.id === id) || id in P.ans) return; P.ans[id] = String(guess || '').slice(0, 60); if (x2) P.dbl[id] = true; P.exact[id] = !!exact; send({ dt: 'locked', ids: Object.keys(P.ans) }); if (live()) lockedBar(Object.keys(P.ans)); if (P.players.every(p => p.id in P.ans)) finish(); };
   const startPrompt = () => {
     P.phase = 'ask'; P.ans = {}; P.exact = {}; P.pick = {}; P.dbl = {}; P.endsAt = Date.now() + TIME * 1000;
-    send({ dt: 'ask', i: P.i, ms: TIME * 1000, st: pub() });
+    send({ dt: 'ask', i: P.i, cat: slimCat(P.round.cats[P.i]), ms: TIME * 1000, st: pub() });
     if (local) localTurns(0); else askTogether(P.round.cats[P.i], P.i, TIME * 1000, pub(), (g, x, pk) => P.answer(meId, P.i, g, x, pk, CHEATS.has('x2')));
     clearTimeout(P.t); P.t = setTimeout(() => { if (live() && P.phase === 'ask') finish(); }, local ? 1e9 : TIME * 1000 + 1500);
   };
@@ -903,7 +954,7 @@ function partyGame({ players, round, local, net, theme, meId }) {
     for (const r of res) { if (r.a && cnt[r.a] > 1) { r.shared = cnt[r.a]; r.pts = Math.ceil(r.pts / 2); } if (r.pts && P.dbl[r.id]) { r.pts *= 2; r.x2 = true; if (r.label) r.label += ' ✖️2'; } const p = P.players.find(x => x.id === r.id); if (p) p.total += r.pts; }
     P.res = res; P.phase = 'reveal';
     const extra = res.filter(r => r.judged).map(r => cat.answers.find(x => x.a === r.a)).filter(Boolean);
-    send({ dt: 'reveal', i: P.i, res, add: extra, st: pub() });
+    send({ dt: 'reveal', i: P.i, cat: slimCat(cat), res, add: extra, st: pub() });
     if (live()) revealTogether(cat, res, pub(), true, next);
   };
   const next = () => { if (P.phase !== 'reveal') return; if (P.i + 1 >= P.round.cats.length) { P.phase = 'end'; send({ dt: 'end', st: pub() }); endTogether(pub(), true, again); return; } P.i++; startPrompt(); };
@@ -922,7 +973,7 @@ function askTogether(cat, i, ms, st, onAnswer, who) {
     <div class="hint"><span id="locked"></span> Rarer = deeper. Same answer as a friend = you split it.</div>${who ? '' : cheatBar(false)}</div>`);
   const inp = $('#ans'); inp.focus(); if (!who) wireCheats(cat);
   const end = performance.now() + ms, tm = $('#tm'), fg = tm.querySelector('.fg'), tb = tm.querySelector('b'); let sent = false;
-  const go = (g, exact, pick) => { if (sent) return; sent = true; stopTimer(); inp.disabled = true; $('#bGo').disabled = true; $('#bGo').textContent = 'Locked 🔒'; document.querySelectorAll('.dym').forEach(x => x.hidden = true); onAnswer(g, exact, pick); };
+  const go = (g, exact, pick) => { if (sent) return; sent = true; stopTimer(); inp.disabled = true; $('#fA').classList.add('locked'); $('#bGo').disabled = true; $('#bGo').textContent = 'Locked 🔒'; document.querySelectorAll('.dym').forEach(x => x.hidden = true); onAnswer(g, exact, pick); };
   timerT = setInterval(() => { const left = Math.max(0, (end - performance.now()) / 1000); tb.textContent = Math.ceil(left); fg.setAttribute('stroke-dashoffset', String(125.7 * (1 - left / TIME))); tm.classList.toggle('low', left < 6); if (left <= 0) go(''); }, 100);
   const sug = didYouMean(inp, cat, go);
   $('#fA').onsubmit = e => { e.preventDefault(); const g = inp.value.trim(); if (g) sug(g); };
@@ -969,6 +1020,8 @@ async function togetherOnline(theme) {
       return;
     }
     if (d.dt === 'part') { const c = C.parts[d.id] = C.parts[d.id] || []; c[d.i] = d.p; if (c.filter(x => x != null).length === d.n) { delete C.parts[d.id]; let o; try { o = JSON.parse(c.join('')); } catch { return; } if (o.dt === 'round') { C.round = o.round; C.st = o.st; } } return; }
+    if (d.dt === 'round') { C.round = d.round; C.st = d.st; return; }
+    if (d.cat && d.i != null) { if (!C.round) C.round = { title: (d.st && d.st.title) || '', cats: [] }; C.round.cats[d.i] = d.cat; }
     if (!C.round) { net.send({ dt: 'hello' }); return; }
     if (!mine()) setG();
     if (d.st) C.st = d.st;
@@ -1106,10 +1159,12 @@ async function settings() {
     <b>Judging</b> answers that aren’t on the list: a <b>fast model</b> (Groq, OpenRouter or OpenAI key); if that fails, Claude Haiku. On the daily dive the server judges, and answers it accepts are added for everyone.</p>
     <h3>Judge</h3><div class="list" id="provs"><div class="sub">Checking what’s set up…</div></div>
     <div id="mrow" hidden style="margin-top:10px"><label class="sub">Judge model</label><select class="field" id="model"></select></div>
+    <h3>Animations</h3><div class="list" id="motion">${[['auto', 'Automatic', 'Lite on slow PCs, Full on fast ones'], ['full', 'Full', 'Glass blur, light rays, every bubble'], ['lite', 'Lite', 'Smooth on 4 GB / slow laptops'], ['off', 'Off', 'Nothing moves']].map(([k, n, d]) => `<button data-m="${k}"><span>${n}<br><small>${k === 'auto' ? Motion.label() + ' · ' : ''}${d}</small></span><b>${Motion.mode() === k ? '✓' : ''}</b></button>`).join('')}</div>
     <h3>AI</h3><div class="list"><button id="bOff"><span>${AI.cfg().off ? 'AI is off — built-in prompts only' : 'AI is on'}<br><small>Tap to turn ${AI.cfg().off ? 'on' : 'off'}</small></span><b>${AI.cfg().off ? '⏸' : '✓'}</b></button></div>
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="bDone">Done</button></div></div>`);
   $('#bDone').onclick = () => home();
   $('#bOff').onclick = () => { AI.set({ off: !AI.cfg().off }); settings(); };
+  $('#motion').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; LS.set('motion', b.dataset.m); Motion.apply(); settings(); };
   const ps = await AI.providers();
   const opts = [['auto', 'Automatic (fastest available)', ps.length ? 'Uses ' + (['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0]).name + ', then Claude' : 'No fast-model keys yet — add Groq or OpenRouter in the OpenRouter AI app. Claude is used meanwhile.'],
     ...ps.map(p => [p.id, p.id === 'openai' ? 'ChatGPT (OpenAI)' : p.name, 'Fast model on this key, then Claude']), ['claude', 'Claude only', 'Slower but always there']];
@@ -1134,7 +1189,7 @@ function help() {
   $('#bDone').onclick = () => home();
 }
 $('#bSet').onclick = settings; $('#bHelp').onclick = help; $('#bMe').onclick = me; $('#logo').onclick = () => { if (!G || G.done || /kelp|review/.test(G.mode || '')) home(); };
-window.__deepcut = { suggest, sound, dlev, unlimitedGo, partyGame, chartMulti, togetherMenu, match, matchRaw, norm, clean, packRound, PACK, score, pearlOf, ptsOf, kelpCore, get G() { return G; }, home, start, AI, api, unlimited, daily };
+window.__deepcut = { setAiRound(f) { aiRound = f; }, CHEATS, slimCat, suggest, sound, dlev, unlimitedGo, partyGame, chartMulti, togetherMenu, match, matchRaw, norm, clean, packRound, PACK, score, pearlOf, ptsOf, kelpCore, get G() { return G; }, home, start, AI, api, unlimited, daily };
 home();
 })();
 </script>

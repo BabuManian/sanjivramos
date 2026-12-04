@@ -73,12 +73,14 @@
   /* ---------- connection ---------- */
   class Conn {
     constructor() { this.n = 0; this.pend = new Map(); this.h = {}; this.ping = 0; this.closedByUs = false; this.code = null; this.big = new Map(); this.bigN = 0; }
-    /** game message. The server drops anything over ~32 KB, so big ones go out in pieces and are put back together on arrival. */
+    /** game message. The server drops anything over ~32 KB, so big ones go out in pieces and are put back together on arrival.
+        Pieces are 12 000 characters: a piece is JSON text inside a JSON string, so every " and \ in it gets escaped again
+        (up to 2× longer). 24 000-character pieces could pass 32 KB after that and were silently dropped. */
     sendM(d, to) {
       const s = JSON.stringify(d === undefined ? null : d);
       if (s.length <= 24000) { this.raw({ op: 'm', d, to }); return; }
-      const id = ++this.bigN, n = Math.ceil(s.length / 24000);
-      for (let i = 0; i < n; i++) this.raw({ op: 'm', d: { __ck: id, i, n, p: s.slice(i * 24000, (i + 1) * 24000) }, to });
+      const id = ++this.bigN, n = Math.ceil(s.length / 12000);
+      for (let i = 0; i < n; i++) this.raw({ op: 'm', d: { __ck: id, i, n, p: s.slice(i * 12000, (i + 1) * 12000) }, to });
       const now = Date.now(); for (const [k, b] of this.big) if (now - b.at > 20000) this.big.delete(k);
     }
     on(t, f) { (this.h[t] = this.h[t] || []).push(f); return this; }

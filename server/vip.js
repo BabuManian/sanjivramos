@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { extInit, extList, extFlags, extInstall, extRemove, extSetEnabled } from './vipext.js';
+import { clearProfileCache, clearProfileCacheSoon } from './cachetidy.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.SANJIVRAM_DATA || ROOT);
@@ -136,6 +137,7 @@ function launch(key, dir, temp = false) {
     pending.clear();
     for (const s of [...c.sessions]) s.chromeGone(code, errTail);
     if (temp) setTimeout(() => fs.rm(dir, { recursive: true, force: true }, () => {}), 500);   // guests leave nothing behind
+    else clearProfileCacheSoon(dir, () => chromes.has(key), 'vip');   // closed: drop its website cache so storage doesn't fill up
     for (const s of allSessions()) s.people();
   });
   c.ready = (async () => {
@@ -159,6 +161,8 @@ function maybeStop(c) {
 function stopChrome(c) { c.dying = true; try { c.proc.kill('SIGTERM'); } catch {} }
 // Old guest folders from a crash or restart.
 try { for (const n of fs.readdirSync(PROFILES_DIR)) if (n.startsWith('guest-')) fs.rmSync(path.join(PROFILES_DIR, n), { recursive: true, force: true }); } catch {}
+// No browser is running yet when the server starts: clear every saved person's cache left from last time (in the background).
+setTimeout(() => { if (chromes.size) return; let n = 0; try { n += clearProfileCache(PROFILE); for (const d of fs.readdirSync(PROFILES_DIR)) if (!chromes.size) n += clearProfileCache(path.join(PROFILES_DIR, d)); } catch {} if (n > 1e6) console.log(`[vip] cleared ${Math.round(n / 1e6)} MB of old browser cache`); }, 20000).unref();
 
 // Local start pages (Mynt etc.): file://~/x → the home folder; a folder → its index.html.
 function fixUrl(u) {
