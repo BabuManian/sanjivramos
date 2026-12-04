@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Password prompt for `sudo -A` (made for Claude Code; based on github.com/BabuManian/claude-sudo-prompt).
+# In a SanjivramOS Terminal window: the prompt opens as an overlay on that very Terminal window.
+# Inside kitty: an overlay on the kitty window. Elsewhere: a desktop password box (zenity).
+# Shows the exact command that wants root; refusing = sudo is refused. Nothing is stored.
+cmd=$(tr '\0' ' ' < "/proc/$PPID/cmdline" 2>/dev/null | sed -E 's/^sudo +(-[A-Za-z]+ +)*//; s/ +$//')
+
+# --- SanjivramOS Terminal: ask the server, which asks the Terminal window this shell belongs to ---
+if [ -n "$SANJIVRAM_ASKPASS_URL" ] && [ -n "$SANJIVRAM_ASKPASS_TOKEN" ]; then
+  body=$(SJ_CMD="$cmd" SJ_PID="$PPID" node -e 'process.stdout.write(JSON.stringify({ id: process.env.SANJIVRAM_ASKPASS_ID, token: process.env.SANJIVRAM_ASKPASS_TOKEN, cmd: process.env.SJ_CMD, pid: +process.env.SJ_PID }))' 2>/dev/null)
+  if [ -n "$body" ]; then
+    pw=$(printf '%s' "$body" | node -e '
+      let b = ""; process.stdin.on("data", c => b += c).on("end", async () => {
+        try {
+          const r = await fetch(process.env.SANJIVRAM_ASKPASS_URL, { method: "POST", headers: { "content-type": "application/json" }, body: b, signal: AbortSignal.timeout(200000) });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok && typeof j.pw === "string" && j.pw) { process.stdout.write(j.pw); process.exit(0); }
+          process.exit(r.status === 404 ? 3 : 1);   // 404: that window is gone → fall back below
+        } catch { process.exit(3); }
+      });' 2>/dev/null)
+    st=$?
+    if [ $st = 0 ] && [ -n "$pw" ]; then printf '%s\n' "$pw"; exit 0; fi
+    [ $st = 1 ] && exit 1   # refused in the Terminal
+  fi
+fi
+
+# --- kitty: an overlay on the very window Claude runs in (needs sudo-askpass-prompt from claude-sudo-prompt) ---
+if [ -n "$KITTY_LISTEN_ON" ] && [ -n "$KITTY_WINDOW_ID" ] && command -v kitty >/dev/null && [ -x "$HOME/.local/bin/sudo-askpass-prompt" ]; then
+  dir=$(mktemp -d) && chmod 700 "$dir" && mkfifo -m 600 "$dir/pw"
+  trap 'rm -rf "$dir"' EXIT
+  if kitty @ --to "$KITTY_LISTEN_ON" launch --type=overlay --next-to "id:$KITTY_WINDOW_ID" \
+       --title "sudo" "$HOME/.local/bin/sudo-askpass-prompt" "$dir/pw" "$cmd" >/dev/null 2>&1; then
+    exec 3<>"$dir/pw"
+    if IFS= read -r -t 180 pw <&3 && [ -n "$pw" ]; then printf '%s\n' "$pw"; exit 0; fi
+    exit 1
+  fi
+fi
+
+# --- anywhere else: a desktop password box ---
+command -v zenity >/dev/null || exit 1
+exec zenity --password --title="Claude wants to run sudo" \
+  --text="Claude wants to run as root:\n\n<tt>$(printf '%s' "${cmd:-unknown command}" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')</tt>\n\nEnter your password to allow, or Cancel to refuse." 2>/dev/null
