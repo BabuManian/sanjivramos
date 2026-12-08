@@ -4868,6 +4868,43 @@ body { letter-spacing: var(--tw-letter, normal); }
 :root:not([data-motion="reduce"]) #start-menu.open { transition-duration: .14s, .17s; }
 :root[data-liquid] :is(.btn, .qs, .toast-act):active, :root[data-liquid] .pn-btn:active { transition-duration: .08s; }
 :root[data-liquid] :is(.btn, .qs, .seg button, .set-nav button, .sm-row, .toast-act, .switch), :root[data-liquid] .pn-btn { transition: background .14s, color .14s, box-shadow .14s, transform .32s var(--goo); }
+
+/* ---- v30 (2026-12-08): speed pass for slower devices ---- */
+/* dragging: the window is its own GPU layer and moves by transform; its glass blur pauses while it moves */
+.window.dragging { transition: none !important; will-change: transform; }
+.window.dragging .win-frame { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root[data-icons^="liquid"] .window.dragging .win-frame { background-color: color-mix(in srgb, var(--lc-s, var(--surface)) 94%, transparent) !important; }
+.window.dragging .win-frame.lq-wob { will-change: transform; }
+.window.dragging iframe, .window.dragging canvas { pointer-events: none; }
+/* app menu: grids off screen aren't laid out or painted until you scroll to them; only the first tiles animate in */
+#sm-apps .sm-grid { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+#start-menu.sm-anim .sm-grid > :nth-child(n+19), #start-menu.sm-anim .sm-head ~ .sm-head ~ .sm-head ~ .sm-grid > * { animation: none !important; }
+:root[data-menu="library"] #start-menu.sm-anim .sm-grid > * { animation-duration: .22s; }
+:root[data-menu="library"] #start-menu.sm-anim .sm-grid > :nth-child(n+7) { animation-delay: .06s; }
+/* Lite motion (slow devices): keep every animation, just short and transform/opacity only */
+:root[data-motion2="off"] .window.opening { animation: winOpenLite .18s var(--out-quick); }
+:root[data-motion2="off"] .window.closing { animation-duration: .12s; }
+:root[data-motion2="off"] .ctx, :root[data-motion2="off"] .ov-card, :root[data-motion2="off"] .dialog { animation-duration: .14s; }
+:root[data-motion2="off"] .toast { animation-duration: .22s; }
+:root[data-motion2="off"] .popover, :root[data-motion2="off"] .popover.open { transition-duration: .1s; }
+:root[data-motion2="off"] .is-pill { transition-duration: .22s; }
+:root[data-motion2="off"] #start-menu.sm-anim .sm-grid > * { animation-duration: .16s !important; animation-delay: 0s !important; }
+:root[data-motion2="off"] .window.anim { transition-duration: .16s; }
+:root[data-motion2="off"] .window.minimized { transition-duration: .2s; }
+
+/* ---- v30: island sliders + quick note ---- */
+.ish-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 9px 12px; }
+.ish-sliders label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ish-sliders svg { width: 17px; height: 17px; flex: none; }
+.ish-sliders input { flex: 1; min-width: 0; accent-color: #fff; height: 18px; }
+.ish-note { width: 100%; resize: none; border: 0; outline: none; border-radius: 16px; padding: 9px 12px; background: rgba(255,255,255,.1); box-shadow: inset 0 1px 0 rgba(255,255,255,.15); color: #fff; font: inherit; font-size: 13px; text-shadow: inherit; }
+.ish-note::placeholder { color: rgba(255,255,255,.6); }
+.ish-note:focus { background: rgba(255,255,255,.16); }
+.ish-acts { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+#panel:has(.is-pill.hub) { z-index: 10012; }
+.is-pill.hub { max-height: calc(100vh - 12px); }
+.is-hub { gap: 8px; }
+.ish-note { min-height: 0; }
 </style>
 </head>
 <body>
@@ -5709,7 +5746,7 @@ const DEFAULT_SETTINGS = {
   ...LX_DEFAULTS,
   ...MORE_DEFAULTS,
   externalLinks: false, minimizeToTray: false, globalShortcut: true, nativeNotifs: true, systemClipboard: true, uiZoom: 1,
-  workspaces: 4, snapLayouts: true, powerSaver: false, colorFilter: 'none', startupApps: [], restoreSession: false, dynamicWallpaper: false,
+  workspaces: 4, snapLayouts: true, powerSaver: false, autoSaver: true, colorFilter: 'none', startupApps: [], restoreSession: false, dynamicWallpaper: false,
   deviceMode: 'desktop', mobileNav: true, appOpacityAll: 100, appOpacity: {}, desktopPet: 'none', petColor: '', petSize: 38, customPets: [], pnWeather: false, clipHistory: true,
   theme: 'dark', iconStyle: 'pop', accent: '#faa41a', wallpaper: 'pop-peaks', customWallpaper: '', username: 'User',
   pinned: ['browser', 'linuxfiles', 'messages', 'terminal', 'scrcpy', 'codestudio', 'gamehub', 'html-tube', 'settings'], firstLogin: true, volume: 70, muted: false,
@@ -6475,7 +6512,7 @@ const WM = {
     this.retile();
     this.focus(win);
     Taskbar.bounce(appId);
-    AppUsage.record(appId);
+    AppUsage.record(appId); if (typeof StartMenu !== 'undefined') StartMenu.dirty = true;
     Sound.ui('open');
     return win;
   },
@@ -6531,6 +6568,10 @@ const WM = {
     let startLeft = el.offsetLeft, startTop = el.offsetTop, moved = false, snap = null, px = sx, py = sy;
     const tiledDrag = this.tiled() && !win.floating;
     try { e.target.setPointerCapture(e.pointerId); } catch {}
+    // Smooth drag: the window moves with a GPU transform, at most once per frame, and left/top are only written when
+    // you let go. Writing left/top on every pointer event forced a layout + repaint of everything under the window.
+    let area = null, baseL = 0, baseT = 0, curL = 0, curT = 0, raf = 0;
+    const paint = () => { raf = 0; el.style.transform = `translate3d(${curL - baseL}px, ${curT - baseT}px, 0)`; el._lqx = curL; };
 
     const onMove = ev => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
@@ -6550,11 +6591,13 @@ const WM = {
           startTop = Math.max(0, sy - lr.top - 18);
           this.updateMaxBtn(win);
         }
+        area = this.area(); area.ow = el.offsetWidth;
+        baseL = startLeft; baseT = startTop; el.style.left = baseL + 'px'; el.style.top = baseT + 'px';
       }
-      const { w: aw, h: ah } = this.area();
-      const nl = clamp(startLeft + dx, -el.offsetWidth + 90, aw - 90);
+      const { w: aw, h: ah } = area;
+      const nl = clamp(startLeft + dx, -area.ow + 90, aw - 90);
       const nt = clamp(startTop + dy, 0, ah - 40);
-      el.style.left = nl + 'px'; el.style.top = nt + 'px';
+      curL = nl; curT = nt; if (!raf) raf = requestAnimationFrame(paint);
       const x = ev.clientX - lr.left, y = ev.clientY - lr.top;
       px = ev.clientX; py = ev.clientY;
       if (tiledDrag) { this.showSwap(win, x, y); return; }
@@ -6566,6 +6609,8 @@ const WM = {
       document.removeEventListener('pointerup', onUp);
       document.removeEventListener('pointercancel', onUp);
       if (!moved) return;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      el.style.transform = ''; el.style.left = curL + 'px'; el.style.top = curT + 'px'; el._lqx = null;
       el.classList.remove('dragging');
       this.setIframesBlocked(false);
       this.showSnap(null);
@@ -6752,6 +6797,8 @@ const WM = {
       if (!ok || !this.wins.has(win.id)) return false;
     }
     win.closing = true;
+    if (!win.el.classList.contains('maximized') && !win.app.hidden) { this.closed = (this.closed || []).filter(x => x.app !== win.appId).concat({ app: win.appId, rect: this.rectOf(win.el), ws: win.ws || 1, name: win.app.name }).slice(-10); }
+    else if (!win.app.hidden) this.closed = (this.closed || []).filter(x => x.app !== win.appId).concat({ app: win.appId, max: true, ws: win.ws || 1, name: win.app.name }).slice(-10);
     Sound.ui('close');
     try { win.onClose && win.onClose(); } catch (e) { console.error(e); }
     win._subs.forEach(([n, f]) => Bus.off(n, f));
@@ -6767,6 +6814,14 @@ const WM = {
     return true;
   },
   closeAll() { [...this.wins.values()].forEach(w => this.close(w, true)); },
+  /** Alt/Super+Shift+T: bring back the last closed window, where it was */
+  reopen() {
+    const x = (this.closed || []).pop();
+    if (!x) { OsdHint.show('No closed windows to reopen'); return null; }
+    const w = this.open(x.app);
+    if (w && w.el) { if (x.max) this.maximize(w, false); else if (x.rect && !this.tiled()) this.applyRect(w.el, x.rect); }
+    return w;
+  },
 
   /* ---------- Virtual workspaces ---------- */
   ws: 1,
@@ -7852,11 +7907,56 @@ const StartMenu = {
       ({ lock: () => Session.lock(), logout: () => Session.lock(), sleep: () => Session.sleep(), restart: () => Session.restart(), shutdown: () => Session.shutdown() })[b.dataset.p]();
     });
     $('#sm-user').addEventListener('click', () => { this.hide(); WM.open('settings', { section: 'account' }); });
+
+    // One set of listeners for everything in the menu (render() used to add 2 per tile on every open).
+    const smClick = e => {
+      const g = e.target.closest('.sm-app[data-get]'); if (g) { this.hide(); WM.open('store', { app: g.dataset.get }); return true; }
+      const r = e.target.closest('.sm-row[data-x]'); if (r) { const x = this._extras[+r.dataset.x]; this.hide(); if (x) x.run(); return true; }
+      const l = e.target.closest('[data-lxm]');
+      if (l) { const k = l.dataset.lxm;
+        if (k === 'scan') { LinuxSys.refresh(true).then(() => Toast.show('Linux apps rescanned', `${LinuxSys.all().length} found`, 'check', 1600)).catch(err => Toast.show('Couldn’t scan', err.message, 'info', 2600)); return true; }
+        this.hide(); ({ open: () => WM.open('linuxapps'), make: () => WM.open('store', { view: 'linux' }), mon: () => WM.open('lxmonitor'), desk: () => WM.open('novnc'), set: () => WM.open('settings', { section: 'linux' }) })[k](); return true; }
+      const ap = e.target.closest('.sm-app[data-app]'); if (ap) { WM.open(ap.dataset.app); return true; }
+      const f = e.target.closest('.sm-file[data-file]'); if (f) { WM.open('notepad', { file: f.dataset.file }); return true; }
+      return false;
+    };
+    this.el.addEventListener('click', e => { if (e.target.closest('#sm-apps, #sm-recent')) smClick(e); });
+    this.el.addEventListener('contextmenu', e => {
+      const ap = e.target.closest('#sm-apps .sm-app[data-app]'), f = e.target.closest('#sm-recent .sm-file[data-file]');
+      if (ap) {
+        e.preventDefault(); e.stopPropagation();
+        const id = ap.dataset.app, lxa = id.startsWith('lxs-') && LinuxSys.find(id);
+        if (lxa) { LinuxSys.menu(lxa, e.clientX, e.clientY); return; }
+        ContextMenu.show(e.clientX, e.clientY, [
+          { label: 'Open', icon: 'external', action: () => WM.open(id) },
+          '-',
+          { label: Desktop.has('app:' + id) ? 'Remove from Desktop' : 'Add to Desktop', icon: 'workspaces', action: () => Desktop.toggleApp(id) },
+          { label: Settings.get('pinned').includes(id) ? 'Remove from Dock' : 'Add to Dock', icon: 'grid', action: () => Taskbar.togglePin(id) },
+          AppStore.get(id) ? { label: 'Show in App Store', icon: 'store', action: () => WM.open('store', { app: id }) } : null
+        ]);
+      } else if (f) {
+        e.preventDefault(); e.stopPropagation();
+        const n = f.dataset.file;
+        ContextMenu.show(e.clientX, e.clientY, [
+          { label: 'Open', icon: 'file', action: () => WM.open('notepad', { file: n }) },
+          { label: Desktop.has('file:' + n) ? 'Remove from Desktop' : 'Add to Desktop', icon: 'workspaces', action: () => { if (Desktop.has('file:' + n)) Desktop.remove('file:' + n); else Desktop.add('file:' + n); } }
+        ]);
+      }
+    });
+    // Anything that changes the list marks it stale; show() only rebuilds when needed. Build it once while idle.
+    this.dirty = true;
+    const stale = () => { this.dirty = true; };
+    Bus.on('settings', ({ key } = {}) => { if (!key || /^(pinned|menu|lx|icon|layout|custom|wallpaperPack)/.test(key)) stale(); }); Bus.on('apps', stale); Bus.on('fs', stale);
+    const idle = window.requestIdleCallback || (f => setTimeout(f, 1500));
+    const pre = () => idle(() => { if (!this.open && this.dirty && Session.state === 'desktop') { try { this.cat = this.defaultCat(); this.search.value = ''; this.render(); } catch {} } else if (Session.state !== 'desktop') setTimeout(pre, 3000); }, { timeout: 4000 });
+    setTimeout(pre, 2500);
     Bus.on('fs', () => { if (this.open) this.render(); });
     Bus.on('apps', () => { if (this.open) this.render(); });
   },
   /** Apps are grouped by their App Store category; tabs filter by Favorites or a category. */
+  defaultCat() { const tab = Settings.get('menuTab'); return tab === 'fav' || (tab === 'auto' && menuStyleOf() === 'win11') ? 'fav' : 'all'; },
   render() {
+    this.dirty = false; this._drawn = this.cat + '|' + this.search.value;
     const q = this.search.value.trim().toLowerCase();
     const meta = new Map(AppStore.entries().map(e => [e.id, e]));
     const all = Apps.list().sort((a, b) => a.name.localeCompare(b.name));
@@ -7880,7 +7980,8 @@ const StartMenu = {
     $('#sm-chips').style.display = q || !Settings.get('menuChips') ? 'none' : '';
 
     const btn = a => `<button class="sm-app" data-app="${a.id}">${tile(a.icon, a.color)}<span>${esc(a.name)}</span></button>`;
-    const section = (title, list) => list.length ? `<div class="sm-head"><span>${esc(title)}</span><em>${list.length}</em></div><div class="sm-grid">${list.map(btn).join('')}</div>` : '';
+    // big sections are cut into 30-tile pieces (\u0001\u0002 = "more tiles for the grid above"), drawn one piece per frame
+    const section = (title, list) => { if (!list.length) return ''; const pcs = []; for (let i = 0; i < list.length; i += 30) pcs.push(list.slice(i, i + 30).map(btn).join('')); return `<div class="sm-head"><span>${esc(title)}</span><em>${list.length}</em></div><div class="sm-grid">${pcs[0]}</div>` + pcs.slice(1).map(x => '\u0001\u0002' + x).join(''); };
     let html;
     this._extras = [];
     const raw = this.search.value.trim();
@@ -7908,9 +8009,9 @@ const StartMenu = {
       if (!raw.startsWith('>')) more2.push({ icon: 'terminal', title: 'Run as a Terminal command', sub: `Tip: start with “>” — e.g. > neofetch`, run: () => WM.open('terminal', { run: raw }) });
       html += rows('More', more2);
     }
-    else if (this.cat === 'all') html = (Settings.get('menuFreq') ? (x => x && `<div class="sm-freq">${x}</div>`)(section('Frequently used', AppUsage.top(8).map(id => Apps.get(id)).filter(Boolean))) : '')
-      + (['win10', 'classic'].includes(style) ? section('All apps', all) : cats.map(c => section(libraryLabel(c), groups.get(c))).join(''))
-      + (lxOn && Settings.get('lxMenuAll') ? section('Linux apps', lxMine.concat(lxSys)) : '');
+    else if (this.cat === 'all') html = (Settings.get('menuFreq') ? (x => x && `<div class="sm-freq">${x}</div>`)(section('Frequently used', AppUsage.top(8).map(id => Apps.get(id)).filter(Boolean))) : '') + '\u0001'
+      + (['win10', 'classic'].includes(style) ? section('All apps', all) : cats.map(c => section(libraryLabel(c), groups.get(c))).join('\u0001'))
+      + (lxOn && Settings.get('lxMenuAll') ? '\u0001' + section('Linux apps', lxMine.concat(lxSys)) : '');
     else if (this.cat === 'fav') html = section(style === 'win11' ? 'Pinned' : 'Favorites (in the dock)', favs) || '<div class="sm-empty">Nothing here yet — right-click an app and choose “Add to Dock”.</div>';
     else if (this.cat === 'linux') {
       const byId = new Map(lxSys.map(a => [a.id, a]));
@@ -7925,43 +8026,35 @@ const StartMenu = {
     $('#sm-recent-wrap .sm-head').textContent = style === 'win11' ? 'Recommended' : 'Recent files';
     $('#sm-recent').innerHTML = files.map(n => `<button class="sm-file" data-file="${esc(n)}">${fileTile()}<div><b>${esc(n)}</b><small>${relTime(FS.stat(n).modified)}</small></div></button>`).join('');
     $('#sm-recent-wrap').style.display = files.length ? '' : 'none';
-    $('#sm-apps').innerHTML = html || (q && !files.length ? `<div class="sm-empty">No results for "${esc(q)}"</div>` : '');
-    $$('.sm-app[data-get]', this.el).forEach(b => b.addEventListener('click', () => { this.hide(); WM.open('store', { app: b.dataset.get }); }));
-    $$('.sm-row', this.el).forEach(b => b.addEventListener('click', () => { const x = this._extras[+b.dataset.x]; this.hide(); if (x) x.run(); }));
-    $$('[data-lxm]', this.el).forEach(b => b.addEventListener('click', async () => {
-      const k = b.dataset.lxm;
-      if (k === 'scan') { try { await LinuxSys.refresh(true); Toast.show('Linux apps rescanned', `${LinuxSys.all().length} found`, 'check', 1600); } catch (err) { Toast.show('Couldn’t scan', err.message, 'info', 2600); } return; }
-      this.hide();
-      ({ open: () => WM.open('linuxapps'), make: () => WM.open('store', { view: 'linux' }), mon: () => WM.open('lxmonitor'), desk: () => WM.open('novnc'), set: () => WM.open('settings', { section: 'linux' }) })[k]();
-    }));
-    $$('.sm-app[data-app]', this.el).forEach(b => {
-      const id = b.dataset.app;
-      b.addEventListener('click', () => WM.open(id));
-      b.addEventListener('contextmenu', e => {
-        e.preventDefault(); e.stopPropagation();
-        const lxa = id.startsWith('lxs-') && LinuxSys.find(id);
-        if (lxa) { LinuxSys.menu(lxa, e.clientX, e.clientY); return; }
-        ContextMenu.show(e.clientX, e.clientY, [
-          { label: 'Open', icon: 'external', action: () => WM.open(id) },
-          '-',
-          { label: Desktop.has('app:' + id) ? 'Remove from Desktop' : 'Add to Desktop', icon: 'workspaces', action: () => Desktop.toggleApp(id) },
-          { label: Settings.get('pinned').includes(id) ? 'Remove from Dock' : 'Add to Dock', icon: 'grid', action: () => Taskbar.togglePin(id) },
-          AppStore.get(id) ? { label: 'Show in App Store', icon: 'store', action: () => WM.open('store', { app: id }) } : null
-        ]);
-      });
-    });
-    $$('.sm-file', this.el).forEach(b => {
-      const f = b.dataset.file;
-      b.addEventListener('click', () => WM.open('notepad', { file: f }));
-      b.addEventListener('contextmenu', e => {
-        e.preventDefault(); e.stopPropagation();
-        ContextMenu.show(e.clientX, e.clientY, [
-          { label: 'Open', icon: 'file', action: () => WM.open('notepad', { file: f }) },
-          { label: Desktop.has('file:' + f) ? 'Remove from Desktop' : 'Add to Desktop', icon: 'workspaces', action: () => { if (Desktop.has('file:' + f)) Desktop.remove('file:' + f); else Desktop.add('file:' + f); } }
-        ]);
-      });
-    });
+    this._parts = (html || (q && !files.length ? `<div class="sm-empty">No results for "${esc(q)}"</div>` : '')).split('\u0001').filter(Boolean);
+    this.paintFirst();
     this.paintKbd();
+  },
+  /** Draw the first ~40 tiles now and the rest a couple of sections per frame (661 tiles at once took ~0.9 s on slow phones). */
+  paintFirst() {
+    const parts = this._parts || [], box = $('#sm-apps');
+    this._tok = (this._tok || 0) + 1;
+    let i = 0, n = 0, html = '';
+    while (i < parts.length && (n < 40 || i < 1)) {
+      const p = parts[i];
+      if (p[0] === '\u0002') html = html.slice(0, -6) + p.slice(1) + '</div>'; else html += p;   // continue the last grid
+      n += (p.match(/class="sm-app/g) || []).length; i++;
+    }
+    box.innerHTML = html;
+    this._first = i; this._next = i;
+    if (this.open) this.fillMore(160);
+  },
+  /** add the remaining pieces (≤30 tiles each), one per frame, only while the menu is open */
+  fillMore(delay = 0) {
+    const parts = this._parts || [], box = $('#sm-apps'), tok = this._tok;
+    const more = () => {
+      if (tok !== this._tok || !this.open || this._next >= parts.length) return;
+      const p = parts[this._next++];
+      if (p[0] === '\u0002') { const g = box.lastElementChild; if (g) g.insertAdjacentHTML('beforeend', p.slice(1)); }
+      else box.insertAdjacentHTML('beforeend', p);
+      requestAnimationFrame(() => setTimeout(more, 0));
+    };
+    setTimeout(more, delay);
   },
   paintKbd() {
     $$('.sm-app, .sm-row, .sm-file', this.el).forEach((b, i) => b.classList.toggle('kbd', !!this.search.value && i === this.kbd));
@@ -7972,9 +8065,8 @@ const StartMenu = {
     this.open = true;
     this.search.value = '';
     this.kbd = 0;
-    const tab = Settings.get('menuTab');
-    this.cat = tab === 'fav' || (tab === 'auto' && menuStyleOf() === 'win11') ? 'fav' : 'all';
-    this.render();
+    this.cat = this.defaultCat();
+    if (this.dirty || this._drawn !== this.cat + '|') this.render(); else { this._tok = (this._tok || 0) + 1; this.fillMore(180); this.paintKbd(); }
     $('.sm-scroll', this.el).scrollTop = 0;
     // Greeting + date for the App Library header.
     const now = new Date(), hr = now.getHours(), nm = (Settings.get('username') || 'User').split(/\s+/)[0];
@@ -7993,6 +8085,9 @@ const StartMenu = {
     $('#start-btn').classList.remove('on'); $('#pn-apps').classList.remove('on');
     $('#power-menu').classList.remove('open');
     if (document.activeElement === this.search) this.search.blur();
+    // after it has faded out, drop the off-screen tiles so the next open only has to draw ~40
+    clearTimeout(this._trimT);
+    this._trimT = setTimeout(() => { if (this.open || !this._parts || this._next <= this._first) return; this.paintFirst(); }, 450);
   },
   toggle() { if (this.open) this.hide(); else this.show(); }
 };
@@ -8258,6 +8353,7 @@ const Keyboard = {
     if (e.ctrlKey && k === 'Escape') { e.preventDefault(); StartMenu.toggle(); return; }
     const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));   // terminals, websites and text boxes keep their own Alt+letter
     const altSup = e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && !typing && Settings.get('altSuper') !== false;   // Alt+letter = Super+letter
+    if ((e.metaKey || (e.altKey && Settings.get('altSuper') !== false)) && e.shiftKey && !e.ctrlKey && e.code === 'KeyT' && !typing) { e.preventDefault(); WM.reopen(); return; }
     if (((e.metaKey && !e.ctrlKey && !e.altKey) || altSup) && Settings.get('superKey') !== false) {
       const SUPER = { e: () => WM.open('explorer'), t: () => WM.open('terminal'), c: () => WM.open('claude'), l: () => Session.lock(), d: () => WM.toggleDesktop(), s: () => Spotlight.toggle(), a: () => StartMenu.toggle(), w: () => Overview.toggle(), i: () => WM.open('settings'), Tab: () => Overview.toggle() };
       const sk = altSup ? (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : k === 'Tab' ? '' : k) : k;   // Alt+Tab stays the window switcher
@@ -12347,6 +12443,7 @@ Apps.register({
           row('Volume', 'System sounds and the Music Player.', `<input type="range" min="0" max="100" data-set-range="volume" class="set-range">`),
           row('Mute', 'Silence all sounds.', sw('muted')),
           row('Power saver', 'Turns off live wallpapers, blur and animations to save battery.', sw('powerSaver')),
+          row('Auto power saver', 'Turns Power saver on by itself at 20% battery, and off again when you plug in.', sw('autoSaver')),
           row('Test sound', '', `<button class="btn test-sound">${svg('volume')}Play</button>`))}
         <h3 class="cust-h">Sounds</h3>
         ${stack(
@@ -18308,7 +18405,12 @@ const Island = {
       if (this.open && ['dnd', 'theme', 'nightLight', 'muted', 'powerSaver', 'liquidUI'].includes(key)) this.render();
     });
     this.pill.addEventListener('click', e => this.click(e));
-    this.pill.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-is]')) return; e.preventDefault(); this.click(e); } else if (e.key === 'Escape') this.collapse(); });
+    this.pill.addEventListener('focusin', e => { if (e.target.classList.contains('ish-note')) { this.pinned = true; clearTimeout(this.leaveT); } });
+    this.pill.addEventListener('input', e => {
+      const r = e.target.closest('[data-isr]'); if (r) { Settings.set(r.dataset.isr, +r.value); if (r.dataset.isr === 'volume' && Settings.get('muted') && +r.value > 0) Settings.set('muted', false); return; }
+      if (e.target.classList.contains('ish-note')) { clearTimeout(this.noteSaveT); const v = e.target.value; this.noteSaveT = setTimeout(() => Store.set('island.note', v.slice(0, 2000)), 300); }
+    });
+    this.pill.addEventListener('keydown', e => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.stopPropagation(); return; } if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-is]')) return; e.preventDefault(); this.click(e); } else if (e.key === 'Escape') this.collapse(); });
     // hover opens it (mouse only — touch uses tap); leaving closes it again after a moment
     this.el.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(this.leaveT); if (!this.open) { clearTimeout(this.hoverT); this.hoverT = setTimeout(() => this.expand(), 230); } });
     this.el.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(this.hoverT); if (this.open && !this.pinned) { clearTimeout(this.leaveT); this.leaveT = setTimeout(() => this.collapse(), 420); } });
@@ -18391,12 +18493,13 @@ const Island = {
       tstop: () => this.stopTimer(),
       timer: () => this.startTimer(+b.dataset.min),
       app: () => { this.collapse(); WM.open(b.dataset.app); },
+      reopen: () => { this.collapse(); WM.reopen(); },
       allapps: () => { this.collapse(); StartMenu.toggle(); },
       kmplay: () => { const w = WM.windowsOf('html-music')[0], f = w && w.body.querySelector('iframe'); try { const api = f && f.contentWindow.__sjMedia; if (api && api.toggle) api.toggle(); else if (w) { WM.focus(w); this.collapse(); } } catch { if (w) WM.focus(w); } setTimeout(() => this.scan(), 400); },
       win: () => { const w = WM.wins.get(b.dataset.win) || [...WM.wins.values()].find(x => String(x.id) === b.dataset.win); if (w) { WM.focus(w); this.collapse(); } },
       seek: () => {}
     };
-    if (quick[a]) { quick[a](); if (this.open && !['search', 'files', 'settings', 'lock', 'cal', 'weather', 'win', 'app', 'allapps'].includes(a)) this.render(); return; }
+    if (quick[a]) { quick[a](); if (this.open && !['search', 'files', 'settings', 'lock', 'cal', 'weather', 'win', 'app', 'allapps', 'reopen'].includes(a)) this.render(); return; }
     if (!m) return;
     try {
       if (a === 'go' && m.win) { WM.focus(m.win); return this.collapse(); }
@@ -18457,7 +18560,7 @@ const Island = {
     const wx = $('#pn-weather'), wxs = wx && !wx.hidden && wx.textContent.trim() && !/Set city|—/.test(wx.textContent) ? wx.innerHTML : '';
     const tg = (id, ico, label, on) => `<button data-is="${id}" class="ish-tg${on ? ' on' : ''}" title="${label}" aria-pressed="${on}">${svg(ico)}<small>${label}</small></button>`;
     const wins = WM.list().filter(w => !w.app.hidden).slice(0, 9);
-    const notes = NotifHistory.slice(0, 3);
+    const notes = NotifHistory.slice(0, 2);
     const t = this.timer;
     return `<div class="is-hub">
       <div class="ish-top"><div><div class="ish-time">${esc(this.time())}</div><div class="ish-date">${esc(this.dateStr())}</div></div>
@@ -18468,13 +18571,15 @@ const Island = {
         <div class="is-ctl"><button data-is="prev" title="${m.api ? 'Previous' : 'Back 10 s'}">${svg('back')}</button><button data-is="toggle" class="is-pp" title="${m.playing ? 'Pause' : 'Play'}">${m.playing ? '<i class="is-pause"></i>' : '<i class="is-play"></i>'}</button><button data-is="next" title="${m.api ? 'Next' : 'Forward 10 s'}">${svg('forward')}</button>${m.win ? `<button data-is="go" title="Open ${esc(m.app)}">${svg('max')}</button>` : ''}</div></div>` : ''}
       ${m ? '' : this.musicCard()}
       <div class="ish-tgs">${tg('dnd', 'bellOff', 'Quiet', G('dnd'))}${tg('dark', 'moon', 'Dark', Settings.get('theme') === 'dark')}${tg('night', 'nightlight', 'Night', G('nightLight'))}${tg('mute', G('muted') ? 'volumeOff' : 'volume', 'Mute', G('muted'))}${tg('saver', 'leafBolt', 'Saver', G('powerSaver'))}${tg('liquid', 'droplet', 'Liquid', Settings.get('liquidUI') !== false)}</div>
+      <div class="ish-card ish-sliders"><label title="Volume">${svg(G('muted') ? 'volumeOff' : 'volume')}<input type="range" data-isr="volume" min="0" max="100" value="${+Settings.get('volume') || 0}"></label><label title="Brightness">${svg('sun')}<input type="range" data-isr="brightness" min="20" max="100" value="${+Settings.get('brightness') || 100}"></label></div>
       <div class="ish-card ish-timer">${svg('hourglass')}${t ? `<span class="ish-tlab">${esc(t.label)} timer</span><b class="ish-left">${this.fmtLeft(t.end - Date.now())}</b><span class="ish-tbar"><i style="width:${(100 - (t.end - Date.now()) / t.len * 100).toFixed(1)}%"></i></span><button data-is="tstop" class="ish-pillbtn">Cancel</button>`
         : `<span class="ish-tlab">Timer</span><span class="ish-tchips">${[1, 5, 10, 15, 25, 60].map(n => `<button data-is="timer" data-min="${n}" class="ish-pillbtn">${n < 60 ? n + 'm' : '1h'}</button>`).join('')}</span>`}</div>
       <div class="ish-sec"><span>Apps</span></div>
       <div class="ish-apps">${this.apps().map(a => `<button data-is="app" data-app="${esc(a.id)}" title="${esc(a.name)}">${tile(a.icon, a.color)}<small>${esc(a.name)}</small></button>`).join('')}<button data-is="allapps" title="All apps">${tile('apps', 'linear-gradient(135deg,#64748b,#334155)')}<small>All apps</small></button></div>
       ${wins.length ? `<div class="ish-sec"><span>Open now</span></div><div class="ish-wins">${wins.map(w => `<button data-is="win" data-win="${esc(String(w.id))}" class="${w === WM.active ? 'on' : ''}${w.minimized ? ' min' : ''}" title="${esc(w.app.name)}">${tile(w.app.icon, w.app.color)}</button>`).join('')}</div>` : ''}
       ${notes.length ? `<div class="ish-card ish-notes"><div class="ish-nh"><b>Notifications</b><button data-is="clear" class="ish-pillbtn">Clear</button></div>${notes.map(n => `<div class="ish-n"><span class="is-ico">${svg(n.icon || 'bell')}</span><span class="is-t"><b>${esc(n.title)}</b>${n.msg ? `<small>${esc(n.msg)}</small>` : ''}</span><em>${this.ago(n.time)}</em></div>`).join('')}</div>` : ''}
-      <div class="ish-acts"><button data-is="search">${svg('search')}<span>Search</span></button><button data-is="files">${svg('folder')}<span>Files</span></button><button data-is="settings">${svg('settings')}<span>Settings</span></button><button data-is="lock">${svg('lock')}<span>Lock</span></button></div>
+      <textarea class="ish-note" placeholder="Quick note… (saved automatically)" rows="2" spellcheck="false">${esc(Store.get('island.note', ''))}</textarea>
+      <div class="ish-acts">${(WM.closed || []).length ? `<button data-is="reopen" title="Reopen ${esc(WM.closed[WM.closed.length - 1].name)} (Alt+Shift+T)">${svg('undo')}<span>Reopen</span></button>` : ''}<button data-is="search">${svg('search')}<span>Search</span></button><button data-is="files">${svg('folder')}<span>Files</span></button><button data-is="settings">${svg('settings')}<span>Settings</span></button><button data-is="lock">${svg('lock')}<span>Lock</span></button></div>
     </div>`;
   },
   render() {
@@ -18524,10 +18629,10 @@ const Liquid = {
     document.addEventListener('pointermove', () => {
       if (!this.on) return;
       const w = document.querySelector('.window.dragging');
-      if (w !== win) { if (win) this.settle(win); win = w; last = w ? w.offsetLeft : 0; lastT = performance.now(); wob = 0; }
+      if (w !== win) { if (win) this.settle(win); win = w; last = w ? (w._lqx ?? w.offsetLeft) : 0; lastT = performance.now(); wob = 0; }
       if (!w) return;
-      const now = performance.now(), dx = w.offsetLeft - last, dt = Math.max(8, now - lastT);
-      last = w.offsetLeft; lastT = now;
+      const now = performance.now(), x = w._lqx ?? w.offsetLeft, dx = x - last, dt = Math.max(8, now - lastT);
+      last = x; lastT = now;
       wob = wob * .55 + clamp(-dx / dt * 7, -7, 7) * .45;
       const f = w.querySelector('.win-frame'); if (f) { clearTimeout(f._lqT); f.classList.add('lq-wob'); f.style.setProperty('--wob', wob.toFixed(2) + 'deg'); }
     }, { passive: true });
@@ -18539,6 +18644,16 @@ const Liquid = {
     const g = k => Settings.get(k);
     this.on = g('liquidUI') !== false && !g('powerSaver');
     document.documentElement.toggleAttribute('data-liquid', this.on);
+  }
+};
+/** Auto power saver: on at 20% battery (unplugged), off again when charging — only if it was the one that turned it on. */
+const AutoSaver = {
+  init() { setInterval(() => this.check(), 20000); setTimeout(() => this.check(), 8000); },
+  check() {
+    const b = typeof Panel !== 'undefined' && Panel.battery; if (!b || Settings.get('autoSaver') === false) return;
+    const lvl = b.level <= 1 ? b.level * 100 : b.level;
+    if (!b.charging && lvl <= 20 && !Settings.get('powerSaver') && !this.on) { this.on = true; Settings.set('powerSaver', true); Toast.show('Power saver is on', `Battery at ${Math.round(lvl)}% — effects are off until you charge.`, 'leafBolt', 4000); }
+    else if (b.charging && this.on) { this.on = false; if (Settings.get('powerSaver')) { Settings.set('powerSaver', false); Toast.show('Power saver is off', 'Charging — effects are back.', 'leafBolt', 2500); } }
   }
 };
 const WsDots = {
@@ -24154,6 +24269,7 @@ const OsdHint = {
   WsDots.init();
   Liquid.init();
   Island.init();
+  AutoSaver.init();
   Achievements.init();
   SnapLayouts.init();
   EmojiPicker.init();
