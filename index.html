@@ -4901,10 +4901,29 @@ body { letter-spacing: var(--tw-letter, normal); }
 .ish-note::placeholder { color: rgba(255,255,255,.6); }
 .ish-note:focus { background: rgba(255,255,255,.16); }
 .ish-acts { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
-#panel:has(.is-pill.hub) { z-index: 10012; }
+#panel.is-hubopen { z-index: 10012; }
 .is-pill.hub { max-height: calc(100vh - 12px); }
 .is-hub { gap: 8px; }
 .ish-note { min-height: 0; }
+
+/* ---- v31 (2026-12-08): smoother + faster ---- */
+.is-pill.idle:hover, .is-pill.media:hover { transform: none; filter: brightness(1.12); transition: filter .15s, box-shadow .2s; }
+/* long windows: rows/cards that are off screen skip style, layout and paint until scrolled near */
+.set-card.set-stack, .st-grid > *, .wp-grid > * { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+/* app menu: closed = contents parked with content-visibility:hidden (rendering state cached), not visibility:hidden,
+   which every tile inherits and so had to be restyled on every open */
+:root:not([data-motion="reduce"]) #start-menu:not(.open) { visibility: visible !important; content-visibility: hidden; }
+:root:not([data-motion="reduce"]) #start-menu { transition: opacity .14s ease, transform .17s var(--ease), content-visibility 0s linear .17s allow-discrete !important; }
+:root:not([data-motion="reduce"]) #start-menu.open { transition: opacity .14s ease, transform .17s var(--ease), content-visibility 0s allow-discrete !important; }
+/* one entrance only: the FLIP morph + content fade. The old row slide-in replayed whenever the hub re-rendered. */
+/* island: the pill grows into the hub (like the first glass version), just quicker. The hub's contents have a fixed
+   width, so only the glass box resizes while it grows — the rows inside don't re-lay out every frame. */
+.is-pill { transition: max-width .3s var(--goo-soft), width .3s var(--goo-soft), height .3s var(--goo-soft), border-radius .26s var(--goo-soft), padding .2s, margin .2s, box-shadow .2s, background-color .2s; }
+:root[data-motion2="off"] .is-pill { transition-duration: .2s; }
+.is-hub { width: min(452px, calc(100vw - 52px)); }
+.is-pill .is-c, .is-pill.enter .is-hub > * { animation: none !important; }
+.is-pill.hub.enter .is-c { animation: ishIn .26s var(--goo-soft) both !important; }
+:root[data-motion="reduce"] .is-pill.hub.enter .is-c { animation: none !important; }
 </style>
 </head>
 <body>
@@ -6797,7 +6816,7 @@ const WM = {
       if (!ok || !this.wins.has(win.id)) return false;
     }
     win.closing = true;
-    if (!win.el.classList.contains('maximized') && !win.app.hidden) { this.closed = (this.closed || []).filter(x => x.app !== win.appId).concat({ app: win.appId, rect: this.rectOf(win.el), ws: win.ws || 1, name: win.app.name }).slice(-10); }
+    if (!win.el.classList.contains('maximized') && !win.app.hidden) { const st = win.el.style, rect = { left: parseFloat(st.left) || 0, top: parseFloat(st.top) || 0, width: parseFloat(st.width) || 640, height: parseFloat(st.height) || 480 }; this.closed = (this.closed || []).filter(x => x.app !== win.appId).concat({ app: win.appId, rect, ws: win.ws || 1, name: win.app.name }).slice(-10); }
     else if (!win.app.hidden) this.closed = (this.closed || []).filter(x => x.app !== win.appId).concat({ app: win.appId, max: true, ws: win.ws || 1, name: win.app.name }).slice(-10);
     Sound.ui('close');
     try { win.onClose && win.onClose(); } catch (e) { console.error(e); }
@@ -7340,7 +7359,7 @@ const Taskbar = {
     if (!Settings.get('dockBounce')) return;
     const b = this.buttonFor(appId);
     if (!b) return;
-    b.classList.remove('launch'); void b.offsetWidth; b.classList.add('launch');
+    b.classList.remove('launch'); requestAnimationFrame(() => b.classList.add('launch'));   // no forced layout while a window opens
   },
   /** Diff-render the pinned + running app buttons (keeps DOM nodes stable). */
   render() {
@@ -8052,9 +8071,11 @@ const StartMenu = {
       const p = parts[this._next++];
       if (p[0] === '\u0002') { const g = box.lastElementChild; if (g) g.insertAdjacentHTML('beforeend', p.slice(1)); }
       else box.insertAdjacentHTML('beforeend', p);
-      requestAnimationFrame(() => setTimeout(more, 0));
+      next();
     };
-    setTimeout(more, delay);
+    // only in idle time, so the open animation and scrolling never wait for new tiles
+    const next = () => (window.requestIdleCallback ? requestIdleCallback(more, { timeout: 300 }) : setTimeout(more, 16));
+    setTimeout(next, Math.max(delay, 280));
   },
   paintKbd() {
     $$('.sm-app, .sm-row, .sm-file', this.el).forEach((b, i) => b.classList.toggle('kbd', !!this.search.value && i === this.kbd));
@@ -18413,7 +18434,7 @@ const Island = {
     this.pill.addEventListener('keydown', e => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.stopPropagation(); return; } if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-is]')) return; e.preventDefault(); this.click(e); } else if (e.key === 'Escape') this.collapse(); });
     // hover opens it (mouse only — touch uses tap); leaving closes it again after a moment
     this.el.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(this.leaveT); if (!this.open) { clearTimeout(this.hoverT); this.hoverT = setTimeout(() => this.expand(), 230); } });
-    this.el.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(this.hoverT); if (this.open && !this.pinned) { clearTimeout(this.leaveT); this.leaveT = setTimeout(() => this.collapse(), 420); } });
+    this.el.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(this.hoverT); if (this.open && !this.pinned) { clearTimeout(this.leaveT); this.leaveT = setTimeout(() => { if (!this.el.matches(':hover') && performance.now() - (this._openedAt || 0) > 500) this.collapse(); }, 420); } });
     document.addEventListener('pointerdown', e => { if (this.open && !this.el.contains(e.target)) this.collapse(); }, true);
     setInterval(() => { if (this.on && !document.hidden) this.scan(); }, 2000);
     setInterval(() => { if (this.on && !this.note && !this.open) this.render(); }, 15000);
@@ -18435,7 +18456,7 @@ const Island = {
     this.render(); this.noteT = setTimeout(() => { this.note = null; this.render(); }, 4200);
     return true;
   },
-  expand(pin) { if (!this.on) return; this.note = null; clearTimeout(this.noteT); this.open = true; this.pinned = !!pin; this.enter = true; clearTimeout(this.enterT); this.enterT = setTimeout(() => { this.enter = false; this.pill.classList.remove('enter'); }, 700); this.render(); },
+  expand(pin) { if (!this.on) return; this._openedAt = performance.now(); this.note = null; clearTimeout(this.noteT); this.open = true; this.pinned = !!pin; this.enter = true; clearTimeout(this.enterT); this.enterT = setTimeout(() => { this.enter = false; this.pill.classList.remove('enter'); }, 700); this.render(); },
   click(e) {
     const b = e.target.closest('[data-is]');
     if (b) { e.stopPropagation(); return this.act(b.dataset.is, b); }
@@ -18601,9 +18622,11 @@ const Island = {
     } else {
       html = `<span class="is-time">${esc(this.time())}</span>${NotifHistory.length && Date.now() - NotifHistory[0].time < 3600e3 ? '<span class="is-dot"></span>' : ''}`;
     }
+    this._cls = cls;
     this.pill.className = 'is-pill ' + cls + (open && this.enter ? ' enter' : '');
     this.pill.setAttribute('aria-expanded', String(open));
-    this.c.innerHTML = html;
+    if (this._html !== html || !this.c.firstChild) { this._html = html; this.c.innerHTML = html; }   // unchanged: keep the DOM (no flicker, no replayed animation)
+    const pn = document.getElementById('panel'); if (pn) pn.classList.toggle('is-hubopen', open);
     if (open) this.progress();
   }
 };
@@ -23277,7 +23300,7 @@ const Sakthula = {
     if (el.matches('input,textarea') && el.parentElement && !el.parentElement.closest(this.SKIP)) { this.fixAttrs(el); return; }
     if (el.closest(this.SKIP)) return;
     for (const a of this.ATTRS) { const v = el.getAttribute(a); if (v && /game/i.test(v)) el.setAttribute(a, sakthulaText(v)); }
-    if (!/game/i.test(el.textContent || '') && !el.querySelector('[title],[placeholder],[aria-label]')) return;
+    if (!el.firstChild) return;
     const skip = this.SKIP, attrs = this.ATTRS;
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => n.nodeType !== 1 || !n.matches(skip) ? NodeFilter.FILTER_ACCEPT : (n.matches('input,textarea') && !n.parentElement.closest(skip) && this.fixAttrs(n), NodeFilter.FILTER_REJECT) });
     for (let n = w.nextNode(); n; n = w.nextNode()) {
@@ -23288,7 +23311,12 @@ const Sakthula = {
   fixText(n) { if (/game/i.test(n.nodeValue) && n.parentElement && !n.parentElement.closest(this.SKIP)) n.nodeValue = sakthulaText(n.nodeValue); },
   init() {
     const q = new Set(); let t = 0;
-    const flush = () => { t = 0; for (const n of q) n.isConnected && (n.nodeType === 3 ? this.fixText(n) : this.fixEl(n)); q.clear();
+    const flush = () => { t = 0;
+      // a big innerHTML queues many nodes: only walk the top-most ones (their walk covers the rest)
+      const els = [...q].filter(n => n.nodeType === 1 && n.isConnected);
+      const tops = els.length > 1 ? new Set(els) : null;
+      for (const n of q) { if (!n.isConnected) continue; if (n.nodeType === 3) { this.fixText(n); continue; } if (tops) { let p = n.parentElement, inner = false; while (p) { if (tops.has(p)) { inner = true; break; } p = p.parentElement; } if (inner) continue; } this.fixEl(n); }
+      q.clear();
       if (/game/i.test(document.title)) document.title = sakthulaText(document.title); };
     new MutationObserver(ms => {
       for (const m of ms) {
