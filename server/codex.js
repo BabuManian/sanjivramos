@@ -80,3 +80,27 @@ export function handleCodex(req, socket, head) {
     ws.on('close', () => stop(child));
   });
 }
+
+/** A one-shot, read-only Codex question for small in-app checks. */
+export function codexAsk(body, res) {
+  const reply = (code, obj) => { if (res.headersSent) return; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  const prompt = String(body.prompt || '').trim().slice(0, 20000);
+  if (!prompt) return reply(400, { error: 'Empty question' });
+  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', '-C', os.homedir(), '-'];
+  let out = '', err = '', child;
+  try { child = spawn(CODEX, args, { cwd: os.homedir(), env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }
+  catch (e) { return reply(500, { error: e.message }); }
+  const timeout = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 45000);
+  child.stdout.on('data', d => { out = (out + d).slice(-30000); });
+  child.stderr.on('data', d => { err = (err + d).slice(-3000); });
+  child.on('error', e => { clearTimeout(timeout); reply(500, { error: e.code === 'ENOENT' ? 'Codex CLI is not installed or signed in on this server.' : e.message }); });
+  child.on('close', code => {
+    clearTimeout(timeout);
+    if (code) return reply(502, { error: (err || `Codex exited with code ${code}`).trim().slice(-1000) });
+    let text = '';
+    for (const line of out.split(/\r?\n/)) { try { const e = JSON.parse(line); if (e.type === 'item.completed' && e.item?.type === 'agent_message') text = e.item.text || text; else if (e.type === 'turn.completed') text = e.text || text; } catch {} }
+    if (!text) return reply(502, { error: 'Codex returned no answer.' });
+    reply(200, { text });
+  });
+  child.stdin.end(prompt);
+}

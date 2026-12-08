@@ -4439,8 +4439,8 @@ body { letter-spacing: var(--tw-letter, normal); }
 .mt-panes[data-dir="grid"] { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
 .mt-pane { flex: 1; min-width: 0; min-height: 0; position: relative; padding: 4px 0 0 6px; box-sizing: border-box; outline: 1px solid rgba(255,255,255,.08); }
 .mt-pane.mt-on { outline: 1px solid var(--accent); outline-offset: -1px; }
-.mt-claude { background: linear-gradient(135deg, #d97757, #c15f3c) !important; color: #fff !important; border: none; margin-right: 4px; }
 .mt-term { position: absolute; inset: 4px 2px 2px 6px; }
+.mt-claude { background: linear-gradient(135deg, #d97757, #c15f3c) !important; color: #fff !important; border: none; margin-right: 4px; }
 /* sudo prompt overlay on a terminal (SudoAsk) — looks like the kitty overlay from claude-sudo-prompt */
 .sjask { position: absolute; inset: 0; z-index: 20; background: rgba(12, 12, 14, .94); color: #e8e8e8; font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: auto; animation: sjaskIn .16s ease-out; }
 .sjask.out { opacity: 0; transition: opacity .15s; }
@@ -4646,6 +4646,136 @@ body { letter-spacing: var(--tw-letter, normal); }
 :root[data-icons^="liquid"] .win-frame ::-webkit-scrollbar-track { background: transparent; }
 @media (prefers-reduced-transparency: reduce) { :root[data-icons^="liquid"] #panel, :root[data-icons^="liquid"] #dock #dock-inner, :root[data-icons^="liquid"] .ctx, :root[data-icons^="liquid"] .toast, :root[data-icons^="liquid"] .dialog, :root[data-icons^="liquid"] #start-menu { background: var(--surface) !important; } }
 
+/* ---- v26 (2026-12-08): Dynamic Island hub (hover to open) ---- */
+:root { interpolate-size: allow-keywords; --goo: cubic-bezier(.34, 1.56, .5, 1); --goo-soft: cubic-bezier(.25, 1.35, .45, 1); }
+.is-pill { transition: max-width .55s var(--goo-soft), width .55s var(--goo-soft), height .55s var(--goo-soft), border-radius .45s var(--goo-soft), padding .35s, margin .35s, box-shadow .3s, background-color .3s; }
+.is-pill.idle:hover, .is-pill.media:hover { transform: scale(1.06); transition-property: max-width, width, height, border-radius, padding, margin, box-shadow, transform; transition-duration: .55s, .55s, .55s, .45s, .35s, .35s, .3s, .35s; }
+.is-tico { display: flex; color: #fbbf24; } .is-tico svg { width: 15px; height: 15px; }
+.is-tl { font-weight: 700; color: #fbbf24; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.is-pill.hub { width: 470px; max-width: calc(100vw - 24px); height: auto; margin-top: 4px; padding: 14px; border-radius: 30px; cursor: default; align-items: stretch;
+  background: rgba(6, 6, 9, .94); box-shadow: 0 0 0 1px rgba(255,255,255,.1), inset 0 1px 0 rgba(255,255,255,.14), 0 24px 60px rgba(0,0,0,.55), 0 8px 30px -10px rgba(var(--accent-rgb), .5); }
+:root:not([data-blur="off"]) .is-pill.hub { background: rgba(8, 8, 12, .78); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); }
+.is-pill.hub:active { transform: none; }
+.is-pill.hub .is-c { display: block; }
+.is-pill.hub.enter .is-c { animation: ishIn .5s var(--goo-soft); }
+@keyframes ishIn { from { opacity: 0; transform: scale(.9) translateY(-10px); filter: blur(6px); } 60% { filter: blur(0); } }
+.is-hub { display: flex; flex-direction: column; gap: 10px; text-align: left; font-variant-numeric: tabular-nums; }
+.is-pill.enter .is-hub > * { animation: ishRow .5s var(--goo-soft) backwards; }
+.is-hub > :nth-child(2) { animation-delay: .03s; } .is-hub > :nth-child(3) { animation-delay: .06s; } .is-hub > :nth-child(4) { animation-delay: .09s; } .is-hub > :nth-child(5) { animation-delay: .12s; } .is-hub > :nth-child(6) { animation-delay: .15s; } .is-hub > :nth-child(7) { animation-delay: .18s; }
+@keyframes ishRow { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
+.is-hub button { border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ish-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 4px 0; }
+.ish-time { font-size: 30px; font-weight: 700; letter-spacing: -.5px; line-height: 1.05; }
+.ish-date { font-size: 12.5px; opacity: .65; margin-top: 2px; }
+.ish-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.is-hub .ish-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; background: rgba(255,255,255,.09); font-size: 12.5px; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,.1); transition: background .2s, transform .35s var(--goo); }
+.is-hub button.ish-chip:hover { background: rgba(255,255,255,.17); }
+.ish-chip svg { width: 15px; height: 15px; }
+.ish-bat i { width: 20px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.7); background: linear-gradient(90deg, #4ade80 var(--l), transparent 0) 2px 2px / calc(100% - 4px) calc(100% - 4px) no-repeat; }
+.ish-bat.chg i { background-image: linear-gradient(90deg, #facc15 var(--l), transparent 0); }
+.ish-card { border-radius: 20px; background: rgba(255,255,255,.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), inset 0 0 0 1px rgba(255,255,255,.04); padding: 10px; }
+.ish-media { display: flex; align-items: center; gap: 12px; }
+.ish-media .is-art { width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.ish-mbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.ish-prog { height: 4px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; }
+.ish-prog i { display: block; height: 100%; width: 0; border-radius: inherit; background: #fff; transition: width .9s linear; }
+.ish-prog[hidden] + .ish-ptime { display: none; }
+.ish-ptime { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .55; }
+.ish-media .is-ctl button { color: #fff; }
+.ish-tgs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.is-hub .ish-tg { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 7px; border-radius: 18px; background: rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); transition: background .25s, color .25s, transform .4s var(--goo); }
+.is-hub .ish-tg svg { width: 18px; height: 18px; }
+.is-hub .ish-tg small { font-size: 10.5px; opacity: .8; }
+.is-hub .ish-tg:hover { background: rgba(255,255,255,.15); }
+.is-hub .ish-tg.on { background: var(--accent); color: var(--on-accent, #fff); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px -6px rgba(var(--accent-rgb), .8); }
+.is-hub button:active { transform: scale(.9); }
+.ish-timer { display: flex; align-items: center; gap: 9px; padding: 8px 10px; }
+.ish-timer > svg { width: 17px; height: 17px; color: #fbbf24; flex: none; }
+.ish-tlab { font-size: 12.5px; font-weight: 600; opacity: .85; white-space: nowrap; }
+.ish-tchips { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.is-hub .ish-pillbtn { height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(255,255,255,.1); font-size: 12px; font-weight: 600; transition: background .2s, transform .35s var(--goo); }
+.is-hub .ish-pillbtn:hover { background: rgba(255,255,255,.2); }
+.ish-left { font-size: 18px; color: #fbbf24; min-width: 54px; }
+.ish-tbar { flex: 1; height: 5px; border-radius: 5px; background: rgba(255,255,255,.14); overflow: hidden; }
+.ish-tbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f59e0b, #fbbf24); transition: width 1s linear; }
+.ish-wins { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 2px; }
+.is-hub .ish-wins button { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; position: relative; transition: transform .4s var(--goo), background .2s; }
+.is-hub .ish-wins button:hover { background: rgba(255,255,255,.12); transform: translateY(-2px) scale(1.08); }
+.ish-wins .app-tile { width: 30px; height: 30px; border-radius: 9px; }
+.ish-wins button.min .app-tile { opacity: .5; }
+.ish-wins button.on::after { content: ''; position: absolute; bottom: -2px; left: 50%; width: 10px; height: 3px; margin-left: -5px; border-radius: 3px; background: var(--accent); }
+.ish-notes { display: flex; flex-direction: column; gap: 6px; }
+.ish-nh { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; padding: 0 2px; }
+.ish-n { display: flex; align-items: center; gap: 10px; }
+.ish-n .is-ico { width: 28px; height: 28px; }
+.ish-n .is-ico svg { width: 15px; height: 15px; }
+.ish-n .is-t b { font-size: 13px; } .ish-n .is-t small { font-size: 11.5px; }
+.ish-n em { font-style: normal; font-size: 11px; opacity: .5; flex: none; }
+.ish-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.is-hub .ish-acts button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border-radius: 14px; background: rgba(255,255,255,.07); font-size: 12.5px; font-weight: 600; transition: background .2s, transform .4s var(--goo); }
+.is-hub .ish-acts button:hover { background: rgba(255,255,255,.15); }
+.ish-acts svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .is-pill.hub .is-c, .is-hub > * { animation: none; } }
+:root[data-motion="reduce"] .is-pill { transition: none; }
+
+/* ---- v26: Liquid UI (setting liquidUI → :root[data-liquid]) ---- */
+/* glass surfaces: frosted, saturated, with a bright top rim and a soft inner glow at the bottom edge */
+:root[data-liquid] :where(.popover, .ctx, .toast) {
+  background: color-mix(in srgb, var(--menu-bg) 70%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.9); backdrop-filter: blur(26px) saturate(1.9);
+  border-color: rgba(255,255,255,.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), inset 1px 0 0 rgba(255,255,255,.08), inset 0 -14px 26px -18px rgba(255,255,255,.22), 0 0 0 .5px rgba(0,0,0,.25), 0 24px 60px -12px rgba(0,0,0,.5);
+}
+:root[data-liquid][data-theme="light"] :where(.popover, .ctx, .toast) { border-color: rgba(255,255,255,.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -14px 26px -18px rgba(255,255,255,.7), 0 0 0 .5px rgba(0,0,0,.12), 0 24px 60px -12px rgba(0,0,0,.28); }
+:root[data-liquid] :where(.popover, .ctx, .toast) { border-radius: 20px; }
+:root[data-liquid] .ctx-item { border-radius: 12px; transition: background .15s, transform .35s var(--goo); }
+:root[data-liquid] .ctx-item:active { transform: scale(.97); }
+/* menus and popovers pour out of their button like a drop and settle */
+:root[data-liquid] .popover { transform-origin: 50% 0; transform: translateY(-10px) scale(.9, .82); transition: opacity .18s, transform .5s var(--goo-soft), visibility 0s .2s; }
+:root[data-liquid] .popover.open { transform: none; transition: opacity .18s, transform .5s var(--goo-soft); }
+:root[data-liquid] .ctx { animation: lqDrop .42s var(--goo-soft); transform-origin: 0 0; }
+@keyframes lqDrop { from { opacity: 0; transform: scale(.82, .7); filter: blur(5px); border-radius: 40px; } 55% { filter: blur(0); } }
+:root[data-liquid] .toast { animation: lqToast .65s var(--goo-soft); }
+@keyframes lqToast { from { opacity: 0; transform: translateY(-34px) scale(.6, .4); border-radius: 40px; filter: blur(6px); } 50% { opacity: 1; filter: blur(0); transform: translateY(3px) scale(1.04, .96); } 75% { transform: translateY(-1px) scale(.99, 1.02); } }
+/* windows: open like a blob of jelly, close by squishing down; wobble while dragged */
+:root[data-liquid] .window.opening { animation: lqWinOpen .62s var(--goo-soft); }
+@keyframes lqWinOpen { 0% { opacity: 0; transform: scale(.72, .6) translateY(30px); filter: blur(10px); } 45% { opacity: 1; filter: blur(0); transform: scale(1.03, .98); } 70% { transform: scale(.99, 1.015); } 100% { transform: none; } }
+:root[data-liquid] .window.closing { animation: lqWinClose .26s cubic-bezier(.5, 0, .75, .2) forwards; }
+@keyframes lqWinClose { 40% { transform: scale(1.03, .96); } to { opacity: 0; transform: scale(.8, .55) translateY(26px); filter: blur(6px); } }
+:root[data-liquid] .win-frame.lq-wob { transform: skewX(var(--wob, 0deg)); transform-origin: 50% 0; transition: box-shadow .2s, transform .7s var(--goo); }
+:root[data-liquid] .window.dragging .win-frame.lq-wob { transition: box-shadow .2s, transform .12s linear; }
+:root[data-liquid] .window.maximized .win-frame { transform: none; }
+:root[data-liquid] .window.active:not(.maximized) .win-frame { box-shadow: 0 0 0 1px var(--win-edge), 0 0 0 1.5px rgba(255,255,255,.07), var(--shadow); }
+/* dock: liquid glass — refracted backdrop, glossy rim, and a light that follows the cursor */
+:root[data-liquid] #dock-inner { position: relative; isolation: isolate; }
+:root[data-liquid]:not([data-blur="off"]) #dock-inner { -webkit-backdrop-filter: url(#lq-refract) blur(14px) saturate(2); backdrop-filter: url(#lq-refract) blur(14px) saturate(2); }
+:root[data-liquid] #dock-inner { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.1), inset 0 -18px 28px -22px rgba(255,255,255,.35), 0 18px 44px rgba(0,0,0,.42), 0 10px 34px -14px rgba(var(--accent-rgb), .5); border-color: rgba(255,255,255,.2); }
+.lq-sheen { display: none; }
+:root[data-liquid] .lq-sheen { display: block; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .35s;
+  background: radial-gradient(130px 90px at var(--lx, 50%) var(--ly, 0px), rgba(255,255,255,.26), transparent 70%); }
+:root[data-liquid] #dock-inner:hover > .lq-sheen { opacity: 1; }
+:root[data-liquid] #dock .tb-btn .app-tile { transition: transform .5s var(--goo), box-shadow .3s; }
+:root[data-liquid] #dock .tb-btn:active .app-tile { transform: scale(.82, .9); transition-duration: .12s; }
+:root[data-liquid] .tb-btn.launch .app-tile { animation: lqBounce .8s var(--goo-soft); }
+@keyframes lqBounce { 20% { transform: scale(1.12, .86); } 45% { transform: translateY(-14px) scale(.92, 1.1); } 70% { transform: translateY(0) scale(1.08, .92); } 85% { transform: scale(.98, 1.03); } }
+/* panel: same moving light, squishy buttons */
+:root[data-liquid] #panel .lq-sheen { background: radial-gradient(200px 70px at var(--lx, 50%) 50%, rgba(255,255,255,.14), transparent 70%); }
+:root[data-liquid] #panel:hover > .lq-sheen { opacity: 1; }
+:root[data-liquid] .pn-btn { transition: background .2s, transform .45s var(--goo); }
+:root[data-liquid] .pn-btn:active { transform: scale(.9, .84); transition-duration: .1s; }
+/* everything pressable squishes and springs back */
+:root[data-liquid] :is(.btn, .qs, .seg button, .set-nav button, .sm-row, .toast-act, .switch) { transition: background .18s, color .18s, box-shadow .18s, transform .45s var(--goo); }
+:root[data-liquid] :is(.btn, .qs, .toast-act):active { transform: scale(.94, .9); transition-duration: .1s; }
+:root[data-liquid] .qs { box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+:root[data-liquid] .qs.on { box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 16px -8px rgba(var(--accent-rgb), .9); }
+/* switches: the knob stretches like a droplet while pressed */
+:root[data-liquid] .switch:active::after { width: 24px; border-radius: 12px; }
+:root[data-liquid] .switch::after { transition: transform .45s var(--goo), width .3s var(--goo), background-color .2s ease !important; }
+/* island: gooey glass rim even when small */
+:root[data-liquid] .is-pill { box-shadow: 0 0 0 1px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.35); }
+:root[data-liquid] .is-pill.note { animation: lqNote .6s var(--goo-soft); }
+@keyframes lqNote { 0% { transform: scale(.8, .6); } 50% { transform: scale(1.05, .97); } 75% { transform: scale(.99, 1.02); } }
+:root[data-motion="reduce"][data-liquid] *, :root[data-motion2="off"][data-liquid] .window.opening { animation-duration: .01ms !important; }
 </style>
 </head>
 <body>
@@ -5437,7 +5567,7 @@ const ACCENTS = ['#faa41a', '#48b9c7', '#73c48f', '#6aa7f8', '#a38ed1', '#e392b5
 const PERSONAL_DEFAULTS = {
   winBtnStyle: 'auto', winBtnSide: 'auto', winTitleAlign: 'auto', winTitleIcon: 'auto', winTitlebar: 'default', winTitleH: 0, winRadius: -1,
   winShadow: 'normal', winInactiveOpacity: 100, winAnim: 'zoom', winDblClick: 'max', focusHover: false, tileGap: 8,
-  panelColor: '', panelAlpha: -1, pnSearch: true, pnTile: true, island: true, pnWifi: true, pnVol: true, pnBat: true, pnBatPct: true, clockFormat: 'auto',
+  panelColor: '', panelAlpha: -1, pnSearch: true, pnTile: true, island: true, liquidUI: true, pnWifi: true, pnVol: true, pnBat: true, pnBatPct: true, clockFormat: 'auto',
   dockColor: '', dockAlpha: -1, dockIndicator: 'auto', dockMagnify: false, dockBounce: true,
   deskIconSize: 'm', deskIcons: true, deskLabel: 'shadow', cornerTL: 'workspaces', cornerTR: 'none', cornerBL: 'none', cornerBR: 'none',
   blur: true, scrollbars: 'auto', customScheme: null, autoDark: false, darkFrom: '19:00', darkTo: '07:00', nightAuto: false, nightFrom: '21:00', nightTo: '06:00',
@@ -5860,7 +5990,7 @@ const Theme = {
       return `url("${Settings.get('customWallpaper').replace(/["\\\n\r]/g, encodeURIComponent)}") center / cover no-repeat, #111`;
     }
     const w = WALLPAPERS.find(x => x.id === id);
-    // Remember the current generated wallpaper while the GitHub pack is loading.
+    // remember the current wallpaper's look, so it shows right away even before the wallpaper pack (from GitHub) is in
     if (w) { const css = w.css; if (this._wpc !== id + css.length && css.length < 300000) { this._wpc = id + css.length; try { localStorage.setItem('sjlocal.wpcss', JSON.stringify({ id, css })); } catch {} } return css; }
     try { const c = JSON.parse(localStorage.getItem('sjlocal.wpcss')); if (c && c.id === id && c.css) return c.css; } catch {}
     return WALLPAPERS[0].css;
@@ -10728,8 +10858,9 @@ async function multiShell(win) {
 /** sudo prompt in the Terminal (recreates github.com/BabuManian/claude-sudo-prompt): when something in this shell runs
  *  `sudo -A`, the server sends a request over the shell's WebSocket and we show the prompt as an overlay on this very
  *  terminal. Enter allows (the password goes straight back to sudo, nothing is kept); Esc or Ctrl+C refuses. */
-/** ✦ Claude opens Claude Code in a new terminal tab and tells it to use the per-window sudo prompt. */
-const CLAUDE_TERM_CMD = ` clear; claude --append-system-prompt "$SANJIVRAM_CLAUDE_HINT"`;
+/** ✦ Claude button in the Terminal: Claude Code in a new tab, told to use `sudo -A` so root commands come to you as the
+ *  sudo prompt overlay on that tab (the shell already has SUDO_ASKPASS pointing at it). Your own ~/.claude settings are untouched. */
+const CLAUDE_TERM_CMD = ` clear; claude --append-system-prompt "$SANJIVRAM_CLAUDE_HINT"`;   // the hint text is set by server/shell.js
 const SudoAsk = {
   MARK: '\u0000sj-askpass:',
   /** use as ws.onmessage: terminal output goes to the terminal, prompt requests open the overlay */
@@ -12112,7 +12243,7 @@ Apps.register({
           row('Panel opacity', '', sel('panelAlpha', [[-1, 'Auto'], [100, 'Solid'], [90, '90%'], [75, '75%'], [50, '50%'], [30, '30%'], [0, 'Transparent']])))}
         <h3 class="cust-h">Panel items</h3>
         ${stack(
-          row('Dynamic Island', 'Notifications, music and videos in the middle of the top bar, with workspace numbers instead of the Workspaces, Applications and tiling buttons.', sw('island')), row('Search button', '', sw('pnSearch')), row('Tiling button', '', sw('pnTile')), row('Network', '', sw('pnWifi')),
+          row('Dynamic Island', 'Hover it (or click) to open: music controls, timer, quick toggles, open windows and notifications. Workspace numbers replace the Workspaces, Applications and tiling buttons.', sw('island')), row('Liquid UI', 'Wobbly, springy liquid-glass panels, menus, dock and windows. Turned off by Power saver.', sw('liquidUI')), row('Search button', '', sw('pnSearch')), row('Tiling button', '', sw('pnTile')), row('Network', '', sw('pnWifi')),
           row('Volume', '', sw('pnVol')), row('Battery', '', sw('pnBat')), row('Battery percentage', '', sw('pnBatPct')),
           row('Weather', 'Current temperature next to the status icons (pick your city in the Weather app).', sw('pnWeather')))}`,
       display: () => `<h2>Display & Sound</h2>
@@ -12476,7 +12607,7 @@ ${cat}`;
       if (pick('.clear-notifs')) { NotifHistory.length = 0; sync(); Toast.show('Notifications cleared', '', 'trash', 1500); return; }
       if (pick('.open-shortcuts')) { WM.open('shortcuts'); return; }
       if ((el = pick('[data-sec-go]'))) { section = el.dataset.secGo; render(); return; }
-      if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; render();  return; }
+      if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; render(); return; }
       if ((el = pick('[data-snip]'))) { const sn = CSS_SNIPPETS[+el.dataset.snip]; Settings.set('customCSS', ((Settings.get('customCSS') || '').trim() + `\n/* ${sn[0]} */\n${sn[1]}\n`).trim()); $('.css-ed', main).value = Settings.get('customCSS'); return; }
       if (pick('.css-clear')) { Settings.set('customCSS', ''); $('.css-ed', main).value = ''; return; }
       if ((el = pick('[data-gf]'))) { Settings.set('googleFont', el.dataset.gf); $('.gf-in', main).value = el.dataset.gf; return; }
@@ -17867,6 +17998,9 @@ GitHubWallpapers.boot();
 
 /** Every regular wallpaper gets an animation that suits it: the scene is picked from its name/style and coloured
  *  with the wallpaper's own colours. Setting "wpAnimate": 'auto' (match), 'off', or one scene id for all. */
+
+/** Every regular wallpaper gets an animation that suits it: the scene is picked from its name/style and coloured
+ *  with the wallpaper's own colours. Setting "wpAnimate": 'auto' (match), 'off', or one scene id for all. */
 const AutoLive = {
   BY_STYLE: { peaks: 'clouds', waves: 'bubbles2', poly: 'bokeh', rings: 'ripples', stripes: 'flow', night: 'meteors', bokeh: 'bokeh', skyline: 'rain', blobs: 'lava', grid: 'sines', topo: 'network', dunes: 'embers',
     aurora: 'aurora', planet: 'drift', mosaic: 'sparkle', lake: 'fireflies', hills: 'clouds', nebula: 'galaxy', rays: 'embers', confetti: 'confetti', arches: 'petals', forest: 'fireflies' },
@@ -17905,7 +18039,7 @@ const AutoLive = {
   },
   /** Scene id for a wallpaper, or '' when it shouldn't animate. */
   sceneFor(id) {
-    if (Settings.get('wpAnimate') === 'off' || Settings.get('videoWallpaper')) return '';
+    if (Settings.get('wpAnimate') === 'off' || Settings.get('videoWallpaper') || typeof LIVE_STYLES === 'undefined') return '';   // scenes come with the wallpaper pack
     if (id === 'custom') return Settings.get('customWallpaper') ? 'al:custom' : '';
     const w = WALLPAPERS.find(x => x.id === id);
     return w && !w.live ? 'al:' + id : '';
@@ -17956,15 +18090,23 @@ function islandHook(wnd) {
 }
 islandHook(window);
 const Island = {
-  on: false, note: null, noteT: 0, media: null, open: false,
+  on: false, note: null, noteT: 0, media: null, open: false, timer: null,
   init() {
     this.el = $('#island'); this.pill = $('.is-pill', this.el); this.c = $('.is-c', this.el); this.x = $('.is-x', this.el);
-    this.apply(); Bus.on('settings', ({ key }) => { if (['island', 'layout', 'deviceMode', 'customLayout'].includes(key) || /^c[A-Z]/.test(key || '')) this.apply(); });
+    this.timer = Store.get('island.timer', null); if (this.timer && this.timer.end < Date.now()) this.timer = null;
+    this.apply(); Bus.on('settings', ({ key }) => {
+      if (['island', 'layout', 'deviceMode', 'customLayout'].includes(key) || /^c[A-Z]/.test(key || '')) this.apply();
+      if (this.open && ['dnd', 'theme', 'nightLight', 'muted', 'powerSaver', 'liquidUI'].includes(key)) this.render();
+    });
     this.pill.addEventListener('click', e => this.click(e));
-    this.pill.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(e); } });
+    this.pill.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-is]')) return; e.preventDefault(); this.click(e); } else if (e.key === 'Escape') this.collapse(); });
+    // hover opens it (mouse only — touch uses tap); leaving closes it again after a moment
+    this.el.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(this.leaveT); if (!this.open) { clearTimeout(this.hoverT); this.hoverT = setTimeout(() => this.expand(), 230); } });
+    this.el.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(this.hoverT); if (this.open && !this.pinned) { clearTimeout(this.leaveT); this.leaveT = setTimeout(() => this.collapse(), 420); } });
     document.addEventListener('pointerdown', e => { if (this.open && !this.el.contains(e.target)) this.collapse(); }, true);
     setInterval(() => { if (this.on && !document.hidden) this.scan(); }, 2000);
     setInterval(() => { if (this.on && !this.note && !this.open) this.render(); }, 15000);
+    setInterval(() => this.tick(), 1000);
   },
   apply() {
     const want = Settings.get('island') !== false && deviceMode() === 'desktop';
@@ -17977,21 +18119,73 @@ const Island = {
   /** a toast came in: show it here for a few seconds. Returns true if the island took it (no banner needed). */
   notify(title, msg, icon, opts = {}) {
     if (!this.on || this.el.offsetParent === null || opts.actions) return false;
+    if (this.open) { setTimeout(() => this.open && this.render(), 0); return true; }   // already open: it shows up in the list
     this.note = { title, msg, icon, opts }; clearTimeout(this.noteT);
     this.render(); this.noteT = setTimeout(() => { this.note = null; this.render(); }, 4200);
     return true;
   },
+  expand(pin) { if (!this.on) return; this.note = null; clearTimeout(this.noteT); this.open = true; this.pinned = !!pin; this.enter = true; clearTimeout(this.enterT); this.enterT = setTimeout(() => { this.enter = false; this.pill.classList.remove('enter'); }, 700); this.render(); },
   click(e) {
     const b = e.target.closest('[data-is]');
-    if (b) { e.stopPropagation(); return this.act(b.dataset.is); }
-    if (this.note) { const o = this.note.opts; this.note = null; clearTimeout(this.noteT); this.render(); if (o && o.onClick) try { o.onClick(); } catch {} else $('#pn-clock').click(); return; }
-    if (this.media && !this.open) { this.open = true; return this.render(); }
-    if (this.open) return this.collapse();
-    $('#pn-clock').click();   // calendar & notifications
+    if (b) { e.stopPropagation(); return this.act(b.dataset.is, b); }
+    if (this.open) { if (e.target.closest('.is-hub')) return; return this.collapse(); }
+    if (this.note) { const o = this.note.opts; this.note = null; clearTimeout(this.noteT); this.render(); if (o && o.onClick) { try { o.onClick(); } catch {} return; } }
+    this.expand(true);
   },
-  collapse() { this.open = false; this.render(); },
-  act(a) {
-    const m = this.media; if (!m) return;
+  collapse() { clearTimeout(this.leaveT); clearTimeout(this.hoverT); if (!this.open) return; this.open = false; this.pinned = false; this.render(); },
+  /* ---- timer: a countdown that lives in the island ---- */
+  startTimer(min) { const ms = min * 60000; this.timer = { end: Date.now() + ms, len: ms, label: min >= 1 ? `${min} min` : `${Math.round(min * 60)} s` }; Store.set('island.timer', this.timer); this.render(); },
+  stopTimer() { this.timer = null; Store.set('island.timer', null); this.render(); },
+  fmtLeft(ms) { const s = Math.max(0, Math.ceil(ms / 1000)), hh = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (hh ? hh + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); },
+  tick() {
+    if (this.timer && Date.now() >= this.timer.end) {
+      const t = this.timer; this.timer = null; Store.set('island.timer', null);
+      try { Sound.ui('notify'); setTimeout(() => Sound.ui('notify'), 450); } catch {}
+      if (this.on) { this.render(); this.note = { title: 'Timer done', msg: t.label + ' is up', icon: 'hourglass', opts: {} }; this.open = false; clearTimeout(this.noteT); this.render(); this.noteT = setTimeout(() => { this.note = null; this.render(); }, 8000); }
+      else Toast.show('Timer done', t.label + ' is up', 'hourglass', 8000);
+      return;
+    }
+    if (!this.on || document.hidden) return;
+    if (this.open) {
+      setTxt($('.ish-time', this.c), this.time()); setTxt($('.ish-date', this.c), this.dateStr());
+      const tl = $('.ish-left', this.c); if (tl && this.timer) { setTxt(tl, this.fmtLeft(this.timer.end - Date.now())); const bar = $('.ish-tbar i', this.c); if (bar) bar.style.width = (100 - (this.timer.end - Date.now()) / this.timer.len * 100).toFixed(1) + '%'; }
+      this.progress();
+    } else if (this.timer && !this.note) {
+      const el = $('.is-tl', this.c); if (el) setTxt(el, this.fmtLeft(this.timer.end - Date.now())); else this.render();
+    }
+  },
+  progress() {
+    const m = this.media, el = m && m.el, bar = $('.ish-prog', this.c); if (!bar || !el) return;
+    const d = el.duration, t = el.currentTime;
+    if (!isFinite(d) || d <= 0) { bar.hidden = true; return; }
+    bar.hidden = false; $('i', bar).style.width = (t / d * 100).toFixed(2) + '%';
+    const f = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    setTxt($('.ish-pt', this.c), f(t)); setTxt($('.ish-pd', this.c), '-' + f(d - t));
+  },
+  dateStr() { try { return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); } catch { return ''; } },
+  act(a, b) {
+    const m = this.media;
+    const quick = {
+      dnd: () => Settings.set('dnd', !Settings.get('dnd')),
+      dark: () => Theme.toggle(),
+      night: () => Settings.set('nightLight', !Settings.get('nightLight')),
+      mute: () => Settings.set('muted', !Settings.get('muted')),
+      saver: () => Settings.set('powerSaver', !Settings.get('powerSaver')),
+      liquid: () => Settings.set('liquidUI', Settings.get('liquidUI') === false),
+      search: () => { this.collapse(); Spotlight.toggle(); },
+      files: () => { this.collapse(); WM.open('explorer'); },
+      settings: () => { this.collapse(); WM.open('settings'); },
+      lock: () => { this.collapse(); Session.lock(); },
+      cal: () => { this.collapse(); $('#pn-clock').click(); },
+      weather: () => { this.collapse(); WM.open('forecast'); },
+      clear: () => { NotifHistory.length = 0; this.render(); },
+      tstop: () => this.stopTimer(),
+      timer: () => this.startTimer(+b.dataset.min),
+      win: () => { const w = WM.wins.get(b.dataset.win) || [...WM.wins.values()].find(x => String(x.id) === b.dataset.win); if (w) { WM.focus(w); this.collapse(); } },
+      seek: () => {}
+    };
+    if (quick[a]) { quick[a](); if (this.open && !['search', 'files', 'settings', 'lock', 'cal', 'weather', 'win'].includes(a)) this.render(); return; }
+    if (!m) return;
     try {
       if (a === 'go' && m.win) { WM.focus(m.win); return this.collapse(); }
       const api = m.api;
@@ -18027,31 +18221,96 @@ const Island = {
     const top = [...IslandMedia].filter(el => el.ownerDocument === document);
     look(document, null, window, top);
     for (const w of WM.wins.values()) for (const f of w.body.querySelectorAll('iframe')) { try { if (f.contentDocument) { islandHook(f.contentWindow); look(f.contentDocument, w, f.contentWindow, [...IslandMedia].filter(el => el.ownerDocument === f.contentDocument)); } } catch {} }
-    if (best && best.win) { /* page-level media belongs to the window that contains it */ }
-    else if (best && !best.win) { for (const w of WM.wins.values()) if (w.body.contains(best.el)) { best.win = w; best.app = w.app.name; best.icon = w.app.icon; best.color = w.app.color; if (best.title === 'SanjivramOS') best.title = w.app.name; } }
+    if (best && !best.win) { for (const w of WM.wins.values()) if (w.body.contains(best.el)) { best.win = w; best.app = w.app.name; best.icon = w.app.icon; best.color = w.app.color; if (best.title === 'SanjivramOS') best.title = w.app.name; } }
     const key = m => m ? [m.el && m.el.currentSrc, m.title, m.artist, m.playing, m.art].join('|') : '';
-    if (key(best) !== key(this.media)) { this.media = best; if (!best) this.open = false; this.render(); }
+    if (key(best) !== key(this.media)) { this.media = best; this.render(); }
+  },
+  ago(t) { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd'; },
+  hub() {
+    const m = this.media, G = k => !!Settings.get(k);
+    const bat = typeof Panel !== 'undefined' && Panel.battery, lvl = bat ? Math.round(bat.level <= 1 ? bat.level * 100 : bat.level) : null;
+    const wx = $('#pn-weather'), wxs = wx && !wx.hidden && wx.textContent.trim() && !/Set city|—/.test(wx.textContent) ? wx.innerHTML : '';
+    const tg = (id, ico, label, on) => `<button data-is="${id}" class="ish-tg${on ? ' on' : ''}" title="${label}" aria-pressed="${on}">${svg(ico)}<small>${label}</small></button>`;
+    const wins = WM.list().filter(w => !w.app.hidden).slice(0, 9);
+    const notes = NotifHistory.slice(0, 3);
+    const t = this.timer;
+    return `<div class="is-hub">
+      <div class="ish-top"><div><div class="ish-time">${esc(this.time())}</div><div class="ish-date">${esc(this.dateStr())}</div></div>
+        <div class="ish-meta">${wxs ? `<button data-is="weather" class="ish-chip">${wxs}</button>` : ''}${lvl != null ? `<span class="ish-chip ish-bat${bat.charging ? ' chg' : ''}"><i style="--l:${lvl}%"></i>${lvl}%</span>` : ''}<button data-is="cal" class="ish-chip" title="Calendar &amp; notifications">${svg('calendar')}</button></div></div>
+      ${m ? `<div class="ish-card ish-media"><div class="is-art">${m.art ? `<img src="${esc(m.art)}" alt="">` : tile(m.icon, m.color)}</div>
+        <div class="ish-mbody"><div class="is-t"><b>${esc(m.title)}</b><small>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</small></div>
+          <div class="ish-prog" hidden><i></i></div><div class="ish-ptime"><span class="ish-pt"></span><span class="ish-pd"></span></div></div>
+        <div class="is-ctl"><button data-is="prev" title="${m.api ? 'Previous' : 'Back 10 s'}">${svg('back')}</button><button data-is="toggle" class="is-pp" title="${m.playing ? 'Pause' : 'Play'}">${m.playing ? '<i class="is-pause"></i>' : '<i class="is-play"></i>'}</button><button data-is="next" title="${m.api ? 'Next' : 'Forward 10 s'}">${svg('forward')}</button>${m.win ? `<button data-is="go" title="Open ${esc(m.app)}">${svg('max')}</button>` : ''}</div></div>` : ''}
+      <div class="ish-tgs">${tg('dnd', 'bellOff', 'Quiet', G('dnd'))}${tg('dark', 'moon', 'Dark', Settings.get('theme') === 'dark')}${tg('night', 'nightlight', 'Night', G('nightLight'))}${tg('mute', G('muted') ? 'volumeOff' : 'volume', 'Mute', G('muted'))}${tg('saver', 'leafBolt', 'Saver', G('powerSaver'))}${tg('liquid', 'droplet', 'Liquid', Settings.get('liquidUI') !== false)}</div>
+      <div class="ish-card ish-timer">${svg('hourglass')}${t ? `<span class="ish-tlab">${esc(t.label)} timer</span><b class="ish-left">${this.fmtLeft(t.end - Date.now())}</b><span class="ish-tbar"><i style="width:${(100 - (t.end - Date.now()) / t.len * 100).toFixed(1)}%"></i></span><button data-is="tstop" class="ish-pillbtn">Cancel</button>`
+        : `<span class="ish-tlab">Timer</span><span class="ish-tchips">${[1, 5, 10, 15, 25, 60].map(n => `<button data-is="timer" data-min="${n}" class="ish-pillbtn">${n < 60 ? n + 'm' : '1h'}</button>`).join('')}</span>`}</div>
+      ${wins.length ? `<div class="ish-wins">${wins.map(w => `<button data-is="win" data-win="${esc(String(w.id))}" class="${w === WM.active ? 'on' : ''}${w.minimized ? ' min' : ''}" title="${esc(w.app.name)}">${tile(w.app.icon, w.app.color)}</button>`).join('')}</div>` : ''}
+      ${notes.length ? `<div class="ish-card ish-notes"><div class="ish-nh"><b>Notifications</b><button data-is="clear" class="ish-pillbtn">Clear</button></div>${notes.map(n => `<div class="ish-n"><span class="is-ico">${svg(n.icon || 'bell')}</span><span class="is-t"><b>${esc(n.title)}</b>${n.msg ? `<small>${esc(n.msg)}</small>` : ''}</span><em>${this.ago(n.time)}</em></div>`).join('')}</div>` : ''}
+      <div class="ish-acts"><button data-is="search">${svg('search')}<span>Search</span></button><button data-is="files">${svg('folder')}<span>Files</span></button><button data-is="settings">${svg('settings')}<span>Settings</span></button><button data-is="lock">${svg('lock')}<span>Lock</span></button></div>
+    </div>`;
   },
   render() {
     if (!this.on) return;
-    const n = this.note, m = this.media, open = this.open && m && !n;
+    const n = this.note, m = this.media, t = this.timer, open = this.open && !n;
     let cls = 'idle', html;
     if (n) {
       cls = 'note';
       html = `<span class="is-ico">${svg(n.icon || 'bell')}</span><span class="is-t"><b>${esc(n.title)}</b>${n.msg ? `<small>${esc(n.msg)}</small>` : ''}</span>`;
     } else if (open) {
-      cls = 'big';
-      html = `<div class="is-art">${m.art ? `<img src="${esc(m.art)}" alt="">` : tile(m.icon, m.color)}</div>
-        <div class="is-t"><b>${esc(m.title)}</b><small>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</small></div>
-        <div class="is-ctl"><button data-is="prev" title="${m.api ? 'Previous' : 'Back 10 s'}">${svg('back')}</button><button data-is="toggle" class="is-pp" title="${m.playing ? 'Pause' : 'Play'}">${m.playing ? '<i class="is-pause"></i>' : '<i class="is-play"></i>'}</button><button data-is="next" title="${m.api ? 'Next' : 'Forward 10 s'}">${svg('forward')}</button><button data-is="go" title="Open ${esc(m.app)}">${svg('max')}</button></div>`;
+      cls = 'hub';
+      html = this.hub();
     } else if (m) {
       cls = 'media';
-      html = `<span class="is-mini">${m.art ? `<img src="${esc(m.art)}" alt="">` : tile(m.icon, m.color)}</span><span class="is-song">${esc(m.title)}</span><span class="is-time">${esc(this.time())}</span><span class="is-eq${m.playing ? ' on' : ''}"><i></i><i></i><i></i></span>`;
+      html = `<span class="is-mini">${m.art ? `<img src="${esc(m.art)}" alt="">` : tile(m.icon, m.color)}</span><span class="is-song">${esc(m.title)}</span>${t ? `<span class="is-tl">${this.fmtLeft(t.end - Date.now())}</span>` : `<span class="is-time">${esc(this.time())}</span>`}<span class="is-eq${m.playing ? ' on' : ''}"><i></i><i></i><i></i></span>`;
+    } else if (t) {
+      cls = 'media';
+      html = `<span class="is-tico">${svg('hourglass')}</span><span class="is-tl">${this.fmtLeft(t.end - Date.now())}</span><span class="is-time">${esc(this.time())}</span>`;
     } else {
       html = `<span class="is-time">${esc(this.time())}</span>${NotifHistory.length && Date.now() - NotifHistory[0].time < 3600e3 ? '<span class="is-dot"></span>' : ''}`;
     }
-    this.pill.className = 'is-pill ' + cls;
+    this.pill.className = 'is-pill ' + cls + (open && this.enter ? ' enter' : '');
+    this.pill.setAttribute('aria-expanded', String(open));
     this.c.innerHTML = html;
+    if (open) this.progress();
+  }
+};
+/** Liquid UI (setting liquidUI, off with Power saver / reduce motion): glass rims + refraction on the dock, a light
+ *  that follows the cursor across the dock and panel, and windows that wobble like jelly while you drag them. */
+const Liquid = {
+  init() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const defs = document.createElementNS(svgNS, 'svg'); defs.setAttribute('width', '0'); defs.setAttribute('height', '0'); defs.setAttribute('aria-hidden', 'true'); defs.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
+    defs.innerHTML = '<filter id="lq-refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="2" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="38" xChannelSelector="R" yChannelSelector="G"/></filter>';
+    document.body.appendChild(defs);
+    this.apply(); Bus.on('settings', ({ key }) => { if (['liquidUI', 'powerSaver', 'reduceMotion', 'blur'].includes(key)) this.apply(); });
+    const dock = $('#dock-inner'), panel = $('#panel');
+    for (const el of [dock, panel]) if (el) el.prepend(h('<i class="lq-sheen" aria-hidden="true"></i>'));
+    let raf = 0, lx = 0, tgt = null, ev = null;
+    const flush = () => { raf = 0; if (!ev || !tgt) return; const r = tgt.getBoundingClientRect(); tgt.style.setProperty('--lx', (ev.clientX - r.left) + 'px'); tgt.style.setProperty('--ly', (ev.clientY - r.top) + 'px'); };
+    for (const el of [dock, panel]) if (el) {
+      el.addEventListener('pointermove', e => { if (!this.on) return; tgt = el; ev = e; if (!raf) raf = requestAnimationFrame(flush); }, { passive: true });
+      el.addEventListener('pointerleave', () => el.style.removeProperty('--lx'));
+    }
+    // jelly drag: skew the frame by how fast the window moves; it springs back when you let go
+    let win = null, last = 0, lastT = 0, wob = 0;
+    document.addEventListener('pointermove', () => {
+      if (!this.on) return;
+      const w = document.querySelector('.window.dragging');
+      if (w !== win) { if (win) this.settle(win); win = w; last = w ? w.offsetLeft : 0; lastT = performance.now(); wob = 0; }
+      if (!w) return;
+      const now = performance.now(), dx = w.offsetLeft - last, dt = Math.max(8, now - lastT);
+      last = w.offsetLeft; lastT = now;
+      wob = wob * .55 + clamp(-dx / dt * 7, -7, 7) * .45;
+      const f = w.querySelector('.win-frame'); if (f) { clearTimeout(f._lqT); f.classList.add('lq-wob'); f.style.setProperty('--wob', wob.toFixed(2) + 'deg'); }
+    }, { passive: true });
+    document.addEventListener('pointerup', () => { if (win) { this.settle(win); win = null; } }, true);
+  },
+  /* the transform only exists while wobbling: a transformed frame would trap position:fixed things inside apps */
+  settle(w) { const f = w.querySelector('.win-frame'); if (!f) return; f.style.setProperty('--wob', '0deg'); clearTimeout(f._lqT); f._lqT = setTimeout(() => f.classList.remove('lq-wob'), 750); },
+  apply() {
+    const g = k => Settings.get(k);
+    this.on = g('liquidUI') !== false && !g('powerSaver');
+    document.documentElement.toggleAttribute('data-liquid', this.on);
   }
 };
 const WsDots = {
@@ -21626,6 +21885,8 @@ const SJ_HTML_APPS = [
   // [folder, name, icon, colour, category, width, height, description]
   ['sj-breakout', 'Breakout', 'blocks', 'linear-gradient(135deg,#f87171,#38bdf8)', 'Games', 560, 720, 'Smash the bricks with a paddle. Keep the ball in play.'],
   ['sj-memory', 'Memory Match', 'cards', 'linear-gradient(135deg,#a78bfa,#4f46e5)', 'Games', 520, 680, 'Flip cards and find every matching pair in the fewest moves.'],
+  ['sj-bigword', 'Big Word', 'emoji:🔤', 'linear-gradient(135deg,#fa71c8,#7057d9)', 'Games', 720, 760, 'Join online, answer in 20 seconds, swim up with big words, and outlast the rising lava.', 'word longest word topic party local multiplayer vocabulary'],
+  ['sj-hollowknight', 'Hollow Knight', 'emoji:🗡️', 'linear-gradient(135deg,#334155,#0f172a)', 'Games', 1100, 760, 'Explore the kingdom of Hallownest in this Unity adventure. Large first load; cached for later play.', 'hollow knight metroidvania platformer unity adventure team cherry'],
   ['sj-simon', 'Simon', 'dice', 'linear-gradient(135deg,#4ade80,#dc2626)', 'Games', 520, 640, 'Repeat the growing colour sequence. Keys: Q W A S.'],
   ['sj-tictactoe', 'Tic-Tac-Toe', 'grid', 'linear-gradient(135deg,#7dd3fc,#0369a1)', 'Games', 480, 640, 'Beat the computer if you can. It never loses.'],
   ['sj-whack', 'Whack-a-Mole', 'joystick', 'linear-gradient(135deg,#fbbf24,#78350f)', 'Games', 520, 640, 'Tap the moles before they hide. 30 seconds on the clock.'],
@@ -21713,7 +21974,8 @@ SJ_HTML_APPS.forEach(([dir, name, icon, color, cat, width, height, desc, kw = ''
         if (a.join || a.online) f.src = src(a);
         else if (a.doc || a.tpl != null || a.handoff) { try { f.contentWindow.postMessage({ sjoffice: 1, doc: a.doc || null, tpl: a.tpl != null ? a.tpl : null, handoff: !!a.handoff }, location.origin); } catch {} }
       };
-      win.body.innerHTML = `<iframe title="${esc(name)}" src="${esc(src(args))}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-popups allow-modals" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen style="display:block;width:100%;height:100%;border:0"></iframe>`;
+      const renderGame = () => { win.body.innerHTML = `<iframe title="${esc(name)}" src="${esc(src(args))}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-popups allow-modals" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen style="display:block;width:100%;height:100%;border:0"></iframe>`; };
+      if (dir === 'sj-hollowknight') GameSaves.wrap(win, id, renderGame); else renderGame();
     }
   });
 });
@@ -21931,7 +22193,6 @@ addEventListener('message', e => {
 /* ---------------- Web games: games hosted elsewhere, played in a window straight from their site (your own browser, so sound works) ---------------- */
 const EXT_GAMES = [
   // [id, name, icon, colour, game address, store page, description]
-  ['hollowknight', 'Hollow Knight', 'emoji:🗡️', 'linear-gradient(135deg,#1e293b,#020617)', 'https://html-classic.itch.zone/html/17203613/index.html', 'https://theblehlollipop.itch.io/hollow-knight-webport', 'Hollow Knight web port from itch.io (unofficial fan upload). Needs an internet connection; the first load is large.'],
 ];
 EXT_GAMES.forEach(([id, name, icon, color, url, page, desc]) => {
   BUILTIN_META[id] = { cat: 'Games', desc };
@@ -23663,6 +23924,7 @@ const OsdHint = {
   Widgets.init();
   Effects.init();
   WsDots.init();
+  Liquid.init();
   Island.init();
   Achievements.init();
   SnapLayouts.init();

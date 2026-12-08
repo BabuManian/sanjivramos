@@ -80,7 +80,7 @@ export function handleShell(req, socket, head) {
     askSessions.set(askId, ask);
     Object.assign(env, { SANJIVRAM_ASKPASS_ID: askId, SANJIVRAM_ASKPASS_TOKEN: ask.token, SANJIVRAM_ASKPASS_URL: `http://127.0.0.1:${process.env.PORT || 8080}/askpass` });
     if (!env.SUDO_ASKPASS) env.SUDO_ASKPASS = ASKPASS;   // your own SUDO_ASKPASS wins
-    // Tell Claude Code to use this terminal's per-window sudo prompt.
+    // what the Terminal's ✦ Claude button tells Claude Code (claude --append-system-prompt "$SANJIVRAM_CLAUDE_HINT")
     env.SANJIVRAM_CLAUDE_HINT = 'You are running inside the SanjivramOS Terminal. When a command needs root, run it with sudo -A (never plain sudo, and never ask for the password in chat): SanjivramOS then shows the user a password prompt on this terminal window with the exact command, and they approve or refuse it there.';
     env.SANJIVRAMOS_WEB_SHELL = '1';   // lets sanjivramos/install.sh restart the server without cutting off this shell
     // ?run=<base64 JSON>: a terminal app made with the App Store's "Make a Linux App" runs its command instead of a plain shell.

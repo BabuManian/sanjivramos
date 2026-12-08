@@ -12,7 +12,7 @@ import ipaddr from 'ipaddr.js';
 import { handleShell, handleAskpass } from './shell.js';
 import { handleVnc, handleVncPort } from './vnc.js';
 import { handleClaude, claudeAsk, handleDesktopRelay } from './claude.js';
-import { handleCodex } from './codex.js';
+import { handleCodex, codexAsk } from './codex.js';
 import { slanderAction, serveSlander } from './slander.js';
 import { handleVip, chromiumPath } from './vip.js';
 import { ttApi } from './tiktok.js';
@@ -277,6 +277,7 @@ async function linuxApp(req, res, action) {
   try { body = await readJson(req); } catch { return reply(400, { error: 'Bad request' }); }
   try {
     if (action === 'claude-ask') { const why = claudeGate(req); if (why) return reply(403, { error: why }); return claudeAsk(body, res); }
+    if (action === 'codex-ask') return codexAsk(body, res);
     if (action.startsWith('slander-') && await slanderAction(action, body, reply)) return;
     if (action === 'remove') { removeDesktop(String(body.id || '')); return reply(200, { ok: true }); }
     if (action === 'scan') return reply(200, scanApps(!!body.force));

@@ -124,6 +124,9 @@
     win.viewingCid = null;
     const ro = new ResizeObserver(() => root.classList.toggle('narrow', root.clientWidth < 720)); ro.observe(root);
     const q = s => root.querySelector(s);
+    const pinnedChats = () => new Set(store.get('pinnedChats', []));
+    const pinnedPeople = () => new Set(store.get('pinnedPeople', []));
+    function togglePin(key, id) { const pins = key === 'pinnedChats' ? pinnedChats() : pinnedPeople(); pins.has(+id) ? pins.delete(+id) : pins.add(+id); store.set(key, [...pins]); renderList(); }
 
     /* ---------- top-level render ---------- */
     function render() {
@@ -177,11 +180,12 @@
         const all = [...S.convos.values()];
         let items = all.filter(c => !!c.archived === st.archived);
         if (query) items = all.filter(c => S.convoTitle(c).toLowerCase().includes(query) || c.members.some(m => m.username.toLowerCase().includes(query)));
+        const pins = pinnedChats(); items.sort((a, b) => (pins.has(b.id) - pins.has(a.id)) || (b.last?.at || b.created) - (a.last?.at || a.created));
         const nArch = all.filter(c => c.archived).length;
         list.innerHTML = (st.archived ? `<button class="sjm-ci" data-arch="0">${svg('back') || '←'}<div class="t"><b>Back to chats</b></div></button>` : '') +
           (items.map(c => {
             const ty = typingText(c.id), last = c.last;
-            return `<button class="sjm-ci${c.id === st.cid ? ' on' : ''}${c.unread && !c.muted ? ' unread' : ''}" data-cid="${c.id}">${convoAv(c)}<div class="t"><div class="r1"><b>${esc(S.convoTitle(c))}</b><time>${listTime(last ? last.at : c.created)}</time></div>
+            return `<button class="sjm-ci${c.id === st.cid ? ' on' : ''}${c.unread && !c.muted ? ' unread' : ''}" data-cid="${c.id}">${convoAv(c)}<div class="t"><div class="r1"><b>${pins.has(c.id) ? '📌 ' : ''}${esc(S.convoTitle(c))}</b><time>${listTime(last ? last.at : c.created)}</time></div>
               <div class="r2">${ty ? `<span class="typing">${esc(ty)}</span>` : `<span>${esc(S.preview(last)) || '<i>No messages yet</i>'}</span>`}${c.muted ? `<svg class="ic" viewBox="0 0 24 24">${ICONS.bell || ''}<path d="M3 3l18 18"/></svg>` : ''}${c.unread ? `<span class="sjm-pill${c.muted ? ' muted' : ''}">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}</div></div></button>`;
           }).join('') || `<div class="sjm-empty">${query ? 'No chats match.' : st.archived ? 'No archived chats.' : 'No chats yet.<br><br><button class="sjm-btn pri" data-a="new2">Start a chat</button>'}</div>`) +
           (query.length >= 2 ? `<div class="sjm-sec">Messages</div><div class="sjm-msr"><div class="sjm-skel"></div></div><div class="sjm-sec">People</div><div class="sjm-usr"></div>` : '') +
@@ -194,6 +198,8 @@
       } else if (st.tab === 'friends') friendsView(list, query);
       else callsView(list);
       list.onclick = e => {
+        const pc = e.target.closest('[data-pin-chat]'); if (pc) { e.stopPropagation(); return togglePin('pinnedChats', pc.dataset.pinChat); }
+        const pp = e.target.closest('[data-pin-person]'); if (pp) { e.stopPropagation(); return togglePin('pinnedPeople', pp.dataset.pinPerson); }
         const ci = e.target.closest('[data-cid]'); if (ci) return openConvo(+ci.dataset.cid);
         const ar = e.target.closest('[data-arch]'); if (ar) { st.archived = ar.dataset.arch === '1'; return renderList(); }
         const j = e.target.closest('[data-jump]'); if (j) { const [c, m] = j.dataset.jump.split(':').map(Number); return openConvo(c, m); }
@@ -208,6 +214,7 @@
         { label: c.unread ? 'Mark as read' : 'Open', icon: 'chat', action: () => openConvo(c.id) },
         { label: c.muted ? 'Unmute' : 'Mute notifications', icon: 'bell', action: () => setConvo(c, { muted: !c.muted }) },
         { label: c.archived ? 'Unarchive' : 'Archive', icon: 'folder', action: () => setConvo(c, { archived: !c.archived }) },
+        { label: pinnedChats().has(c.id) ? 'Unpin chat' : 'Pin chat', icon: 'pin', action: () => togglePin('pinnedChats', c.id) },
         '-', { label: 'Voice call', icon: 'phone', action: () => S.startCall(c.id, false) }, { label: 'Video call', icon: 'video', action: () => S.startCall(c.id, true) },
       ]);
     }
@@ -215,8 +222,8 @@
 
     function friendsView(list, query) {
       const fr = S.friends, inc = fr.filter(f => f.incoming), out = fr.filter(f => f.status === 'pending' && !f.incoming), acc = fr.filter(f => f.status === 'accepted');
-      const online = acc.filter(f => f.user.online), offline = acc.filter(f => !f.user.online);
-      const row = (f, extra) => `<div class="sjm-fr">${av(f.user)}<div class="t"><b>${esc(f.user.display)}</b>${f.user.activity ? `<small class="play">🎮 Playing ${esc(f.user.activity.gameName || f.user.activity.game)}</small>` : `<small>@${esc(f.user.username)}${f.user.online ? ' · Online' : f.user.lastSeen ? ' · ' + ago(f.user.lastSeen) : ''}</small>`}</div>${extra}</div>`;
+      const pp = pinnedPeople(); const online = acc.filter(f => f.user.online).sort((a,b) => pp.has(b.user.id)-pp.has(a.user.id)), offline = acc.filter(f => !f.user.online).sort((a,b) => pp.has(b.user.id)-pp.has(a.user.id));
+      const row = (f, extra) => `<div class="sjm-fr">${av(f.user)}<div class="t"><b>${pp.has(f.user.id) ? '📌 ' : ''}${esc(f.user.display)}</b>${f.user.activity ? `<small class="play">🎮 Playing ${esc(f.user.activity.gameName || f.user.activity.game)}</small>` : `<small>@${esc(f.user.username)}${f.user.online ? ' · Online' : f.user.lastSeen ? ' · ' + ago(f.user.lastSeen) : ''}</small>`}</div>${f.status === 'accepted' ? `<button class="sjm-ib" data-pin-person="${f.user.id}" title="${pp.has(f.user.id) ? 'Unpin person' : 'Pin person'}">${svg('pin')}</button>` : ''}${extra}</div>`;
       list.innerHTML = `<form class="sjm-addf" style="display:flex;gap:6px;padding:4px 6px 8px"><input class="sjm-in" placeholder="Add a friend by username" maxlength="24" aria-label="Username"><button class="sjm-btn pri">Add</button></form>
         ${query.length >= 2 ? '<div class="sjm-sec">People</div><div class="sjm-usr"><div class="sjm-skel"></div></div>' : ''}
         ${inc.length ? `<div class="sjm-sec">Requests · ${inc.length}</div>${inc.map(f => row(f, `<button class="sjm-btn pri" data-acc="${f.user.id}">Accept</button><button class="sjm-ib" data-rem="${f.user.id}" title="Decline">${svg('close')}</button>`)).join('')}` : ''}
@@ -715,7 +722,7 @@
         const media = (st.msgs.get(c.id) || { list: [] }).list.filter(m => m.kind === 'image').flatMap(m => m.meta.files).slice(-12).reverse();
         d.innerHTML = head(c.kind === 'dm' ? 'Contact' : 'Group') + `<div class="sjm-db">
           <div class="sjm-info-top">${convoAv(c, 'l')}<b>${esc(S.convoTitle(c))}</b>${other ? `<small>@${esc(other.username)}</small>${other.bio ? `<p style="margin:4px 0 0;color:var(--text-2)">${esc(other.bio)}</p>` : ''}` : `<small>${c.members.length} members</small>`}</div>
-          <div class="sjm-acts"><button class="sjm-act" data-i="voice">${svg('phone')}Call</button><button class="sjm-act" data-i="video">${svg('video')}Video</button><button class="sjm-act" data-i="mute">${svg('bell')}${c.muted ? 'Unmute' : 'Mute'}</button><button class="sjm-act" data-i="search">${svg('search')}Search</button></div>
+          <div class="sjm-acts"><button class="sjm-act" data-i="voice">${svg('phone')}Call</button><button class="sjm-act" data-i="video">${svg('video')}Video</button><button class="sjm-act" data-i="mute">${svg('bell')}${c.muted ? 'Unmute' : 'Mute'}</button><button class="sjm-act" data-i="pinchat">${svg('pin')}${pinnedChats().has(c.id) ? 'Unpin' : 'Pin'}</button><button class="sjm-act" data-i="search">${svg('search')}Search</button></div>
           ${c.kind === 'group' ? `<div class="sjm-sec">Members</div>${c.members.map(m => `<div class="sjm-mem">${av(m, 's')}<div class="t"><b>${esc(m.display)}${m.id === S.me.id ? ' (you)' : ''}</b><small>${m.role === 'owner' ? 'Owner · ' : ''}${m.online ? 'Online' : '@' + esc(m.username)}</small></div>${admin && m.id !== S.me.id ? `<button class="sjm-ib" data-kick="${m.id}" title="Remove">${svg('close')}</button>` : ''}</div>`).join('')}
             <button class="sjm-opt" data-i="add">${svg('plus') || '+'}<span>Add people</span></button><button class="sjm-opt" data-i="rename">${svg('edit')}<span>Rename group</span></button><button class="sjm-opt" data-i="photo">${svg('camera')}<span>Change group photo</span></button>` : ''}
           ${media.length ? `<div class="sjm-sec">Shared photos</div><div class="sjm-media">${media.map(f => `<img src="${esc(f.url)}" data-view="${esc(f.url)}" alt="" loading="lazy">`).join('')}</div>` : ''}
@@ -733,6 +740,7 @@
           const b = e.target.closest('[data-i]'); if (!b) return;
           const i = b.dataset.i;
           if (i === 'voice' || i === 'video') return S.startCall(c.id, i === 'video');
+          if (i === 'pinchat') return togglePin('pinnedChats', c.id);
           if (i === 'mute') return setConvo(c, { muted: !c.muted });
           if (i === 'archive') return setConvo(c, { archived: !c.archived });
           if (i === 'search' || i === 'pins') { st.drawer = i; return renderDrawer(); }
