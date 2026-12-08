@@ -78,7 +78,7 @@ process.on('uncaughtException', err => console.error('error:', err.message));
 process.on('unhandledRejection', err => console.error('error:', err && err.message));
 
 // Only these files and folders are public; the server code, .git and node_modules never are.
-const PUBLIC = [/^\/(index\.html|LICENSE|README\.md|manifest\.webmanifest|offline-sw\.js)$/, /^\/vendor\//, /^\/build\/icon\.png$/];
+const PUBLIC = [/^\/(index\.html|LICENSE|README\.md|manifest\.webmanifest|offline-sw\.js)$/, /^\/vendor\//, /^\/dict\/[a-z0-9]\.json$/, /^\/build\/icon\.png$/];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.oga': 'audio/ogg', '.mp3': 'audio/mpeg', '.woff': 'font/woff', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.css': 'text/css', '.map': 'application/json', '.md': 'text/markdown; charset=utf-8', '.webmanifest': 'application/manifest+json', '': 'text/plain; charset=utf-8' };
 
 /** Opened in this phone's own browser (http://localhost / 127.0.0.1) — not through the Cloudflare tunnel or any

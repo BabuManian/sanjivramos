@@ -3089,6 +3089,11 @@ body.file-drag .drop-hint { display: grid; }
 .dic-body h3 { margin: 18px 0 4px; font-style: italic; color: var(--text-2); }
 .dic-body li { margin: 4px 0; } .dic-body li em { display: block; color: var(--text-3); }
 .dic-syn a { color: var(--accent); cursor: pointer; }
+.dic-badge { margin-left: auto; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--hover); color: var(--text-2); }
+.dic-say { display: inline-flex; align-items: center; gap: 6px; }
+.dic-from { color: var(--text-3); margin: 6px 0 0; font-size: 13px; }
+.dic-body li .dic-syn { display: block; font-size: 12.5px; color: var(--text-3); }
+.dic-body a[data-w] { color: var(--accent); cursor: pointer; }
 
 /* System monitor, randomizer */
 .smon { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
@@ -4842,6 +4847,27 @@ body { letter-spacing: var(--tw-letter, normal); }
   box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 -10px 22px -16px rgba(255,255,255,.3), 0 8px 24px rgba(0,0,0,.16);
   text-shadow: 0 1px 2px rgba(0,0,0,.5), 0 0 10px rgba(0,0,0,.25); }
 :root:not([data-widget-style])[data-blur="off"] .wdg, :root:not([data-widget-style])[data-motion2="off"] .wdg { background: rgba(20, 20, 28, .42); }
+
+/* ---- v29 (2026-12-08): faster OS motion — same spring curves, about a third shorter ---- */
+.window.opening { animation: winOpen .3s var(--spring-soft); }
+:root[data-liquid] .window.opening { animation: lqWinOpen .4s var(--goo-soft); }
+.window.closing, :root[data-liquid] .window.closing { animation-duration: .16s; }
+.window.anim { transition: left .24s var(--spring-soft), top .24s var(--spring-soft), width .24s var(--spring-soft), height .24s var(--spring-soft), transform .24s var(--spring-soft), opacity .16s ease; }
+.window.minimized { transition: transform .28s cubic-bezier(.55, 0, .75, .06), opacity .24s ease .03s, visibility 0s linear .28s; }
+.window.restoring { animation-duration: .3s; }
+.popover { transition: opacity .12s, transform .12s var(--ease), visibility 0s .12s; }
+.popover.open { transition: opacity .12s, transform .14s var(--ease); }
+:root[data-liquid] .popover { transition: opacity .12s, transform .3s var(--goo-soft), visibility 0s .14s; }
+:root[data-liquid] .popover.open { transition: opacity .12s, transform .3s var(--goo-soft); }
+.ctx { animation-duration: .18s; } :root[data-liquid] .ctx { animation-duration: .26s; }
+.toast { animation-duration: .32s; } :root[data-liquid] .toast { animation-duration: .42s; }
+.toast.out { animation-duration: .18s; }
+.is-pill { transition: max-width .38s var(--goo-soft), width .38s var(--goo-soft), height .38s var(--goo-soft), border-radius .3s var(--goo-soft), padding .24s, margin .24s, box-shadow .2s, background-color .2s; }
+.is-pill.hub.enter .is-c { animation-duration: .32s; } .is-pill.enter .is-hub > * { animation-duration: .32s; }
+:root:not([data-motion="reduce"]) #start-menu { transition-duration: .14s, .17s, 0s; }
+:root:not([data-motion="reduce"]) #start-menu.open { transition-duration: .14s, .17s; }
+:root[data-liquid] :is(.btn, .qs, .toast-act):active, :root[data-liquid] .pn-btn:active { transition-duration: .08s; }
+:root[data-liquid] :is(.btn, .qs, .seg button, .set-nav button, .sm-row, .toast-act, .switch), :root[data-liquid] .pn-btn { transition: background .14s, color .14s, box-shadow .14s, transform .32s var(--goo); }
 </style>
 </head>
 <body>
@@ -17672,32 +17698,85 @@ Apps.register({
 });
 
 /* ---------------- App: Dictionary ---------------- */
+/** Built-in English dictionary (WordNet 3.0, 147k words) in /dict/<letter>.json — one letter is loaded per lookup.
+ *  Entry format: { word: [[pos, [[definition, example?, synonyms?], …]], …] } */
+const OfflineDict = {
+  files: new Map(), keys: new Map(),
+  file(k) {
+    if (!this.files.has(k)) this.files.set(k, fetch(new URL('dict/' + k + '.json', (typeof SanjServer !== 'undefined' && SanjServer.base) || location.href)).then(r => { if (!r.ok) throw new Error('dict ' + r.status); return r.json(); }).catch(e => { this.files.delete(k); throw e; }));
+    return this.files.get(k);
+  },
+  letter(w) { const c = w[0]; return c >= 'a' && c <= 'z' ? c : '0'; },
+  /** the word, or its base form (plurals, -ed, -ing, -er/-est) */
+  async lookup(w) {
+    w = String(w || '').trim().toLowerCase().replace(/\s+/g, ' '); if (!w) return null;
+    const m = await this.file(this.letter(w));
+    const forms = [w, w.replace(/ies$/, 'y'), w.replace(/es$/, ''), w.replace(/s$/, ''), w.replace(/ied$/, 'y'), w.replace(/ed$/, ''), w.replace(/ed$/, 'e'), w.replace(/ing$/, ''), w.replace(/ing$/, 'e'), w.replace(/(.)\1ing$/, '$1'), w.replace(/(.)\1ed$/, '$1'), w.replace(/er$/, ''), w.replace(/est$/, ''), w.replace(/ier$/, 'y'), w.replace(/iest$/, 'y'), w.replace(/ly$/, ''), w.replace(/-/g, ' '), w.replace(/ /g, '-')];
+    for (const f of forms) if (f && m[f]) return { word: f, entries: m[f] };
+    return null;
+  },
+  async sorted(k) { if (!this.keys.has(k)) this.keys.set(k, Object.keys(await this.file(k)).sort()); return this.keys.get(k); },
+  async suggest(prefix, n = 10) {
+    prefix = String(prefix || '').trim().toLowerCase(); if (!prefix) return [];
+    const ks = await this.sorted(this.letter(prefix));
+    let lo = 0, hi = ks.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (ks[mid] < prefix) lo = mid + 1; else hi = mid; }
+    const out = []; for (let i = lo; i < ks.length && out.length < n && ks[i].startsWith(prefix); i++) out.push(ks[i]);
+    return out;
+  },
+  async random() {
+    const ks = await this.sorted('abcdefghijklmnoprstw'[Math.floor(Math.random() * 20)]);
+    for (let i = 0; i < 30; i++) { const w = ks[Math.floor(Math.random() * ks.length)]; if (/^[a-z]{4,12}$/.test(w)) return w; }
+    return ks[0];
+  }
+};
 Apps.register({
   id: 'dictionary', name: 'Dictionary', icon: 'app-dict', color: 'linear-gradient(135deg,#fecaca,#7f1d1d)',
   width: 680, height: 620, minWidth: 340, singleton: true, keywords: 'dictionary define meaning word definition synonyms english', aliases: ['define', 'dict'],
   launch(win, args) {
-    win.body.innerHTML = `<div class="dic"><form class="toolbar"><div class="addr">${svg('search')}<input class="dic-q" placeholder="Look up an English word" spellcheck="false"></div><button type="button" class="tbtn" data-act="random">${svg('sparkle')}<span>Random</span></button></form><div class="dic-body"></div></div>`;
-    const body = $('.dic-body', win.body);
+    win.body.innerHTML = `<div class="dic"><form class="toolbar"><div class="addr">${svg('search')}<input class="dic-q" placeholder="Look up an English word" spellcheck="false" autocomplete="off" list="dic-sug-${win.id}"><datalist id="dic-sug-${win.id}" class="dic-sug"></datalist></div><button type="button" class="tbtn" data-act="random">${svg('sparkle')}<span>Random</span></button></form><div class="dic-body"></div></div>`;
+    const body = $('.dic-body', win.body), q = $('.dic-q', win.body);
+    const POS = { n: 'noun', v: 'verb', adj: 'adjective', adv: 'adverb' };
+    const online = async w => {   // dictionaryapi.dev: used for words the built-in one lacks, and for pronunciation
+      const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w));
+      if (r.status === 404) return null;
+      const [e] = await r.json(); return e;
+    };
+    const audioOf = e => (e && (e.phonetics || []).find(p => p.audio)) || null;
+    let seq = 0;
     const look = async w => {
       w = String(w || '').trim().toLowerCase(); if (!w) return;
-      $('.dic-q', win.body).value = w; body.innerHTML = '<div class="st-empty"><div class="spinner"></div></div>';
+      const my = ++seq;
+      q.value = w; body.innerHTML = '<div class="st-empty"><div class="spinner"></div></div>';
+      const hit = await OfflineDict.lookup(w).catch(() => null);
+      if (my !== seq) return;
+      if (hit) {
+        body.innerHTML = `<div class="dic-word"><h1>${esc(hit.word)}</h1><span class="dic-say"></span><span class="dic-badge">Built-in dictionary</span></div>${hit.word !== w ? `<p class="dic-from">Showing <b>${esc(hit.word)}</b> for “${esc(w)}”.</p>` : ''}` +
+          hit.entries.map(([pos, senses]) => `<h3>${POS[pos] || pos}</h3><ol>${senses.map(([d, ex, syn]) => `<li>${esc(d)}${ex ? `<em>“${esc(ex)}”</em>` : ''}${syn ? `<span class="dic-syn">Also: ${syn.split(', ').map(x => `<a data-w="${esc(x)}">${esc(x)}</a>`).join(', ')}</span>` : ''}</li>`).join('')}</ol>`).join('');
+        win.setTitle(`${hit.word} — Dictionary`);
+        // pronunciation from the online dictionary when there's a connection (never blocks the definition)
+        online(hit.word).then(e => { if (my !== seq || !e) return; const a = audioOf(e), ph = e.phonetic || (e.phonetics || []).map(p => p.text).filter(Boolean)[0] || ''; const el = $('.dic-say', body); if (el) el.innerHTML = `${esc(ph)}${a ? ` <button class="icon-btn" data-audio="${esc(a.audio)}" title="Listen">${svg('volume')}</button>` : ''}`; }).catch(() => {});
+        return;
+      }
       try {
-        const r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w));
-        if (r.status === 404) { body.innerHTML = `<div class="st-empty">No definitions found for “${esc(w)}”.</div>`; return; }
-        const [e] = await r.json(), audio = (e.phonetics || []).find(p => p.audio);
-        body.innerHTML = `<div class="dic-word"><h1>${esc(e.word)}</h1><span>${esc(e.phonetic || (e.phonetics || []).map(p => p.text).filter(Boolean)[0] || '')}</span>${audio ? `<button class="icon-btn" data-audio="${esc(audio.audio)}" title="Listen">${svg('volume')}</button>` : ''}</div>` +
+        const e = await online(w);
+        if (my !== seq) return;
+        if (!e) { const sug = await OfflineDict.suggest(w.slice(0, Math.max(2, w.length - 2)), 8).catch(() => []); body.innerHTML = `<div class="st-empty">No definitions found for “${esc(w)}”.${sug.length ? `<p>Did you mean: ${sug.map(x => `<a class="dic-link" data-w="${esc(x)}">${esc(x)}</a>`).join(', ')}?</p>` : ''}</div>`; return; }
+        const audio = audioOf(e);
+        body.innerHTML = `<div class="dic-word"><h1>${esc(e.word)}</h1><span>${esc(e.phonetic || (e.phonetics || []).map(p => p.text).filter(Boolean)[0] || '')}</span>${audio ? `<button class="icon-btn" data-audio="${esc(audio.audio)}" title="Listen">${svg('volume')}</button>` : ''}<span class="dic-badge">Online</span></div>` +
           e.meanings.map(m => `<h3>${esc(m.partOfSpeech)}</h3><ol>${m.definitions.slice(0, 6).map(d => `<li>${esc(d.definition)}${d.example ? `<em>“${esc(d.example)}”</em>` : ''}</li>`).join('')}</ol>${m.synonyms && m.synonyms.length ? `<p class="dic-syn">Synonyms: ${m.synonyms.slice(0, 10).map(s => `<a data-w="${esc(s)}">${esc(s)}</a>`).join(', ')}</p>` : ''}`).join('');
         win.setTitle(`${e.word} — Dictionary`);
-      } catch { body.innerHTML = '<div class="st-empty">Couldn’t reach the dictionary — are you online?</div>'; }
+      } catch { if (my === seq) body.innerHTML = `<div class="st-empty">“${esc(w)}” isn’t in the built-in dictionary, and the online one can’t be reached.</div>`; }
     };
-    $('form', win.body).addEventListener('submit', e => { e.preventDefault(); look($('.dic-q', win.body).value); });
-    win.body.addEventListener('click', e => {
+    let sugT;
+    q.addEventListener('input', () => { clearTimeout(sugT); sugT = setTimeout(async () => { const v = q.value.trim().toLowerCase(); if (v.length < 2) return; const l = await OfflineDict.suggest(v, 12).catch(() => []); const dl = $('.dic-sug', win.body); if (dl && q.value.trim().toLowerCase() === v) dl.innerHTML = l.map(x => `<option value="${esc(x)}">`).join(''); }, 150); });
+    $('form', win.body).addEventListener('submit', e => { e.preventDefault(); look(q.value); });
+    win.body.addEventListener('click', async e => {
       const a = e.target.closest('[data-audio]'); if (a) { new Audio(a.dataset.audio).play().catch(() => {}); return; }
       const w = e.target.closest('[data-w]'); if (w) { look(w.dataset.w); return; }
-      if (e.target.closest('[data-act="random"]')) look(WORDS5.concat(PASS_WORDS)[Math.floor(Math.random() * (WORDS5.length + PASS_WORDS.length))]);
+      if (e.target.closest('[data-act="random"]')) { const r = await OfflineDict.random().catch(() => null); look(r || WORDS5.concat(PASS_WORDS)[Math.floor(Math.random() * (WORDS5.length + PASS_WORDS.length))]); }
     });
     win.receive = a => { if (a.word) look(a.word); };
-    if (args.word) look(args.word); else body.innerHTML = '<div class="st-empty">Type a word and press Enter. Tip: in search (Ctrl+Space) type “define word”.</div>';
+    if (args.word) look(args.word); else body.innerHTML = '<div class="st-empty">Type a word and press Enter — 147,000 words built in, works offline.<br>Tip: in search (Ctrl+Space) type “define word”.</div>';
   }
 });
 
