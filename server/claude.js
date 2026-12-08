@@ -160,7 +160,7 @@ export function claudeAsk(body, res) {
 
 /** Promise version of claudeAsk for server code (the Messages bots): no tools, nothing saved.
  *  Resolves to the reply text; rejects with a readable Error. */
-export function claudeText(prompt, { system = '', model = 'sonnet', timeout = 180000 } = {}) {
+export function claudeText(prompt, { system = '', model = 'sonnet', timeout = 180000, signal = null } = {}) {
   return new Promise((resolve, reject) => {
     const args = ['-p', '--output-format', 'json', '--tools', '', '--no-session-persistence', '--strict-mcp-config',
       '--model', /^[\w.\-\[\]]{1,64}$/.test(model) ? model : 'sonnet'];
@@ -169,6 +169,7 @@ export function claudeText(prompt, { system = '', model = 'sonnet', timeout = 18
     try { child = spawn(CLAUDE, args, { cwd: os.homedir(), env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return reject(e); }
     const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, timeout);
+    if (signal) signal.addEventListener('abort', () => { try { child.kill('SIGKILL'); } catch {} }, { once: true });
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { err = (err + d).slice(-2000); });
     child.on('error', e => { clearTimeout(t); reject(new Error(e.code === 'ENOENT' ? 'Claude Code isn’t installed on the server.' : e.message)); });

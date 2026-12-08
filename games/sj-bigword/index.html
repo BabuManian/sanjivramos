@@ -1,26 +1,488 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Big Word — Lava Swim</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Big Word — Lava Rush</title>
 <style>
-:root{color-scheme:dark;--bg:#09192b;--ink:#f3fbff;--dim:#a8bdce;--pink:#fb77d0;--gold:#ffd166;--blue:#71dcff;--lava:#ff633f}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#174368,#09192b 65%);color:var(--ink);font:15px/1.45 system-ui,sans-serif}main{max-width:980px;margin:auto;padding:14px}.head{display:flex;gap:10px;align-items:center}.brand{color:var(--blue);font-weight:800;font-size:12px;letter-spacing:2px}.grow{flex:1}.btn{border:0;border-radius:11px;padding:10px 15px;background:linear-gradient(130deg,var(--pink),#a78bfa);color:#201532;font:inherit;font-weight:800;cursor:pointer}.btn.secondary{background:#213b56;color:var(--ink);border:1px solid #38607e}.card{background:linear-gradient(145deg,#102943,#102139);border:1px solid #284c68;border-radius:17px;padding:16px;margin:11px 0;box-shadow:0 10px 30px #020c1680}.hide{display:none!important}.intro{text-align:center;padding:12px}.intro h1{font-size:clamp(38px,9vw,64px);letter-spacing:-3px;margin:2px}.intro h1 span{color:var(--pink)}.intro p{color:var(--dim);margin:0}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.pill{font-size:12px;color:#c8deec;background:#1e3b55;border:1px solid #315974;border-radius:999px;padding:5px 10px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 235px;gap:11px}.tank{height:min(56vh,440px);min-height:310px;position:relative;overflow:hidden;border-radius:14px;border:1px solid #346586;background:linear-gradient(180deg,#103b5a,#0b2947 78%,#181b31)}canvas{width:100%;height:100%;display:block}.lava-line{position:absolute;left:0;right:0;height:6px;bottom:0;background:linear-gradient(90deg,#ffbd42,#ff533e,#ffbd42);box-shadow:0 -6px 24px #ff4e38aa;transition:height .3s}.lava-caption{position:absolute;bottom:9px;left:11px;font-weight:850;color:#fff;text-shadow:0 2px 5px #7b1914}.side h2{font-size:14px;margin:0 0 9px;color:var(--blue)}.people{display:grid;gap:6px;max-height:240px;overflow:auto}.person{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:9px;background:#0d2034;border:1px solid #25445e;font-size:13px}.person .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fishdot{font-size:17px}.state{font-size:11px;color:var(--dim)}.q{font-size:clamp(24px,5vw,38px);font-weight:850;margin:6px 0}.clock{font-variant-numeric:tabular-nums;font-size:26px;color:var(--gold);font-weight:900}.meter{height:6px;border-radius:5px;background:#254159;overflow:hidden}.meter i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#6ce4ff,#ffcb65)}form{display:flex;gap:8px;margin-top:12px}input{flex:1;min-width:0;border:1px solid #37617d;border-radius:11px;padding:12px;background:#081a2c;color:var(--ink);font:18px system-ui}input:focus{outline:2px solid var(--pink)}.help{font-size:13px;color:var(--dim);line-height:1.55}.winner{font-size:19px;font-weight:850;color:var(--gold)}.answerline{font-size:12px;color:var(--dim)}.notice{text-align:center;padding:10px;color:var(--gold)}@media(max-width:680px){.layout{grid-template-columns:1fr}.tank{height:38vh;min-height:260px}.side{display:grid;grid-template-columns:1fr 1fr;gap:12px}.people{max-height:125px}main{padding:9px}.card{padding:13px}}@media(max-width:410px){.side{grid-template-columns:1fr}}
-</style></head><body><main><div class="head"><div class="brand">✦ SANJIVRAMOS ARCADE</div><span class="grow"></span><span class="pill" id="roomLabel">ONLINE · NOT CONNECTED</span><button class="btn secondary" id="leave" hidden>Leave game</button></div>
-<section class="card intro" id="welcome"><h1>BIG <span>WORD</span></h1><p>Swim up with big answers. Stay ahead of the rising lava!</p><div style="margin-top:13px"><button class="btn" id="online">🌐 Find or create an online room</button></div><p class="help">Sign in with your Sanjivramos account, then create a room or join a friend's room code. Everyone plays on their own device. OpenRouter must be configured to judge answers.</p></section>
-<section class="card hide" id="game"><div class="row"><span class="pill" id="round">ROUND 1</span><span class="pill" id="level">LAVA: 2+ LETTERS</span><span class="grow"></span><span class="clock" id="clock">20</span></div><div class="meter"><i id="meter"></i></div><div class="layout" style="margin-top:12px"><div><div class="tank"><canvas id="scene"></canvas><div class="lava-line" id="lava"></div><div class="lava-caption">🌋 RISING LAVA</div></div><div class="card" style="margin:10px 0 0"><div class="help">QUESTION</div><div class="q" id="question">Waiting for host…</div><div class="help" id="prompt">Type one answer before time runs out.</div><form id="answerForm"><input id="answer" maxlength="40" autocomplete="off" placeholder="Your answer…" aria-label="Your answer"><button class="btn" id="lock">Swim! ↑</button></form><div class="help" id="message" aria-live="polite"></div><button class="btn secondary hide" id="retryCheck" type="button">Retry OpenRouter check</button><button class="btn hide" id="rematch" type="button">🔁 Rematch</button></div></div><aside class="card side" style="margin:0"><div><h2>🐠 ONLINE PLAYERS</h2><div class="people" id="people"></div><div class="help" id="onlineCount"></div></div><div><h2>ROUND ANSWERS</h2><div id="answers" class="people"><div class="help">Answers stay hidden until everyone is done.</div></div></div></aside></div></section>
-<section class="card hide" id="lobbyWait"><div class="notice" id="waiting">Connecting to the room…</div><p class="help">When the host starts, the shared fish tank will appear here.</p></section></main>
-<script src="../sj-gamekit/kit.js"></script><script>window.SJG&&SJG.init('bigword',{title:'Big Word',lower:false,vs:false});</script><script src="../sj-gamekit/net.js"></script><script>
-(()=>{'use strict';const $=id=>document.getElementById(id);const qs=['Name a color','Name a red fruit','Name an animal','Name a food','Name something in the ocean','Name a country','Name a sport','Name something in a school','Name a flower','Name something in space','Name a vehicle','Name a musical instrument','Name something you wear','Name a job','Name a vegetable','Name a body part','Name a kitchen item','Name something that flies','Name a drink','Name something at the beach','Name a tree','Name a dessert','Name a type of weather','Name a board game','Name something that swims'];const colors=['#ff7b8a','#78dcff','#ffd166','#b9a0ff','#83e5ac','#ffab5e','#ff85dd','#d8ecff'];let net=null,host=false,roundNo=1,level=2,roundEnds=0,active=false,done=false,resolving=false,currentQ='',answers={},used=new Set(),localUid=null,lastState=null,displayFish=[],drawReq=0,judgeModel=null;
-const countLetters=s=>(s.match(/[a-z]/gi)||[]).length;const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function members(){return net?.players?.()||[]}function nameOf(id){return members().find(m=>m.id===id)?.display||'Player'}function colorFor(i){return colors[i%colors.length]}function whoIndex(id){return Math.max(0,members().findIndex(m=>m.id===id))}
-function setRoomText(){if(!net)return;$('roomLabel').textContent='ROOM '+(net.room?.code||'ONLINE')+' · '+members().length+' ONLINE';drawPeople()}function drawPeople(){const ps=members();$('onlineCount').textContent=`${ps.length} player${ps.length===1?'':'s'} in this room`;$('people').innerHTML=ps.map((p,i)=>`<div class="person"><span class="fishdot">🐠</span><span class="name">${esc(p.display||'Player')}${p.id===net.me.id?' (you)':''}</span><span class="state">${answers[p.id]?'READY':'SWIMMING'}</span></div>`).join('')||'<div class="help">Waiting for players…</div>'}
-function setState(s){lastState=s;roundNo=s.r;level=s.l;if(roundNo===1)$('lava').style.height='6px';currentQ=s.q;roundEnds=s.end;answers=s.a||{};done=!!s.done;resolving=!!s.checking;$('round').textContent='ROUND '+roundNo;$('level').textContent=`LAVA: ${level}+ LETTERS`;$('question').textContent=currentQ;$('answer').value='';$('answer').disabled=done||resolving||!!answers[net.me.id];$('lock').disabled=done||resolving||!!answers[net.me.id];$('message').textContent=s.checking?'OpenRouter is checking the answers…':done?'Round locked — watch the other fish!':'Lock your answer before the timer ends.';$('answers').innerHTML=members().map(m=>{let a=answers[m.id];return `<div class="person"><span class="fishdot">${a?'🐠':'🐟'}</span><span class="name">${esc(m.display||'Player')}</span><span class="state">${a?'ANSWERED':'THINKING'}</span></div>`}).join('');if(!s.finished){$('rematch').disabled=false;$('rematch').textContent='🔁 Rematch';$('rematch').classList.add('hide')}drawPeople();startClockLoop()}
-function publish(){if(host&&net)net.send({bw:'state',s:{r:roundNo,l:level,q:currentQ,end:roundEnds,a:answers,done,finished:!!lastState?.finished,winner:lastState?.winner,eliminated:lastState?.eliminated||[],checking:resolving}},'all')}
-function startRound(){if(!host||!net)return;const ps=members();const alive=ps.filter(p=>!lastState?.eliminated?.includes(p.id));if(alive.length<=1){finish(alive[0]?.id||null);return}roundNo=lastState?.r?lastState.r+1:1;level=lastState?.l?lastState.l+1:2;currentQ=qs[Math.floor(Math.random()*qs.length)];roundEnds=Date.now()+20000;answers={};done=false;$('rematch').disabled=false;$('rematch').textContent='🔁 Rematch';$('rematch').classList.add('hide');lastState={r:roundNo,l:level,q:currentQ,end:roundEnds,a:answers,done:false,eliminated:lastState?.eliminated||[]};$('answers').innerHTML='';setState(lastState);publish()}
-let clockLoop=null;function startClockLoop(){clearInterval(clockLoop);clockLoop=setInterval(()=>{if(done)return;const left=Math.max(0,roundEnds-Date.now());$('clock').textContent=Math.ceil(left/1000);$('meter').style.width=(left/200)+'%';if(!left&&host)resolveRound()},100)}function submitAnswer(){if(!net||done||answers[net.me.id])return;const w=$('answer').value.trim().replace(/\s+/g,' ');if(!w)return;const letters=countLetters(w);if(!letters||!/^[A-Za-z][A-Za-z '\-]*$/.test(w)){$('message').textContent='Use a word or name made of letters.';return}if(letters<level){$('message').textContent=`The lava needs at least ${level} letters!`;return}if(used.has(w.toLowerCase())){$('message').textContent='That answer was already used in an earlier round.';return}$('answer').disabled=true;$('lock').disabled=true;$('message').textContent='Locked! Your fish is swimming up…';if(host)onAnswer(net.me.id,w);else{net.send({bw:'answer',w});answers[net.me.id]=w;drawPeople()} }
-function onAnswer(from,w){if(!host||done||resolving||Date.now()>roundEnds||!members().some(m=>m.id===from)||answers[from])return;const a=String(w||'').trim().replace(/\s+/g,' ');if(!a||a.length>40||!/^[A-Za-z][A-Za-z '\-]*$/.test(a)||countLetters(a)<level||used.has(a.toLowerCase()))return;answers[from]=a;publish();drawPeople();if(members().every(m=>answers[m.id]))resolveRound()}
-async function openRouterJudge(entries){if(!entries.length)return[];if(!judgeModel){judgeModel=(async()=>{const pr=await fetch('/ai/api/providers',{cache:'no-store',credentials:'same-origin'});const pj=await pr.json().catch(()=>({}));if(!pr.ok)throw Error(pj.error||'Could not read AI providers');if(!(pj.providers||[]).some(p=>p.id==='openrouter'&&p.configured))throw Error('OpenRouter is not configured. Ask the server admin to add an OpenRouter key in OpenRouter AI → Providers.');const mr=await fetch('/ai/api/models?provider=openrouter',{cache:'no-store',credentials:'same-origin'});const mj=await mr.json().catch(()=>({}));if(!mr.ok)throw Error(mj.error||'Could not load OpenRouter models');const model=(mj.models||[]).find(m=>m.free)||((mj.models||[])[0]);if(!model)throw Error('OpenRouter has no available models.');return model.id})().catch(e=>{judgeModel=null;throw e})}const model=await judgeModel;const prompt=JSON.stringify({question:currentQ,answers:entries.map(x=>x.w)});const system='You are the judge for a casual word game. For each answer, decide whether it is a real, reasonably spelled English word or established name that fits the question. Be generous with ordinary synonyms and common variants. Do not reject an answer just because it is unusual. Return JSON only in the form {"valid":[true,false,...]}, with exactly one boolean per answer in the same order.';const r=await fetch('/ai/api/chat',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({provider:'openrouter',model,system,messages:[{role:'user',content:prompt}],max_tokens:250,temperature:0})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||`OpenRouter check failed (${r.status})`);const m=String(j.text||'').match(/\{[\s\S]*\}/);if(!m)throw Error('OpenRouter returned an unreadable answer check.');const parsed=JSON.parse(m[0]);if(!Array.isArray(parsed.valid)||parsed.valid.length!==entries.length||parsed.valid.some(v=>typeof v!=='boolean'))throw Error('OpenRouter returned an incomplete answer check.');return parsed.valid}
-async function resolveRound(){if(done||resolving||!host)return;resolving=true;clearInterval(clockLoop);$('message').textContent='OpenRouter is checking the answers…';$('answer').disabled=true;$('lock').disabled=true;$('retryCheck').classList.add('hide');publish();const ps=members(), candidates=ps.map(p=>({id:p.id,w:answers[p.id]||'',n:countLetters(answers[p.id]||'')})).filter(x=>x.w&&x.n>=level&&!used.has(x.w.toLowerCase()));let marks;try{marks=await openRouterJudge(candidates)}catch(e){resolving=false;$('message').textContent='Could not check this round with OpenRouter: '+e.message;$('retryCheck').classList.toggle('hide',!host);publish();net.send({bw:'judge-error',text:e.message},'all');return}done=true;resolving=false;const valid=candidates.filter((x,i)=>marks[i]);valid.sort((a,b)=>b.n-a.n);if(valid[0])used.add(valid[0].w.toLowerCase());const eliminated=[...(lastState?.eliminated||[])];for(const p of ps)if(!valid.some(x=>x.id===p.id)&&!eliminated.includes(p.id))eliminated.push(p.id);lastState={r:roundNo,l:level,q:currentQ,end:roundEnds,a:answers,done:true,eliminated,winner:valid[0]?.id||null};publish();showRoundResult()}
-function showRoundResult(){if(lastState?.finished){$('rematch').classList.remove('hide');$('message').innerHTML=`<span class="winner">${lastState.winner?`👑 ${esc(nameOf(lastState.winner))} is the last fish standing!`:'The lava caught everyone!'}</span>`;$('clock').textContent='🏁';$('answer').disabled=true;$('lock').disabled=true;return}const e=lastState?.eliminated||[];const valid=members().filter(p=>answers[p.id]&&countLetters(answers[p.id])>=level&&!e.includes(p.id));valid.sort((a,b)=>countLetters(answers[b.id])-countLetters(answers[a.id]));$('answers').innerHTML=members().map((p,i)=>{const w=answers[p.id]||'No answer';const out=e.includes(p.id);return `<div class="person" style="${out?'opacity:.5':''}"><span class="fishdot">${out?'💀':'🐠'}</span><span class="name">${esc(p.display||'Player')}: ${esc(w)}</span><span class="state">${out?'OUT':countLetters(answers[p.id]||'')+' letters'}</span></div>`}).join('');$('message').innerHTML=`<span class="winner">${valid[0]?`🏆 ${esc(valid[0].display||'Player')} had the biggest answer!`: 'The lava wins this round!'}</span><br>${e.length?e.map(id=>esc(nameOf(id))).join(', ')+' caught by the lava.':'Everyone survived!'} Minimum answer: ${level} letters.${roundNo>=20?' Final round! The biggest surviving answer wins the match.':''}`;$('answer').disabled=true;$('lock').disabled=true;$('clock').textContent='0';$('lava').style.height=Math.min(72,6+roundNo*6)+'px';drawPeople();if(host){clearTimeout(window.bwNext);window.bwNext=setTimeout(()=>{const still=members().filter(p=>!e.includes(p.id));if(still.length<=1)finish(still[0]?.id||null);else if(roundNo>=20){const lastWinner=valid.find(v=>still.some(p=>p.id===v.id));finish(lastWinner?.id||null)}else startRound()},4500)}}
-function finish(id){if(!host)return;lastState={...(lastState||{}),done:true,finished:true,winner:id};publish();$('message').innerHTML=`<span class="winner">${id?`👑 ${esc(nameOf(id))} is the last fish standing!`:'The lava caught everyone!'}</span>`;$('clock').textContent='🏁';$('rematch').classList.remove('hide');clearInterval(clockLoop)}
-function draw(){const c=$('scene');if(!c||!c.isConnected)return;const r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);if(c.width!==Math.round(r.width*dpr)||c.height!==Math.round(r.height*dpr)){c.width=Math.round(r.width*dpr);c.height=Math.round(r.height*dpr)}const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);const w=r.width,h=r.height;x.clearRect(0,0,w,h);for(let i=0;i<22;i++){const bx=(i*83+performance.now()*.018)%w,by=(i*47+Math.sin(performance.now()*.001+i)*12)%h;x.fillStyle='rgba(150,224,255,.15)';x.beginPath();x.arc(bx,by,1+(i%3),0,Math.PI*2);x.fill()}const ps=members();const eliminated=lastState?.eliminated||[];const seen=new Set();ps.forEach((p,i)=>{seen.add(p.id);let a=answers[p.id]||'';let n=countLetters(a),target=h-70-Math.min(1,n/18)*(h*.58);if(eliminated.includes(p.id))target=h+40;let f=displayFish.find(z=>z.id===p.id);if(!f){f={id:p.id,y:target,phase:i};displayFish.push(f)}f.y+=(target-f.y)*.09;const xx=w*(i+1)/(ps.length+1)+Math.sin(performance.now()*.0014+f.phase)*9,yy=f.y+Math.sin(performance.now()*.003+f.phase)*4;x.save();x.translate(xx,yy);x.fillStyle=colorFor(i);x.beginPath();x.ellipse(0,0,20,12,0,0,Math.PI*2);x.fill();x.beginPath();x.moveTo(-18,0);x.lineTo(-31,-10);x.lineTo(-31,10);x.closePath();x.fill();x.fillStyle='#fff';x.beginPath();x.arc(10,-3,3,0,Math.PI*2);x.fill();x.fillStyle='#092239';x.beginPath();x.arc(11,-3,1.5,0,Math.PI*2);x.fill();x.fillStyle='#eafaff';x.font='600 11px system-ui';x.textAlign='center';x.fillText((p.display||'Player').slice(0,16),0,29);if(a&&done){x.fillStyle='#fff';x.font='700 11px system-ui';x.fillText(a.slice(0,17)+' · '+n,0,-20)}x.restore()});displayFish=displayFish.filter(f=>seen.has(f.id));drawReq=requestAnimationFrame(draw)}
-function resetMatch(){if(!host||!net||!lastState?.finished)return;clearTimeout(window.bwNext);clearInterval(clockLoop);roundNo=0;level=2;answers={};used.clear();done=false;resolving=false;lastState=null;$('lava').style.height='6px';$('rematch').classList.add('hide');$('retryCheck').classList.add('hide');startRound()}function requestRematch(){if(!net||!lastState?.finished)return;if(host)resetMatch();else{$('rematch').disabled=true;$('rematch').textContent='Rematch requested…';net.send({bw:'rematch'})}}
-async function connect(){if(net)return;try{net=await SJNet.lobby({game:'bigword',gameName:'Big Word — Lava Swim',max:8,min:2,modes:['Lava Swim'],settings:{hostGrace:20000,versus:true}})}catch(e){$('message').textContent='Could not join an online room. Sign in and try again.';return}host=net.isHost;localUid=net.me.id;$('welcome').classList.add('hide');$('lobbyWait').classList.remove('hide');$('leave').hidden=false;$('waiting').textContent=`Room ${net.room.code} started — connecting fish…`;setRoomText();$('game').classList.remove('hide');$('lobbyWait').classList.add('hide');net.on('room',()=>{setRoomText();drawPeople()});net.on('peer-joined',()=>{setRoomText();if(host)publish()});net.on('peer-left',d=>{setRoomText();if(host&&lastState?.eliminated){lastState.eliminated.push(d.uid);publish()}});net.on('host',d=>{host=d.host===net.me.id;if(host&&!lastState)startRound()});net.on('closed',d=>{$('message').textContent='Room closed: '+(d.why||'connection lost')});net.on('m',(d,from)=>{if(!d||!net)return;if(d.bw==='answer')onAnswer(from,d.w);else if(d.bw==='rematch'&&host&&lastState?.finished)resetMatch();else if(d.bw==='judge-error'&&!host){$('message').textContent='OpenRouter check needs a retry: '+d.text}else if(d.bw==='state'&&!host){lastState=d.s;answers=d.s.a||{};roundNo=d.s.r;level=d.s.l;currentQ=d.s.q;done=!!d.s.done;roundEnds=d.s.end;setState(d.s);if(done)showRoundResult()}});if(host)startRound();else if(net.late&&net.room) $('message').textContent='Waiting for host to begin the next round…';drawReq=requestAnimationFrame(draw)}
-$('online').onclick=connect;$('rematch').onclick=requestRematch;$('retryCheck').onclick=()=>{if(host){resolving=false;done=false;resolveRound()}};$('answerForm').onsubmit=e=>{e.preventDefault();submitAnswer()};$('leave').onclick=()=>{if(net)net.leave();location.reload()};addEventListener('beforeunload',()=>{if(net)net.leave();cancelAnimationFrame(drawReq);clearInterval(clockLoop)});})();
+:root{color-scheme:dark;--ink:#fff7f0;--dim:#d6b8a8;--gold:#ffd166;--pink:#ff7ac8;--blue:#7cdcff;--ok:#4ade80;--bad:#ff5a5a;--lava1:#ffcf3f;--lava2:#ff5a1f;--lava3:#c2185b;--card:rgba(40,14,20,.72);--line:rgba(255,190,150,.18)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#12060b;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{background:radial-gradient(1200px 700px at 50% 110%,#5a1206 0%,#2a0a10 45%,#12060b 80%) fixed}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+main{max-width:1100px;margin:auto;padding:14px}
+.hide{display:none!important}
+.head{display:flex;gap:10px;align-items:center}.brand{font-weight:900;letter-spacing:2px;font-size:12px;color:var(--gold)}.grow{flex:1}
+.pill{font-size:12px;font-weight:800;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--line);white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:12px 0;box-shadow:0 20px 50px rgba(0,0,0,.45);backdrop-filter:blur(10px)}
+.btn{padding:12px 18px;border-radius:14px;font-weight:900;background:rgba(255,255,255,.1);transition:transform .15s,background .15s}
+.btn:hover{background:rgba(255,255,255,.17)}.btn:active{transform:scale(.96)}
+.btn.hot{background:linear-gradient(135deg,var(--lava1),var(--lava2) 55%,var(--lava3));color:#2a0606;box-shadow:0 10px 30px rgba(255,90,31,.45)}
+.btn:disabled{opacity:.5;cursor:default}
+h1.logo{margin:6px 0 0;text-align:center;font:950 clamp(54px,12vw,110px)/.9 system-ui;letter-spacing:-4px;background:linear-gradient(180deg,#fff3b0,var(--lava1) 35%,var(--lava2) 70%,var(--lava3));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 8px 30px rgba(255,90,31,.45))}
+.tag{text-align:center;color:var(--dim);margin:8px 0 2px;font-size:16px}
+.how{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}.how div{background:rgba(255,255,255,.05);border-radius:14px;padding:10px;font-size:13px;color:var(--dim)}.how b{display:block;color:var(--ink);font-size:14px}
+.sec{font-size:12px;font-weight:900;letter-spacing:1.5px;color:var(--gold);margin:14px 0 8px;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);font-weight:800;font-size:13px;transition:background .15s,transform .15s}
+.chip.on{background:linear-gradient(135deg,rgba(255,207,63,.9),rgba(255,90,31,.9));color:#2a0606;border-color:transparent}
+.chip:active{transform:scale(.95)}
+.opts{display:flex;flex-wrap:wrap;gap:16px;align-items:center}.opts label{display:flex;gap:6px;align-items:center;font-weight:700;font-size:13px}
+select{background:#2a0f14;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 8px;font:inherit}
+.play{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.help{font-size:13px;color:var(--dim)}
+/* game */
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lavapill{background:linear-gradient(135deg,var(--lava1),var(--lava2));color:#2a0606}
+.ring{width:56px;height:56px;position:relative;flex:none}.ring svg{width:56px;height:56px;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:6}.ring b{position:absolute;inset:0;display:grid;place-items:center;font:900 20px system-ui;color:var(--gold);font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:12px}
+.tank{position:relative;height:min(46vh,380px);min-height:250px;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(180deg,#1b0b18,#2d0d12 60%,#3b0f0a)}
+.tank canvas{width:100%;height:100%;display:block}
+.qs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.q{text-align:left;padding:12px;border-radius:16px;background:rgba(255,255,255,.06);border:2px solid transparent;min-height:84px;transition:transform .15s,border-color .15s,background .15s}
+.q:hover{background:rgba(255,255,255,.1)}.q.on{border-color:var(--lava1);background:rgba(255,207,63,.12);transform:translateY(-2px)}
+.q small{display:block;font-size:11px;font-weight:900;letter-spacing:1px;color:var(--gold);opacity:.85}.q b{display:block;font-size:17px;line-height:1.25;margin-top:4px}
+form{display:flex;gap:8px;margin-top:10px}
+#answer{flex:1;min-width:0;border:2px solid var(--line);border-radius:14px;padding:13px 14px;background:rgba(0,0,0,.35);color:var(--ink);font:800 20px system-ui;outline:none;transition:border-color .15s}
+#answer:focus{border-color:var(--lava1)}
+.count{font-size:13px;font-weight:800;margin-top:6px;min-height:20px}.count.ok{color:var(--ok)}.count.bad{color:var(--bad)}
+.side h3{margin:0 0 8px;font-size:12px;letter-spacing:1.5px;color:var(--gold)}
+.ppl{display:grid;gap:6px}
+.p{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.05);font-size:13px}
+.p .dot{width:12px;height:12px;border-radius:50%;flex:none}.p .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800}.p .st{font-size:11px;color:var(--dim);font-weight:800}
+.p.out{opacity:.45}.p.out .n{text-decoration:line-through}
+.res{display:grid;gap:6px}
+.r{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.05);animation:pop .4s cubic-bezier(.3,1.4,.5,1) backwards}
+.r.ok{background:rgba(74,222,128,.12)}.r.bad{background:rgba(255,90,90,.1)}
+.r .w{font-weight:900;font-size:16px}.r .why{font-size:11.5px;color:var(--dim)}.r .by{font-size:11px;font-weight:800;text-align:right;white-space:nowrap}
+@keyframes pop{from{opacity:0;transform:scale(.9) translateY(6px)}}
+.banner{text-align:center;font:950 clamp(26px,5vw,42px)/1.1 system-ui;margin:4px 0 10px;background:linear-gradient(180deg,#fff3b0,var(--lava1),var(--lava2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;color:var(--dim);margin:-4px 0 10px}
+.could{font-size:12.5px;color:var(--dim);margin-top:10px}.could b{color:var(--gold)}
+.judging{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;font-weight:900}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:var(--lava1);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:50}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.how{grid-template-columns:1fr 1fr}.qs{grid-template-columns:1fr}.q{min-height:0}main{padding:9px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="confetti"></canvas>
+<main>
+<div class="head"><div class="brand">✦ SANJIVRAMOS ARCADE</div><span class="grow"></span><span class="pill" id="roomLabel">NOT CONNECTED</span><button class="btn" id="leave" hidden style="padding:8px 12px">Leave</button></div>
+
+<!-- HOME -->
+<section id="home">
+  <h1 class="logo">BIG WORD</h1>
+  <p class="tag">Answer with the <b>biggest word</b> you can. The lava rises every round. Last one standing wins.</p>
+  <div class="card">
+    <div class="how">
+      <div><b>1 · Pick a question</b>3 questions every round — answer any one.</div>
+      <div><b>2 · Go big</b>More letters = your blob floats higher.</div>
+      <div><b>3 · Beat the lava</b>Too short, wrong or repeated? You burn.</div>
+      <div><b>4 · Survive</b>The lava gets hungrier every round.</div>
+    </div>
+    <div class="sec">Topics <button class="chip" id="allTopics" style="padding:4px 10px;font-size:11px">All</button><button class="chip" id="noTopics" style="padding:4px 10px;font-size:11px">None</button></div>
+    <div class="chips" id="topics"></div>
+    <div class="sec">Rules</div>
+    <div class="opts">
+      <label>⏱ Time <select id="optTime"><option value="15">15 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="45">45 s</option></select></label>
+      <label>🌋 Lava <select id="optLava"><option value="1">+1 letter / round</option><option value="2">+2 letters / round (fast)</option></select></label>
+      <label>🔤 Start at <select id="optStart"><option value="3">3 letters</option><option value="4">4 letters</option><option value="5">5 letters</option></select></label>
+      <label>🤖 Bots <select id="optBots"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="7">7</option></select></label>
+      <label><input type="checkbox" id="optStrict"> Strict (unchecked answers burn)</label>
+    </div>
+    <div class="play"><button class="btn hot" id="bOnline">🌐 Play online with friends</button><button class="btn" id="bPractice">🤖 Practice vs bots</button></div>
+    <p class="help" style="text-align:center;margin-bottom:0">Answers on the built-in lists count instantly. Anything else is judged by <b>Claude</b> and <b>Codex</b> together on the SanjivramOS server, with a built-in 370,000-word dictionary as backup.</p>
+  </div>
+</section>
+
+<!-- GAME -->
+<section id="game" class="hide">
+  <div class="card" style="padding:12px 14px">
+    <div class="bar"><span class="pill" id="round">ROUND 1</span><span class="pill lavapill" id="lavaPill">🌋 LAVA: 3+ LETTERS</span><span class="pill" id="alivePill"></span><span class="grow"></span>
+      <div class="ring"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="24" stroke="rgba(255,255,255,.12)"/><circle id="ringArc" cx="28" cy="28" r="24" stroke="#ffd166" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="0"/></svg><b id="clock">20</b></div></div>
+  </div>
+  <div class="grid">
+    <div>
+      <div class="tank"><canvas id="scene"></canvas></div>
+      <div id="answerBox">
+        <div class="qs" id="qs"></div>
+        <form id="answerForm"><input id="answer" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type your biggest answer…" aria-label="Your answer"><button class="btn hot" id="lock">Lock ↑</button></form>
+        <div class="count" id="count"></div>
+      </div>
+      <div id="resultBox" class="card hide" style="margin-top:10px"></div>
+    </div>
+    <aside class="card side" style="margin:0">
+      <h3>PLAYERS</h3><div class="ppl" id="people"></div>
+      <div class="help" id="msg" style="margin-top:10px" aria-live="polite"></div>
+      <div class="play" id="endBtns" style="margin-top:10px"></div>
+    </aside>
+  </div>
+</section>
+</main>
+
+<script src="../sj-gamekit/kit.js"></script>
+<script src="../sj-gamekit/net.js"></script>
+<script src="bank.js"></script>
+<script>
+(() => {
+'use strict';
+const kit = window.SJG ? SJG.init('bigword', { title: 'Big Word', lower: false, vs: false, trophies: [
+  { id: 'win', name: 'Last One Standing', desc: 'Win a game', icon: '👑' },
+  { id: 'w10', name: 'Big Mouth', desc: 'Survive with a 10+ letter answer', icon: '🔤' },
+  { id: 'w15', name: 'Sesquipedalian', desc: 'Survive with a 15+ letter answer', icon: '📚' },
+  { id: 'r10', name: 'Fireproof', desc: 'Survive 10 rounds', icon: '🔥' },
+] }) : null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const COLORS = ['#ffd166', '#7cdcff', '#ff7ac8', '#4ade80', '#b9a0ff', '#ffab5e', '#f87171', '#e2e8f0'];
+const BOT_NAMES = ['Blaze', 'Magma', 'Cinder', 'Ember', 'Scorch', 'Pumice', 'Basalt'];
+const TOPICS = window.BW_TOPICS || [];
+const letters = s => (String(s).match(/[a-z]/gi) || []).length;
+const norm = s => String(s || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+const flat = s => norm(s).replace(/ /g, '');
+
+/* ---------- settings ---------- */
+const SV = (() => { try { return Object.assign({ topics: TOPICS.map(t => t.id), time: 20, lava: 1, start: 3, bots: 3, strict: false }, JSON.parse(localStorage.getItem('sj-bigword') || '{}')); } catch { return { topics: TOPICS.map(t => t.id), time: 20, lava: 1, start: 3, bots: 3, strict: false }; } })();
+const saveSV = () => { try { localStorage.setItem('sj-bigword', JSON.stringify(SV)); } catch {} };
+function renderTopics() { $('topics').innerHTML = TOPICS.map(t => `<button class="chip${SV.topics.includes(t.id) ? ' on' : ''}" data-t="${t.id}">${t.emoji} ${esc(t.name)} <span style="opacity:.6">${t.qs.length}</span></button>`).join(''); }
+$('topics').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; const id = b.dataset.t; SV.topics = SV.topics.includes(id) ? SV.topics.filter(x => x !== id) : SV.topics.concat(id); saveSV(); renderTopics(); };
+$('allTopics').onclick = () => { SV.topics = TOPICS.map(t => t.id); saveSV(); renderTopics(); };
+$('noTopics').onclick = () => { SV.topics = []; saveSV(); renderTopics(); };
+for (const [id, k] of [['optTime', 'time'], ['optLava', 'lava'], ['optStart', 'start'], ['optBots', 'bots']]) { $(id).value = String(SV[k]); $(id).onchange = () => { SV[k] = +$(id).value; saveSV(); }; }
+$('optStrict').checked = !!SV.strict; $('optStrict').onchange = () => { SV.strict = $('optStrict').checked; saveSV(); };
+renderTopics();
+
+/* ---------- answer lists (pre-allowed answers) ---------- */
+const QLIST = []; for (const t of TOPICS) for (const [q, a] of t.qs) QLIST.push({ topic: t.id, tname: t.name, emoji: t.emoji, q, answers: a.split('|') });
+const QIDX = new Map(QLIST.map((x, i) => [x.q, i]));
+const known = new Map();   // q → { set, list }
+function bankOf(q) {
+  if (known.has(q)) return known.get(q);
+  const x = QLIST[QIDX.get(q)], set = new Set(), list = [];
+  for (const a of (x ? x.answers : [])) { const f = flat(a); set.add(f); list.push(f); }
+  const r = { set, list }; known.set(q, r); return r;
+}
+function lev(a, b, max) {   // edit distance, gives up past max
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const cur = [i]; let best = i; for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < best) best = cur[j]; } if (best > max) return max + 1; prev = cur; }
+  return prev[b.length];
+}
+/** is it on the question's list? allows plurals and a small typo in longer words */
+function onList(q, w) {
+  const { set, list } = bankOf(q), f = flat(w);
+  if (!f) return false;
+  const forms = [f, f.replace(/es$/, ''), f.replace(/s$/, ''), f.replace(/ies$/, 'y'), f + 's'];
+  if (forms.some(x => set.has(x))) return true;
+  if (f.length >= 6) return list.some(x => Math.abs(x.length - f.length) <= 1 && lev(x, f, 1) <= 1);
+  return false;
+}
+
+/* ---------- built-in dictionary (370k English words, loaded on first game) ---------- */
+let DICT = null, dictP = null;
+function loadDict() { if (!dictP) dictP = fetch('dict.txt').then(r => r.ok ? r.text() : '').then(t => { DICT = new Set(t.split('\n')); return DICT; }).catch(() => (DICT = new Set())); return dictP; }
+const inDict = w => { if (!DICT || !DICT.size) return null; const ws = norm(w).split(' ').filter(Boolean); return ws.length > 0 && ws.every(x => DICT.has(x) || DICT.has(x.replace(/s$/, ''))); };
+
+/* ---------- AI judge (Claude + Codex on the server) ---------- */
+async function aiJudge(items) {
+  const r = await fetch('../../bigword/api/judge', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'judge ' + r.status);
+  return j.results || [];
+}
+
+/* ---------- game state (owned by the host / practice engine) ---------- */
+let S = null, net = null, isHost = false, meId = 'me', practice = false, localEnd = 0, picked = 0, lastSentRound = -1, clockT = null, nextT = null, judging = false;
+const rand = a => a[Math.floor(Math.random() * a.length)];
+function pickQuestions(used) {
+  let pool = QLIST.filter(x => S.topics.includes(x.topic) && !used.includes(x.q));
+  if (pool.length < 3) pool = QLIST.filter(x => S.topics.includes(x.topic));
+  if (pool.length < 3) pool = QLIST.slice();
+  const out = [], seenT = new Set();
+  for (let tries = 0; out.length < 3 && tries < 200; tries++) { const x = rand(pool); if (out.includes(x) || (seenT.has(x.topic) && tries < 120)) continue; out.push(x); seenT.add(x.topic); }
+  return out.map(x => ({ q: x.q, emoji: x.emoji, tname: x.tname }));
+}
+function newMatch(players, opts) {
+  S = { phase: 'answer', round: 0, L: opts.start, step: opts.lava, time: opts.time, strict: opts.strict, topics: opts.topics.length ? opts.topics : TOPICS.map(t => t.id),
+    players: players.map((p, i) => ({ id: p.id, name: p.name, bot: !!p.bot, color: COLORS[i % COLORS.length], out: false, outRound: 0, stars: 0, best: '' })),
+    usedQ: [], usedW: [], answers: {}, results: null, qs: [], cool: 0, winner: null, msg: '' };
+  startRound();
+}
+const alive = () => S.players.filter(p => !p.out);
+function startRound() {
+  clearTimeout(nextT);
+  S.round++; S.phase = 'answer'; S.answers = {}; S.results = null; S.msg = '';
+  if (S.round > 1 && S.lastRise) S.L += S.step;
+  S.qs = pickQuestions(S.usedQ); S.usedQ.push(...S.qs.map(x => x.q)); if (S.usedQ.length > 60) S.usedQ = S.usedQ.slice(-60);
+  S.left = S.time * 1000; localEnd = Date.now() + S.left; S.endAt = localEnd;
+  publish(); botsThink();
+}
+function publish() {
+  if (net && isHost) net.send({ bw: 's', s: Object.assign({}, S, { left: Math.max(0, S.endAt - Date.now()) }) }, 'all');
+  render();
+}
+function receiveAnswer(from, qi, w) {
+  if (!S || S.phase !== 'answer') return;
+  const p = S.players.find(x => x.id === from); if (!p || p.out || S.answers[from]) return;
+  w = String(w || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (!w || !/[a-z]/i.test(w)) return;
+  S.answers[from] = { qi: Math.max(0, Math.min(2, +qi || 0)), w };
+  publish();
+  if (alive().every(x => S.answers[x.id])) judgeRound();
+}
+/* bots: answer from the lists; they get worse as the lava climbs */
+function botsThink() {
+  for (const p of alive().filter(x => x.bot)) {
+    const delay = 2500 + Math.random() * (S.time * 1000 - 5000);
+    setTimeout(() => {
+      if (!S || S.phase !== 'answer' || p.out || S.answers[p.id]) return;
+      const qi = Math.floor(Math.random() * 3), q = S.qs[qi].q, list = (QLIST[QIDX.get(q)] || { answers: [] }).answers.filter(a => !S.usedW.includes(flat(a)));
+      const skill = Math.max(0.12, 0.97 - (S.L - 3) * 0.075);
+      const good = list.filter(a => letters(a) >= S.L);
+      let w;
+      if (good.length && Math.random() < skill) w = rand(good);
+      else w = rand(list.filter(a => letters(a) < S.L)) || rand(['zorbleflax', 'thing', 'stuff']) ;
+      receiveAnswer(p.id, qi, w);
+    }, delay);
+  }
+}
+async function judgeRound() {
+  if (!S || S.phase !== 'answer' || judging) return;
+  judging = true; S.phase = 'judge'; clearInterval(clockT); publish();
+  const res = {}, ask = [];
+  for (const p of alive()) {
+    const a = S.answers[p.id];
+    if (!a) { res[p.id] = { ok: false, why: 'No answer — the lava got you', by: '' }; continue; }
+    const n = letters(a.w), q = S.qs[a.qi].q;
+    if (n < S.L) { res[p.id] = { ok: false, why: `Only ${n} letters — needed ${S.L}`, by: '' }; continue; }
+    if (S.usedW.includes(flat(a.w))) { res[p.id] = { ok: false, why: 'Already used earlier this game', by: '' }; continue; }
+    if (onList(q, a.w)) { res[p.id] = { ok: true, why: 'On the answer list', by: 'list' }; continue; }
+    ask.push({ id: p.id, q, a: a.w });
+  }
+  // same answer twice in one round: both are fine, it only gets used up afterwards
+  if (ask.length) {
+    let out = null;
+    try { out = await aiJudge(ask.map(x => ({ q: x.q, a: x.a }))); } catch (e) { S.msg = 'AI judge offline (' + e.message + ') — used the dictionary'; }
+    await loadDict();
+    ask.forEach((x, i) => {
+      const r = out && out[i];
+      if (r) res[x.id] = { ok: !!r.valid, why: r.why || (r.valid ? 'Fits the question' : 'Doesn’t fit the question'), by: 'ai', claude: r.claude, codex: r.codex };
+      else { const d = inDict(x.a); res[x.id] = d ? { ok: !S.strict, why: S.strict ? 'Couldn’t be checked (strict mode)' : 'Real word (dictionary) — fit not checked', by: 'dict' } : { ok: false, why: 'Not in the dictionary', by: 'dict' }; }
+    });
+  }
+  if (!S) return;
+  const al = alive(), survivors = al.filter(p => res[p.id] && res[p.id].ok);
+  for (const p of al) { const a = S.answers[p.id]; if (res[p.id].ok && a) { S.usedW.push(flat(a.w)); if (letters(a.w) > letters(p.best || '')) p.best = a.w; } }
+  // star for the biggest surviving answer
+  const top = survivors.slice().sort((a, b) => letters(S.answers[b.id].w) - letters(S.answers[a.id].w))[0];
+  if (top) top.stars++;
+  if (!survivors.length) {          // everyone burned: the lava cools instead
+    S.cool++; S.lastRise = false;
+    if (S.cool >= 2) { S.L = Math.max(3, S.L - 2); S.cool = 0; S.msg = 'Nobody made it twice — the lava sinks 2 letters!'; }
+    else S.msg = S.msg || 'Nobody made it — the lava cools off. Same height next round.';
+  } else {
+    S.cool = 0; S.lastRise = true;
+    for (const p of al) if (!res[p.id].ok) { p.out = true; p.outRound = S.round; }
+  }
+  S.results = res; S.top = top ? top.id : null;
+  const left = alive();
+  if (left.length <= 1 && S.players.length > 1) { S.phase = 'over'; S.winner = left[0] ? left[0].id : null; }
+  else if (practice && S.players.find(p => p.id === meId).out) { S.phase = 'over'; S.winner = null; S.youOut = true; }
+  else S.phase = 'result';
+  judging = false;
+  publish();
+  if (S.phase === 'result') nextT = setTimeout(() => { if (S && S.phase === 'result') startRound(); }, 6500);
+  trophies();
+}
+function trophies() {
+  if (!kit || !S) return;
+  const me = S.players.find(p => p.id === meId), r = S.results && S.results[meId], a = S.answers[meId];
+  if (r && r.ok && a) { if (letters(a.w) >= 10) kit.unlock('w10'); if (letters(a.w) >= 15) kit.unlock('w15'); if (S.round >= 10) kit.unlock('r10'); }
+  if (S.phase === 'over' && S.winner === meId) { kit.unlock('win'); confetti(); }
+  if (S.phase === 'over' && me) try { kit.score(S.round, 'rounds'); } catch {}
+}
+
+/* ---------- rendering ---------- */
+function show(id) { for (const s of ['home', 'game']) $(s).classList.toggle('hide', s !== id); }
+function render() {
+  if (!S) return;
+  show('game');
+  const me = S.players.find(p => p.id === meId), out = !me || me.out;
+  $('round').textContent = 'ROUND ' + S.round;
+  $('lavaPill').textContent = `🌋 LAVA: ${S.L}+ LETTERS`;
+  $('alivePill').textContent = `🔥 ${alive().length} / ${S.players.length} ALIVE`;
+  // question cards + answer box
+  const answering = S.phase === 'answer' && !out, mine = S.answers[meId];
+  if (lastSentRound !== S.round) { lastSentRound = S.round; picked = 0; $('answer').value = ''; setTimeout(() => answering && $('answer').focus(), 50); }
+  $('qs').innerHTML = S.qs.map((x, i) => `<button class="q${i === (mine ? mine.qi : picked) ? ' on' : ''}" data-qi="${i}" ${answering && !mine ? '' : 'disabled'}><small>${x.emoji} ${esc(x.tname).toUpperCase()}</small><b>${esc(x.q)}</b></button>`).join('');
+  $('answer').disabled = $('lock').disabled = !answering || !!mine;
+  $('answerBox').classList.toggle('hide', S.phase !== 'answer');
+  if (mine) { $('answer').value = mine.w; $('count').className = 'count'; $('count').textContent = `🔒 Locked in: ${mine.w} (${letters(mine.w)} letters). Waiting for the others…`; }
+  else if (out && S.phase === 'answer') { $('count').className = 'count'; $('count').textContent = '💀 You burned — watching the others.'; }
+  else typed();
+  // people
+  $('people').innerHTML = S.players.slice().sort((a, b) => (a.out - b.out) || (b.outRound - a.outRound) || (b.stars - a.stars)).map(p => {
+    const st = p.out ? `OUT R${p.outRound}` : S.phase === 'answer' ? (S.answers[p.id] ? 'LOCKED' : 'THINKING…') : S.results && S.results[p.id] ? (S.results[p.id].ok ? 'SAFE' : 'BURNED') : '';
+    return `<div class="p${p.out ? ' out' : ''}"><span class="dot" style="background:${p.color}"></span><span class="n">${esc(p.name)}${p.id === meId && p.name !== 'You' ? ' (you)' : ''}${p.bot ? ' 🤖' : ''}</span><span class="st">${'⭐'.repeat(Math.min(5, p.stars))} ${st}</span></div>`;
+  }).join('');
+  $('msg').textContent = S.msg || '';
+  // results
+  const rb = $('resultBox');
+  if (S.phase === 'judge') { rb.classList.remove('hide'); rb.innerHTML = `<div class="judging"><span class="spin"></span>Judging… list → Claude + Codex → dictionary</div>`; }
+  else if (S.phase === 'result' || S.phase === 'over') { rb.classList.remove('hide'); rb.innerHTML = resultsHtml(); }
+  else rb.classList.add('hide');
+  // end buttons
+  const eb = $('endBtns'); eb.innerHTML = '';
+  if (S.phase === 'over') {
+    if (practice) { eb.innerHTML = `<button class="btn hot" id="again">🔁 Play again</button><button class="btn" id="menu">Menu</button>`; $('again').onclick = startPractice; $('menu').onclick = toMenu; }
+    else if (isHost) { eb.innerHTML = `<button class="btn hot" id="again">🔁 Rematch</button>`; $('again').onclick = () => startOnlineMatch(); }
+    else eb.innerHTML = `<span class="help">Waiting for the host to start a rematch…</span>`;
+  }
+  tickClock();
+}
+function resultsHtml() {
+  const R = S.results || {}, rows = [];
+  const order = S.players.filter(p => R[p.id]).sort((a, b) => (R[b.id].ok - R[a.id].ok) || (letters((S.answers[b.id] || {}).w || '') - letters((S.answers[a.id] || {}).w || '')));
+  order.forEach((p, i) => {
+    const r = R[p.id], a = S.answers[p.id];
+    const by = r.by === 'list' ? '📖 list' : r.by === 'dict' ? '📚 dictionary' : r.by === 'ai' ? `${r.claude == null ? '' : (r.claude ? '✅' : '❌') + ' Claude'} ${r.codex == null ? '' : (r.codex ? '✅' : '❌') + ' Codex'}` : '';
+    rows.push(`<div class="r ${r.ok ? 'ok' : 'bad'}" style="animation-delay:${i * 70}ms"><span style="font-size:20px">${r.ok ? (S.top === p.id ? '⭐' : '🟢') : '🔥'}</span><div><div class="w"><span style="color:${p.color}">${esc(p.name)}</span> · ${a ? esc(a.w) + ` <span class="help">${letters(a.w)}</span>` : '—'}</div><div class="why">${a ? esc(S.qs[a.qi].q) + ' — ' : ''}${esc(r.why)}</div></div><span class="by">${by}</span></div>`);
+  });
+  let head;
+  if (S.phase === 'over') {
+    const w = S.players.find(p => p.id === S.winner);
+    head = w ? `<div class="banner">👑 ${esc(w.name)} wins!</div><div class="sub">Last one standing after ${S.round} rounds · biggest word: <b>${esc(w.best || '—')}</b></div>`
+      : S.youOut ? `<div class="banner">🔥 You burned in round ${S.round}</div><div class="sub">${alive().length} bot${alive().length === 1 ? '' : 's'} still floating. Your best word: <b>${esc((S.players.find(p => p.id === meId) || {}).best || '—')}</b></div>`
+      : `<div class="banner">🌋 The lava wins</div>`;
+  } else {
+    const burned = S.players.filter(p => p.outRound === S.round).length;
+    head = `<div class="banner" style="font-size:26px">${burned ? `🔥 ${burned} burned` : '🟢 Everyone survived'}</div><div class="sub">Next round in a few seconds — the lava ${S.lastRise ? `rises to <b>${S.L + S.step}+ letters</b>` : `stays at <b>${S.L}+ letters</b>`}.</div>`;
+  }
+  const could = S.qs.map(x => { const big = ((QLIST[QIDX.get(x.q)] || { answers: [] }).answers).slice().sort((a, b) => letters(b) - letters(a)).slice(0, 2); return big.length ? `${esc(x.q)}: <b>${big.map(esc).join('</b>, <b>')}</b>` : ''; }).filter(Boolean).join(' · ');
+  return head + `<div class="res">${rows.join('')}</div><div class="could">💡 Big answers you could have used — ${could}</div>`;
+}
+function typed() {
+  if (!S || S.phase !== 'answer') { $('count').textContent = ''; return; }
+  const w = $('answer').value, n = letters(w), c = $('count');
+  if (!w.trim()) { c.className = 'count'; c.textContent = `Need at least ${S.L} letters. Pick a question, then type.`; return; }
+  const used = S.usedW.includes(flat(w));
+  c.className = 'count ' + (n >= S.L && !used ? 'ok' : 'bad');
+  c.textContent = used ? 'Already used this game — pick another' : n >= S.L ? `${n} letters — above the lava ✓` : `${n} letters — ${S.L - n} more to clear the lava`;
+}
+function tickClock() {
+  clearInterval(clockT);
+  const upd = () => {
+    if (!S) return;
+    const left = S.phase === 'answer' ? Math.max(0, localEnd - Date.now()) : 0;
+    $('clock').textContent = S.phase === 'answer' ? Math.ceil(left / 1000) : S.phase === 'over' ? '🏁' : '…';
+    $('ringArc').style.strokeDashoffset = String(150.8 * (1 - left / (S.time * 1000)));
+    $('ringArc').style.stroke = left < 5000 ? '#ff5a1f' : '#ffd166';
+    if (S.phase === 'answer' && !left && (isHost || practice)) judgeRound();
+  };
+  upd(); if (S.phase === 'answer') clockT = setInterval(upd, 200);
+}
+$('qs').onclick = e => { const b = e.target.closest('[data-qi]'); if (!b || b.disabled) return; picked = +b.dataset.qi; $$q(); $('answer').focus(); };
+function $$q() { document.querySelectorAll('#qs .q').forEach((b, i) => b.classList.toggle('on', i === picked)); }
+$('answer').oninput = typed;
+$('answerForm').onsubmit = e => {
+  e.preventDefault(); if (!S || S.phase !== 'answer') return;
+  const w = $('answer').value.trim().replace(/\s+/g, ' ');
+  if (!w) return;
+  if (!/^[a-z][a-z '\-.]*$/i.test(w)) { $('count').className = 'count bad'; $('count').textContent = 'Letters only, please'; return; }
+  if (letters(w) < S.L) { $('count').className = 'count bad'; $('count').textContent = `The lava needs ${S.L}+ letters!`; return; }
+  if (S.usedW.includes(flat(w))) { typed(); return; }
+  if (isHost || practice) receiveAnswer(meId, picked, w);
+  else { net.send({ bw: 'a', qi: picked, w }); S.answers[meId] = { qi: picked, w }; render(); }
+};
+
+/* ---------- the lava tank ---------- */
+const blobs = new Map(); let drawReq = 0;
+function draw(now) {
+  drawReq = requestAnimationFrame(draw);
+  if (document.hidden || !S) return;
+  const c = $('scene'), r = c.getBoundingClientRect(); if (!r.width) return;
+  const dpr = Math.min(devicePixelRatio || 1, 1.5), W = r.width, H = r.height;
+  if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  const MAX = Math.max(18, S.L + 6), yOf = n => H - 24 - Math.min(1, n / MAX) * (H - 60), t = now / 1000;
+  // letter scale
+  x.font = '700 10px system-ui'; x.fillStyle = 'rgba(255,230,210,.28)'; x.textAlign = 'left';
+  for (let n = 3; n <= MAX; n += 3) { const y = yOf(n); x.fillRect(0, y, W, 1); x.fillText(n + ' letters', 6, y - 3); }
+  // lava surface (eases to its level)
+  const target = yOf(S.L - 0.5); draw.ly = draw.ly == null ? target : draw.ly + (target - draw.ly) * .05;
+  const ly = draw.ly, g = x.createLinearGradient(0, ly - 10, 0, H);
+  g.addColorStop(0, '#ffe066'); g.addColorStop(.12, '#ff8a1f'); g.addColorStop(.5, '#e2361b'); g.addColorStop(1, '#7a0d1c');
+  x.fillStyle = g; x.beginPath(); x.moveTo(0, H);
+  for (let i = 0; i <= 40; i++) { const px = W * i / 40; x.lineTo(px, ly + Math.sin(px / 38 + t * 2.1) * 4 + Math.sin(px / 17 - t * 3.3) * 2); }
+  x.lineTo(W, H); x.closePath(); x.shadowColor = '#ff6a1f'; x.shadowBlur = 24; x.fill(); x.shadowBlur = 0;
+  // bubbles
+  for (let i = 0; i < 9; i++) { const k = (t * .35 + i * .37) % 1, bx = (i * 97 + 40) % W; x.globalAlpha = 1 - k; x.fillStyle = '#ffd166'; x.beginPath(); x.arc(bx, ly + 8 + (1 - k) * 30, 2 + (i % 3), 0, 7); x.fill(); }
+  x.globalAlpha = 1;
+  // players as blobs at the height of their answer
+  const ps = S.players, n = ps.length;
+  ps.forEach((p, i) => {
+    let len = 0; const a = S.answers[p.id];
+    if (p.id === meId && S.phase === 'answer' && !a) len = letters($('answer').value);
+    else if (a && (S.phase !== 'answer' || p.id === meId)) len = letters(a.w);
+    else if (a) len = S.L + 1;     // others' answers stay secret: they just bob above the lava
+    let ty = p.out ? H + 40 : len ? yOf(len) - 14 : ly - 16;
+    const b = blobs.get(p.id) || { y: H - 20 }; b.y += (ty - b.y) * .08; blobs.set(p.id, b);
+    const bx = W * (i + 1) / (n + 1), by = b.y + Math.sin(t * 2 + i) * 3, burning = b.y > ly - 6 && !p.out && S.phase !== 'answer';
+    x.save(); x.translate(bx, by);
+    x.fillStyle = p.color; x.shadowColor = p.color; x.shadowBlur = 12;
+    x.beginPath(); x.ellipse(0, 0, 17 + Math.sin(t * 4 + i) * 1.5, 15 - Math.sin(t * 4 + i) * 1.5, 0, 0, 7); x.fill(); x.shadowBlur = 0;
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(-5, -3, 4, 0, 7); x.arc(6, -3, 4, 0, 7); x.fill();
+    x.fillStyle = '#1b0b10'; x.beginPath(); x.arc(-4, -2, 2, 0, 7); x.arc(7, -2, 2, 0, 7); x.fill();
+    if (burning) { x.fillStyle = '#ffb020'; for (let k = 0; k < 3; k++) { x.beginPath(); x.ellipse(-8 + k * 8, -18 - Math.abs(Math.sin(t * 9 + k)) * 6, 3, 6, 0, 0, 7); x.fill(); } }
+    x.fillStyle = '#fff'; x.font = '800 11px system-ui'; x.textAlign = 'center'; x.fillText(p.name.slice(0, 12), 0, 30);
+    if (a && S.phase !== 'answer') { x.font = '900 12px system-ui'; x.fillStyle = '#ffe9a8'; x.fillText(a.w.slice(0, 18), 0, -24); }
+    x.restore();
+  });
+}
+
+/* ---------- confetti ---------- */
+function confetti() {
+  const c = $('confetti'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight;
+  const P = Array.from({ length: 140 }, () => ({ x: innerWidth / 2, y: innerHeight / 3, vx: (Math.random() - .5) * 14, vy: -Math.random() * 12 - 3, c: COLORS[Math.floor(Math.random() * 6)], r: Math.random() * 6 }));
+  let f = 0; const step = () => { x.clearRect(0, 0, c.width, c.height); for (const p of P) { p.vy += .35; p.x += p.vx; p.y += p.vy; p.r += .2; x.fillStyle = p.c; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillRect(-4, -2, 8, 4); x.restore(); } if (++f < 150) requestAnimationFrame(step); else x.clearRect(0, 0, c.width, c.height); };
+  step();
+}
+
+/* ---------- modes ---------- */
+function opts() { return { start: SV.start, lava: SV.lava, time: SV.time, strict: SV.strict, topics: SV.topics.slice() }; }
+function startPractice() {
+  practice = true; isHost = true; meId = 'me'; loadDict();
+  let myName = 'You'; try { myName = (window.SJNet && SJNet.me && SJNet.me.display) || 'You'; } catch {}
+  const ps = [{ id: 'me', name: 'You' }].concat(Array.from({ length: SV.bots }, (_, i) => ({ id: 'bot' + i, name: BOT_NAMES[i % BOT_NAMES.length], bot: true })));
+  $('roomLabel').textContent = 'PRACTICE'; $('leave').hidden = false;
+  newMatch(ps, opts()); if (!drawReq) drawReq = requestAnimationFrame(draw);
+}
+function startOnlineMatch() {
+  if (!net || !isHost) return;
+  const ps = net.players().map(m => ({ id: m.id, name: m.display || 'Player' }));
+  newMatch(ps, (S && S.hostOpts) || opts());
+}
+async function connect() {
+  if (net) return;
+  try { net = await SJNet.lobby({ game: 'bigword', gameName: 'Big Word — Lava Rush', max: 8, min: 2, modes: ['Lava Rush'], settings: { hostGrace: 20000, versus: true } }); }
+  catch { return; }
+  practice = false; meId = net.me.id; isHost = net.isHost; loadDict();
+  const label = () => { $('roomLabel').textContent = 'ROOM ' + ((net.room && net.room.code) || '') + ' · ' + net.players().length + ' ONLINE'; };
+  label(); $('leave').hidden = false; show('game'); if (!drawReq) drawReq = requestAnimationFrame(draw);
+  net.on('room', label);
+  net.on('peer-joined', () => { label(); if (isHost) publish(); });
+  net.on('peer-left', d => { label(); if (isHost && S) { const p = S.players.find(x => x.id === d.uid); if (p && !p.out) { p.out = true; p.outRound = S.round; S.msg = p.name + ' left the game'; if (alive().length <= 1 && S.phase !== 'over') { S.phase = 'over'; S.winner = alive()[0] ? alive()[0].id : null; } else if (S.phase === 'answer' && alive().every(x => S.answers[x.id])) judgeRound(); publish(); } } });
+  net.on('host', d => { const was = isHost; isHost = d.host === meId; if (isHost && !was) { if (!S) startOnlineMatch(); else if (S.phase === 'answer' || S.phase === 'judge') { S.phase = 'answer'; judging = false; localEnd = S.endAt = Date.now() + 10000; S.msg = 'New host — 10 seconds to finish this round'; publish(); } else if (S.phase === 'result') startRound(); } });
+  net.on('closed', d => { $('msg').textContent = 'Room closed: ' + ((d && d.why) || 'connection lost'); });
+  net.on('m', (d, from) => {
+    if (!d) return;
+    if (d.bw === 'a' && isHost) receiveAnswer(from, d.qi, d.w);
+    else if (d.bw === 's' && !isHost) { const round = S && S.round; S = d.s; if (S.phase === 'answer' && (round !== S.round || !localEnd || Math.abs(localEnd - (Date.now() + S.left)) > 1500)) localEnd = Date.now() + S.left; render(); }
+  });
+  if (isHost) startOnlineMatch(); else $('msg').textContent = 'Waiting for the host…';
+}
+function toMenu() { clearTimeout(nextT); clearInterval(clockT); S = null; practice = false; show('home'); $('roomLabel').textContent = 'NOT CONNECTED'; $('leave').hidden = true; }
+$('bOnline').onclick = connect;
+$('bPractice').onclick = startPractice;
+$('leave').onclick = () => { if (net) { net.leave(); location.reload(); } else toMenu(); };
+addEventListener('beforeunload', () => { if (net) net.leave(); });
+window.__bw = { get S() { return S; }, onList, inDict, loadDict, judgeRound, startPractice, QLIST };
+if (/[?&](join|online)=/.test(location.search)) setTimeout(connect, 500);
+})();
 </script></body></html>

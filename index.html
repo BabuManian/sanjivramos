@@ -4652,9 +4652,8 @@ body { letter-spacing: var(--tw-letter, normal); }
 .is-pill.idle:hover, .is-pill.media:hover { transform: scale(1.06); transition-property: max-width, width, height, border-radius, padding, margin, box-shadow, transform; transition-duration: .55s, .55s, .55s, .45s, .35s, .35s, .3s, .35s; }
 .is-tico { display: flex; color: #fbbf24; } .is-tico svg { width: 15px; height: 15px; }
 .is-tl { font-weight: 700; color: #fbbf24; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.is-pill.hub { width: 470px; max-width: calc(100vw - 24px); height: auto; margin-top: 4px; padding: 14px; border-radius: 30px; cursor: default; align-items: stretch;
+.is-pill.hub { width: 480px; max-width: calc(100vw - 24px); height: auto; margin-top: 4px; padding: 14px; border-radius: 30px; cursor: default; align-items: stretch;
   background: rgba(6, 6, 9, .94); box-shadow: 0 0 0 1px rgba(255,255,255,.1), inset 0 1px 0 rgba(255,255,255,.14), 0 24px 60px rgba(0,0,0,.55), 0 8px 30px -10px rgba(var(--accent-rgb), .5); }
-:root:not([data-blur="off"]) .is-pill.hub { background: rgba(8, 8, 12, .78); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); }
 .is-pill.hub:active { transform: none; }
 .is-pill.hub .is-c { display: block; }
 .is-pill.hub.enter .is-c { animation: ishIn .5s var(--goo-soft); }
@@ -4772,10 +4771,77 @@ body { letter-spacing: var(--tw-letter, normal); }
 :root[data-liquid] .switch:active::after { width: 24px; border-radius: 12px; }
 :root[data-liquid] .switch::after { transition: transform .45s var(--goo), width .3s var(--goo), background-color .2s ease !important; }
 /* island: gooey glass rim even when small */
-:root[data-liquid] .is-pill { box-shadow: 0 0 0 1px rgba(255,255,255,.09), inset 0 1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.35); }
 :root[data-liquid] .is-pill.note { animation: lqNote .6s var(--goo-soft); }
 @keyframes lqNote { 0% { transform: scale(.8, .6); } 50% { transform: scale(1.05, .97); } 75% { transform: scale(.99, 1.02); } }
 :root[data-motion="reduce"][data-liquid] *, :root[data-motion2="off"][data-liquid] .window.opening { animation-duration: .01ms !important; }
+
+/* ---- v27 (2026-12-08): wallpaper polish — fine grain kills gradient banding, soft vignette, crossfade on change ---- */
+:root:not([data-wp-polish="off"]) #wallpaper::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light; opacity: .55; box-shadow: inset 0 0 18vmax rgba(0,0,0,.32); }
+#wallpaper { isolation: isolate; }
+#live-wp { z-index: 0; }
+.wp-fade { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 1; transition: opacity .9s cubic-bezier(.4, 0, .2, 1); }
+.wp-fade.out { opacity: 0; }
+
+/* ---- v27: Dynamic Island is see-through glass ---- */
+.is-pill, .is-pill.hub { background: rgba(16, 16, 24, .2); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35);
+  -webkit-backdrop-filter: blur(20px) saturate(2); backdrop-filter: blur(20px) saturate(2);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.2), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -10px 20px -14px rgba(255,255,255,.3), 0 8px 24px rgba(0,0,0,.28); }
+.is-pill.hub { background: rgba(16, 16, 24, .24); -webkit-backdrop-filter: blur(30px) saturate(2.1) brightness(.9); backdrop-filter: blur(30px) saturate(2.1) brightness(.9);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.22), inset 0 1px 0 rgba(255,255,255,.4), inset 0 -16px 30px -22px rgba(255,255,255,.35), 0 24px 60px rgba(0,0,0,.4), 0 8px 30px -10px rgba(var(--accent-rgb), .45); }
+.is-pill .is-ctl .is-pp, .is-pill .is-pp { text-shadow: none; }
+/* no blur available (Lite / blur off): keep it readable */
+:root[data-blur="off"] .is-pill, :root[data-motion2="off"] .is-pill { background: rgba(10, 10, 14, .72); }
+:root[data-blur="off"] .is-pill.hub, :root[data-motion2="off"] .is-pill.hub { background: rgba(10, 10, 14, .86); }
+.is-hub .ish-card, .is-hub .ish-tg, .is-hub .ish-acts button, .is-hub .ish-chip { background: rgba(255,255,255,.1); }
+.is-pill.hub { max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: none; }
+.ish-music { display: flex; align-items: center; gap: 12px; }
+.ish-music .is-art { width: 52px; height: 52px; border-radius: 14px; flex: none; }
+.ish-music .is-art .app-tile { width: 52px; height: 52px; border-radius: 14px; }
+.ish-mbtns { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.ish-sec { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; opacity: .6; padding: 0 4px; margin-bottom: -4px; }
+.ish-apps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.is-hub .ish-apps button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border-radius: 14px; min-width: 0; transition: background .2s, transform .4s var(--goo); }
+.is-hub .ish-apps button:hover { background: rgba(255,255,255,.14); transform: translateY(-2px); }
+.ish-apps .app-tile { width: 38px; height: 38px; border-radius: 11px; }
+.ish-apps small { font-size: 10.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+
+/* ---- v28 (2026-12-08): smoother + lighter motion. Animated blur filters repaint the whole window every frame, so every
+   open/close/pop animation is transform + opacity only now (GPU-composited). The dock's SVG refraction is gone too: it
+   re-ran a displacement filter whenever anything behind the dock moved (live wallpapers = every frame). ---- */
+@keyframes winOpen { from { opacity: 0; transform: scale(.88) translateY(18px); } 60% { opacity: 1; } 80% { transform: scale(1.008) translateY(-1px); } }
+@keyframes winClose { to { opacity: 0; transform: scale(.92) translateY(10px); } }
+@keyframes winRestore { from { opacity: 0; transform: translate(var(--mx, 0px), var(--my, 400px)) scale(.12); } 60% { opacity: 1; } }
+@keyframes pop { from { opacity: 0; transform: scale(.94) translateY(-6px); } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-20px) scale(.95); } }
+@keyframes ishIn { from { opacity: 0; transform: scale(.94) translateY(-8px); } }
+@keyframes lqDrop { from { opacity: 0; transform: scale(.86, .78); } 60% { opacity: 1; } }
+@keyframes lqToast { from { opacity: 0; transform: translateY(-30px) scale(.7, .5); } 50% { opacity: 1; transform: translateY(2px) scale(1.03, .97); } 75% { transform: translateY(-1px) scale(.99, 1.01); } }
+@keyframes lqWinOpen { 0% { opacity: 0; transform: scale(.8, .72) translateY(24px); } 45% { opacity: 1; transform: scale(1.02, .985); } 72% { transform: scale(.995, 1.008); } 100% { transform: none; } }
+@keyframes lqWinClose { 40% { transform: scale(1.02, .97); } to { opacity: 0; transform: scale(.84, .62) translateY(22px); } }
+.window.minimized { filter: none; }
+.window.opening, .window.closing, .window.restoring { will-change: transform, opacity; backface-visibility: hidden; }
+:root[data-liquid]:not([data-blur="off"]) #dock-inner { -webkit-backdrop-filter: blur(18px) saturate(1.9); backdrop-filter: blur(18px) saturate(1.9); }
+
+/* ---- v28: Dynamic Island = clear glass, not black ---- */
+.is-pill, .is-pill.hub { background: rgba(255, 255, 255, .07); border: 0; text-shadow: 0 1px 3px rgba(0,0,0,.55);
+  -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.28), inset 0 1px 0 rgba(255,255,255,.45), inset 0 -8px 16px -12px rgba(255,255,255,.35), 0 6px 18px rgba(0,0,0,.18); }
+.is-pill.hub { background: rgba(255, 255, 255, .08); -webkit-backdrop-filter: blur(20px) saturate(1.9) brightness(.82); backdrop-filter: blur(20px) saturate(1.9) brightness(.82);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.3), inset 0 1px 0 rgba(255,255,255,.5), inset 0 -14px 26px -20px rgba(255,255,255,.4), 0 20px 50px rgba(0,0,0,.3); }
+.is-hub .ish-card, .is-hub .ish-tg, .is-hub .ish-acts button, .is-hub .ish-chip, .is-hub .ish-pillbtn { background: rgba(255,255,255,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.is-hub .ish-tg:hover, .is-hub .ish-acts button:hover, .is-hub .ish-pillbtn:hover, .is-hub button.ish-chip:hover { background: rgba(255,255,255,.22); }
+.is-ctl .is-pp { background: rgba(255,255,255,.92); }
+:root[data-blur="off"] .is-pill, :root[data-motion2="off"] .is-pill { background: rgba(30, 30, 40, .5); }
+:root[data-blur="off"] .is-pill.hub, :root[data-motion2="off"] .is-pill.hub { background: rgba(24, 24, 32, .78); }
+
+/* ---- v28: widgets = clear glass with crisp, readable text (the "Glass" widget style) ---- */
+:root:not([data-widget-style]) .wdg { background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .26);
+  -webkit-backdrop-filter: blur(12px) saturate(1.7); backdrop-filter: blur(12px) saturate(1.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 -10px 22px -16px rgba(255,255,255,.3), 0 8px 24px rgba(0,0,0,.16);
+  text-shadow: 0 1px 2px rgba(0,0,0,.5), 0 0 10px rgba(0,0,0,.25); }
+:root:not([data-widget-style])[data-blur="off"] .wdg, :root:not([data-widget-style])[data-motion2="off"] .wdg { background: rgba(20, 20, 28, .42); }
 </style>
 </head>
 <body>
@@ -5571,7 +5637,7 @@ const PERSONAL_DEFAULTS = {
   dockColor: '', dockAlpha: -1, dockIndicator: 'auto', dockMagnify: false, dockBounce: true,
   deskIconSize: 'm', deskIcons: true, deskLabel: 'shadow', cornerTL: 'workspaces', cornerTR: 'none', cornerBL: 'none', cornerBR: 'none',
   blur: true, scrollbars: 'auto', customScheme: null, autoDark: false, darkFrom: '19:00', darkTo: '07:00', nightAuto: false, nightFrom: '21:00', nightTo: '06:00',
-  liveWallpaper: 'off', liveOverlay: true, wpAnimate: 'off', wpBlur: 0, wpDim: 0, wpSat: 100, wpFit: 'cover', widgetStyle: 'glass',
+  liveWallpaper: 'off', liveOverlay: true, wpAnimate: 'off', wpSmooth: true, wpPolish: true, wpBlur: 0, wpDim: 0, wpSat: 100, wpFit: 'cover', widgetStyle: 'glass',
   soundTheme: 'soft', startupSound: true, windowSounds: false, clickSounds: false, toastPos: 'auto', toastTime: 'normal',
   clickRipple: false, cursorTrail: false, customKeys: [], osName: 'SanjivramOS', bootStyle: 'pop', lockMessage: '', lockClock: 'large', lockBlur: true, lockStyle: 'classic', lockWall: '', userPhoto: ''
 };
@@ -5979,7 +6045,7 @@ const Theme = {
     // Dark text on light accents (like Pop orange), white text on dark ones.
     root.style.setProperty('--on-accent', (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 > 0.55 ? '#1b1a19' : '#ffffff');
     root.dataset.activeHint = Settings.get('activeHint') ? 'on' : 'off';
-    root.style.setProperty('--wp', this.wallpaperCss());
+    WpFade.set(this.wallpaperCss());
     const t = $('#tray-theme');
     if (t) t.innerHTML = svg(root.dataset.theme === 'dark' ? 'moon' : 'sun');
     Personal.apply(root);
@@ -12194,7 +12260,9 @@ Apps.register({
         <h3 class="cust-h">Live wallpaper</h3>
         ${stack(
           row('Animation', 'Only Live wallpapers move. This replaces a Live wallpaper’s own animation. Paused automatically when a window is maximized or the tab is hidden.', sels('liveWallpaper', [['off', 'Wallpaper’s own']].concat(SCENES))),
-          row('Over my wallpaper', 'Draw the animation on top of your wallpaper instead of replacing it.', sw('liveOverlay')))}
+          row('Over my wallpaper', 'Draw the animation on top of your wallpaper instead of replacing it.', sw('liveOverlay')),
+          row('Smooth animation', 'Live wallpapers at 60 fps and higher resolution (blends between frames). Uses a bit more power; off in Power saver.', sw('wpSmooth')),
+          row('Polish', 'A fine film grain that removes colour banding in gradients, a soft vignette, and a fade when the wallpaper changes.', sw('wpPolish')))}
         <h3 class="cust-h">Effects</h3>
         ${stack(
           row('Blur', '', rng('wpBlur', 0, 30, 'px')),
@@ -13110,7 +13178,7 @@ const SynthTracks = (() => {
     }
     return { id: 'still', title: 'Still Water', artist: 'SanjivramOS Synth · Ambient', color: 'linear-gradient(135deg,#06b6d4,#3b82f6)', duration: 33, notes };
   }
-  return [neonDrift(), pixelQuest(), stillWater()];
+  return [];   // 2026-12-08: the computer-made songs were removed (the user didn't want them); generators kept for reference
 })();
 
 /** Local files and blob: URLs added this session (blob URLs can't survive a reload). */
@@ -13168,7 +13236,8 @@ Apps.register({
       if (master) master.gain.value = (localVol / 100) * Sound.volume;
       audio.volume = clamp((localVol / 100) * Sound.volume, 0, 1);
     };
-    const track = () => tracks[ti];
+    const EMPTY = { id: 'none', title: 'No songs yet', artist: 'Add an audio file or URL below — or open Kush Music', color: 'linear-gradient(135deg,#64748b,#334155)', duration: 0, notes: [] };
+    const track = () => tracks[ti] || EMPTY;
     const duration = () => track().url ? (isFinite(audio.duration) ? audio.duration : 0) : track().duration;
     const position = () => {
       if (track().url) return audio.currentTime || 0;
@@ -13206,6 +13275,7 @@ Apps.register({
     };
 
     const play = () => {
+      if (!tracks.length) { Toast.show('No songs yet', 'Add an audio file or URL, or open Kush Music for full songs.', 'music'); return; }
       if (track().url) {
         applyVolume();
         audio.play().then(() => { playing = true; syncUI(); }).catch(() => Toast.show('Cannot play this URL', 'The file may be blocked or not an audio file.', 'music'));
@@ -13229,7 +13299,7 @@ Apps.register({
       const wasPlaying = autoplay ?? playing;
       if (playing) pause();
       stopVoices(); audio.pause();
-      ti = (i + tracks.length) % tracks.length;
+      ti = tracks.length ? (i + tracks.length) % tracks.length : 0;
       offset = 0;
       if (track().url) { audio.src = track().url; audio.load(); } else audio.removeAttribute('src');
       renderList(); syncUI();
@@ -13256,7 +13326,7 @@ Apps.register({
       const d = duration(), p = position();
       if (!seeking) { posIn.max = d || 100; posIn.value = Math.min(p, d || 0); curEl.textContent = fmtTime(p); }
       durEl.textContent = fmtTime(d);
-      if (playing && !track().url && p >= d) { offset = d; load(ti + 1, true); }
+      if (playing && tracks.length && !track().url && p >= d) { offset = d; load(ti + 1, true); }
       // visualizer
       const w = viz.clientWidth, hh = viz.clientHeight;
       if (viz.width !== w * 2) { viz.width = w * 2; viz.height = hh * 2; }
@@ -16318,33 +16388,92 @@ function makeScene(style, ctx, W, H, overlay) {
 /* ---- Live wallpaper ---- */
 const LiveWallpaper = {
   style: 'off',
-  set(style, overlay) {
-    if (style === this.style && overlay === this.overlay && (style === 'off' || this.cv)) return;
-    this.style = style; this.overlay = overlay;
-    cancelAnimationFrame(this.raf); clearInterval(this.timer);
+  set(style, overlay, smooth) {
+    smooth = !!smooth;
+    if (style === this.style && overlay === this.overlay && smooth === this.smooth && (style === 'off' || this.cv)) return;
+    this.style = style; this.overlay = overlay; this.smooth = smooth;
+    cancelAnimationFrame(this.raf); clearInterval(this.timer); this.raf = 0;
     if (this.cv) { this.cv.remove(); this.cv = null; }
     if (style === 'off' || !(SCENES.some(s => s[0] === style) || (typeof GEN_SCENES !== 'undefined' && GEN_SCENES[style]) || style.startsWith('al:'))) return;
     this.cv = h('<canvas id="live-wp"></canvas>');
     $('#wallpaper').appendChild(this.cv);
     this.resize();
-    // A timer, not requestAnimationFrame: a running rAF loop makes the browser render every frame (~60/s) even when
-    // nothing moves, which cost ~20% of a core while idle. The timer runs at ~30 fps and only paints when it draws.
-    let ticks = 0;
-    this.timer = setInterval(() => {
-      if (document.hidden || Session.state !== 'desktop') return;   // paused when not visible
-      if (WM.list().some(w => w.maximized && !w.minimized) && (ticks++ % 8)) return;   // mostly covered: ~4 fps
-      this.step();
-    }, 42);
+    const paused = () => document.hidden || Session.state !== 'desktop';
+    const covered = () => WM.list().some(w => w.maximized && !w.minimized);
+    if (!smooth) {
+      // A timer, not requestAnimationFrame: a running rAF loop makes the browser render every frame (~60/s) even when
+      // nothing moves, which cost ~20% of a core while idle. The timer runs at ~24 fps and only paints when it draws.
+      let ticks = 0;
+      this.timer = setInterval(() => {
+        if (paused()) return;
+        if (covered() && (ticks++ % 8)) return;   // mostly covered: ~4 fps
+        this.step();
+      }, 42);
+      return;
+    }
+    // Smooth: the scene still steps 24 times a second (its speed is per step), into an off-screen canvas; the visible
+    // canvas is redrawn at the display rate as a blend of the last two steps, so motion glides instead of stepping.
+    // When covered by a maximized window or hidden, it falls back to a slow timer (no rAF loop at all).
+    const STEP = 1000 / 24;
+    let last = performance.now(), acc = 0;
+    const frame = now => {
+      this.raf = 0;
+      if (!this.cv || this.smooth !== true) return;
+      if (paused() || covered()) { this.timer = setTimeout(() => { this.timer = 0; last = performance.now(); if (this.cv) this.raf = requestAnimationFrame(frame); }, paused() ? 500 : 250); if (!paused()) { this.step(); this.blend(1); } return; }
+      acc += Math.min(250, now - last); last = now;
+      let stepped = false;
+      while (acc >= STEP) { acc -= STEP; this.step(); stepped = true; }
+      if (stepped || acc > 0) this.blend(acc / STEP);
+      this.raf = requestAnimationFrame(frame);
+    };
+    this.raf = requestAnimationFrame(frame);
+  },
+  /** smooth mode: draw prev frame, then the newest on top with alpha k (0..1) */
+  blend(k) {
+    const c = this.cv && this.cv.getContext('2d'); if (!c || !this.buf) return;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'copy';
+    c.drawImage(this.prev, 0, 0);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = Math.min(1, k);
+    c.drawImage(this.buf, 0, 0); c.globalAlpha = 1;
   },
   resize() {
     if (!this.cv) return;
-    // Draw at most ~960 px wide and let CSS stretch it: the scenes are soft by nature, and this cuts the pixels
-    // filled per frame by up to ~3x on big screens (the wallpaper was the largest idle CPU cost on the desktop).
-    const s = Math.min(1, 960 / innerWidth);
-    this.cv.width = Math.round(innerWidth * s); this.cv.height = Math.round(innerHeight * s);
-    const ctx = this.cv.getContext('2d');
-    ctx.setTransform(s, 0, 0, s, 0, 0);
-    this.step = makeScene(this.style, ctx, innerWidth, innerHeight, this.overlay);
+    // Classic mode draws at most ~960 px wide and lets CSS stretch it (the wallpaper was the biggest idle CPU cost).
+    // Smooth mode draws sharper: up to 1440 px, or the screen's real pixels if less.
+    const cap = this.smooth ? Math.min(1280, innerWidth * Math.min(devicePixelRatio || 1, 1.25)) : 960;
+    const s = Math.min(this.smooth ? 1.25 : 1, cap / innerWidth);
+    const w = Math.round(innerWidth * s), hh = Math.round(innerHeight * s);
+    this.cv.width = w; this.cv.height = hh;
+    if (!this.smooth) {
+      this.buf = this.prev = null;
+      const ctx = this.cv.getContext('2d');
+      ctx.setTransform(s, 0, 0, s, 0, 0);
+      this.step = makeScene(this.style, ctx, innerWidth, innerHeight, this.overlay);
+      return;
+    }
+    const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = hh; return c; };
+    this.buf = mk(); this.prev = mk();
+    const ctx = this.buf.getContext('2d'), pctx = this.prev.getContext('2d');
+    ctx.setTransform(s, 0, 0, s, 0, 0); ctx.imageSmoothingQuality = 'high';
+    const inner = makeScene(this.style, ctx, innerWidth, innerHeight, this.overlay);
+    // before each step, keep a copy of the current frame for blending
+    this.step = () => { pctx.globalCompositeOperation = 'copy'; pctx.drawImage(this.buf, 0, 0); pctx.globalCompositeOperation = 'source-over'; inner(); };
+    for (let i = 0; i < 2; i++) this.step();
+    this.blend(1);
+  }
+};
+/** Wallpaper changes fade over instead of popping (Polish setting). */
+const WpFade = {
+  set(css) {
+    const root = document.documentElement, old = root.style.getPropertyValue('--wp'), wp = document.getElementById('wallpaper');
+    if (old === css) return;
+    root.style.setProperty('--wp', css);
+    if (!old || !wp || root.dataset.wpPolish === 'off' || root.dataset.motion === 'reduce' || Session.state === 'boot') return;
+    const f = document.createElement('div'); f.className = 'wp-fade';
+    f.style.background = old; f.style.backgroundSize = 'cover'; f.style.backgroundPosition = 'center';
+    wp.appendChild(f);
+    requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add('out')));
+    setTimeout(() => f.remove(), 1100);
   }
 };
 window.addEventListener('resize', () => LiveWallpaper.resize());
@@ -16886,7 +17015,7 @@ const Schedule = {
 /* ---- Apply everything to the page ---- */
 const PERSONAL_KEYS = ['winBtnStyle', 'winBtnSide', 'winTitleAlign', 'winTitleIcon', 'winTitlebar', 'winTitleH', 'winRadius', 'winShadow', 'winInactiveOpacity', 'winAnim',
   'panelColor', 'panelAlpha', 'pnSearch', 'pnTile', 'pnWifi', 'pnVol', 'pnBat', 'dockColor', 'dockAlpha', 'dockIndicator', 'deskIconSize', 'deskIcons', 'deskLabel',
-  'blur', 'scrollbars', 'customScheme', 'liveWallpaper', 'liveOverlay', 'wpAnimate', 'videoWallpaper', 'customWallpaper', 'wpBlur', 'wpDim', 'wpSat', 'wpFit', 'widgetStyle', 'toastPos', 'osName', 'bootStyle',
+  'blur', 'scrollbars', 'customScheme', 'liveWallpaper', 'liveOverlay', 'wpAnimate', 'wpSmooth', 'wpPolish', 'videoWallpaper', 'customWallpaper', 'wpBlur', 'wpDim', 'wpSat', 'wpFit', 'widgetStyle', 'toastPos', 'osName', 'bootStyle',
   'lockMessage', 'lockClock', 'lockBlur', 'uiScale', 'powerSaver', 'colorFilter'];
 const hexLum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const isHex = v => /^#[0-9a-f]{6}$/i.test(v || '');
@@ -16927,6 +17056,7 @@ const Personal = {
     opt('colorFilter', g('colorFilter'), 'none');
     opt('toastPos', g('toastPos'), 'auto');
     // Wallpaper effects
+    opt('wpPolish', g('wpPolish') !== false && !g('powerSaver') ? null : 'off');
     const wp = $('#wallpaper');
     if (wp) {
       const blur = clamp(+g('wpBlur') || 0, 0, 30), dim = clamp(+g('wpDim') || 0, 0, 90), sat = clamp(+g('wpSat'), 0, 200);
@@ -16941,7 +17071,7 @@ const Personal = {
     // animation picked under "Animation" replaces its own.
     const curWp = WALLPAPERS.find(w => w.id === g('wallpaper')), picked = g('liveWallpaper') && g('liveWallpaper') !== 'off' ? g('liveWallpaper') : '';
     const scene = g('powerSaver') || !(curWp && curWp.live) || g('videoWallpaper') ? 'off' : picked || curWp.live;
-    LiveWallpaper.set(scene, picked && scene === picked ? g('liveOverlay') !== false : true);
+    LiveWallpaper.set(scene, picked && scene === picked ? g('liveOverlay') !== false : true, g('wpSmooth') !== false && !g('powerSaver'));
     // Boot & lock
     const name = (g('osName') || 'SanjivramOS').trim() || 'SanjivramOS';
     document.title = name;
@@ -18181,10 +18311,13 @@ const Island = {
       clear: () => { NotifHistory.length = 0; this.render(); },
       tstop: () => this.stopTimer(),
       timer: () => this.startTimer(+b.dataset.min),
+      app: () => { this.collapse(); WM.open(b.dataset.app); },
+      allapps: () => { this.collapse(); StartMenu.toggle(); },
+      kmplay: () => { const w = WM.windowsOf('html-music')[0], f = w && w.body.querySelector('iframe'); try { const api = f && f.contentWindow.__sjMedia; if (api && api.toggle) api.toggle(); else if (w) { WM.focus(w); this.collapse(); } } catch { if (w) WM.focus(w); } setTimeout(() => this.scan(), 400); },
       win: () => { const w = WM.wins.get(b.dataset.win) || [...WM.wins.values()].find(x => String(x.id) === b.dataset.win); if (w) { WM.focus(w); this.collapse(); } },
       seek: () => {}
     };
-    if (quick[a]) { quick[a](); if (this.open && !['search', 'files', 'settings', 'lock', 'cal', 'weather', 'win'].includes(a)) this.render(); return; }
+    if (quick[a]) { quick[a](); if (this.open && !['search', 'files', 'settings', 'lock', 'cal', 'weather', 'win', 'app', 'allapps'].includes(a)) this.render(); return; }
     if (!m) return;
     try {
       if (a === 'go' && m.win) { WM.focus(m.win); return this.collapse(); }
@@ -18225,6 +18358,19 @@ const Island = {
     const key = m => m ? [m.el && m.el.currentSrc, m.title, m.artist, m.playing, m.art].join('|') : '';
     if (key(best) !== key(this.media)) { this.media = best; this.render(); }
   },
+  /** music when nothing is playing: resume Kush Music if it's open, otherwise open a player */
+  musicCard() {
+    const km = Apps.get('html-music'), mp = Apps.get('music'), kw = WM.windowsOf('html-music')[0];
+    const main = km || mp; if (!main) return '';
+    return `<div class="ish-card ish-music"><div class="is-art">${tile(main.icon, main.color)}</div><div class="is-t"><b>${kw ? 'Kush Music' : 'Music'}</b><small>${kw ? 'Paused — press play' : 'Nothing playing'}</small></div>
+      <div class="ish-mbtns">${kw ? `<button data-is="kmplay" class="ish-pillbtn">▶ Play</button>` : ''}${km ? `<button data-is="app" data-app="html-music" class="ish-pillbtn">Kush Music</button>` : ''}${mp ? `<button data-is="app" data-app="music" class="ish-pillbtn">My files</button>` : ''}</div></div>`;
+  },
+  /** most-used apps, topped up with the dock's pinned ones */
+  apps() {
+    const ids = [...AppUsage.top(10), ...(Settings.get('pinned') || [])], out = [];
+    for (const id of ids) { const a = Apps.get(id); if (a && !a.hidden && !out.includes(a)) out.push(a); if (out.length >= 11) break; }
+    return out;
+  },
   ago(t) { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + 'm' : s < 86400 ? Math.floor(s / 3600) + 'h' : Math.floor(s / 86400) + 'd'; },
   hub() {
     const m = this.media, G = k => !!Settings.get(k);
@@ -18241,10 +18387,13 @@ const Island = {
         <div class="ish-mbody"><div class="is-t"><b>${esc(m.title)}</b><small>${esc([m.artist, m.app].filter(Boolean).join(' · '))}</small></div>
           <div class="ish-prog" hidden><i></i></div><div class="ish-ptime"><span class="ish-pt"></span><span class="ish-pd"></span></div></div>
         <div class="is-ctl"><button data-is="prev" title="${m.api ? 'Previous' : 'Back 10 s'}">${svg('back')}</button><button data-is="toggle" class="is-pp" title="${m.playing ? 'Pause' : 'Play'}">${m.playing ? '<i class="is-pause"></i>' : '<i class="is-play"></i>'}</button><button data-is="next" title="${m.api ? 'Next' : 'Forward 10 s'}">${svg('forward')}</button>${m.win ? `<button data-is="go" title="Open ${esc(m.app)}">${svg('max')}</button>` : ''}</div></div>` : ''}
+      ${m ? '' : this.musicCard()}
       <div class="ish-tgs">${tg('dnd', 'bellOff', 'Quiet', G('dnd'))}${tg('dark', 'moon', 'Dark', Settings.get('theme') === 'dark')}${tg('night', 'nightlight', 'Night', G('nightLight'))}${tg('mute', G('muted') ? 'volumeOff' : 'volume', 'Mute', G('muted'))}${tg('saver', 'leafBolt', 'Saver', G('powerSaver'))}${tg('liquid', 'droplet', 'Liquid', Settings.get('liquidUI') !== false)}</div>
       <div class="ish-card ish-timer">${svg('hourglass')}${t ? `<span class="ish-tlab">${esc(t.label)} timer</span><b class="ish-left">${this.fmtLeft(t.end - Date.now())}</b><span class="ish-tbar"><i style="width:${(100 - (t.end - Date.now()) / t.len * 100).toFixed(1)}%"></i></span><button data-is="tstop" class="ish-pillbtn">Cancel</button>`
         : `<span class="ish-tlab">Timer</span><span class="ish-tchips">${[1, 5, 10, 15, 25, 60].map(n => `<button data-is="timer" data-min="${n}" class="ish-pillbtn">${n < 60 ? n + 'm' : '1h'}</button>`).join('')}</span>`}</div>
-      ${wins.length ? `<div class="ish-wins">${wins.map(w => `<button data-is="win" data-win="${esc(String(w.id))}" class="${w === WM.active ? 'on' : ''}${w.minimized ? ' min' : ''}" title="${esc(w.app.name)}">${tile(w.app.icon, w.app.color)}</button>`).join('')}</div>` : ''}
+      <div class="ish-sec"><span>Apps</span></div>
+      <div class="ish-apps">${this.apps().map(a => `<button data-is="app" data-app="${esc(a.id)}" title="${esc(a.name)}">${tile(a.icon, a.color)}<small>${esc(a.name)}</small></button>`).join('')}<button data-is="allapps" title="All apps">${tile('apps', 'linear-gradient(135deg,#64748b,#334155)')}<small>All apps</small></button></div>
+      ${wins.length ? `<div class="ish-sec"><span>Open now</span></div><div class="ish-wins">${wins.map(w => `<button data-is="win" data-win="${esc(String(w.id))}" class="${w === WM.active ? 'on' : ''}${w.minimized ? ' min' : ''}" title="${esc(w.app.name)}">${tile(w.app.icon, w.app.color)}</button>`).join('')}</div>` : ''}
       ${notes.length ? `<div class="ish-card ish-notes"><div class="ish-nh"><b>Notifications</b><button data-is="clear" class="ish-pillbtn">Clear</button></div>${notes.map(n => `<div class="ish-n"><span class="is-ico">${svg(n.icon || 'bell')}</span><span class="is-t"><b>${esc(n.title)}</b>${n.msg ? `<small>${esc(n.msg)}</small>` : ''}</span><em>${this.ago(n.time)}</em></div>`).join('')}</div>` : ''}
       <div class="ish-acts"><button data-is="search">${svg('search')}<span>Search</span></button><button data-is="files">${svg('folder')}<span>Files</span></button><button data-is="settings">${svg('settings')}<span>Settings</span></button><button data-is="lock">${svg('lock')}<span>Lock</span></button></div>
     </div>`;
@@ -19248,7 +19397,7 @@ const Studio = {
     const pt = $('#pn-text'); if (pt) pt.textContent = g('panelText') || '';
     // Per-workspace wallpaper
     const wsw = g('wsWallpaperOn') && (g('wsWallpapers') || {})[WM.ws];
-    if (wsw) root.style.setProperty('--wp', Theme.wallpaperCss(wsw));
+    if (wsw) WpFade.set(Theme.wallpaperCss(wsw));
     this.shell();
   },
   /** Start button and panel labels (re-applied after every layout change). */
@@ -21885,7 +22034,7 @@ const SJ_HTML_APPS = [
   // [folder, name, icon, colour, category, width, height, description]
   ['sj-breakout', 'Breakout', 'blocks', 'linear-gradient(135deg,#f87171,#38bdf8)', 'Games', 560, 720, 'Smash the bricks with a paddle. Keep the ball in play.'],
   ['sj-memory', 'Memory Match', 'cards', 'linear-gradient(135deg,#a78bfa,#4f46e5)', 'Games', 520, 680, 'Flip cards and find every matching pair in the fewest moves.'],
-  ['sj-bigword', 'Big Word', 'emoji:🔤', 'linear-gradient(135deg,#fa71c8,#7057d9)', 'Games', 720, 760, 'Join online, answer in 20 seconds, swim up with big words, and outlast the rising lava.', 'word longest word topic party local multiplayer vocabulary'],
+  ['sj-bigword', 'Big Word', 'emoji:🔤', 'linear-gradient(135deg,#fa71c8,#7057d9)', 'Games', 720, 760, 'Party word game: 3 questions every round, answer with the biggest word you can, and survive the lava that rises every round until one player is left. 15 topics with thousands of built-in answers, Claude + Codex judging, a 370k-word dictionary, online or vs bots.', 'word longest word topic party local multiplayer vocabulary'],
   ['sj-hollowknight', 'Hollow Knight', 'emoji:🗡️', 'linear-gradient(135deg,#334155,#0f172a)', 'Games', 1100, 760, 'Explore the kingdom of Hallownest in this Unity adventure. Large first load; cached for later play.', 'hollow knight metroidvania platformer unity adventure team cherry'],
   ['sj-simon', 'Simon', 'dice', 'linear-gradient(135deg,#4ade80,#dc2626)', 'Games', 520, 640, 'Repeat the growing colour sequence. Keys: Q W A S.'],
   ['sj-tictactoe', 'Tic-Tac-Toe', 'grid', 'linear-gradient(135deg,#7dd3fc,#0369a1)', 'Games', 480, 640, 'Beat the computer if you can. It never loses.'],

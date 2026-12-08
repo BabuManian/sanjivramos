@@ -104,3 +104,25 @@ export function codexAsk(body, res) {
   });
   child.stdin.end(prompt);
 }
+
+/** Promise version for server code (game judges): read-only, low effort. Resolves to the final message text. */
+export function codexText(prompt, { timeout = 60000, signal = null, effort = 'low' } = {}) {
+  return new Promise((resolve, reject) => {
+    const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', '-c', `model_reasoning_effort=${effort}`, '-C', os.homedir(), '-'];
+    let out = '', err = '', child;
+    try { child = spawn(CODEX, args, { cwd: os.homedir(), env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }
+    catch (e) { return reject(e); }
+    const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, timeout);
+    if (signal) signal.addEventListener('abort', () => { try { child.kill('SIGKILL'); } catch {} }, { once: true });
+    child.stdout.on('data', d => { out = (out + d).slice(-30000); });
+    child.stderr.on('data', d => { err = (err + d).slice(-3000); });
+    child.on('error', e => { clearTimeout(t); reject(new Error(e.code === 'ENOENT' ? 'Codex CLI is not installed on the server.' : e.message)); });
+    child.on('close', code => {
+      clearTimeout(t);
+      let text = '';
+      for (const line of out.split(/\r?\n/)) { try { const e = JSON.parse(line); if (e.type === 'item.completed' && e.item?.type === 'agent_message') text = e.item.text || text; } catch {} }
+      if (text) resolve(text); else reject(new Error((err || `Codex exited with code ${code}`).trim().slice(-300)));
+    });
+    child.stdin.end(String(prompt).slice(0, 20000));
+  });
+}
