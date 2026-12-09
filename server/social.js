@@ -15,6 +15,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer } from 'ws';
 import { fileURLToPath } from 'node:url';
 import { claudeText } from './claude.js';
+import { codexText } from './codex.js';
 
 let db, DIR, FILES;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -752,6 +753,7 @@ function iceServers() {
    Release notes live in server/updates.json (newest first); new entries are posted to everyone on their next connect. */
 const BOTS = {
   claude: { username: 'claude', display: 'Claude', bio: 'AI assistant. Text me anything.', avatar: '/vendor/sj-social/bots/claude.svg' },
+  codex: { username: 'codex', display: 'ChatGPT Codex', bio: 'OpenAI’s Codex (ChatGPT). Text me anything.', avatar: '/vendor/sj-social/bots/codex.svg' },
   sanjivramos: { username: 'sanjivramos', display: 'SanjivramOS', bio: 'What’s new in SanjivramOS. Ask me about any update.', avatar: '/build/icon.png' },
 };
 const botIds = {};
@@ -804,6 +806,7 @@ function botsHello(me) {
   if (!botIds.claude || isBot(me.id)) return;
   const fresh = k => !q1('SELECT 1 FROM convos WHERE dm_key=?', `${Math.min(me.id, botIds[k])}:${Math.max(me.id, botIds[k])}`);
   if (fresh('claude')) addMessage(dmFor(me.id, botIds.claude).id, botIds.claude, 'text', `Hi ${me.display}! I’m Claude. Text me anything: questions, ideas, homework help, writing, code… I’ll text you back.`);
+  if (botIds.codex && fresh('codex')) addMessage(dmFor(me.id, botIds.codex).id, botIds.codex, 'text', `Hi ${me.display}! I’m ChatGPT Codex from OpenAI. Text me anything (questions, code, writing) and I’ll text you back.`);
   const newSj = fresh('sanjivramos'), cid = dmFor(me.id, botIds.sanjivramos).id;
   const key = 'bot.seen.' + me.id, list = updates();
   let seen; try { seen = new Set(JSON.parse((q1('SELECT v FROM meta WHERE k=?', key) || {}).v || 'null')); } catch { seen = null; }
@@ -834,8 +837,14 @@ function botReply(cid, uid) {
       if (k === 'sanjivramos' && lastMine && lastMine.kind === 'text' && /^\s*(updates?|what'?s new|news|changelog|latest)\s*[?!.]*\s*$/i.test(lastMine.body)) {
         post('Here’s what’s new:\n\n' + list.slice(0, 5).map(u => `${u.date} · ${updText(u)}`).join('\n\n')); continue;
       }
-      if (!can(me, 'claude')) { post(k === 'claude' ? `An admin has turned off “${PERMS.claude}” for your account, so I can’t answer.` : 'Text “updates” to see what’s new.'); continue; }
+      if (!can(me, 'claude')) { post(k !== 'sanjivramos' ? `An admin has turned off “${PERMS.claude}” for your account, so I can’t answer.` : 'Text “updates” to see what’s new.'); continue; }
       const convo = hist.map(m => `${m.user_id === bot ? 'You' : me.display}: ${m.kind === 'text' ? m.body : `[sent a ${m.kind}]`}`).join('\n\n');
+      if (k === 'codex') {
+        const sys = `You are ChatGPT Codex, made by OpenAI, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat. Don't prefix your reply with your name.`;
+        try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: 120000 })); }
+        catch (e) { post(/usage limit/i.test(e.message) ? `Sorry, the ChatGPT account I run on has hit its Codex usage limit, so I can’t answer right now. (${e.message})` : `Sorry, I couldn’t answer right now (${e.message}).`); break; }
+        continue;
+      }
       const system = k === 'claude'
         ? `You are Claude, made by Anthropic, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat; for jobs on the computer, suggest the Claude app in SanjivramOS. Don't prefix your reply with your name.`
         : `You are the “SanjivramOS” updates chat inside the Messages app of SanjivramOS (a web desktop OS made by its owner). Answer questions about SanjivramOS updates and how to use the new features, using these release notes (newest first):\n\n${list.map(u => `${u.date} — ${u.title}: ${plain(u.text)}`).join('\n')}\n\nIf the notes don't cover something, say you don't know yet. Plain text only (no markdown), short and friendly, like a text message. Don't prefix your reply with your name.`;

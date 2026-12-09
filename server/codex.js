@@ -106,11 +106,16 @@ export function codexAsk(body, res) {
 }
 
 /** Promise version for server code (game judges): read-only, low effort. Resolves to the final message text. */
-export function codexText(prompt, { timeout = 60000, signal = null, effort = 'low' } = {}) {
+// chat: true = plain chat for the Messages bot: shell/apps/browser/computer tools and web search off, runs in an empty folder.
+const CHAT_DIR = path.join(os.tmpdir(), 'sj-codex-chat');
+export function codexText(prompt, { timeout = 60000, signal = null, effort = 'low', chat = false } = {}) {
   return new Promise((resolve, reject) => {
-    const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', '-c', `model_reasoning_effort=${effort}`, '-C', os.homedir(), '-'];
+    let dir = os.homedir();
+    if (chat) { try { fs.mkdirSync(CHAT_DIR, { recursive: true, mode: 0o700 }); dir = CHAT_DIR; } catch {} }
+    const noTools = chat ? ['--ephemeral', ...['shell_tool', 'apps', 'browser_use', 'browser_use_external', 'computer_use'].flatMap(f => ['-c', `features.${f}=false`]), '-c', 'web_search=disabled'] : [];
+    const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', ...noTools, '-c', `model_reasoning_effort=${effort}`, '-C', dir, '-'];
     let out = '', err = '', child;
-    try { child = spawn(CODEX, args, { cwd: os.homedir(), env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }
+    try { child = spawn(CODEX, args, { cwd: dir, env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return reject(e); }
     const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, timeout);
     if (signal) signal.addEventListener('abort', () => { try { child.kill('SIGKILL'); } catch {} }, { once: true });
@@ -121,7 +126,9 @@ export function codexText(prompt, { timeout = 60000, signal = null, effort = 'lo
       clearTimeout(t);
       let text = '';
       for (const line of out.split(/\r?\n/)) { try { const e = JSON.parse(line); if (e.type === 'item.completed' && e.item?.type === 'agent_message') text = e.item.text || text; } catch {} }
-      if (text) resolve(text); else reject(new Error((err || `Codex exited with code ${code}`).trim().slice(-300)));
+      let fail = '';
+      for (const line of out.split(/\r?\n/)) { try { const e = JSON.parse(line); if (e.type === 'turn.failed' && e.error?.message) fail = e.error.message; } catch {} }
+      if (text) resolve(text); else reject(new Error((fail || err || `Codex exited with code ${code}`).trim().slice(-300)));
     });
     child.stdin.end(String(prompt).slice(0, 20000));
   });
