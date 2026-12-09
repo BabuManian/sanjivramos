@@ -16,6 +16,7 @@ import { WebSocketServer } from 'ws';
 import { fileURLToPath } from 'node:url';
 import { claudeText } from './claude.js';
 import { codexText } from './codex.js';
+import { geminiText, geminiKey, saveGeminiKey } from './gemini.js';
 
 let db, DIR, FILES;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -754,6 +755,7 @@ function iceServers() {
 const BOTS = {
   claude: { username: 'claude', display: 'Claude', bio: 'AI assistant. Text me anything.', avatar: '/vendor/sj-social/bots/claude.svg' },
   codex: { username: 'codex', display: 'ChatGPT Codex', bio: 'OpenAI’s Codex (ChatGPT). Text me anything.', avatar: '/vendor/sj-social/bots/codex.svg' },
+  antigravity: { username: 'antigravity', display: 'Antigravity', bio: 'Google Gemini, the AI inside Antigravity. Text me anything.', avatar: '/vendor/sj-social/bots/antigravity.svg' },
   sanjivramos: { username: 'sanjivramos', display: 'SanjivramOS', bio: 'What’s new in SanjivramOS. Ask me about any update.', avatar: '/build/icon.png' },
 };
 const botIds = {};
@@ -807,6 +809,7 @@ function botsHello(me) {
   const fresh = k => !q1('SELECT 1 FROM convos WHERE dm_key=?', `${Math.min(me.id, botIds[k])}:${Math.max(me.id, botIds[k])}`);
   if (fresh('claude')) addMessage(dmFor(me.id, botIds.claude).id, botIds.claude, 'text', `Hi ${me.display}! I’m Claude. Text me anything: questions, ideas, homework help, writing, code… I’ll text you back.`);
   if (botIds.codex && fresh('codex')) addMessage(dmFor(me.id, botIds.codex).id, botIds.codex, 'text', `Hi ${me.display}! I’m ChatGPT Codex from OpenAI. Text me anything (questions, code, writing) and I’ll text you back.`);
+  if (botIds.antigravity && fresh('antigravity')) addMessage(dmFor(me.id, botIds.antigravity).id, botIds.antigravity, 'text', `Hi ${me.display}! I’m Antigravity, running on Google Gemini. Text me anything and I’ll text you back. (Want the full Antigravity code editor? Open the Antigravity app.)`);
   const newSj = fresh('sanjivramos'), cid = dmFor(me.id, botIds.sanjivramos).id;
   const key = 'bot.seen.' + me.id, list = updates();
   let seen; try { seen = new Set(JSON.parse((q1('SELECT v FROM meta WHERE k=?', key) || {}).v || 'null')); } catch { seen = null; }
@@ -839,6 +842,21 @@ function botReply(cid, uid) {
       }
       if (!can(me, 'claude')) { post(k !== 'sanjivramos' ? `An admin has turned off “${PERMS.claude}” for your account, so I can’t answer.` : 'Text “updates” to see what’s new.'); continue; }
       const convo = hist.map(m => `${m.user_id === bot ? 'You' : me.display}: ${m.kind === 'text' ? m.body : `[sent a ${m.kind}]`}`).join('\n\n');
+      if (k === 'antigravity') {
+        const keyMsg = lastMine && lastMine.kind === 'text' && /^\s*((?:AIza|AQ\.)[\w.-]{30,})\s*$/.exec(lastMine.body);
+        if (keyMsg) {
+          const last = q1('SELECT id FROM messages WHERE convo_id=? AND user_id=? ORDER BY id DESC LIMIT 1', cid, uid);
+          if (last) { const gone = purgeMessages([last.id]); emitConvo(cid, { t: 'msg.gone', cid, ids: gone }); }   // never leave the key in the chat
+          if (me.role !== 'owner') { post('Only the SanjivramOS owner can set the Gemini API key. I deleted your message so the key isn’t left in the chat.'); continue; }
+          saveGeminiKey(DIR, keyMsg[1]); post('Got it! I saved the Gemini API key (and deleted your message). Text me anything now.'); continue;
+        }
+        const key = geminiKey(DIR);
+        if (!key) { post(me.role === 'owner' ? 'I need a Gemini API key first. Get a free one with your Google account at aistudio.google.com/apikey, then paste it here as a message on its own (it starts with “AIza” or “AQ.”). I’ll save it and delete the message.' : 'The SanjivramOS owner hasn’t connected me to Gemini yet, so I can’t answer.'); continue; }
+        const sys = `You are Antigravity, the AI assistant from Google Antigravity (powered by Gemini), texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat; for coding on the computer, suggest the Antigravity app in SanjivramOS. Don't prefix your reply with your name.`;
+        try { post(await geminiText(key, sys, hist.map(m => ({ role: m.user_id === bot ? 'model' : 'user', text: m.kind === 'text' ? m.body : `[sent a ${m.kind}]` })))); }
+        catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
+        continue;
+      }
       if (k === 'codex') {
         const sys = `You are ChatGPT Codex, made by OpenAI, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat. Don't prefix your reply with your name.`;
         try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: 120000 })); }
