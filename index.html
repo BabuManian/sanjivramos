@@ -5274,6 +5274,18 @@ body { letter-spacing: var(--tw-letter, normal); }
 .fc-grade { display: flex; gap: 8px; justify-content: center; } .fc-grade[hidden] { display: none; } .fc-grade .btn { min-width: 90px; } .fc-tip { text-align: center; opacity: .6; margin: 0; font-size: 13px; }
 .fc-done { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; } .fc-done b { font-size: 28px; }
 :root[data-motion="reduce"] .fc-in { transition: none; }
+#desk-pet img.pet-body.jjk { width: 1.05em; height: 1.3em; transform-origin: 50% 100%; }
+#desk-pet.talk img.pet-body.jjk { animation: tungBonk .4s ease-in-out infinite alternate; }
+/* ---- Desktop Layouts app ---- */
+.dl { height: 100%; overflow: auto; padding: 16px; box-sizing: border-box; background: var(--surface); color: var(--fg); display: flex; flex-direction: column; gap: 12px; }
+.dl-head { display: flex; gap: 12px; align-items: flex-start; } .dl-head > div { flex: 1; display: flex; flex-direction: column; gap: 3px; } .dl-head b { font-size: 18px; } .dl-head small { opacity: .7; }
+.dl-opt { display: flex; gap: 8px; align-items: center; font-size: 13px; opacity: .85; }
+.dl-list { display: flex; flex-direction: column; gap: 8px; }
+.dl-item { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 14px; border: 1px solid var(--border); background: color-mix(in srgb, var(--fg) 3%, transparent); flex-wrap: wrap; }
+.dl-item.cur { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.dl-sw { display: flex; gap: 3px; } .dl-sw i { width: 10px; height: 30px; border-radius: 4px; background: var(--a); } .dl-sw i:nth-child(2) { opacity: .6; } .dl-sw i:nth-child(3) { opacity: .3; }
+.dl-n { flex: 1; min-width: 140px; display: flex; flex-direction: column; } .dl-n em { font-style: normal; font-size: 11px; color: var(--accent); margin-left: 6px; } .dl-n small { opacity: .65; font-size: 12px; }
+.dl-empty { opacity: .7; text-align: center; padding: 30px 10px; }
 </style>
 </head>
 <body>
@@ -7522,6 +7534,8 @@ const Desktop = {
       '-',
       { label: 'Add Widget…', icon: 'plus', action: () => WM.open('settings', { section: 'widgets' }) },
       { label: 'Themes…', icon: 'sparkle', action: () => WM.open('settings', { section: 'themes' }) },
+      { label: 'Save Desktop Layout…', icon: 'workspaces', action: () => DeskLayouts.askSave() },
+      { label: 'Desktop Layouts…', icon: 'workspaces', action: () => WM.open('layouts') },
       { label: 'Personalize Windows…', icon: 'workspaces', action: () => WM.open('settings', { section: 'windows' }) },
       { label: Settings.get('theme') === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', icon: Settings.get('theme') === 'dark' ? 'sun' : 'moon', action: () => Theme.toggle() },
       { label: 'Settings', icon: 'settings', action: () => WM.open('settings', { section: 'appearance' }) }
@@ -19848,7 +19862,21 @@ const Device = {
 /* ---- Desktop pet: wanders along the bottom of the desktop ---- */
 const DesktopPet = {
   PETS: [['none', 'None'], ['🐈', 'Cat'], ['🐕', 'Dog'], ['🦆', 'Duck'], ['🐧', 'Penguin'], ['🦖', 'Dino'], ['🐢', 'Turtle'], ['🦊', 'Fox'], ['🐇', 'Bunny'],
-    ['🐁', 'Mouse'], ['🐖', 'Pig'], ['🐿️', 'Chipmunk'], ['🦔', 'Hedgehog'], ['🐓', 'Rooster'], ['🦄', 'Unicorn'], ['🐉', 'Dragon'], ['🐌', 'Snail'], ['🦀', 'Crab'], ['🐘', 'Elephant'], ['🦥', 'Sloth'], ['👾', 'Alien'], ['tung', 'Tung Tung Tung Sahur']],
+    ['🐁', 'Mouse'], ['🐖', 'Pig'], ['🐿️', 'Chipmunk'], ['🦔', 'Hedgehog'], ['🐓', 'Rooster'], ['🦄', 'Unicorn'], ['🐉', 'Dragon'], ['🐌', 'Snail'], ['🦀', 'Crab'], ['🐘', 'Elephant'], ['🦥', 'Sloth'], ['👾', 'Alien'], ['tung', 'Tung Tung Tung Sahur'], ['gojo', 'Gojo'], ['megumi', 'Megumi'], ['yuji', 'Yuji']],
+  /* chibi drawings (our own) of the three Jujutsu Kaisen sorcerers */
+  JJK: (() => {
+    const body = (coat, extra = '') => `<rect x="20" y="50" width="24" height="22" rx="8" fill="${coat}"/><rect x="22" y="70" width="7" height="8" rx="3" fill="#1d2233"/><rect x="35" y="70" width="7" height="8" rx="3" fill="#1d2233"/><rect x="26" y="50" width="12" height="6" rx="3" fill="${coat}" stroke="#0b0e18" stroke-width=".8"/><circle cx="32" cy="58" r="1.6" fill="#c9a227"/><circle cx="32" cy="64" r="1.6" fill="#c9a227"/>${extra}`;
+    const face = (eyes, mouth = '<path d="M28 41q4 3 8 0" stroke="#3a1f1a" stroke-width="1.6" fill="none" stroke-linecap="round"/>') => `<ellipse cx="32" cy="34" rx="14" ry="13" fill="#ffe0c7"/>${eyes}${mouth}<ellipse cx="23.5" cy="38" rx="2.4" ry="1.4" fill="#ffb3a7" opacity=".7"/><ellipse cx="40.5" cy="38" rx="2.4" ry="1.4" fill="#ffb3a7" opacity=".7"/>`;
+    const svgOf = inner => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 80">${inner}</svg>`);
+    return {
+      // white spiky hair, black blindfold, dark high collar, confident grin
+      gojo: svgOf(body('#1b2133') + face('<rect x="17" y="27" width="30" height="7" rx="3" fill="#111522"/>', '<path d="M27 40q5 4 10 0" stroke="#3a1f1a" stroke-width="1.7" fill="none" stroke-linecap="round"/>') + '<path d="M16 30 Q14 12 22 9 L20 3 L27 8 L29 1 L33 7 L37 1 L39 8 L45 3 L43 10 Q51 14 48 30 Q44 20 38 19 Q32 22 26 19 Q20 21 16 30z" fill="#f4f7fb" stroke="#c9d3e0" stroke-width="1"/>'),
+      // spiky black hair, calm teal eyes, dark uniform
+      megumi: svgOf(body('#151a2a') + face('<ellipse cx="26.5" cy="33" rx="2.4" ry="2.9" fill="#1e3a44"/><ellipse cx="37.5" cy="33" rx="2.4" ry="2.9" fill="#1e3a44"/><circle cx="27.3" cy="32" r=".8" fill="#fff"/><circle cx="38.3" cy="32" r=".8" fill="#fff"/><path d="M23 28.5l6 1M41 28.5l-6 1" stroke="#0c0f18" stroke-width="1.4" stroke-linecap="round"/>', '<path d="M29 41h6" stroke="#3a1f1a" stroke-width="1.5" stroke-linecap="round"/>') + '<path d="M17 31 Q13 16 18 11 L13 5 L22 8 L22 0 L28 6 L32 -1 L36 6 L42 0 L42 8 L51 5 L46 11 Q51 16 47 31 Q45 22 40 20 L36 25 L33 19 L28 25 L25 20 Q20 22 17 31z" fill="#12141c"/>'),
+      // pink spiky hair with a dark undercut, big grin, red hood on the uniform
+      yuji: svgOf(body('#171c2c', '<path d="M20 52 Q32 46 44 52 L42 57 Q32 52 22 57z" fill="#c0262d"/>') + face('<ellipse cx="26.5" cy="33" rx="2.4" ry="2.9" fill="#5a2f1c"/><ellipse cx="37.5" cy="33" rx="2.4" ry="2.9" fill="#5a2f1c"/><circle cx="27.3" cy="32" r=".8" fill="#fff"/><circle cx="38.3" cy="32" r=".8" fill="#fff"/><path d="M24 36.5l1.5 1M40 36.5l-1.5 1" stroke="#c96a55" stroke-width="1" stroke-linecap="round"/>', '<path d="M26 40q6 5 12 0z" fill="#7a2420" stroke="#3a1f1a" stroke-width="1.2" stroke-linejoin="round"/>') + '<path d="M18 30 Q16 22 18 18 L18 30z" fill="#2a1d1d"/><path d="M46 30 Q48 22 46 18 L46 30z" fill="#2a1d1d"/><path d="M18 25 Q15 13 22 10 L19 4 L26 8 L28 2 L32 7 L36 2 L38 8 L45 4 L42 10 Q49 13 46 25 Q42 18 36 18 Q32 21 28 18 Q22 18 18 25z" fill="#f4a3a8" stroke="#d97f86" stroke-width="1"/>'),
+    };
+  })(),
   /* Tung Tung Tung Sahur: an original drawing of the meme — a wooden log with a face, holding a bat */
   TUNG: 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 80"><g transform="rotate(-28 52 44)"><rect x="49" y="10" width="7.5" height="42" rx="3.7" fill="#d29a5e" stroke="#5c3a1c" stroke-width="1.6"/><rect x="50.6" y="48" width="4.3" height="13" rx="2" fill="#8a5a33" stroke="#5c3a1c" stroke-width="1"/></g><rect x="21" y="60" width="6" height="15" rx="2.5" fill="#8b5a2b" stroke="#5c3a1c" stroke-width="1.2"/><rect x="34" y="60" width="6" height="15" rx="2.5" fill="#8b5a2b" stroke="#5c3a1c" stroke-width="1.2"/><ellipse cx="23.5" cy="76" rx="5.5" ry="2.6" fill="#3b2412"/><ellipse cx="37.5" cy="76" rx="5.5" ry="2.6" fill="#3b2412"/><rect x="13" y="5" width="35" height="59" rx="15" fill="#b9814a" stroke="#5c3a1c" stroke-width="2"/><ellipse cx="30.5" cy="9.5" rx="15" ry="4.5" fill="#e0b278" stroke="#5c3a1c" stroke-width="1.5"/><ellipse cx="30.5" cy="9.5" rx="8" ry="2.2" fill="none" stroke="#a26f3c" stroke-width="1"/><path d="M19 30q3 7 0 15M43 20q-3 8 0 17M39 50q2 4 0 8" stroke="#8a5a2e" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M18.5 19.5l9.5 3.2M42.5 19.5l-9.5 3.2" stroke="#2b1a0d" stroke-width="2.4" stroke-linecap="round"/><circle cx="24.5" cy="28" r="5.8" fill="#fff" stroke="#2b1a0d" stroke-width="1.3"/><circle cx="36.5" cy="28" r="5.8" fill="#fff" stroke="#2b1a0d" stroke-width="1.3"/><circle cx="25.6" cy="29" r="2.6" fill="#111"/><circle cx="35.4" cy="29" r="2.6" fill="#111"/><circle cx="26.3" cy="28.2" r=".8" fill="#fff"/><circle cx="36.1" cy="28.2" r=".8" fill="#fff"/><path d="M24 41q6.5 6 13 0z" fill="#5a1d10" stroke="#2b1a0d" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 40q-7 6-4.5 15" stroke="#8b5a2b" stroke-width="4.2" fill="none" stroke-linecap="round"/><path d="M47 37q5-1 6.5 4" stroke="#8b5a2b" stroke-width="4.2" fill="none" stroke-linecap="round"/></svg>`),
   /* what each pet says now and then ({app} = the app you just opened); 'any' lines are shared */
@@ -19860,10 +19888,13 @@ const DesktopPet = {
     '🦊': ['What does the fox say? This.', '*sneaky fox noises*'], '🐇': ['Hop hop!', 'Carrot break? 🥕'], '🐁': ['Squeak!', 'Any cheese around here?'],
     '🐖': ['Oink!', 'Snack time?'], '🦄': ['✨ Sparkle mode on ✨', 'Believe in yourself!'], '🐉': ['Rawr… *tiny smoke puff*', 'Guarding your files. 🔥'],
     '🐌': ['Wait for meeee…', 'Taking it slow.'], '🦀': ['Click click!', '*sideways shuffle*'], '🦥': ['…hi……', 'Nap… time…'], '👾': ['Take me to your leader.', 'Beep boop. Earthlings are weird.'],
+    gojo: ['Don’t worry, I’m the strongest.', 'Infinity says you can’t touch this window. 😎', 'Is that all you’ve got?', 'Blindfold on, vibes immaculate.', 'Kitakata sweets break? 🍡', 'Teaching is hard. Being this cool is easy.', 'Nah, I’d win.'],
+    megumi: ['…hm.', 'Stay focused.', 'Divine Dogs, keep watch. 🐺', 'Don’t make me summon anything.', 'You should take a break.', 'Gojo is late again.', 'I’ll handle it.'],
+    yuji: ['Let’s gooo! 💪', 'Anyone want to watch a movie?', 'Black Flash! ⚡ …okay that one missed.', 'I ate breakfast. Twice.', 'Don’t give up!', 'Is it lunch yet?', 'Itadori Yuji, reporting for duty!'],
     tung: ['Tung tung tung tung tung tung tung tung tung… SAHUR!', 'SAHUR! 🥁', 'Wake up! It’s sahur time!', 'Tung… tung… tung…', 'Did someone say sahur?', 'I have a bat and I’m not afraid to tung it. 🏏', 'Tung tung tung! Don’t skip sahur!', 'Tung tung tung sahur, at your service.'],
   },
-  CLICK: { any: ['Hehe!', 'That tickles!', '❤️', 'Again!', 'Hi there!'], tung: ['TUNG!', 'Tung tung tung tung!', 'SAHUR! 🥁', 'Hey! I’m tunging here.'], '🐈': ['Mrrp?', '*purrs*'], '🐕': ['Woof!', '*licks screen*'], '🦆': ['QUACK!'] },
-  OPENED: { any: ['Ooh, {app}!', '{app}? Good choice.', 'Have fun in {app}!'], tung: ['{app}? Tung tung tung!', 'Tung tung… {app} time!'] },
+  CLICK: { gojo: ['Hey! Personal space — I literally have Infinity.', '😎', 'Domain Expansion… just kidding.'], megumi: ['…what.', 'Stop poking me.', 'Hm.'], yuji: ['Haha, hi!', 'Whoa!', 'High five! ✋'], any: ['Hehe!', 'That tickles!', '❤️', 'Again!', 'Hi there!'], tung: ['TUNG!', 'Tung tung tung tung!', 'SAHUR! 🥁', 'Hey! I’m tunging here.'], '🐈': ['Mrrp?', '*purrs*'], '🐕': ['Woof!', '*licks screen*'], '🦆': ['QUACK!'] },
+  OPENED: { gojo: ['{app}? Leave it to me.', 'Even {app} can’t keep up with me.'], megumi: ['{app}. Fine.', 'Opening {app}? Don’t stay up late.'], yuji: ['Ooh, {app}! Let’s do this!', '{app}! I love {app}!'], any: ['Ooh, {app}!', '{app}? Good choice.', 'Have fun in {app}!'], tung: ['{app}? Tung tung tung!', 'Tung tung… {app} time!'] },
   label() { const v = Settings.get('desktopPet'); return (this.options().find(([k]) => k === v) || [v, 'Pet'])[1].replace(/^🖼️ /, ''); },
   pick(set) { const v = Settings.get('desktopPet'), mine = set[v] || [], any = set.any || [], list = mine.length && (Math.random() < .75 || !any.length) ? mine : (any.length ? any : mine); return list[Math.floor(Math.random() * list.length)] || ''; },
   /** show a speech bubble over the pet (Gemini can call this with [[pet: …]]) */
@@ -19896,7 +19927,7 @@ const DesktopPet = {
     if (Settings.get('petSmart') && (this._smartN = (this._smartN || 0) + 1) % 2 === 0) {
       try {
         const app2 = WM.active ? WM.active.app.name : 'the desktop';
-        const r = await fetch('/gemini/api/text', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fast: true, system: 'You write one short, funny, kind line for a cute desktop pet. Max 14 words. No quotes, no hashtags.', prompt: `You are ${this.label()}, a little desktop pet walking along the bottom of the screen of SanjivramOS. The user is using ${app2}. It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Say one line in character${Settings.get('desktopPet') === 'tung' ? ' (you are the "Tung Tung Tung Sahur" meme: a wooden log with a bat who loves saying tung tung tung and sahur)' : ''}.` }) });
+        const r = await fetch('/gemini/api/text', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fast: true, system: 'You write one short, funny, kind line for a cute desktop pet. Max 14 words. No quotes, no hashtags.', prompt: `You are ${this.label()}${{ gojo: ' (Satoru Gojo from Jujutsu Kaisen: confident, playful, says he is the strongest)', megumi: ' (Megumi Fushiguro from Jujutsu Kaisen: calm, serious, few words)', yuji: ' (Yuji Itadori from Jujutsu Kaisen: cheerful, energetic, kind)' }[Settings.get('desktopPet')] || ''}, a little desktop pet walking along the bottom of the screen of SanjivramOS. The user is using ${app2}. It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Say one line in character${Settings.get('desktopPet') === 'tung' ? ' (you are the "Tung Tung Tung Sahur" meme: a wooden log with a bat who loves saying tung tung tung and sahur)' : ''}.` }) });
         const j = r.ok ? await r.json() : null; const line = j && String(j.text || '').trim().replace(/^["“]|["”]$/g, '');
         if (line) return this.say(line);
       } catch {}
@@ -19985,6 +20016,7 @@ const DesktopPet = {
       if (!p) return;
       body = `<img class="pet-body" alt="" src="${esc(p.src)}">`;
     } else if (pet === 'tung') body = `<img class="pet-body tung" alt="Tung Tung Tung Sahur" src="${this.TUNG}">`;
+    else if (this.JJK[pet]) body = `<img class="pet-body jjk" alt="${esc(this.label())}" src="${this.JJK[pet]}">`;
     else body = `<span class="pet-body">${esc(pet)}</span>`;
     this.el = h(`<div id="desk-pet" title="Pet me! (right-click to make it say something)">${body}</div>`);
     this.el.style.fontSize = clamp(+Settings.get('petSize') || 38, 20, 120) + 'px';
@@ -20819,6 +20851,7 @@ addEventListener('appinstalled', () => { Offline.prompt = null; });
 /** Store metadata for the built-in apps. System apps can't be removed. */
 const BUILTIN_META = {
   chatgpt: { cat: 'Productivity', desc: 'ChatGPT in its own window, running in Chromium. Sign in once and you stay signed in.' },
+  layouts: { cat: 'System', desc: 'Save your whole desktop — look, dock, icons, widgets and open apps — as named layouts and switch between them.', featured: true },
   facetalk: { cat: 'Social', desc: 'Video calls first: your camera preview with fun looks, your people one tap away, and recent calls — over Messages calls.', featured: true },
   translate: { cat: 'Productivity', desc: 'Translate between 35 languages with Gemini: auto-detect, talk instead of typing, and hear the translation out loud.', featured: true },
   flashcards: { cat: 'Education', desc: 'Study with flip cards. Make a deck about anything with AI in seconds, or write your own; spaced repetition shows you the right cards each day.', featured: true },
@@ -24188,6 +24221,79 @@ Apps.register({
     home();
   }
 });
+/* ---------- Desktop layouts: save the whole desktop under a name and switch between them ----------
+   A layout = every desktop/look setting (layout, panel, dock + pins, colours, wallpaper, fonts, icons…) + desktop icons
+   and their spots + widgets + the open apps with their window positions. Stored in Store 'desklayouts' (synced). */
+const DeskLayouts = {
+  SKIP: new Set(['version', 'setupDone', 'firstLogin', 'username', 'lockPin', 'acctSync', 'localOnly', 'customPets', 'dockV', 'startupApps']),
+  list() { return Store.get('desklayouts', []) || []; },
+  store(l) { Store.set('desklayouts', l); },
+  snapshot(name) {
+    const settings = {};
+    for (const [k, v] of Object.entries(Settings.data)) { if (this.SKIP.has(k) || /^gemini|^pet|^island$|Key$/.test(k)) continue; const j = JSON.stringify(v); if (j && j.length < 150000) settings[k] = v; }   // a huge uploaded wallpaper stays out
+    const wins = WM.list().reverse().filter(w => !w.app.hidden && w.appId !== 'layouts').slice(0, 12).map(w => ({ app: w.appId, ws: w.ws || 1, max: !!w.maximized, min: !!w.minimized, rect: w.maximized ? null : WM.rectOf(w.el) }));
+    return { id: 'dl' + Date.now().toString(36), name: String(name || 'My layout').slice(0, 40), saved: Date.now(), settings, widgets: Widgets.list(), icons: Store.get('iconPositions', {}), items: Store.get('desktop.items', []), wins,
+      preview: { layout: Settings.get('layout'), accent: Settings.get('accent'), scheme: Settings.get('scheme'), apps: wins.length, widgets: Widgets.list().length } };
+  },
+  save(name) { const s = this.snapshot(name), l = this.list().filter(x => x.name !== s.name); l.unshift(s); this.store(l.slice(0, 30)); Toast.show('Desktop layout saved', s.name, 'workspaces', 2000); return s; },
+  update(id) { const l = this.list(), i = l.findIndex(x => x.id === id); if (i < 0) return; const s = this.snapshot(l[i].name); s.id = id; l[i] = s; this.store(l); Toast.show('Layout updated', s.name, 'workspaces', 1800); },
+  remove(id) { this.store(this.list().filter(x => x.id !== id)); },
+  rename(id, name) { const l = this.list(), x = l.find(y => y.id === id); if (x && name) { x.name = String(name).slice(0, 40); this.store(l); } },
+  /** switch to a layout: settings (layout first, theme applied once), icons, widgets, then reopen its apps where they were */
+  async apply(id, { apps = true } = {}) {
+    const x = this.list().find(y => y.id === id); if (!x) return;
+    Themes.remember();   // Settings → Themes → Undo brings the look back
+    const changed = Object.entries(x.settings).filter(([k, v]) => k in Settings.data && JSON.stringify(Settings.get(k)) !== JSON.stringify(v));
+    changed.sort((a, b) => (b[0] === 'layout') - (a[0] === 'layout'));
+    try { changed.forEach(([k, v]) => { Theme._hold = k !== 'layout'; Settings.set(k, v); }); }
+    finally { Theme._hold = false; if (Theme._pending) { Theme._pending = false; Theme.apply(); } }
+    Store.set('iconPositions', x.icons || {}); Store.set('desktop.items', x.items || []);
+    Desktop.positions = x.icons || {}; try { Desktop.refresh(); } catch {}
+    Widgets.save(x.widgets || [], true);
+    if (apps) {
+      [...WM.wins.values()].filter(w => w.appId !== 'layouts').forEach(w => WM.close(w, true));
+      const ws0 = WM.ws;
+      for (const s of x.wins || []) {
+        if (!Apps.get(s.app)) continue;
+        WM.ws = clamp(s.ws || 1, 1, WM.wsCount());
+        const w = WM.open(s.app); if (!w) continue;
+        await new Promise(r => setTimeout(r, 60));
+        if (s.max) WM.maximize(w, false); else if (s.rect) WM.applyRect(w.el, s.rect);
+        if (s.min) WM.minimize(w);
+      }
+      WM.ws = ws0; WM.list().forEach(w => w.el.classList.toggle('ws-off', !WM.onWs(w)));
+    }
+    Store.set('desklayouts.current', id);
+    Toast.show('Switched layout', x.name, 'workspaces', 2000);
+  },
+  async askSave() { const n = ((await Dialog.prompt('Save desktop layout', 'Name this layout (its look, dock, icons, widgets and open apps):', `Layout ${this.list().length + 1}`, { okText: 'Save' })) || '').trim(); if (n) this.save(n); return n; },
+};
+Apps.register({
+  id: 'layouts', name: 'Desktop Layouts', icon: 'workspaces', color: 'linear-gradient(135deg,#6366f1,#ec4899)', width: 640, height: 560, minWidth: 340, minHeight: 360,
+  keywords: 'desktop layouts profiles save layout switch desktop setup workspace presets arrangement', aliases: ['layouts', 'desktop layouts', 'profiles'],
+  findExisting() { return WM.windowsOf('layouts')[0] || null; },
+  launch(win) {
+    const draw = () => {
+      const l = DeskLayouts.list(), cur = Store.get('desklayouts.current', '');
+      win.body.innerHTML = `<div class="dl"><div class="dl-head"><div><b>Desktop layouts</b><small>Save your whole desktop — look, panel, dock, icons, widgets and open apps — and switch in one tap.</small></div><button class="btn pri" data-dl="save">+ Save current</button></div>
+        <label class="dl-opt"><input type="checkbox" class="dl-apps" ${Store.get('desklayouts.apps', true) ? 'checked' : ''}> Reopen each layout’s apps when switching</label>
+        <div class="dl-list">${l.length ? l.map(x => `<div class="dl-item${x.id === cur ? ' cur' : ''}"><div class="dl-sw" style="--a:${esc(x.preview && x.preview.accent || 'var(--accent)')}"><i></i><i></i><i></i></div><div class="dl-n"><b>${esc(x.name)}${x.id === cur ? ' <em>current</em>' : ''}</b><small>${esc((x.preview && x.preview.layout) || '')} · ${x.preview ? x.preview.apps : 0} apps · ${x.preview ? x.preview.widgets : 0} widgets · ${new Date(x.saved).toLocaleDateString()}</small></div>
+          <button class="btn sm pri" data-dl="apply" data-id="${x.id}">Switch</button><button class="btn sm" data-dl="update" data-id="${x.id}" title="Save the current desktop into this layout">Update</button><button class="btn sm" data-dl="rename" data-id="${x.id}">Rename</button><button class="btn sm" data-dl="del" data-id="${x.id}" title="Delete">✕</button></div>`).join('') : '<p class="dl-empty">No layouts yet. Set up your desktop the way you like, then “Save current”. Make another one (say “Gaming” or “School”) and switch between them any time.</p>'}</div></div>`;
+      $('.dl-apps', win.body).onchange = e => Store.set('desklayouts.apps', e.target.checked);
+    };
+    win.body.addEventListener('click', async e => {
+      const b = e.target.closest('[data-dl]'); if (!b) return; const id = b.dataset.id;
+      if (b.dataset.dl === 'save') { if (await DeskLayouts.askSave()) draw(); }
+      if (b.dataset.dl === 'apply') { await DeskLayouts.apply(id, { apps: Store.get('desklayouts.apps', true) }); draw(); WM.focus(win); }
+      if (b.dataset.dl === 'update') { if (await Dialog.confirm('Update this layout?', 'It will be replaced with your desktop as it is right now.', { okText: 'Update' })) { DeskLayouts.update(id); draw(); } }
+      if (b.dataset.dl === 'rename') { const x = DeskLayouts.list().find(y => y.id === id), n = ((await Dialog.prompt('Rename layout', 'New name:', x ? x.name : '', { okText: 'Rename' })) || '').trim(); if (n) { DeskLayouts.rename(id, n); draw(); } }
+      if (b.dataset.dl === 'del') { if (await Dialog.confirm('Delete this layout?', 'Your desktop stays as it is.', { okText: 'Delete', danger: true })) { DeskLayouts.remove(id); draw(); } }
+    });
+    const off = Bus.on('settings', () => {}); win.onClose = () => { if (typeof off === 'function') off(); };
+    draw();
+  }
+});
+
 
 
 
