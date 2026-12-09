@@ -5160,6 +5160,16 @@ body { letter-spacing: var(--tw-letter, normal); }
 /* layout containment: opening Gemini lays out only Gemini, not the whole desktop */
 #gemini { contain: layout style; } #gemini .gm-bar, .gm-card { contain: layout style paint; } #gemini .gm-edge { contain: strict; }
 #cd-pill .cd-ic { display: grid; place-items: center; } #cd-pill .cd-ic svg { width: 16px; height: 16px; animation: cd-spin 2.4s linear infinite; } #cd-pill .cd-ic svg:not(.gm-mark) { stroke: #fff; }
+/* ---- pets that talk + Tung Tung Tung Sahur ---- */
+#desk-pet img.pet-body.tung { width: 1.05em; height: 1.3em; transform-origin: 50% 100%; }
+#desk-pet.talk img.pet-body.tung { animation: tungBonk .36s ease-in-out infinite alternate; }
+#desk-pet.talk .pet-body:not(.tung) { animation: petTalk .3s ease-in-out infinite alternate; }
+@keyframes tungBonk { from { transform: rotate(-6deg); } to { transform: rotate(6deg) translateY(-2px); } }
+@keyframes petTalk { to { transform: translateY(-2px) scale(1.04); } }
+#pet-say { position: absolute; left: 0; bottom: 4px; z-index: 3; max-width: 230px; padding: 7px 11px; border-radius: 14px; background: #fff; color: #1b1b22; font: 600 13px/1.3 var(--font, system-ui); box-shadow: 0 6px 20px rgba(0,0,0,.28); pointer-events: none; opacity: 0; transition: opacity .18s; white-space: normal; word-break: break-word; }
+#pet-say.on { opacity: 1; }
+#pet-say::after { content: ''; position: absolute; left: calc(var(--tail, 20px) - 7px); bottom: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: #fff; }
+:root[data-theme="dark"] #pet-say { background: #23232e; color: #f3f3f8; } :root[data-theme="dark"] #pet-say::after { border-top-color: #23232e; }
 </style>
 </head>
 <body>
@@ -6004,13 +6014,13 @@ const DEFAULT_SETTINGS = {
   ...MORE_DEFAULTS,
   externalLinks: false, minimizeToTray: false, globalShortcut: true, nativeNotifs: true, systemClipboard: true, uiZoom: 1,
   workspaces: 4, snapLayouts: true, powerSaver: false, autoSaver: true, colorFilter: 'none', startupApps: [], restoreSession: false, dynamicWallpaper: false,
-  deviceMode: 'desktop', mobileNav: true, appOpacityAll: 100, appOpacity: {}, desktopPet: 'none', petColor: '', petSize: 38, customPets: [], pnWeather: false, clipHistory: true,
+  deviceMode: 'desktop', mobileNav: true, appOpacityAll: 100, appOpacity: {}, desktopPet: 'none', petTalk: true, petSmart: false, petColor: '', petSize: 38, customPets: [], pnWeather: false, clipHistory: true,
   theme: 'dark', iconStyle: 'pop', accent: '#faa41a', wallpaper: 'pop-peaks', customWallpaper: '', username: 'User',
   pinned: ['browser', 'linuxfiles', 'messages', 'terminal', 'scrcpy', 'codestudio', 'gamehub', 'html-tube', 'settings'], firstLogin: true, volume: 70, muted: false,
   tiling: false, activeHint: true, scheme: 'dark', lastDark: 'dark',
   layout: 'pop', dockSize: 'm', clock24: false, clockSeconds: false, clockDate: true, deskClock: false, hotCorner: true,
   slideshow: 0, brightness: 100, nightLight: false, dnd: false, notifSound: false, lockPin: '', autoLock: 0, setupDone: false,
-  menuStyle: 'auto', menuTab: 'auto', menuChips: true, menuFreq: true, superKey: true, altSuper: true, geminiAlt: true, geminiIsland: true, geminiHome: true, geminiDesk: true, geminiVoice: true, geminiHandoff: true, menuAskClaude: true, menuRecent: true, menuIcons: 'm', font: 'fira', reduceMotion: false, custom: null,
+  menuStyle: 'auto', menuTab: 'auto', menuChips: true, menuFreq: true, superKey: true, altSuper: true, geminiAlt: true, geminiVoiceEngine: 'gemini', geminiIsland: true, geminiHome: true, geminiDesk: true, geminiVoice: true, geminiHandoff: true, menuAskClaude: true, menuRecent: true, menuIcons: 'm', font: 'fira', reduceMotion: false, custom: null,
   screensaver: 0, screensaverStyle: 'stars', tabletMode: false, highContrast: false, bigCursor: false,
   settingsAll: false, browserEngine: 'auto', mobileHome: 'android', phoneHomeApps: null, phoneDock: null,
   lfStart: '~', lfView: 'grid', lfSort: 'name', lfHidden: false, lfThumbs: true, lfConfirm: true,
@@ -8724,7 +8734,40 @@ const Apps = {
     if (!q) return null;
     const all = this.list();
     return this.get(q) || all.find(a => a.name.toLowerCase() === q) || all.find(a => (a.aliases || []).includes(q))
-      || all.find(a => a.name.toLowerCase().startsWith(q) || a.id.startsWith(q)) || null;
+      || all.find(a => a.name.toLowerCase().startsWith(q) || a.id.startsWith(q)) || this.resolve(q);
+  },
+  /** What people (and Gemini) mean by a name: everyday words → the right app ("word" → Writer, "youtube" → Kushtube),
+   *  then id / name / alias, then a scored search of names + keywords (whole words beat prefixes; apps you use most and
+   *  built-in apps win ties over the 400+ web games). Returns null when nothing fits well. */
+  SYN: { word: 'html-write', 'microsoft word': 'html-write', docs: 'html-write', document: 'html-write', 'google docs': 'html-write', writer: 'html-write', 'word processor': 'html-write',
+    excel: 'html-sheets', spreadsheet: 'html-sheets', sheets: 'html-sheets', 'google sheets': 'html-sheets', powerpoint: 'html-present', slides: 'html-present', presentation: 'html-present', 'google slides': 'html-present',
+    office: 'html-office', youtube: 'html-tube', yt: 'html-tube', tiktok: 'html-tok', 'tik tok': 'html-tok', reels: 'html-tok', music: 'html-music', spotify: 'html-music', 'apple music': 'html-music', songs: 'html-music',
+    'music player': 'html-music', 'code editor': 'codestudio', 'vs code': 'codestudio', vscode: 'codestudio', ide: 'codestudio', email: 'gmail', mail: 'gmail', 'file manager': 'linuxfiles', files: 'linuxfiles',
+    explorer: 'linuxfiles', 'file explorer': 'linuxfiles', finder: 'linuxfiles', 'video player': 'video', videos: 'video', 'screen recorder': 'recorder', chrome: 'browser', 'web browser': 'browser', internet: 'browser',
+    notes: 'notepad', 'racing game': 'html-racer', calculator: 'calculator', calc: 'calculator', ai: 'claude', chatgpt: 'codex', 'task manager': 'taskmgr', 'game maker': 'html-maker', 'make a game': 'html-maker' },
+  resolve(q) {
+    const norm = x => String(x || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/^(the|my|a|an)\s+/, '').replace(/\s+(app|application|program)$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    q = norm(q); if (!q) return null;
+    const syn = this.SYN[q] && this.get(this.SYN[q]); if (syn) return syn;
+    const all = this.list();
+    const exact = this.get(q.replace(/ /g, '-')) || this.get(q.replace(/ /g, '')) || all.find(a => norm(a.name) === q || (a.aliases || []).some(x => norm(x) === q));
+    if (exact) return exact;
+    const qt = q.split(' '), usage = (typeof AppUsage !== 'undefined' && AppUsage.get()) || {}, pins = Settings.get('pinned') || [];
+    let best = null, bestS = 0;
+    for (const a of all) {
+      const name = norm(a.name), nameT = name.split(' '), kw = new Set(norm((a.keywords || '') + ' ' + (a.aliases || []).join(' ') + ' ' + a.id).split(' '));
+      let sc = 0;
+      if (name.startsWith(q)) sc = 600; else if ((' ' + name + ' ').includes(' ' + q + ' ')) sc = 520;
+      else {
+        let hit = 0, inName = 0, pre = 0;
+        for (const t of qt) { if (nameT.includes(t)) { hit++; inName++; } else if (kw.has(t)) hit++; else if (t.length >= 3 && (nameT.some(x => x.startsWith(t)) || [...kw].some(x => x.startsWith(t)))) pre++; }
+        if (hit === qt.length) sc = 300 + inName * 60; else if (hit + pre === qt.length) sc = 160 + hit * 30;
+      }
+      if (!sc) continue;
+      sc += Math.min(60, ((usage[a.id] || {}).n || 0) * 4) + (pins.includes(a.id) ? 40 : 0) - (/^sg-/.test(a.id) ? 90 : 0) - (a.url && !/^html-/.test(a.id) ? 30 : 0);
+      if (sc > bestS) { bestS = sc; best = a; }
+    }
+    return bestS >= 150 ? best : null;
   }
 };
 
@@ -9650,7 +9693,7 @@ const ClaudeDesktop = {
       }),
       list_apps: () => this.find(Apps.list(), a.query, x => `${x.id} ${x.name} ${x.keywords || ''} ${(x.aliases || []).join(' ')}`).map(x => ({ id: x.id, name: x.name })),
       open_app: async () => {
-        const app = Apps.find(a.app); if (!app) throw new Error(`No app "${a.app}". Use list_apps.`);
+        const app = Apps.get(String(a.app || '')) || Apps.resolve(a.app); if (!app) throw new Error(`No app "${a.app}". Use list_apps.`);
         const args = Object.assign({}, a.args || {}), text = args.text; if (app.id === 'notepad') delete args.text;
         const w = WM.open(app.id, args); if (!w) throw new Error('It didn’t open.');
         if (text != null && app.id === 'notepad') { await new Promise(r => setTimeout(r, 120)); const ta = $('textarea', w.body); if (ta) this.setValue(ta, String(text), 'replace'); }
@@ -12754,6 +12797,7 @@ Apps.register({
           row('Gemini can control the desktop', 'Gemini can open and arrange windows, click and type in apps, change settings and the look — the same desktop tools Claude has (never running code in the page).', sw('geminiDesk')),
           row('Gemini works in your home folder', 'Files Gemini makes are saved in your home folder (~), and it can look at and read files there when you ask. Hidden files and anything outside home stay private. (Needs the server shell, like the Files app.)', sw('geminiHome')),
           row('Gemini listens while Alt is held', 'Talk while holding Alt; let go to send. Turn off to always type.', sw('geminiVoice')),
+          row('Voice recognition', 'Gemini (default): your recording is understood by Gemini on the server — works in every browser. Browser: the browser’s own live speech recognition (shows words as you talk, but many browsers don’t have it).', sel('geminiVoiceEngine', [['gemini', 'Gemini'], ['browser', 'Browser']])),
           row('Gemini hands big jobs to Antigravity', 'When you ask Gemini to build an app or make files, it opens the Antigravity agent with the job.', sw('geminiHandoff')),
           row('Ask Claude from search', 'Show an “Ask Claude” answer at the top of Start menu searches.', sw('menuAskClaude')),
           row('Recent files', 'Show recently edited notes.', sw('menuRecent')))}`,
@@ -12803,6 +12847,8 @@ Apps.register({
         ${stack(
           row('Number of workspaces', 'Switch with Ctrl+Alt+← / →. Right-click a title bar to move a window.', sel('workspaces', [[1, '1 (off)'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8']])),
           row('Desktop pet', 'A little friend that wanders along the bottom of your desktop.', sels('desktopPet', DesktopPet.options())),
+          row('Pet talks', 'Speech bubbles now and then, when you click it, and when you open apps. Right-click your pet to make it say anything.', sw('petTalk')),
+          row('Smart pet talk (Gemini)', 'Gemini makes up new lines in your pet’s character. Uses a little of the Gemini quota.', sw('petSmart')),
           row('Pet colour', 'Tint your pet any colour. Auto keeps its original colours.', color('petColor')),
           row('Pet size', '', sel('petSize', [[26, 'Small'], [38, 'Medium'], [54, 'Large'], [80, 'Huge']])),
           row('Your own pets', 'Upload a picture (PNG, animated GIF, WebP, SVG) or paste an image link to add it as a pet.',
@@ -19023,7 +19069,7 @@ const Island = {
    [[timer:]] [[antigravity:]] [[setting:]] tags at the end of a reply run here and are hidden. With speech recognition
    the mic listens while Alt is held; letting go sends what you said, and spoken questions get spoken answers. */
 const Gemini = {
-  open: false, busy: false, holdT: 0, held: false, rec: null, voiced: false, ac: null,
+  open: false, busy: false, holdT: 0, held: false, rec: null, voiced: false, ac: null,   // rec = the current recording
   SR: window.SpeechRecognition || window.webkitSpeechRecognition,
   init() {
     const mark = `<svg viewBox="0 0 24 24" class="gm-mark"><defs><linearGradient id="gmg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset=".55" stop-color="#9b72f2"/><stop offset="1" stop-color="#f06292"/></linearGradient></defs><path fill="url(#gmg)" d="M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10z"/></svg>`;
@@ -19041,15 +19087,17 @@ const Gemini = {
     document.body.appendChild(this.el);
     this.card = $('.gm-card', this.el); this.bar = $('.gm-bar', this.el); this.attEl = $('.gm-att', this.el); this.pending = []; this.fdata = new WeakMap(); this.log = $('.gm-log', this.el); this.input = $('.gm-in input', this.el); this.chips = $('.gm-chips', this.el);
     this.msgs = Store.get('gemini.chat', []).slice(-30);
-    $('.gm-in', this.bar).addEventListener('submit', e => { e.preventDefault(); this.send(this.input.value); });
-    this.input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.hide(); } });
+    $('.gm-in', this.bar).addEventListener('submit', e => { e.preventDefault(); if (this.rec) return this.listenEnd(); this.send(this.input.value); });   // Enter while listening = stop + send
+    // the orb must not take keyboard focus (Enter would "click" it again instead of sending)
+    $('.gm-orb', this.bar).addEventListener('pointerdown', e => e.preventDefault()); $('.gm-orb', this.bar).tabIndex = -1;
+    this.input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (this.rec) this.listenEnd(true); else this.hide(); } });
     const onClick = e => {
       const b = e.target.closest('[data-g]'); if (!b) return;
       const a = b.dataset.g;
       if (a === 'close') this.hide();
       else if (a === 'new') { this.stop(); this.msgs = []; this.save(); this.render(); this.input.focus(); }
       else if (a === 'ag') this.toAntigravity();
-      else if (a === 'mic') this.rec ? this.listenEnd(true) : this.listen();
+      else if (a === 'mic') { this.rec ? this.listenEnd() : this.listen(); this.input.focus({ preventScroll: true }); }   // tap again = send
       else if (a === 'chip') this.send(b.dataset.q);
       else if (a === 'act') this.runAct(JSON.parse(b.dataset.act));
       else if (a === 'model') this.modelMenu();
@@ -19158,7 +19206,7 @@ const Gemini = {
     this.render();
     this.input.value = ''; requestAnimationFrame(() => { if (this.open && document.activeElement !== this.input) this.input.focus({ preventScroll: true }); });   // focusing now would force a full style+layout pass mid-open
     if (ask) this.send(ask);
-    else if (hold && this.SR && Settings.get('geminiVoice') !== false) this.listen();
+    else if (hold && Settings.get('geminiVoice') !== false && (this.canRecord() || this.SR)) this.listen({ hold: true });
   },
   hide() {
     if (!this.open) return; this.open = false; this.listenEnd(true); this.el.classList.remove('in'); this.el.hidden = true; try { speechSynthesis.cancel(); } catch {}
@@ -19233,7 +19281,13 @@ const Gemini = {
     return [`Time: ${d.toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
       `User: ${Settings.get('userName') || 'the owner'}`, `Theme: ${schemeOf(Settings.get('scheme')).base}`,
       `Open windows (front first): ${wins.join(', ') || 'none'}`, WM.active ? `Focused: ${WM.active.title || WM.active.appId}` : '',
+      `Apps on this computer (use these exact names in [[open:]]; for anything else use the desk tool list_apps): ${this.appList()}`,
       this.ws() && this._home ? `Your workspace is the home folder ~ . It contains:\n${this._home}` : ''].filter(Boolean).join('\n');
+  },
+  /** the main apps by their real names (friend names, "Sakthula…") so Gemini doesn't guess: used + pinned + the essentials */
+  appList() {
+    const ids = [...new Set([...(AppUsage.top(16) || []), ...(Settings.get('pinned') || []), 'browser', 'linuxfiles', 'settings', 'terminal', 'messages', 'notepad', 'calculator', 'camera', 'photos', 'html-music', 'html-tube', 'html-tok', 'video', 'html-write', 'html-sheets', 'html-present', 'html-office', 'codestudio', 'claude', 'codex', 'antigravity', 'html-maker', 'html-deepcut', 'store', 'calendar', 'clock', 'forecast', 'paint', 'gmail', 'taskmgr', 'screentime'])];
+    return ids.map(id => Apps.get(id)).filter(Boolean).map(a => a.name).join(', ');
   },
   async send(text, { hidden = false, depth = 0 } = {}) {
     text = String(text || '').trim(); if ((!text && !this.pending.length) || this.busy) return;
@@ -19318,12 +19372,8 @@ const Gemini = {
   $sub(model) { if (model) { this._used = model; this.label(); } },
   stop() { if (this.ac) this.ac.abort(); },
   /* ---- actions ---- */
-  findApp(name) {
-    const q = String(name).toLowerCase().trim(); if (!q) return null;
-    const all = Apps.list(), keys = a => [a.name, ...(a.aliases || [])].map(s => String(s).toLowerCase());
-    return all.find(a => keys(a).includes(q)) || all.find(a => a.id === q) || all.find(a => keys(a).some(k => k.startsWith(q))) || all.find(a => keys(a).some(k => k.includes(q))) || null;
-  },
-  actIcon(a) { return { desk: 'workspaces', read: 'file', ls: 'folder', open: 'grid', web: 'search', url: 'globe', timer: 'clock', antigravity: 'sparkle', setting: 'settings', messages: 'chat' }[a.k] || 'sparkle'; },
+  findApp(name) { return Apps.resolve(name); },
+  actIcon(a) { return { pet: 'chat', desk: 'workspaces', read: 'file', ls: 'folder', open: 'grid', web: 'search', url: 'globe', timer: 'clock', antigravity: 'sparkle', setting: 'settings', messages: 'chat' }[a.k] || 'sparkle'; },
   actLabel(a) {
     const v = a.v;
     if (a.k === 'open') { const app = this.findApp(v); return app ? `Open ${app.name}` : ''; }
@@ -19333,6 +19383,7 @@ const Gemini = {
     if (a.k === 'antigravity') return 'Continue in Antigravity';
     if (a.k === 'setting') return { dark: 'Dark mode', light: 'Light mode', 'dnd on': 'Do Not Disturb on', 'dnd off': 'Do Not Disturb off', lock: 'Lock screen', wallpaper: 'Next wallpaper' }[v.toLowerCase()] || '';
     if (a.k === 'messages') return 'Open the Antigravity chat';
+    if (a.k === 'pet') return Settings.get('desktopPet') && Settings.get('desktopPet') !== 'none' ? `${DesktopPet.label()} says it` : '';
     if (a.k === 'desk') { const t = (/^([a-z_]+)/.exec(v.trim()) || [])[1]; return t ? (a.err ? '⚠ ' : '') + t.replace(/_/g, ' ') : ''; }
     if (a.k === 'read' || a.k === 'ls') { const p = this.wsPath(v); return p ? (a.k === 'read' ? `Read ${p}` : `Looked in ${p}`) : ''; }
     return '';
@@ -19351,6 +19402,7 @@ const Gemini = {
       else if (s === 'lock') { this.hide(); Session.lock(); }
       else if (s === 'wallpaper') Theme.nextWallpaper();
     } else if (a.k === 'messages') { this.hide(); WM.open('messages'); }
+    else if (a.k === 'pet') DesktopPet.say(v);
     else if ((a.k === 'read' || a.k === 'ls') && !auto) { const p = this.wsPath(v); if (p) { this.hide(); WM.open('linuxfiles', a.k === 'ls' ? { path: p } : { path: LinuxFS.dirOf(p), select: LinuxFS.baseOf(p) }); } }
   },
   toAntigravity() {
@@ -19359,39 +19411,114 @@ const Gemini = {
     this.hide();
     WM.open('antigravity', { newChat: true, prompt: q ? (this.msgs.length > 2 ? `Carrying on from my chat with Gemini:\n${last}\n\nPlease keep going with: ${q.text}` : q.text) : '' });
   },
-  /* ---- voice ---- */
-  listen() {
-    if (!this.SR || this.rec) return;
-    let rec; try { rec = new this.SR(); } catch { return; }
-    rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
-    let final = '';
-    rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += t; else interim += t; } this.input.value = (final + interim).trim(); };
-    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.input.placeholder = 'Mic is blocked — type to Gemini'; };
-    rec.onend = () => { this.level(false); const send = this._sendOnEnd; this.rec = null; this.st('listening', false); if (send && this.input.value.trim()) { this.voiced = true; this.send(this.input.value); } };
-    this._sendOnEnd = false;
-    try { rec.start(); this.rec = rec; this.st('listening', true); this.input.placeholder = 'Listening…'; this.level(true); } catch { this.rec = null; }
-  },
-  /** the edge glow and the orb swell with your voice while listening (a second mic tap via Web Audio; silent if not allowed) */
-  async level(on) {
+  /* ---- voice: ONE microphone stream → MediaRecorder + the level meter (glow/orb, pause detection); Gemini transcribes
+     the recording on the server (/gemini/api/transcribe), so it works in every browser — Chromium builds without
+     Google's speech service included — and nothing fights over the mic. Hold Alt: talk, let go to send. Tap the orb:
+     talk, it sends by itself after a short pause (or tap again / press Enter). Esc cancels.
+     Setting geminiVoiceEngine 'browser' = the browser's own live speech recognition instead. ---- */
+  canRecord() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); },
+  async listen({ hold = false } = {}) {
+    if (this.rec || this.busy) return;
+    if (Settings.get('geminiVoiceEngine') === 'browser' && this.SR) return this.listenSR();
+    if (!this.canRecord()) { this.input.placeholder = 'This browser can’t record — type to Gemini'; return; }
+    try { speechSynthesis.cancel(); } catch {}
+    const rec = this.rec = { chunks: [], hold, t0: performance.now(), spoke: 0, peak: 0 };
+    this.st('listening', true); this.input.placeholder = hold ? 'Listening… let go of Alt to send' : 'Listening… (Enter or tap to send)';
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) {
+      if (this.rec === rec) { this.rec = null; this.st('listening', false); }
+      this.input.placeholder = e && e.name === 'NotAllowedError' ? 'The mic is blocked — allow it for this site, or type' : 'No microphone found — type to Gemini';
+      return;
+    }
+    if (this.rec !== rec) { stream.getTracks().forEach(t => t.stop()); return; }   // cancelled while the browser asked for permission
+    rec.stream = stream;
+    const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } });
+    try { rec.mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); } catch { rec.mr = new MediaRecorder(stream); }
+    rec.mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+    rec.mr.onstop = () => this.voiceDone(rec);
+    rec.mr.start(250);
+    // level meter on the same stream: the glow and orb swell with your voice; in tap mode a pause sends it
     const strips = $$('.gm-edge b', this.el), orb = $('.gm-orb', this.bar);
-    const paint = v => { const k = (1 + v * 1.6).toFixed(3); for (const b of strips) b.style.transform = b.classList.contains('t') || b.classList.contains('b') ? `scaleY(${k})` : `scaleX(${k})`; orb.style.transform = v ? `scale(${(1 + v * .25).toFixed(3)})` : ''; };
-    if (!on) { cancelAnimationFrame(this._lvlRaf); try { this._lvlStream?.getTracks().forEach(t => t.stop()); this._lvlCtx?.close(); } catch {} this._lvlStream = this._lvlCtx = null; paint(0); return; }
+    rec.paint = v => { const k = (1 + v * 1.6).toFixed(3); for (const b of strips) b.style.transform = b.classList.contains('t') || b.classList.contains('b') ? `scaleY(${k})` : `scaleX(${k})`; orb.style.transform = v ? `scale(${(1 + v * .25).toFixed(3)})` : ''; };
     try {
-      const stream = this._lvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!this.rec) return this.level(false);
-      const ctx = this._lvlCtx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an);
-      const buf = new Uint8Array(an.fftSize); let sm = 0, shown = -1, f = 0;
-      const tick = () => { this._lvlRaf = requestAnimationFrame(tick); if (++f & 1) return;   // 30 updates a second is plenty
-        an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) ** 2; sm = sm * .6 + Math.min(1, Math.sqrt(sum / buf.length) / 40) * .4;
-        if (Math.abs(sm - shown) > .03) { shown = sm; paint(sm); } };
+      const ctx = rec.ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.fftSize); let sm = 0, shown = -1, f = 0, noise = 0.02;
+      const tick = () => {
+        if (this.rec !== rec) return;
+        rec.raf = requestAnimationFrame(tick); if (++f & 1) return;
+        an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) ** 2;
+        const rms = Math.sqrt(sum / buf.length) / 128, now = performance.now();
+        if (now - rec.t0 < 400) noise = noise * .7 + rms * .3;   // the room's background level, for pause detection
+        const speaking = rms > Math.max(0.035, noise * 2.2);
+        if (speaking) rec.spoke = now; rec.peak = Math.max(rec.peak, rms);
+        sm = sm * .6 + Math.min(1, rms * 6) * .4; if (Math.abs(sm - shown) > .03) { shown = sm; rec.paint(sm); }
+        if (!rec.hold) {
+          if (rec.spoke && now - rec.spoke > 1300) this.listenEnd();                  // you stopped talking → send
+          else if (!rec.spoke && now - rec.t0 > 7000) this.listenEnd(true, 'Didn’t hear anything — tap the orb and talk');
+        }
+        if (now - rec.t0 > 60000) this.listenEnd();
+      };
       tick();
     } catch {}
   },
-  listenEnd(cancel = false) {
-    this.input.placeholder = 'Ask Gemini · hold Alt to talk'; this.level(false);
-    if (!this.rec) return;
-    this._sendOnEnd = !cancel;
-    try { this.rec.stop(); } catch { this.rec = null; }
+  /** stop listening: send (default) or cancel */
+  listenEnd(cancel = false, note = '') {
+    const rec = this.rec; if (!rec) return;
+    this.input.placeholder = note || 'Ask Gemini · hold Alt to talk';
+    if (rec.sr) { this._sendOnEnd = !cancel; try { rec.sr.stop(); } catch { this.rec = null; } return; }
+    rec.cancel = cancel;
+    cancelAnimationFrame(rec.raf);
+    if (rec.mr && rec.mr.state !== 'inactive') { try { rec.mr.stop(); } catch { this.voiceDone(rec); } }   // → onstop → voiceDone
+    else this.voiceDone(rec);
+  },
+  async voiceDone(rec) {
+    if (rec.done) return; rec.done = true;
+    try { rec.stream && rec.stream.getTracks().forEach(t => t.stop()); rec.ctx && rec.ctx.close(); } catch {}
+    rec.paint && rec.paint(0);
+    if (this.rec === rec) this.rec = null;
+    this.st('listening', false);
+    const secs = (performance.now() - rec.t0) / 1000;
+    if (rec.cancel || !rec.chunks.length || secs < 0.5 || (!rec.spoke && rec.peak < 0.02)) { if (!rec.cancel && this.open && !rec.chunks.length) this.input.placeholder = 'Didn’t hear anything — try again'; return; }
+    if (!this.open) return;
+    this.input.placeholder = 'Understanding…'; this.st('thinking', true);
+    try {
+      const blob = new Blob(rec.chunks, { type: rec.mr && rec.mr.mimeType || 'audio/webm' });
+      const audio = await this.toWav(blob).catch(() => null) || { type: blob.type.split(';')[0], data: await this.b64(blob) };
+      const r = await fetch('/gemini/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(audio) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Restart the SanjivramOS server to turn voice on.' : 'Couldn’t understand that'));
+      const text = String(j.text || '').trim();
+      this.st('thinking', false);
+      if (!text) { this.input.placeholder = 'Didn’t catch that — try again'; return; }
+      this.input.placeholder = 'Ask Gemini · hold Alt to talk';
+      this.voiced = true; this.send(text);
+    } catch (e) { this.st('thinking', false); this.input.placeholder = e.message || 'Voice didn’t work — type instead'; }
+  },
+  b64(blob) { return new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ok(''); r.readAsDataURL(blob); }); },
+  /** any recording → 16 kHz mono WAV (small, and a format Gemini always reads) */
+  async toWav(blob) {
+    const ctx = new AudioContext(); let buf;
+    try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { ctx.close(); }
+    const rate = 16000, off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate), src = off.createBufferSource();
+    src.buffer = buf; src.connect(off.destination); src.start();
+    const pcm = (await off.startRendering()).getChannelData(0), n = pcm.length, out = new DataView(new ArrayBuffer(44 + n * 2));
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+    return { type: 'audio/wav', data: await this.b64(new Blob([out.buffer], { type: 'audio/wav' })) };
+  },
+  /** the browser's own live speech recognition (setting geminiVoiceEngine = 'browser') */
+  listenSR() {
+    let sr; try { sr = new this.SR(); } catch { return; }
+    sr.lang = navigator.language || 'en-US'; sr.interimResults = true; sr.continuous = false;
+    let final = '';
+    sr.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += t; else interim += t; } this.input.value = (final + interim).trim(); };
+    sr.onerror = e => { this.input.placeholder = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'The mic is blocked — type to Gemini' : e.error === 'network' ? 'This browser’s speech service isn’t available — switch voice to Gemini in Settings' : 'Didn’t catch that — try again'; };
+    sr.onend = () => { const send = this._sendOnEnd !== false; this.rec = null; this.st('listening', false); if (send && this.input.value.trim()) { this.voiced = true; this.send(this.input.value); } };
+    this._sendOnEnd = true;
+    try { sr.start(); this.rec = { sr }; this.st('listening', true); this.input.placeholder = 'Listening…'; } catch { this.rec = null; }
   },
   speak(text) {
     if (!('speechSynthesis' in window) || Settings.get('muted')) return;
@@ -19615,7 +19742,61 @@ const Device = {
 /* ---- Desktop pet: wanders along the bottom of the desktop ---- */
 const DesktopPet = {
   PETS: [['none', 'None'], ['🐈', 'Cat'], ['🐕', 'Dog'], ['🦆', 'Duck'], ['🐧', 'Penguin'], ['🦖', 'Dino'], ['🐢', 'Turtle'], ['🦊', 'Fox'], ['🐇', 'Bunny'],
-    ['🐁', 'Mouse'], ['🐖', 'Pig'], ['🐿️', 'Chipmunk'], ['🦔', 'Hedgehog'], ['🐓', 'Rooster'], ['🦄', 'Unicorn'], ['🐉', 'Dragon'], ['🐌', 'Snail'], ['🦀', 'Crab'], ['🐘', 'Elephant'], ['🦥', 'Sloth'], ['👾', 'Alien']],
+    ['🐁', 'Mouse'], ['🐖', 'Pig'], ['🐿️', 'Chipmunk'], ['🦔', 'Hedgehog'], ['🐓', 'Rooster'], ['🦄', 'Unicorn'], ['🐉', 'Dragon'], ['🐌', 'Snail'], ['🦀', 'Crab'], ['🐘', 'Elephant'], ['🦥', 'Sloth'], ['👾', 'Alien'], ['tung', 'Tung Tung Tung Sahur']],
+  /* Tung Tung Tung Sahur: an original drawing of the meme — a wooden log with a face, holding a bat */
+  TUNG: 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 80"><g transform="rotate(-28 52 44)"><rect x="49" y="10" width="7.5" height="42" rx="3.7" fill="#d29a5e" stroke="#5c3a1c" stroke-width="1.6"/><rect x="50.6" y="48" width="4.3" height="13" rx="2" fill="#8a5a33" stroke="#5c3a1c" stroke-width="1"/></g><rect x="21" y="60" width="6" height="15" rx="2.5" fill="#8b5a2b" stroke="#5c3a1c" stroke-width="1.2"/><rect x="34" y="60" width="6" height="15" rx="2.5" fill="#8b5a2b" stroke="#5c3a1c" stroke-width="1.2"/><ellipse cx="23.5" cy="76" rx="5.5" ry="2.6" fill="#3b2412"/><ellipse cx="37.5" cy="76" rx="5.5" ry="2.6" fill="#3b2412"/><rect x="13" y="5" width="35" height="59" rx="15" fill="#b9814a" stroke="#5c3a1c" stroke-width="2"/><ellipse cx="30.5" cy="9.5" rx="15" ry="4.5" fill="#e0b278" stroke="#5c3a1c" stroke-width="1.5"/><ellipse cx="30.5" cy="9.5" rx="8" ry="2.2" fill="none" stroke="#a26f3c" stroke-width="1"/><path d="M19 30q3 7 0 15M43 20q-3 8 0 17M39 50q2 4 0 8" stroke="#8a5a2e" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M18.5 19.5l9.5 3.2M42.5 19.5l-9.5 3.2" stroke="#2b1a0d" stroke-width="2.4" stroke-linecap="round"/><circle cx="24.5" cy="28" r="5.8" fill="#fff" stroke="#2b1a0d" stroke-width="1.3"/><circle cx="36.5" cy="28" r="5.8" fill="#fff" stroke="#2b1a0d" stroke-width="1.3"/><circle cx="25.6" cy="29" r="2.6" fill="#111"/><circle cx="35.4" cy="29" r="2.6" fill="#111"/><circle cx="26.3" cy="28.2" r=".8" fill="#fff"/><circle cx="36.1" cy="28.2" r=".8" fill="#fff"/><path d="M24 41q6.5 6 13 0z" fill="#5a1d10" stroke="#2b1a0d" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 40q-7 6-4.5 15" stroke="#8b5a2b" stroke-width="4.2" fill="none" stroke-linecap="round"/><path d="M47 37q5-1 6.5 4" stroke="#8b5a2b" stroke-width="4.2" fill="none" stroke-linecap="round"/></svg>`),
+  /* what each pet says now and then ({app} = the app you just opened); 'any' lines are shared */
+  LINES: {
+    any: ['Hi! 👋', 'You’re doing great.', 'Time for a stretch?', 'Drink some water! 💧', '*happy wiggle*', 'I like it here.', 'Nice wallpaper.', 'Psst… hold Alt and ask Gemini something.'],
+    '🐈': ['Meow.', 'Feed me. Now.', '*knocks your window off the desk*', 'I was asleep on that keyboard.', 'Purrrr…'], '🐕': ['Woof! Wanna play?', 'Who’s a good user? You are!', '*wags tail*', 'Walk? WALK?!'],
+    '🦆': ['Quack.', 'Quack quack!', 'Have you tried rubber-duck debugging? I’m listening.'], '🐧': ['Brrr, it’s cold in here.', 'Slide time! 🐧', 'Fish snack?'],
+    '🦖': ['RAWR!', 'My arms are too short for this.', 'Extinct? Never heard of it.'], '🐢': ['Slow and steady…', 'No rush.', '*retreats into shell*'],
+    '🦊': ['What does the fox say? This.', '*sneaky fox noises*'], '🐇': ['Hop hop!', 'Carrot break? 🥕'], '🐁': ['Squeak!', 'Any cheese around here?'],
+    '🐖': ['Oink!', 'Snack time?'], '🦄': ['✨ Sparkle mode on ✨', 'Believe in yourself!'], '🐉': ['Rawr… *tiny smoke puff*', 'Guarding your files. 🔥'],
+    '🐌': ['Wait for meeee…', 'Taking it slow.'], '🦀': ['Click click!', '*sideways shuffle*'], '🦥': ['…hi……', 'Nap… time…'], '👾': ['Take me to your leader.', 'Beep boop. Earthlings are weird.'],
+    tung: ['Tung tung tung tung tung tung tung tung tung… SAHUR!', 'SAHUR! 🥁', 'Wake up! It’s sahur time!', 'Tung… tung… tung…', 'Did someone say sahur?', 'I have a bat and I’m not afraid to tung it. 🏏', 'Tung tung tung! Don’t skip sahur!', 'Tung tung tung sahur, at your service.'],
+  },
+  CLICK: { any: ['Hehe!', 'That tickles!', '❤️', 'Again!', 'Hi there!'], tung: ['TUNG!', 'Tung tung tung tung!', 'SAHUR! 🥁', 'Hey! I’m tunging here.'], '🐈': ['Mrrp?', '*purrs*'], '🐕': ['Woof!', '*licks screen*'], '🦆': ['QUACK!'] },
+  OPENED: { any: ['Ooh, {app}!', '{app}? Good choice.', 'Have fun in {app}!'], tung: ['{app}? Tung tung tung!', 'Tung tung… {app} time!'] },
+  label() { const v = Settings.get('desktopPet'); return (this.options().find(([k]) => k === v) || [v, 'Pet'])[1].replace(/^🖼️ /, ''); },
+  pick(set) { const v = Settings.get('desktopPet'), mine = set[v] || [], any = set.any || [], list = mine.length && (Math.random() < .75 || !any.length) ? mine : (any.length ? any : mine); return list[Math.floor(Math.random() * list.length)] || ''; },
+  /** show a speech bubble over the pet (Gemini can call this with [[pet: …]]) */
+  say(text, ms) {
+    if (!this.el || !text) return false;
+    text = String(text).slice(0, 160);
+    if (!this.bubble) { this.bubble = h('<div id="pet-say" role="status" aria-live="polite"></div>'); $('#desktop').appendChild(this.bubble); }
+    this.bubble.textContent = text; this.bubble.classList.add('on'); this.el.classList.add('talk');
+    this.place();
+    clearTimeout(this.sayT); this.sayT = setTimeout(() => { this.bubble && this.bubble.classList.remove('on'); this.el && this.el.classList.remove('talk'); }, ms || Math.min(9000, 2200 + text.length * 55));
+    if (Settings.get('desktopPet') === 'tung' && /tung|sahur/i.test(text)) this.tungSound();
+    return true;
+  },
+  place() {
+    if (!this.bubble || !this.el || !this.bubble.classList.contains('on')) return;
+    const W = $('#desktop').clientWidth, bw = this.bubble.offsetWidth || 160, pw = this.el.offsetWidth || 40, ph = this.el.offsetHeight || 40;
+    const left = clamp((this.x || 0) + pw / 2 - bw / 2, 6, Math.max(6, W - bw - 6));
+    this.bubble.style.transform = `translate(${Math.round(left)}px, ${Math.round((this.y || 0) - ph - 12)}px)`;
+    this.bubble.style.setProperty('--tail', Math.round(clamp((this.x || 0) + pw / 2 - left, 14, bw - 14)) + 'px');
+  },
+  tungSound() { try { [0, .17, .34].forEach(t => Sound.beep(300, .08, 'triangle', t, .2)); Sound.beep(620, .12, 'square', .6, .08); } catch {} },
+  /** now and then: a line of its own, a comment on the app you opened, a nudge when you've been away; Gemini writes lines
+   *  in character when "smart talk" is on (setting petSmart, off by default — it uses the Gemini quota) */
+  async chatter(kind = 'idle', app = '') {
+    if (!this.el || Settings.get('petTalk') === false || document.hidden || Session.state !== 'desktop') return;
+    if (Date.now() - (this._lastSay || 0) < 9000 && kind !== 'click') return;
+    this._lastSay = Date.now();
+    if (kind === 'opened') return this.say(this.pick(this.OPENED).replace('{app}', app));
+    if (kind === 'away') return this.say(Settings.get('desktopPet') === 'tung' ? 'Tung tung… are you still there? SAHUR!' : 'Are you still there? 👀');
+    if (Settings.get('petSmart') && (this._smartN = (this._smartN || 0) + 1) % 2 === 0) {
+      try {
+        const app2 = WM.active ? WM.active.app.name : 'the desktop';
+        const r = await fetch('/gemini/api/text', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fast: true, system: 'You write one short, funny, kind line for a cute desktop pet. Max 14 words. No quotes, no hashtags.', prompt: `You are ${this.label()}, a little desktop pet walking along the bottom of the screen of SanjivramOS. The user is using ${app2}. It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Say one line in character${Settings.get('desktopPet') === 'tung' ? ' (you are the "Tung Tung Tung Sahur" meme: a wooden log with a bat who loves saying tung tung tung and sahur)' : ''}.` }) });
+        const j = r.ok ? await r.json() : null; const line = j && String(j.text || '').trim().replace(/^["“]|["”]$/g, '');
+        if (line) return this.say(line);
+      } catch {}
+    }
+    this.say(this.pick(this.LINES));
+  },
   /** Built-in pets plus the user's own image pets ("img:<id>"). */
   options() {
     const own = (Settings.get('customPets') || []).map(p => ['img:' + p.id, '🖼️ ' + p.name]);
@@ -19675,23 +19856,45 @@ const DesktopPet = {
     Settings.set('customPets', (Settings.get('customPets') || []).filter(p => p.id !== id));
     if (Settings.get('desktopPet') === 'img:' + id) Settings.set('desktopPet', 'none');
   },
-  init() { Bus.on('settings', ({ key }) => { if (['desktopPet', 'petColor', 'petSize', 'customPets'].includes(key)) this.apply(); }); this.apply(); },
+  init() {
+    Bus.on('settings', ({ key }) => { if (['desktopPet', 'petColor', 'petSize', 'customPets'].includes(key)) this.apply(); });
+    this.apply();
+    // talk now and then (25–70 s apart), comment on a newly opened app sometimes, notice when you're back after a while
+    const next = () => { clearTimeout(this.talkT); this.talkT = setTimeout(() => { this.chatter(); next(); }, 25000 + Math.random() * 45000); };
+    next();
+    let seen = new Set();
+    Bus.on('wm', () => { const ids = new Set(WM.list().map(w => w.id)); for (const w of WM.list()) if (!seen.has(w.id) && seen.size && Math.random() < .3) { this.chatter('opened', w.app.name); break; } seen = ids; });
+    let lastInput = Date.now(), away = false;
+    const poke = () => { if (away && Date.now() - lastInput > 180000) this.chatter('away'); away = false; lastInput = Date.now(); };
+    addEventListener('pointerdown', poke, true); addEventListener('keydown', poke, true);
+    setInterval(() => { if (Date.now() - lastInput > 180000) away = true; }, 30000);
+  },
   apply() {
     const pet = Settings.get('desktopPet');
-    clearInterval(this.timer); if (this.el) { this.el.remove(); this.el = null; }
+    clearInterval(this.timer); if (this.el) { this.el.remove(); this.el = null; } if (this.bubble) { this.bubble.remove(); this.bubble = null; }
     if (!pet || pet === 'none') return;
     let body;
     if (pet.startsWith('img:')) {
       const p = (Settings.get('customPets') || []).find(x => 'img:' + x.id === pet);
       if (!p) return;
       body = `<img class="pet-body" alt="" src="${esc(p.src)}">`;
-    } else body = `<span class="pet-body">${esc(pet)}</span>`;
-    this.el = h(`<div id="desk-pet" title="Pet me!">${body}</div>`);
+    } else if (pet === 'tung') body = `<img class="pet-body tung" alt="Tung Tung Tung Sahur" src="${this.TUNG}">`;
+    else body = `<span class="pet-body">${esc(pet)}</span>`;
+    this.el = h(`<div id="desk-pet" title="Pet me! (right-click to make it say something)">${body}</div>`);
     this.el.style.fontSize = clamp(+Settings.get('petSize') || 38, 20, 120) + 'px';
     const f = this.tint(Settings.get('petColor')); if (f) this.el.firstElementChild.style.filter = f;
     $('#desktop').appendChild(this.el);
     let x = 100, dir = 1, speed = .6, pause = 0, jump = 0, last = 0;
-    this.el.addEventListener('click', () => { jump = 1; Sound.beep(1200, .06, 'sine', 0, .06); this.el.classList.remove('love'); void this.el.offsetWidth; this.el.classList.add('love'); });
+    this.el.addEventListener('click', () => { jump = 1; if (pet === 'tung') this.tungSound(); else Sound.beep(1200, .06, 'sine', 0, .06); this.el.classList.remove('love'); void this.el.offsetWidth; this.el.classList.add('love'); if (Settings.get('petTalk') !== false && Math.random() < .7) { this._lastSay = 0; this.say(this.pick(this.CLICK)); } });
+    this.el.addEventListener('contextmenu', e => {
+      e.preventDefault(); e.stopPropagation();
+      ContextMenu.show(e.clientX, e.clientY, [
+        { label: 'Say something…', icon: 'chat', action: async () => { const t = ((await Dialog.prompt(`Make ${this.label()} say…`, 'What should your pet say?', '', { okText: 'Say it' })) || '').trim(); if (t) this.say(t); } },
+        { label: 'Say a random line', icon: 'sparkle', action: () => { this._lastSay = 0; this.chatter(); } },
+        { label: Settings.get('petTalk') === false ? 'Let it talk' : 'Stop talking', icon: 'chat', action: () => Settings.set('petTalk', Settings.get('petTalk') === false) },
+        { label: 'Change pet…', icon: 'settings', action: () => WM.open('settings', { section: 'desktop' }) },
+      ]);
+    });
     const loop = now => {
       if (document.hidden || now - last < 33) return; last = now;
       const W = $('#desktop').clientWidth - (this.el.offsetWidth || 40);
@@ -19699,6 +19902,7 @@ const DesktopPet = {
       if (jump) jump = jump > 18 ? 0 : jump + 1;
       const y = jump ? -Math.sin(jump / 18 * Math.PI) * 40 : (pause ? 0 : -Math.abs(Math.sin(now / 120)) * 3);
       this.el.style.transform = `translate(${x}px, ${y}px) scaleX(${dir > 0 ? -1 : 1})`;
+      this.x = x; this.y = y; this.place();
     };
     this.timer = setInterval(() => loop(performance.now()), 33);   // timer, not rAF: see LiveWallpaper
   }

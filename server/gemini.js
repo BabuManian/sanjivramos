@@ -2,6 +2,7 @@
 // anyProviderText (ai.js). Key: env GEMINI_API_KEY or <DATA>/.social/gemini-key.
 //   GET  /gemini/api/status                        → { ready, model }
 //   POST /gemini/api/text {prompt, system, fast, json, big}  → { text, model }      (one-shot, e.g. Deep Cut)
+//   POST /gemini/api/transcribe {type, data(base64 audio)}    → { text }             (the hold-Alt voice input)
 //   GET  /gemini/api/models                        → { models:[{id, name, desc}] }   (text models this key can use, cached 10 min)
 //        (+ claude:[…], codex:[…] when this person may use them: the hold-Alt assistant can answer with Claude or Codex too)
 //   POST /gemini/api/ask  {messages:[{role,text}], ctx, model?, system?}   model 'claude:<id>' / 'codex:<id>' → that CLI
@@ -34,7 +35,7 @@ export function saveGeminiKey(dir, key) { fs.writeFileSync(path.join(dir, 'gemin
 
 // Attached files: [{name, type, data(base64)}]. Images / PDFs / audio / video go to Gemini as they are; text and code are
 // decoded and pasted in (so Claude and Codex can read them too); anything else gets a note.
-const GEM_MEDIA = /^(image\/(png|jpeg|webp|heic|heif)|audio\/(wav|mp3|mpeg|aiff|aac|ogg|flac)|video\/(mp4|mpeg|mov|quicktime|avi|x-flv|mpg|webm|wmv|3gpp)|application\/pdf)$/;
+const GEM_MEDIA = /^(image\/(png|jpeg|webp|heic|heif)|audio\/(wav|x-wav|mp3|mpeg|aiff|aac|ogg|flac|webm|mp4)|video\/(mp4|mpeg|mov|quicktime|avi|x-flv|mpg|webm|wmv|3gpp)|application\/pdf)$/;
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|html?|css|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bash|zsh|ps1|bat|sql|ya?ml|toml|ini|cfg|conf|log|srt|vtt|tex|svg|env|gitignore|dockerfile)$/i;
 function fileParts(files, { media = true } = {}) {
   const parts = [];
@@ -192,6 +193,7 @@ You can act on the computer by putting action tags on their own line at the very
 [[timer: minutes]] — start a timer
 [[antigravity: task]] — hand a coding / file-making / research job to the Antigravity agent (it has a cloud Linux sandbox)
 [[setting: dark|light|dnd on|dnd off|lock|wallpaper]] — change the theme, Do Not Disturb, lock the screen, next wallpaper
+[[pet: words]] — make the desktop pet (the little animal walking along the bottom) say something in a speech bubble
 Only add a tag when the user asks for that action (or a live fact you can't know). Never mention the tags. Say briefly what you're doing, e.g. "Opening Terminal."
 Files: the user can attach files (images, PDFs, audio, text, code) — you can see them. When the user wants a file they can keep (a document, code, a CSV, a list…), write its full contents in a fenced block whose info string is file:NAME.ext, for example \`\`\`file:shopping-list.md — it appears with a Download button. Use normal \`\`\`lang blocks for short snippets.`;
 
@@ -243,11 +245,21 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
   }
   if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
   if (!sameSite(req)) return send(res, 403, { error: 'Cross-site request refused' });
-  let b; try { b = await readBody(req, p === '/gemini/api/ask' ? 32e6 : 1e6); } catch (e) { return send(res, 400, { error: e.message }); }
+  let b; try { b = await readBody(req, p === '/gemini/api/ask' ? 32e6 : p === '/gemini/api/transcribe' ? 16e6 : 1e6); } catch (e) { return send(res, 400, { error: e.message }); }
   const cliModel = p === '/gemini/api/ask' && /^(claude|codex):/.test(String(b.model || '')) ? String(b.model) : '';
   if (cliModel) { const w = cliWhy(); if (w) return send(res, 403, { error: w }); }
   const key = geminiKey(); if (!key && !cliModel) return send(res, 503, { error: NO_KEY });
 
+  if (p === '/gemini/api/transcribe') {
+    const type = String(b.type || '').toLowerCase().split(';')[0], data = String(b.data || '');
+    if (!/^audio\//.test(type) || !data || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 400))) return send(res, 400, { error: 'No audio' });
+    try {
+      const text = await geminiText(key, 'You turn voice recordings into text for a voice assistant. Write down exactly what the speaker says, in the language they speak, with normal punctuation. Reply with ONLY the words said — no quotes, no notes, no translation. If nobody is speaking (silence or only noise), reply with exactly: (none)',
+        [{ role: 'user', text: 'Transcribe this recording.', files: [{ name: 'voice.' + (type.split('/')[1] || 'wav'), type, data }] }], { kind: 'quick', timeout: 25000 });
+      const t = text.trim().replace(/^["“]|["”]$/g, '');
+      return send(res, 200, { text: /^\(?none\)?\.?$/i.test(t) ? '' : t });
+    } catch (e) { return send(res, /empty reply/.test(e.message) ? 200 : 502, /empty reply/.test(e.message) ? { text: '' } : { error: e.message }); }
+  }
   if (p === '/gemini/api/text') {
     const prompt = String(b.prompt || '').slice(0, 200000); if (!prompt) return send(res, 400, { error: 'Empty prompt' });
     const info = {};
