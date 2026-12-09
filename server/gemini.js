@@ -193,6 +193,7 @@ You can act on the computer by putting action tags on their own line at the very
 [[timer: minutes]] — start a timer
 [[antigravity: task]] — hand a coding / file-making / research job to the Antigravity agent (it has a cloud Linux sandbox)
 [[setting: dark|light|dnd on|dnd off|lock|wallpaper]] — change the theme, Do Not Disturb, lock the screen, next wallpaper
+[[call: name]] — voice-call a Messages contact (add " | video" for a video call, e.g. [[call: Alex | video]])
 [[pet: words]] — make the desktop pet (the little animal walking along the bottom) say something in a speech bubble
 Only add a tag when the user asks for that action (or a live fact you can't know). Never mention the tags. Say briefly what you're doing, e.g. "Opening Terminal."
 Files: the user can attach files (images, PDFs, audio, text, code) — you can see them. When the user wants a file they can keep (a document, code, a CSV, a list…), write its full contents in a fenced block whose info string is file:NAME.ext, for example \`\`\`file:shopping-list.md — it appears with a Download button. Use normal \`\`\`lang blocks for short snippets.`;

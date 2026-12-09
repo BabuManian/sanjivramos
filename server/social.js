@@ -148,7 +148,7 @@ function cleanLook(l) {
   }
   return Object.keys(o).length ? o : null;
 }
-const publicUser = u => { if (!u) return u; const p = prefsOf(u); return { id: u.id, username: u.username, display: u.display, avatar: u.avatar || null, bio: u.bio || '', look: p.look || null, online: u.role === 'bot' ? true : p.showOnline === false ? false : sockets.has(u.id), lastSeen: p.showOnline === false ? null : (u.last_seen || null), activity: p.showActivity === false ? null : (activity.get(u.id) || null), ...(u.id === botIds.sanjivramos ? { noText: true } : {}) }; };
+const publicUser = u => { if (!u) return u; const p = prefsOf(u); return { id: u.id, username: u.username, display: u.display, avatar: u.avatar || null, bio: u.bio || '', look: p.look || null, online: u.role === 'bot' ? true : p.showOnline === false ? false : sockets.has(u.id), lastSeen: p.showOnline === false ? null : (u.last_seen || null), activity: p.showActivity === false ? null : (activity.get(u.id) || null), ...(u.id === botIds.sanjivramos ? { noText: true } : {}), ...(u.role === 'bot' ? { bot: true } : {}) }; };
 const userById = id => q1('SELECT * FROM users WHERE id=?', id);
 /* ---------------- IP addresses + IP bans ---------------- */
 const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -928,6 +928,12 @@ const OPS = {
   block(me, a) { const id = +a.id; if (!userById(id) || id === me.id) throw new Error('No such user'); run('INSERT OR IGNORE INTO blocks VALUES(?,?)', me.id, id); OPS['friend.remove'](me, { id }); return { friends: friendList(me.id) }; },
   unblock(me, a) { run('DELETE FROM blocks WHERE user_id=? AND blocked=?', me.id, +a.id); return { ok: true }; },
   blocks(me) { return { users: q('SELECT u.* FROM blocks b JOIN users u ON u.id=b.blocked WHERE b.user_id=?', me.id).map(publicUser) }; },
+  /** the Calls app: your latest calls across every chat (newest first) */
+  'calls.recent'(me, a) {
+    const n = Math.max(1, Math.min(100, +a.limit || 60));
+    const rows = q(`SELECT m.id, m.convo_id, m.created, m.meta FROM messages m JOIN members mb ON mb.convo_id=m.convo_id AND mb.user_id=? WHERE m.kind='call' AND IFNULL(m.deleted,0)=0 ORDER BY m.id DESC LIMIT ?`, me.id, n);
+    return { calls: rows.map(r => { let m = {}; try { m = JSON.parse(r.meta || '{}'); } catch {} return { id: r.id, cid: r.convo_id, at: r.created, video: !!m.video, by: m.by, missed: !!m.missed, duration: m.duration || 0 }; }) };
+  },
   'convo.dm'(me, a) {
     const u = userById(+a.id); if (!u || u.id === me.id) throw new Error('No such user');
     if (blocked(me.id, u.id)) throw new Error('You can’t message this person');
