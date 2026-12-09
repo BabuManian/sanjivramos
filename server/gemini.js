@@ -3,10 +3,15 @@
 //   GET  /gemini/api/status                        → { ready, model }
 //   POST /gemini/api/text {prompt, system, fast, json, big}  → { text, model }      (one-shot, e.g. Deep Cut)
 //   GET  /gemini/api/models                        → { models:[{id, name, desc}] }   (text models this key can use, cached 10 min)
-//   POST /gemini/api/ask  {messages:[{role,text}], ctx, model?}       → SSE  data:{t} … data:{done,model} | data:{error}
+//        (+ claude:[…], codex:[…] when this person may use them: the hold-Alt assistant can answer with Claude or Codex too)
+//   POST /gemini/api/ask  {messages:[{role,text}], ctx, model?, system?}   model 'claude:<id>' / 'codex:<id>' → that CLI
+//        answers instead (one chunk, not streamed); system replaces the assistant prompt (the Claude app uses this)       → SSE  data:{t} … data:{done,model} | data:{error}
 import fs from 'node:fs';
 import path from 'node:path';
-import { permGate } from './social.js';
+import os from 'node:os';
+import { permGate, claudeGate } from './social.js';
+import { claudeText } from './claude.js';
+import { codexText } from './codex.js';
 
 export const GEMINI_MODEL = process.env.SJ_GEMINI_MODEL || 'gemini-flash-latest';
 const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -27,13 +32,30 @@ export function geminiKey(dir = keyDir) {
 }
 export function saveGeminiKey(dir, key) { fs.writeFileSync(path.join(dir, 'gemini-key'), key + '\n', { mode: 0o600 }); }
 
+// Attached files: [{name, type, data(base64)}]. Images / PDFs / audio / video go to Gemini as they are; text and code are
+// decoded and pasted in (so Claude and Codex can read them too); anything else gets a note.
+const GEM_MEDIA = /^(image\/(png|jpeg|webp|heic|heif)|audio\/(wav|mp3|mpeg|aiff|aac|ogg|flac)|video\/(mp4|mpeg|mov|quicktime|avi|x-flv|mpg|webm|wmv|3gpp)|application\/pdf)$/;
+const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|html?|css|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bash|zsh|ps1|bat|sql|ya?ml|toml|ini|cfg|conf|log|srt|vtt|tex|svg|env|gitignore|dockerfile)$/i;
+function fileParts(files, { media = true } = {}) {
+  const parts = [];
+  for (const f of (Array.isArray(files) ? files : []).slice(0, 10)) {
+    const name = String(f.name || 'file').slice(0, 120), type = String(f.type || '').toLowerCase(), data = String(f.data || '');
+    if (!data) continue;
+    if (media && GEM_MEDIA.test(type)) { parts.push({ text: `[attached file: ${name}]` }, { inlineData: { mimeType: type, data } }); continue; }
+    const buf = Buffer.from(data, 'base64');
+    const texty = /^text\/|json|xml|javascript|yaml|toml|csv|x-sh|sql/.test(type) || TEXT_EXT.test(name) || (!type && !buf.subarray(0, 4000).includes(0));
+    if (texty && !buf.subarray(0, 4000).includes(0)) parts.push({ text: `--- attached file: ${name} ---\n${buf.toString('utf8').slice(0, 300000)}\n--- end of ${name} ---` });
+    else parts.push({ text: `[attached file: ${name} (${type || 'unknown type'}, ${Math.round(buf.length / 1024)} KB) — ${media ? 'this kind of file can’t be read, only its name' : 'this model can only read text files; switch to a Gemini model for images, PDFs and audio'}]` });
+  }
+  return parts;
+}
 function contentsOf(turns) {   // the API wants user/model to alternate, starting with user
   const contents = [];
   for (const t of turns) {
     const role = t.role === 'model' || t.role === 'assistant' ? 'model' : 'user';
-    const text = String(t.text ?? t.content ?? '');
-    if (contents.length && contents.at(-1).role === role) contents.at(-1).parts[0].text += '\n\n' + text;
-    else if (contents.length || role === 'user') contents.push({ role, parts: [{ text }] });
+    const parts = [{ text: String(t.text ?? t.content ?? '') }, ...(role === 'user' ? fileParts(t.files) : [])];
+    if (contents.length && contents.at(-1).role === role) contents.at(-1).parts.push({ text: '\n\n' }, ...parts);
+    else if (contents.length || role === 'user') contents.push({ role, parts });
   }
   return contents;
 }
@@ -57,7 +79,17 @@ const rest = (model, status) => { if (status === 503 || status === 429 || status
 const retryable = s => s === 503 || s === 429 || s === 500 || s === 404 || s === 0;
 
 /** turns: [{role:'user'|'model', text}] → reply text.  kind: quick | chat | big (which models to try, in order) */
-export async function geminiText(key, system, turns, { timeout = 60000, model = '', kind = 'chat', json = false, max = 0, info = null } = {}) {
+export async function geminiText(key, system, turns, opts = {}) {
+  const t0 = Date.now();
+  try { return await geminiTextOnce(key, system, turns, opts); }
+  catch (e) {   // every model busy at once (503 spikes are short): one more go after a short pause, if there's time
+    if (!/high demand|overloaded|unavailable|503/i.test(e.message) || Date.now() - t0 > (opts.timeout || 60000) / 2) throw e;
+    for (const m of [...resting.keys()]) resting.delete(m);
+    await new Promise(r => setTimeout(r, 1200));
+    return geminiTextOnce(key, system, turns, { ...opts, timeout: Math.max(8000, (opts.timeout || 60000) - (Date.now() - t0)) });
+  }
+}
+async function geminiTextOnce(key, system, turns, { timeout = 60000, model = '', kind = 'chat', json = false, max = 0, info = null } = {}) {
   let last = null;
   const models = chainOf(kind, model), each = Math.max(8000, Math.round(timeout / Math.min(models.length, 2)));
   for (const m of models) {
@@ -160,21 +192,38 @@ You can act on the computer by putting action tags on their own line at the very
 [[timer: minutes]] — start a timer
 [[antigravity: task]] — hand a coding / file-making / research job to the Antigravity agent (it has a cloud Linux sandbox)
 [[setting: dark|light|dnd on|dnd off|lock|wallpaper]] — change the theme, Do Not Disturb, lock the screen, next wallpaper
-Only add a tag when the user asks for that action (or a live fact you can't know). Never mention the tags. Say briefly what you're doing, e.g. "Opening Terminal."`;
+Only add a tag when the user asks for that action (or a live fact you can't know). Never mention the tags. Say briefly what you're doing, e.g. "Opening Terminal."
+Files: the user can attach files (images, PDFs, audio, text, code) — you can see them. When the user wants a file they can keep (a document, code, a CSV, a list…), write its full contents in a fenced block whose info string is file:NAME.ext, for example \`\`\`file:shopping-list.md — it appears with a Download button. Use normal \`\`\`lang blocks for short snippets.`;
 
-export async function geminiApi(req, res, url) {
+export const CLAUDE_CHOICES = [['claude:claude-haiku-5-5', 'Claude Haiku 5.5', 'Fastest Claude'], ['claude:claude-sonnet-5-5', 'Claude Sonnet 5.5', 'Balanced Claude'], ['claude:claude-opus-5-5', 'Claude Opus 5.5', 'Smartest Claude (slower)'], ['claude:claude-fable-5-1', 'Claude Fable 5.1', 'Claude Fable']];
+function codexChoices() {
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'models_cache.json'), 'utf8')).models || []; } catch {}
+  return [['codex:', 'Codex (default model)', 'ChatGPT through the Codex CLI on this computer'],
+    ...list.filter(m => m && m.slug && m.visibility === 'list').map(m => ['codex:' + m.slug, m.display_name || m.slug, String(m.description || '').slice(0, 120)])];
+}
+const withFiles = t => [t.text, ...fileParts(t.files, { media: false }).map(p => p.text)].join('\n\n');
+const convoText = turns => turns.map(t => (t.role === 'model' ? 'Assistant' : 'User') + ': ' + withFiles(t)).join('\n\n');
+
+/** shellOk(req): the server shell is on and this isn't the public tunnel — needed for Claude / Codex (they run CLIs here) */
+export async function geminiApi(req, res, url, shellOk = () => false) {
+  const cliWhy = () => !shellOk(req) ? 'Claude and Codex need the server shell: in Termux run sanjivramos shell on, then sanjivramos restart (and they stay off on the public tunnel link).' : claudeGate(req);
   const p = url.pathname;
   if (p === '/gemini/api/status' && req.method === 'GET') return send(res, 200, { ready: !!geminiKey(), model: GEMINI_MODEL });
   const why = permGate(req, 'ai', 'Gemini');
   if (why) return send(res, 403, { error: why });
   if (p === '/gemini/api/models' && req.method === 'GET') {
-    const key = geminiKey(); if (!key) return send(res, 503, { error: NO_KEY });
-    try { return send(res, 200, { models: await listModels(key) }); } catch (e) { return send(res, 502, { error: e.message }); }
+    const key = geminiKey(), cli = !cliWhy();
+    const more = cli ? { claude: CLAUDE_CHOICES.map(([id, name, desc]) => ({ id, name, desc })), codex: codexChoices().map(([id, name, desc]) => ({ id, name, desc })) } : { claude: [], codex: [], cliWhy: cliWhy() };
+    if (!key) return send(res, 200, { models: [], error: NO_KEY, ...more });
+    try { return send(res, 200, { models: await listModels(key), ...more }); } catch (e) { return send(res, 200, { models: [], error: e.message, ...more }); }
   }
   if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
   if (!sameSite(req)) return send(res, 403, { error: 'Cross-site request refused' });
-  const key = geminiKey(); if (!key) return send(res, 503, { error: NO_KEY });
-  let b; try { b = await readBody(req); } catch (e) { return send(res, 400, { error: e.message }); }
+  let b; try { b = await readBody(req, p === '/gemini/api/ask' ? 32e6 : 1e6); } catch (e) { return send(res, 400, { error: e.message }); }
+  const cliModel = p === '/gemini/api/ask' && /^(claude|codex):/.test(String(b.model || '')) ? String(b.model) : '';
+  if (cliModel) { const w = cliWhy(); if (w) return send(res, 403, { error: w }); }
+  const key = geminiKey(); if (!key && !cliModel) return send(res, 503, { error: NO_KEY });
 
   if (p === '/gemini/api/text') {
     const prompt = String(b.prompt || '').slice(0, 200000); if (!prompt) return send(res, 400, { error: 'Empty prompt' });
@@ -186,12 +235,25 @@ export async function geminiApi(req, res, url) {
     } catch (e) { return send(res, 502, { error: e.message }); }
   }
   if (p === '/gemini/api/ask') {
-    const turns = (Array.isArray(b.messages) ? b.messages : []).slice(-24).filter(m => m && typeof m.text === 'string').map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: m.text.slice(0, 20000) }));
+    const turns = (Array.isArray(b.messages) ? b.messages : []).slice(-24).filter(m => m && typeof m.text === 'string').map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: m.text.slice(0, 20000),
+      ...(m.role !== 'model' && Array.isArray(m.files) ? { files: m.files.filter(f => f && typeof f.data === 'string' && /^[A-Za-z0-9+/=]*$/.test(f.data.slice(0, 200))).slice(0, 10) } : {}) }));
     if (!turns.some(t => t.role === 'user')) return send(res, 400, { error: 'Empty question' });
-    const sys = ASK_SYSTEM + (b.ctx ? '\n\nRight now on this computer:\n' + String(b.ctx).slice(0, 4000) : '');
+    const sys = typeof b.system === 'string' && b.system.trim() ? b.system.slice(0, 20000) : ASK_SYSTEM.replace('You are Gemini,', cliModel.startsWith('claude') ? 'You are Claude (made by Anthropic), answering in the Gemini panel,' : cliModel ? 'You are ChatGPT (Codex, made by OpenAI), answering in the Gemini panel,' : 'You are Gemini,') + (b.ctx ? '\n\nRight now on this computer:\n' + String(b.ctx).slice(0, 4000) : '');
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
     const ac = new AbortController(); res.on('close', () => ac.abort());
     const ev = o => { try { res.write('data: ' + JSON.stringify(o) + '\n\n'); } catch {} };
+    if (cliModel) {
+      const [who, id] = cliModel.split(/:(.*)/s);
+      try {
+        const last = withFiles(turns.at(-1)), before = turns.slice(0, -1);
+        const prompt = before.length ? `The conversation so far:\n\n${convoText(before)}\n\nAnswer the latest user message:\n${last}` : last;
+        const text = who === 'claude'
+          ? await claudeText(prompt, { system: sys, model: /^[\w.-]{2,64}$/.test(id) ? id : 'sonnet', timeout: 180000, signal: ac.signal })
+          : await codexText(`${sys}\n\n${prompt}`, { chat: true, model: id, timeout: 150000, signal: ac.signal });
+        ev({ t: text }); ev({ done: true, model: who === 'claude' ? (id || 'claude') : (id ? 'codex ' + id : 'codex') });
+      } catch (e) { ev({ error: e.message }); }
+      return res.end();
+    }
     const want = okModel(b.model) ? b.model : '';
     try { const model = await geminiStream(key, sys, turns, t => ev({ t }), { signal: ac.signal, model: want }); ev({ done: true, model }); }
     catch (e) { ev({ error: e.message }); }

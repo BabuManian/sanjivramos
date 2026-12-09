@@ -167,7 +167,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/maker/api/')) { makerApi(req, res, url); return; }
   if (url.pathname.startsWith('/bigword/api/')) { bigwordApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/deepcut/api/')) { deepcutApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
-  if (url.pathname.startsWith('/gemini/api/')) { geminiApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
+  if (url.pathname.startsWith('/gemini/api/')) { geminiApi(req, res, url, shellOk).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/ai/api/')) { aiApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   // Kushtok (TikTok client): this machine's headless Chromium, own network only.
   if (url.pathname.startsWith('/tt/')) { ttApi(req, res, url, shellOk(req)).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }

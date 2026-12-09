@@ -108,12 +108,12 @@ export function codexAsk(body, res) {
 /** Promise version for server code (game judges): read-only, low effort. Resolves to the final message text. */
 // chat: true = plain chat for the Messages bot: shell/apps/browser/computer tools and web search off, runs in an empty folder.
 const CHAT_DIR = path.join(os.tmpdir(), 'sj-codex-chat');
-export function codexText(prompt, { timeout = 60000, signal = null, effort = 'low', chat = false } = {}) {
+export function codexText(prompt, { timeout = 60000, signal = null, effort = 'low', chat = false, model = '' } = {}) {
   return new Promise((resolve, reject) => {
     let dir = os.homedir();
     if (chat) { try { fs.mkdirSync(CHAT_DIR, { recursive: true, mode: 0o700 }); dir = CHAT_DIR; } catch {} }
     const noTools = chat ? ['--ephemeral', ...['shell_tool', 'apps', 'browser_use', 'browser_use_external', 'computer_use'].flatMap(f => ['-c', `features.${f}=false`]), '-c', 'web_search=disabled'] : [];
-    const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', ...noTools, '-c', `model_reasoning_effort=${effort}`, '-C', dir, '-'];
+    const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', ...noTools, '-c', `model_reasoning_effort=${effort}`, ...(/^[\w.-]{2,64}$/.test(model) ? ['-m', model] : []), '-C', dir, '-'];
     let out = '', err = '', child;
     try { child = spawn(CODEX, args, { cwd: dir, env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return reject(e); }
