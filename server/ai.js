@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { userFromReq, permGate } from './social.js';
+import { geminiAny } from './gemini.js';
 
 export const BUILTIN = {
   openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', site: 'https://openrouter.ai/keys' },
@@ -148,7 +149,9 @@ export async function fastModel(pv) {
 }
 /** For server code (Deep Cut): one answer from the first configured provider, or null if none is set up.
  *  fast: true → Groq / OpenRouter first with a quick model (for judging); otherwise OpenAI first. */
-export async function anyProviderText(prompt, system, { max_tokens = 9000, fast = false, timeout = 180000 } = {}) {
+export async function anyProviderText(prompt, system, { max_tokens = 9000, fast = false, timeout = 180000, gemini = true } = {}) {
+  // Gemini (the Antigravity key) goes first: Flash-Lite is the quickest judge we have, Flash a good writer.
+  if (gemini) { try { const r = await geminiAny(prompt, system, { fast, timeout: fast ? Math.min(timeout, 12000) : timeout }); if (r && r.text) return r; } catch (e) { console.warn('[ai] gemini:', e.message); } }
   const order = fast ? ['openrouter', 'groq', 'openai', ...Object.keys(conf.providers)] : ['openai', 'openrouter', 'groq', ...Object.keys(conf.providers)];
   const pv = [...new Set(order)].map(provider).find(Boolean); if (!pv) return null;
   const model = fast ? await fastModel(pv) : pv.id === 'openai' ? 'gpt-4o-mini' : ((await models(pv)).find(m => m.free) || {}).id;

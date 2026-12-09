@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { claudeText } from './claude.js';
 import { userFromReq, socialDb } from './social.js';
 import { anyProviderText } from './ai.js';
+import { geminiAny } from './gemini.js';
 
 let DIR = '';
 const making = new Map(), failedAt = new Map();
@@ -79,8 +80,17 @@ async function makeRound(date) {
   if (!round) { try { const r = await anyProviderText(divePrompt('', 7, date), SYSTEM); if (r) { round = cleanRound(r.text, 5, 7); source = r.name; } } catch (e) { console.warn('[deepcut] provider:', e.message); } }
   if (!round) throw new Error('No AI could write today’s dive');
   // second pass: fill in answers the first list left out
-  try { const n = mergeMore(round, await claudeText(morePrompt(round.cats), { system: MORE_SYS, model: 'sonnet', timeout: 240000 })); console.log(`[deepcut] ${date}: +${n} answers on the second pass`); } catch (e) { console.warn('[deepcut] second pass:', e.message); }
-  round.title = 'Daily dive'; round.source = source; round.date = date;
+  // second pass by BOTH Claude and Gemini at once: two different models remember different answers
+  const [cl, ge] = await Promise.allSettled([
+    claudeText(morePrompt(round.cats), { system: MORE_SYS, model: 'sonnet', timeout: 240000 }),
+    geminiAny(morePrompt(round.cats), MORE_SYS, { json: true, timeout: 150000 }).then(r => r ? r.text : Promise.reject(new Error('no Gemini key'))),
+  ]);
+  const helpers = [];
+  for (const [who, r] of [['Claude', cl], ['Gemini', ge]]) {
+    if (r.status !== 'fulfilled') { console.warn(`[deepcut] ${who} second pass:`, r.reason?.message); continue; }
+    const n = mergeMore(round, r.value); console.log(`[deepcut] ${date}: +${n} answers from ${who}`); if (n && who !== source) helpers.push(who);
+  }
+  round.title = 'Daily dive'; round.source = source + (helpers.length ? ' + ' + helpers.join(' + ') : ''); round.date = date;
   return round;
 }
 export const JUDGE_SYS = 'You are a strict but fair trivia judge. Never accept wrong or made-up answers. JSON only.';
@@ -88,7 +98,7 @@ export function judgePrompt(cat, guess) {
   return `Prompt: "${cat.q}"\nPlayer's answer: "${guess}"\nKnown answers: ${cat.answers.map(x => x.a).join(', ')}\nIs the player's answer a correct, real answer to the prompt (allow small typos)? If it's the same thing as a known answer, say which. Reply JSON only: {"valid":true|false,"same":"known answer or empty","canonical":"proper spelling","p":people out of 100 who'd say it,"why":"one short sentence"}`;
 }
 const parseV = t => { const s = String(t || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); try { const j = JSON.parse(s.slice(a, b + 1)); return j && typeof j.valid === 'boolean' ? j : null; } catch { return null; } };
-/** fast model (Groq / OpenRouter / OpenAI key) first; if that fails or there is none, Claude Haiku */
+/** Gemini Flash-Lite first, then a fast model (OpenRouter / Groq / OpenAI key); if that fails or there is none, Claude Haiku */
 async function judgeText(cat, guess) {
   let v = null, by = '';
   try { const r = await anyProviderText(judgePrompt(cat, guess), JUDGE_SYS, { fast: true, max_tokens: 1000, timeout: 15000 }); if (r) { v = parseV(r.text); by = r.model; } } catch (e) { console.warn('[deepcut] fast judge:', e.message); }

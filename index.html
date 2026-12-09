@@ -1060,6 +1060,16 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 .cl-tool summary span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; }
 .cl-tool summary em { font-style: normal; opacity: .55; font-size: 11px; }
 .cl-tool.err summary em { color: #e5484d; opacity: 1; }
+.ag .cl-cwdbar .ag-model { width: auto; max-width: 220px; padding: 3px 8px; font-size: 12px; }
+.ag-env { opacity: .6; font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-av { width: 100%; height: 100%; border-radius: inherit; display: block; }
+.ag-thought { opacity: .75; }
+.ag-files { border-bottom: 1px solid var(--border); max-height: 40%; overflow: auto; padding: 4px 12px 8px; background: var(--surface-2); }
+.ag-files[hidden] { display: none; }
+.ag-fhead { display: flex; align-items: center; gap: 6px; padding: 4px 0; } .ag-fhead b { flex: 1; font-size: 13px; }
+.ag-file { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 12.5px; border-top: 1px solid var(--border); }
+.ag-file span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, monospace; }
+.ag-file small { opacity: .55; }
 .cl-tool pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--border); max-height: 260px; overflow: auto; font: 11.5px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 .cl-think { margin-bottom: 6px; font-size: 12.5px; opacity: .75; } .cl-think div { white-space: pre-wrap; padding: 6px 10px; border-left: 2px solid var(--border); }
 .cl-meta { align-self: center; font-size: 11.5px; opacity: .5; }
@@ -4924,6 +4934,78 @@ body { letter-spacing: var(--tw-letter, normal); }
 .is-pill .is-c, .is-pill.enter .is-hub > * { animation: none !important; }
 .is-pill.hub.enter .is-c { animation: ishIn .26s var(--goo-soft) both !important; }
 :root[data-motion="reduce"] .is-pill.hub.enter .is-c { animation: none !important; }
+/* ---- v32 (2026-12-09): Gemini — hold Alt ---- */
+#gemini { position: fixed; inset: 0; z-index: 99990; pointer-events: auto; }
+#gemini[hidden] { display: none; }
+#gemini .gm-edge { position: absolute; inset: 0; pointer-events: none; border-radius: 18px; padding: 3px;
+  background: conic-gradient(from var(--gm-a, 0deg), #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7, #4f8cff);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  filter: blur(6px); opacity: 0; animation: gmEdge 3.2s linear infinite; }
+#gemini.in .gm-edge { animation: gmEdge 3.2s linear infinite, gmEdgeIn .5s ease-out both; }
+#gemini.thinking .gm-edge, #gemini.listening .gm-edge { animation-duration: 1.4s, .5s; }
+@property --gm-a { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+@keyframes gmEdge { to { --gm-a: 360deg; } }
+@keyframes gmEdgeIn { from { opacity: 0; } 30% { opacity: 1; } to { opacity: .85; } }
+#gemini .gm-card { position: absolute; left: 50%; top: calc(var(--panel-h, 0px) + 12px); width: min(620px, calc(100vw - 32px)); max-height: min(70vh, 640px);
+  transform: translateX(-50%); display: flex; flex-direction: column; border-radius: 26px; overflow: hidden; color: #f2f4ff;
+  background: rgba(22, 24, 38, .72); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  border: 1px solid rgba(255,255,255,.14); box-shadow: 0 24px 70px rgba(0,0,0,.45), 0 0 0 1px rgba(155,114,242,.15), 0 0 40px rgba(79,140,255,.18); }
+#gemini.in .gm-card { animation: gmDrop .42s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes gmDrop { from { opacity: 0; transform: translateX(-50%) translateY(-28px) scale(.94); } to { opacity: 1; transform: translateX(-50%); } }
+#gemini .gm-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 6px 16px; }
+#gemini .gm-head b { font-size: 15px; letter-spacing: .2px; background: linear-gradient(90deg, #8fb4ff, #c3a6ff, #ff9ec4); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#gemini .gm-sub { font-size: 11px; opacity: .6; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,.08); }
+#gemini .gm-sub:empty { display: none; }
+#gemini button.gm-sub { background: rgba(255,255,255,.08); font-size: 11px; cursor: pointer; } #gemini button.gm-sub:hover { background: rgba(255,255,255,.16); opacity: .9; }
+#gemini .gm-models { margin: 0 10px 6px; max-height: 280px; overflow-y: auto; border-radius: 16px; background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.1); padding: 4px; scrollbar-width: thin; }
+#gemini .gm-models[hidden] { display: none; }
+#gemini .gm-mi { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 7px 10px; border-radius: 12px; }
+#gemini .gm-mi:hover, #gemini .gm-mi.on { background: rgba(155,114,242,.2); }
+#gemini .gm-mi span { flex: 1; min-width: 0; display: flex; flex-direction: column; } #gemini .gm-mi b { font-size: 13px; font-weight: 600; }
+#gemini .gm-mi small { font-size: 11px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gemini .gm-mi svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; flex: none; }
+#gemini .gm-mload { padding: 10px; font-size: 12.5px; opacity: .7; }
+#gemini .gm-mark { width: 22px; height: 22px; flex: none; }
+#gemini.thinking .gm-head .gm-mark { animation: gmSpin 1.2s linear infinite; }
+@keyframes gmSpin { to { transform: rotate(360deg); } }
+#gemini button { border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+#gemini .gm-ib { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; opacity: .75; }
+#gemini .gm-ib:hover { opacity: 1; background: rgba(255,255,255,.1); }
+#gemini .gm-ib svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+#gemini .gm-agb img { width: 18px; height: 18px; border-radius: 5px; }
+#gemini .gm-log { overflow-y: auto; padding: 4px 16px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; }
+#gemini:not(.has-log) .gm-log { display: none; }
+#gemini .gm-q { align-self: flex-end; max-width: 85%; padding: 8px 13px; border-radius: 18px 18px 4px 18px; background: linear-gradient(135deg, #4f6fff, #7b5cff); font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+#gemini .gm-a { max-width: 100%; font-size: 14.5px; line-height: 1.5; word-break: break-word; }
+#gemini .gm-a p { margin: 0 0 6px; } #gemini .gm-a ul { margin: 0 0 6px; padding-left: 20px; }
+#gemini .gm-a code { font-size: 12.5px; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.1); }
+#gemini .gm-a.err { color: #ffb4b4; }
+#gemini .gm-a.live:empty::before { content: ''; display: block; height: 12px; width: 60%; border-radius: 6px; background: linear-gradient(90deg, rgba(79,140,255,.25), rgba(240,98,146,.45), rgba(79,140,255,.25)); background-size: 200% 100%; animation: gmShim 1.1s linear infinite; }
+@keyframes gmShim { to { background-position: -200% 0; } }
+#gemini .gm-act { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 2px 0; padding: 6px 12px; border-radius: 99px; font-size: 13px; background: rgba(155,114,242,.22) !important; border: 1px solid rgba(155,114,242,.45) !important; }
+#gemini .gm-act:hover { background: rgba(155,114,242,.38) !important; }
+#gemini .gm-act svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+#gemini .gm-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 14px 4px; }
+#gemini .gm-chips:empty { display: none; }
+#gemini .gm-chip { padding: 6px 12px; border-radius: 99px; font-size: 12.5px; background: rgba(255,255,255,.08) !important; border: 1px solid rgba(255,255,255,.12) !important; }
+#gemini .gm-chip:hover { background: rgba(255,255,255,.16) !important; }
+#gemini .gm-in { display: flex; align-items: center; gap: 6px; margin: 8px 10px 6px; padding: 4px 5px 4px 4px; border-radius: 99px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); }
+#gemini .gm-in:focus-within { border-color: rgba(155,114,242,.7); box-shadow: 0 0 0 3px rgba(155,114,242,.18); }
+#gemini .gm-in input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: inherit; font: inherit; font-size: 15px; padding: 8px 4px; }
+#gemini .gm-in input::placeholder { color: rgba(255,255,255,.5); }
+#gemini .gm-mic, #gemini .gm-send { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+#gemini .gm-mic svg, #gemini .gm-send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+#gemini .gm-send { background: linear-gradient(135deg, #4f8cff, #9b72f2) !important; }
+#gemini .gm-mic:hover { background: rgba(255,255,255,.1) !important; }
+#gemini.listening .gm-mic { background: #f06292 !important; animation: gmPulse 1s ease-in-out infinite; }
+@keyframes gmPulse { 50% { box-shadow: 0 0 0 7px rgba(240,98,146,.25); } }
+#gemini .gm-foot { font-size: 11px; opacity: .5; text-align: center; padding: 0 12px 10px; }
+#gemini .gm-foot kbd { font: inherit; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,.12); }
+#pn-gemini .gm-mark { width: 17px; height: 17px; }
+.ish-acts .ish-gem .gm-mark { width: 16px; height: 16px; }
+:root[data-motion="reduce"] #gemini .gm-card, :root[data-motion="reduce"] #gemini .gm-edge { animation: none !important; }
+:root[data-motion="reduce"] #gemini .gm-edge { opacity: .7; }
+@media (max-width: 520px) { #gemini .gm-card { top: calc(var(--panel-h, 0px) + 6px); border-radius: 22px; max-height: 78vh; } #gemini .gm-foot { display: none; } }
 </style>
 </head>
 <body>
@@ -4992,6 +5074,7 @@ body { letter-spacing: var(--tw-letter, normal); }
   <div id="island" hidden><div class="is-pill" role="button" tabindex="0" aria-label="Dynamic Island"><div class="is-c"></div><div class="is-x"></div></div></div>
   <div class="pn-right">
     <button class="pn-btn" id="pn-weather" title="Weather" hidden></button>
+    <button class="pn-btn pn-icon" id="pn-gemini" title="Gemini (hold Alt)"></button>
     <button class="pn-btn pn-icon" id="pn-search" title="Search (Ctrl+Space)"></button>
     <button class="pn-btn pn-icon" id="pn-tile" title="Auto-tile windows (Ctrl+Alt+Y)"></button>
     <button class="pn-btn" id="pn-status" title="System menu"><span id="st-dnd"></span><span id="st-wifi"></span><span id="st-vol"></span><span id="st-bat"></span><span id="st-power"></span></button>
@@ -5772,7 +5855,7 @@ const DEFAULT_SETTINGS = {
   tiling: false, activeHint: true, scheme: 'dark', lastDark: 'dark',
   layout: 'pop', dockSize: 'm', clock24: false, clockSeconds: false, clockDate: true, deskClock: false, hotCorner: true,
   slideshow: 0, brightness: 100, nightLight: false, dnd: false, notifSound: false, lockPin: '', autoLock: 0, setupDone: false,
-  menuStyle: 'auto', menuTab: 'auto', menuChips: true, menuFreq: true, superKey: true, altSuper: true, menuAskClaude: true, menuRecent: true, menuIcons: 'm', font: 'fira', reduceMotion: false, custom: null,
+  menuStyle: 'auto', menuTab: 'auto', menuChips: true, menuFreq: true, superKey: true, altSuper: true, geminiAlt: true, geminiVoice: true, geminiHandoff: true, menuAskClaude: true, menuRecent: true, menuIcons: 'm', font: 'fira', reduceMotion: false, custom: null,
   screensaver: 0, screensaverStyle: 'stars', tabletMode: false, highContrast: false, bigCursor: false,
   settingsAll: false, browserEngine: 'auto', mobileHome: 'android', phoneHomeApps: null, phoneDock: null,
   lfStart: '~', lfView: 'grid', lfSort: 'name', lfHidden: false, lfThumbs: true, lfConfirm: true,
@@ -8023,6 +8106,7 @@ const StartMenu = {
       html += rows('Settings', SETTINGS_INDEX.filter(x => (x.label + ' ' + x.keys).toLowerCase().includes(q)).slice(0, 4).map(x => ({ icon: x.icon, title: x.label, sub: 'Open in Settings', run: () => WM.open('settings', { section: x.section }) })));
       const more2 = [];
       if (Settings.get('menuAskClaude') !== false && Apps.get('claude') && !raw.startsWith('>')) more2.push({ icon: 'claude', title: `Ask Claude “${raw.length > 60 ? raw.slice(0, 60) + '…' : raw}”`, sub: 'Claude Code on your phone · or start with “?” to jump here', run: () => WM.open('claude', { prompt: raw.replace(/^\?\s*/, ''), newChat: true }) });
+      if (!raw.startsWith('>')) more2.push({ icon: 'sparkle', title: `Ask Gemini “${raw.length > 60 ? raw.slice(0, 60) + '…' : raw}”`, sub: 'Google Gemini answers at the top of the screen · or hold Alt', run: () => Gemini.show({ ask: raw.replace(/^[?!]\s*/, '') }) });
       if (raw.startsWith('>') && raw.slice(1).trim()) more2.push({ icon: 'terminal', title: `Run “${raw.slice(1).trim()}”`, sub: 'In a new Terminal window', run: () => WM.open('terminal', { run: raw.slice(1).trim() }) });
       more2.push({ icon: 'search', title: `Search the web for “${raw}”`, sub: 'Web Browser · Wikipedia', run: () => WM.open('browser', { url: raw, newWindow: true }) });
       if (!raw.startsWith('>')) more2.push({ icon: 'terminal', title: 'Run as a Terminal command', sub: `Tip: start with “>” — e.g. > neofetch`, run: () => WM.open('terminal', { run: raw }) });
@@ -9228,10 +9312,90 @@ Apps.register({
 });
 /* Antigravity: Google's agent IDE (ARM64 Linux build in proot Ubuntu, launcher $PREFIX/bin/antigravity) shown on the apps display. */
 const ANTIGRAVITY_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJhIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNGY4Y2ZmIi8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiM3YjVjZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZjZmYWUiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNiIgZmlsbD0iIzExMTMxOCIvPjxwYXRoIGQ9Ik0zMiAxM2MtNSAwLTggOS0xMiAyMi0yIDctNiAxMy04IDE1IDQgMCA4LTMgMTEtOSAzLTYgNS05IDktOXM2IDMgOSA5YzMgNiA3IDkgMTEgOS0yLTItNi04LTgtMTUtNC0xMy03LTIyLTEyLTIyeiIgZmlsbD0idXJsKCNhKSIvPjwvc3ZnPg==';
+/* Antigravity IDE: the real editor window (proot Ubuntu, launcher $PREFIX/bin/antigravity) on the apps display. */
+const AG_IDE = { name: 'Antigravity IDE', mode: 'gui', distro: '', hold: false, cwd: '', bare: true, icon: ANTIGRAVITY_ICON, color: '#4f8cff' };
 Apps.register({
-  id: 'antigravity', name: 'Antigravity', icon: ANTIGRAVITY_ICON, color: 'linear-gradient(135deg,#4f8cff,#7b5cff)', width: 1180, height: 760, minWidth: 420, minHeight: 360,
-  keywords: 'antigravity google gemini agent ide code editor ai', aliases: ['antigravity', 'google antigravity'],
-  launch(win) { launchLinuxGui(win, { name: 'Antigravity', cmd: 'antigravity', mode: 'gui', distro: '', hold: false, bare: true, icon: ANTIGRAVITY_ICON, color: '#4f8cff' }); }
+  id: 'antigravityide', name: 'Antigravity IDE', icon: ANTIGRAVITY_ICON, color: 'linear-gradient(135deg,#4f8cff,#7b5cff)', width: 1180, height: 760, minWidth: 420, minHeight: 360,
+  keywords: 'antigravity ide google gemini agent code editor vscode', aliases: ['antigravity ide', 'antigravity editor'],
+  launch(win, args = {}) {
+    if (args.show && SanjServer.desktop && !SanjServer.native) return launchVnc(win, { path: 'apps', title: 'Antigravity IDE', bare: true });
+    launchLinuxGui(win, Object.assign({ cmd: 'antigravity' }, AG_IDE));
+  }
+});
+/* Antigravity: chat with Google's Antigravity agent (Gemini Interactions API, server/antigravity.js over WS /antigravity).
+   The agent works in a Google-hosted Linux sandbox; each chat keeps {prev: interaction id, env: environment id}. */
+const AgChats = {
+  all() { return Store.get('ag.chats', []); }, save(items) { Store.set('ag.chats', items.slice(0, 60)); },
+  put(chat) { chat.updated = Date.now(); this.save([chat, ...this.all().filter(c => c.id !== chat.id)]); },
+  fresh() { return { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: 'New chat', prev: '', env: '', msgs: [], updated: Date.now() }; }
+};
+const agQuote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const AG_MODELS = [['', 'Default model'], ['gemini-4-carbon', 'Gemini 4 Carbon'], ['gemini-4-neon', 'Gemini 4 Neon'], ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'], ['gemini-3.8-flash', 'Gemini 3.8 Flash'], ['gemini-3.6-flash', 'Gemini 3.6 Flash'], ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite']];
+Apps.register({
+  id: 'antigravity', name: 'Antigravity', icon: ANTIGRAVITY_ICON, color: 'linear-gradient(135deg,#4f8cff,#7b5cff)', width: 980, height: 700, minWidth: 360, minHeight: 360,
+  keywords: 'antigravity google gemini agent ai assistant code sandbox', aliases: ['antigravity', 'google antigravity', 'gemini agent'],
+  launch(win, args = {}) {
+    const q = s => $(s, win.body), av = `<img class="ag-av" src="${ANTIGRAVITY_ICON}" alt="">`;
+    win.body.innerHTML = `<div class="cl ag"><aside class="cl-side"><button class="tbtn cl-new">${svg('plus')}<span>New chat</span></button><input class="input cl-find" placeholder="Search chats"><div class="cl-list"></div><div class="cl-sidefoot">Antigravity agent · Google cloud sandbox</div></aside><section class="cl-main"><div class="toolbar cl-bar"><button class="icon-btn cl-toggle" title="Chats">${svg('menu')}</button><b class="cl-title">New chat</b><span class="tb-spacer"></span><span class="cl-status"></span><button class="icon-btn" data-gact="files" title="Files in the sandbox">${svg('folder')}</button><button class="icon-btn" data-gact="ide" title="Send the last request to Antigravity IDE">${svg('code')}</button><button class="icon-btn" data-gact="export" title="Save chat as Markdown">${svg('download')}</button></div><div class="cl-cwdbar">${svg('sparkle')}<select class="input ag-model" title="Model the agent uses">${AG_MODELS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select><span class="ag-env"></span></div><div class="ag-files" hidden><div class="ag-fhead"><b>Sandbox files</b><button class="icon-btn" data-gact="refresh" title="Refresh">${svg('reload')}</button><button class="icon-btn" data-gact="fclose" title="Close">${svg('close')}</button></div><div class="ag-flist"></div></div><div class="cl-log"></div><form class="cl-compose"><textarea class="cl-in" rows="1" placeholder="Ask Antigravity to build, research or fix something…" spellcheck="true"></textarea><button type="button" class="cl-send" title="Send">${svg('up')}</button></form></section></div>`;
+    const log = q('.cl-log'), input = q('.cl-in'), sendBtn = q('.cl-send'), model = q('.ag-model');
+    model.value = Store.get('ag.model', ''); model.onchange = () => Store.set('ag.model', model.value);
+    q('.cl-toggle').onclick = () => q('.cl').classList.toggle('side-hidden'); if (win.el && win.el.offsetWidth < 640) q('.cl').classList.add('side-hidden');
+    let chat = (!args.newChat && AgChats.all()[0]) || AgChats.fresh(), ws = null, busy = false, bot = null, think = null, calls = {};
+    const status = (t, cls = '') => { q('.cl-status').textContent = t; q('.cl-status').className = 'cl-status ' + cls; };
+    const envLabel = () => { q('.ag-env').textContent = chat.env ? `Sandbox ${chat.env.slice(0, 8)} (kept 7 days)` : 'A new sandbox starts with your first message'; };
+    const renderList = () => { const term = q('.cl-find').value.trim().toLowerCase(); q('.cl-list').innerHTML = AgChats.all().filter(c => !term || (c.title + ' ' + c.msgs.map(m => m.text || '').join(' ')).toLowerCase().includes(term)).map(c => `<div class="cl-item${c.id === chat.id ? ' on' : ''}" data-id="${esc(c.id)}"><span>${esc(c.title)}</span><small>${new Date(c.updated).toLocaleDateString()}</small><button class="icon-btn" data-del="${esc(c.id)}" title="Delete">${svg('trash')}</button></div>`).join('') || '<div class="cl-none">No chats yet</div>'; };
+    const renderMessage = m => {
+      if (m.role === 'user') { const e = h('<div class="cl-msg user"><div class="cl-bubble"></div></div>'); $('.cl-bubble', e).textContent = m.text; return e; }
+      if (m.role === 'activity' || m.role === 'thought') { const e = h(`<details class="cl-tool${m.err ? ' err' : ''}${m.role === 'thought' ? ' ag-thought' : ''}"><summary>${svg(m.role === 'thought' ? 'sparkle' : 'terminal')}<span></span><em>${m.role === 'thought' ? 'Thinking' : m.err ? 'Error' : 'Antigravity'}</em></summary><pre></pre></details>`); $('summary span', e).textContent = m.title; $('pre', e).textContent = m.text; return e; }
+      if (m.role === 'error') return h(`<div class="cl-err">${svg('info')}<span>${esc(m.text)}</span></div>`);
+      const e = h(`<div class="cl-msg bot"><div class="cl-av">${av}</div><div class="cl-body"><div class="cl-md">${renderMarkdown(m.text || '')}</div></div></div>`); if (typeof decorate === 'function') decorate($('.cl-md', e)); return e;
+    };
+    const paint = () => { log.innerHTML = ''; if (!chat.msgs.length) log.appendChild(h(`<div class="cl-welcome"><div class="cl-logo">${tile(ANTIGRAVITY_ICON, '#111318')}</div><h2>What should we build?</h2><p>Antigravity is Google’s coding agent. It works in its own Linux sandbox in Google’s cloud: it can write and run code, search the web, and make files you can save to this phone (folder button above). Each request uses your Gemini API quota.</p></div>`)); chat.msgs.forEach(m => log.appendChild(renderMessage(m))); q('.cl-title').textContent = chat.title; win.setTitle(chat.title === 'New chat' ? 'Antigravity' : `${chat.title} — Antigravity`); envLabel(); log.scrollTop = log.scrollHeight; renderList(); };
+    const add = m => { chat.msgs.push(m); log.appendChild(renderMessage(m)); log.scrollTop = log.scrollHeight; return m; };
+    const newChat = () => { if (busy) stop(); chat = AgChats.fresh(); q('.ag-files').hidden = true; paint(); input.focus(); };
+    const connect = () => new Promise((resolve, reject) => { if (ws && ws.readyState === 1) return resolve(ws); if (!SanjServer.server) return reject(new Error('Open SanjivramOS from its server to use Antigravity.')); if (!SanjServer.antigravity) return reject(new Error('The SanjivramOS server needs a restart (sanjivramos restart) or its shell is off.')); const u = new URL('antigravity', SanjServer.base); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; const sock = new WebSocket(u); sock.onopen = () => { ws = sock; resolve(sock); }; sock.onerror = () => reject(new Error('Could not reach the Antigravity bridge.')); sock.onclose = () => { if (ws === sock) ws = null; if (busy) finish('Connection closed'); }; sock.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch {} }; });
+    const finish = err => { if (!busy) return; busy = false; sendBtn.innerHTML = svg('up'); sendBtn.classList.remove('stop'); if (err) chat.msgs.push({ role: 'error', text: err }); chat.msgs = chat.msgs.filter(m => !(m.role === 'bot' && !m.text)); bot = think = null; AgChats.put(chat); status(''); paint(); };
+    let paintT = 0; const soon = () => { if (!paintT) paintT = requestAnimationFrame(() => { paintT = 0; paint(); }); };
+    const argText = a => { if (!a || typeof a !== 'object') return String(a || ''); const v = a.CommandLine || a.command || a.TargetFile || a.AbsolutePath || a.path || a.query || a.Url || a.url || Object.values(a).find(x => typeof x === 'string'); return String(v || JSON.stringify(a)).slice(0, 140); };
+    const onEvent = d => {
+      if (d.type === 'start') { status('Starting the sandbox…', 'busy'); return; }
+      if (d.type === 'meta') { if (d.interaction) chat.prev = d.interaction; if (d.env) chat.env = d.env; envLabel(); return; }
+      if (d.type === 'thought') { if (!think) think = add({ role: 'thought', title: '', text: '' }); think.text += d.text; think.title = (think.text.match(/\*\*([^*]+)\*\*/g) || []).pop()?.replace(/\*/g, '') || 'Thinking'; status(think.title, 'busy'); soon(); return; }
+      if (d.type === 'step') {
+        think = null;
+        if (d.kind === 'call' || d.kind === 'tool') { const m = add({ role: 'activity', title: `${d.name} ${argText(d.args)}`.trim(), text: typeof d.args === 'string' ? d.args : JSON.stringify(d.args, null, 2) }); if (d.id) calls[d.id] = m; status(m.title.slice(0, 90), 'busy'); }
+        else if (d.kind === 'result') { const m = calls[d.id]; if (m) { m.text = d.result || '(no output)'; m.err = d.error; } else add({ role: 'activity', title: d.name, text: d.result, err: d.error }); soon(); }
+        return;
+      }
+      if (d.type === 'delta') { think = null; if (!bot) bot = add({ role: 'bot', text: '' }); bot.text += d.text; status('Writing…', 'busy'); soon(); return; }
+      if (d.type === 'error') { chat.msgs.push({ role: 'error', text: d.message }); soon(); return; }
+      if (d.type === 'done') { finish(d.status === 'failed' ? null : d.status === 'incomplete' ? 'Stopped early: the token budget ran out. Send “continue” to go on.' : d.status === 'stopped' ? 'Stopped.' : null); if (!q('.ag-files').hidden) listFiles(); return; }
+      if (d.type === 'files') { const l = q('.ag-flist'); l.innerHTML = d.error ? `<div class="cl-none">${esc(d.error)}</div>` : (d.files || []).map(f => `<div class="ag-file"><span title="${esc(f.path)}">${esc(f.path)}</span><small>${f.size < 1024 ? f.size + ' B' : f.size < 1048576 ? (f.size / 1024).toFixed(1) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB'}</small><button class="tbtn" data-save="${esc(f.path)}">${svg('download')}<span>Save</span></button></div>`).join('') || '<div class="cl-none">No files yet</div>'; return; }
+      if (d.type === 'saved') { if (d.error) Toast.show('Couldn’t save it', d.error, 'info', 3000); else Toast.show('Saved to this phone', d.local, 'check', 4000, { actions: [{ label: 'Show in Files', fn: () => WM.open('linuxfiles', { path: d.local.replace(/\/[^/]*$/, '') }) }] }); return; }
+    };
+    function stop() { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'stop' })); } catch {} }
+    const listFiles = async () => { if (!chat.env) { q('.ag-flist').innerHTML = '<div class="cl-none">No sandbox yet. Send a message first.</div>'; return; } q('.ag-flist').innerHTML = '<div class="cl-none">Loading…</div>'; try { (await connect()).send(JSON.stringify({ type: 'files', env: chat.env })); } catch (e) { q('.ag-flist').innerHTML = `<div class="cl-none">${esc(e.message)}</div>`; } };
+    const send = async text => { text = String(text || '').trim(); if (!text || busy) return; if (!chat.msgs.length) chat.title = text.slice(0, 52) + (text.length > 52 ? '…' : ''); add({ role: 'user', text }); busy = true; bot = think = null; calls = {}; sendBtn.innerHTML = svg('close'); sendBtn.classList.add('stop'); status('Connecting…', 'busy'); try { const sock = await connect(); sock.send(JSON.stringify({ type: 'prompt', prompt: text, model: model.value, prev: chat.prev, env: chat.env })); } catch (e) { finish(e.message); } };
+    const toIde = async () => {
+      const last = [...chat.msgs].reverse().find(m => m.role === 'user')?.text || input.value.trim();
+      if (!last) return Toast.show('Antigravity IDE', 'Type a request first, then send it to the IDE.', 'info', 2600);
+      if (!SanjServer.desktop) return Toast.show('Antigravity IDE', 'The IDE needs the phone shell (sanjivramos shell on).', 'info', 3000);
+      Toast.show('Antigravity IDE', 'Sending your request to the IDE’s agent… (the first start takes about a minute)', 'code', 3500);
+      try { await LinuxApps.server('run', Object.assign({ cmd: 'antigravity chat -m agent ' + agQuote(last) }, AG_IDE)); WM.open('antigravityide', { show: true }); }
+      catch (e) { Toast.show('Couldn’t reach the IDE', e.message, 'info', 3200); }
+    };
+    input.oninput = () => { input.style.height = 'auto'; input.style.height = Math.min(180, input.scrollHeight) + 'px'; }; input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const text = input.value; input.value = ''; input.style.height = ''; send(text); } };
+    sendBtn.onclick = () => { if (busy) stop(); else if (input.value.trim()) { const text = input.value; input.value = ''; input.style.height = ''; send(text); } };
+    q('.cl-new').onclick = newChat; q('.cl-find').oninput = renderList;
+    q('.cl-list').onclick = e => { const del = e.target.closest('[data-del]'); if (del) { AgChats.save(AgChats.all().filter(c => c.id !== del.dataset.del)); if (chat.id === del.dataset.del) newChat(); else renderList(); return; } const item = e.target.closest('[data-id]'); if (item && !busy) { chat = AgChats.all().find(c => c.id === item.dataset.id) || AgChats.fresh(); q('.ag-files').hidden = true; paint(); } };
+    q('.ag-flist').onclick = async e => { const b = e.target.closest('[data-save]'); if (!b) return; try { (await connect()).send(JSON.stringify({ type: 'save', env: chat.env, path: b.dataset.save })); } catch (err) { Toast.show('Couldn’t save it', err.message, 'info', 3000); } };
+    win.body.addEventListener('click', e => { const act = e.target.closest('[data-gact]')?.dataset.gact; if (!act) return;
+      if (act === 'files') { const p = q('.ag-files'); p.hidden = !p.hidden; if (!p.hidden) listFiles(); }
+      if (act === 'refresh') listFiles(); if (act === 'fclose') q('.ag-files').hidden = true; if (act === 'ide') toIde();
+      if (act === 'export') downloadBlob(new Blob([`# ${chat.title}\n\n` + chat.msgs.filter(m => m.role !== 'thought').map(m => `${m.role === 'user' ? '**You**' : m.role === 'bot' ? '**Antigravity**' : '> ' + (m.title || 'Error')}: ${m.role === 'activity' ? '' : m.text || ''}`).join('\n\n')], { type: 'text/markdown' }), 'antigravity-chat.md'); });
+    win.receive = a => { if (a?.newChat) newChat(); if (a?.prompt) send(a.prompt); }; win.onClose = () => { try { ws?.close(); } catch {} }; win.onFocus = () => input.focus(); paint();
+    if (!SanjServer.antigravity) status(SanjServer.server === false ? 'Not connected to the SanjivramOS server' : 'Restart the SanjivramOS server to turn this on', 'bad'); if (args.prompt) send(args.prompt);
+  }
 });
 
 /** Desktop control for the Claude app: runs the tool calls that Claude Code makes through the
@@ -11840,6 +12004,7 @@ const SETTINGS_COLORS = { home: '#ff9500', browser: '#0a84ff', files: '#f5b83d',
   appicons: '#ffcc00', desktopapp: '#64d2ff', offline: '#34c759', boot: '#ff453a', privacy: '#0a84ff', account: '#30d158', reset: '#ff9f0a', about: '#8e8e93' };
 const SETTINGS_GROUP_BREAKS = ['windows', 'panel', 'tuning', 'boot', 'account'];
 const SETTINGS_INDEX = [
+  { label: 'Hold Alt for Gemini', keys: 'gemini google ai assistant siri alt hold voice talk microphone antigravity', section: 'startmenu', icon: 'sparkle' },
   { label: 'Install SanjivramOS for offline use', keys: 'offline install cache pwa home screen add app download save no internet', section: 'offline', icon: 'download' },
   { label: 'Window rules (open maximized, centred, on top, workspace)', keys: 'window rules per app open maximized maximised centred center remember position size always on top workspace', section: 'extras', icon: 'restore' },
   { label: 'Accent colour follows the wallpaper', keys: 'accent colour color wallpaper automatic match', section: 'extras', icon: 'palette' },
@@ -12391,6 +12556,9 @@ Apps.register({
           row('Frequently used', 'Show your most-used apps first.', sw('menuFreq')),
           row('Super key opens the menu', 'Tap the Windows / Super / ⌘ key to open or close the Start menu. Super+E, T, C, L, D and S open Files, Terminal, Claude, Lock, Desktop and Search when your browser passes them through.', sw('superKey')),
           row('Alt works as Super', 'Tap Alt on its own to open the Start menu, and Alt+E, T, C, L, D, S… do what Super+E, T, C, L, D, S… do. Handy when your browser or phone keyboard swallows the Super key. Alt+Tab, Alt+F4 and Alt+arrows still work as before.', sw('altSuper')),
+          row('Hold Alt for Gemini', 'Hold Alt for half a second and Gemini drops down from the top of the screen, like Siri. With a microphone it listens while you hold Alt and answers out loud. A quick tap still opens the Start menu.', sw('geminiAlt')),
+          row('Gemini listens while Alt is held', 'Talk while holding Alt; let go to send. Turn off to always type.', sw('geminiVoice')),
+          row('Gemini hands big jobs to Antigravity', 'When you ask Gemini to build an app or make files, it opens the Antigravity agent with the job.', sw('geminiHandoff')),
           row('Ask Claude from search', 'Show an “Ask Claude” answer at the top of Start menu searches.', sw('menuAskClaude')),
           row('Recent files', 'Show recently edited notes.', sw('menuRecent')))}`,
       wallpaper: () => `<h2>Wallpaper</h2>
@@ -16284,6 +16452,7 @@ const Spotlight = {
       const df = raw.match(/^(?:define|meaning of)\s+([a-z' -]+)$/i);
       if (df) items.unshift({ group: 'Answer', icon: 'dict', title: `Define “${df[1].trim()}”`, sub: 'Dictionary', run: () => WM.open('dictionary', { word: df[1].trim() }) });
       if (/^ws\s*\d$|^workspace\s*\d$/i.test(raw)) { const n = +raw.match(/\d/)[0]; items.unshift({ group: 'Answer', icon: 'workspaces', title: `Go to workspace ${n}`, sub: 'Workspaces', run: () => WM.switchWs(n) }); }
+      { const ask = raw.replace(/^[?!]\s*/, ''), it = { group: 'Gemini', icon: 'sparkle', title: `Ask Gemini “${ask.length > 70 ? ask.slice(0, 70) + '…' : ask}”`, sub: raw.startsWith('!') ? 'Press Enter' : 'Quick answers from Google Gemini · tip: start with ! or hold Alt', run: () => Gemini.show({ ask }) }; if (raw.startsWith('!')) items.unshift(it); else items.push(it); }
       if (Apps.get('claude')) { const ask = raw.replace(/^\?\s*/, ''), it = { group: 'Claude', icon: 'claude', title: `Ask Claude “${ask.length > 70 ? ask.slice(0, 70) + '…' : ask}”`, sub: raw.startsWith('?') ? 'Press Enter' : 'Answers here and works out what you want to do · tip: start with ?', keep: true, run: () => this.askClaude(ask) }; if (raw.startsWith('?')) items.unshift(it); else items.push(it); }
       if (Apps.get('browser') && /^(https?:\/\/|www\.)\S+$|^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i.test(raw)) items.push({ group: 'More', icon: 'globe', title: `Open ${raw} in VIP Browser`, sub: 'Real Chromium on your phone', run: () => WM.open('vip', { url: raw }) });
       items.push({ group: 'More', icon: 'search', title: `Search the web for “${raw}”`, sub: 'Web Browser', run: () => WM.open('browser', { url: raw, newWindow: true }) });
@@ -18512,6 +18681,7 @@ const Island = {
       saver: () => Settings.set('powerSaver', !Settings.get('powerSaver')),
       liquid: () => Settings.set('liquidUI', Settings.get('liquidUI') === false),
       search: () => { this.collapse(); Spotlight.toggle(); },
+      gemini: () => { this.collapse(); Gemini.show(); },
       files: () => { this.collapse(); WM.open('explorer'); },
       settings: () => { this.collapse(); WM.open('settings'); },
       lock: () => { this.collapse(); Session.lock(); },
@@ -18607,7 +18777,7 @@ const Island = {
       ${wins.length ? `<div class="ish-sec"><span>Open now</span></div><div class="ish-wins">${wins.map(w => `<button data-is="win" data-win="${esc(String(w.id))}" class="${w === WM.active ? 'on' : ''}${w.minimized ? ' min' : ''}" title="${esc(w.app.name)}">${tile(w.app.icon, w.app.color)}</button>`).join('')}</div>` : ''}
       ${notes.length ? `<div class="ish-card ish-notes"><div class="ish-nh"><b>Notifications</b><button data-is="clear" class="ish-pillbtn">Clear</button></div>${notes.map(n => `<div class="ish-n"><span class="is-ico">${svg(n.icon || 'bell')}</span><span class="is-t"><b>${esc(n.title)}</b>${n.msg ? `<small>${esc(n.msg)}</small>` : ''}</span><em>${this.ago(n.time)}</em></div>`).join('')}</div>` : ''}
       <textarea class="ish-note" placeholder="Quick note… (saved automatically)" rows="2" spellcheck="false">${esc(Store.get('island.note', ''))}</textarea>
-      <div class="ish-acts">${(WM.closed || []).length ? `<button data-is="reopen" title="Reopen ${esc(WM.closed[WM.closed.length - 1].name)} (Alt+Shift+T)">${svg('undo')}<span>Reopen</span></button>` : ''}<button data-is="search">${svg('search')}<span>Search</span></button><button data-is="files">${svg('folder')}<span>Files</span></button><button data-is="settings">${svg('settings')}<span>Settings</span></button><button data-is="lock">${svg('lock')}<span>Lock</span></button></div>
+      <div class="ish-acts">${(WM.closed || []).length ? `<button data-is="reopen" title="Reopen ${esc(WM.closed[WM.closed.length - 1].name)} (Alt+Shift+T)">${svg('undo')}<span>Reopen</span></button>` : ''}<button data-is="gemini" class="ish-gem">${Gemini.MARK || svg('sparkle')}<span>Gemini</span></button><button data-is="search">${svg('search')}<span>Search</span></button><button data-is="files">${svg('folder')}<span>Files</span></button><button data-is="settings">${svg('settings')}<span>Settings</span></button><button data-is="lock">${svg('lock')}<span>Lock</span></button></div>
     </div>`;
   },
   render() {
@@ -18639,6 +18809,237 @@ const Island = {
 };
 /** Liquid UI (setting liquidUI, off with Power saver / reduce motion): glass rims + refraction on the dock, a light
  *  that follows the cursor across the dock and panel, and windows that wobble like jelly while you drag them. */
+/* ---------- Gemini: hold Alt for a Siri-style assistant at the top of the screen ----------
+   Hold Alt (or click ✦ in the panel / the Island) → a glow runs round the screen edge and a Gemini card drops down.
+   It streams from /gemini/api/ask (server/gemini.js, the Antigravity key) and can act: [[open:]] [[web:]] [[url:]]
+   [[timer:]] [[antigravity:]] [[setting:]] tags at the end of a reply run here and are hidden. With speech recognition
+   the mic listens while Alt is held; letting go sends what you said, and spoken questions get spoken answers. */
+const Gemini = {
+  open: false, busy: false, holdT: 0, held: false, rec: null, voiced: false, ac: null,
+  SR: window.SpeechRecognition || window.webkitSpeechRecognition,
+  init() {
+    const mark = `<svg viewBox="0 0 24 24" class="gm-mark"><defs><linearGradient id="gmg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset=".55" stop-color="#9b72f2"/><stop offset="1" stop-color="#f06292"/></linearGradient></defs><path fill="url(#gmg)" d="M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10z"/></svg>`;
+    this.MARK = mark;
+    this.el = h(`<div id="gemini" hidden><div class="gm-edge"></div><div class="gm-card" role="dialog" aria-label="Gemini">
+      <div class="gm-head">${mark}<b>Gemini</b><button class="gm-sub" data-g="model" title="Choose the model"></button><span class="tb-spacer"></span>
+        <button class="gm-ib" data-g="new" title="New chat">${svg('plus')}</button>
+        <button class="gm-ib gm-agb" data-g="ag" title="Continue in Antigravity"><img src="${ANTIGRAVITY_ICON}" alt=""></button>
+        <button class="gm-ib" data-g="close" title="Close (Esc)">${svg('close')}</button></div>
+      <div class="gm-models" hidden></div>
+      <div class="gm-log" aria-live="polite"></div>
+      <div class="gm-chips"></div>
+      <form class="gm-in"><button type="button" class="gm-mic" data-g="mic" title="Talk (or hold Alt)">${svg('mic')}</button><input placeholder="Ask Gemini" autocomplete="off" spellcheck="false" enterkeyhint="send"><button class="gm-send" title="Send">${svg('send')}</button></form>
+      <div class="gm-foot">Hold <kbd>Alt</kbd> to ask · <kbd>Esc</kbd> to close · answers by Google Gemini</div></div></div>`);
+    document.body.appendChild(this.el);
+    this.card = $('.gm-card', this.el); this.log = $('.gm-log', this.el); this.input = $('.gm-in input', this.el); this.chips = $('.gm-chips', this.el);
+    this.msgs = Store.get('gemini.chat', []).slice(-30);
+    $('.gm-in', this.el).addEventListener('submit', e => { e.preventDefault(); this.send(this.input.value); });
+    this.input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.hide(); } });
+    this.el.addEventListener('click', e => {
+      const b = e.target.closest('[data-g]'); if (!b) return;
+      const a = b.dataset.g;
+      if (a === 'close') this.hide();
+      else if (a === 'new') { this.stop(); this.msgs = []; this.save(); this.render(); this.input.focus(); }
+      else if (a === 'ag') this.toAntigravity();
+      else if (a === 'mic') this.rec ? this.listenEnd(true) : this.listen();
+      else if (a === 'chip') this.send(b.dataset.q);
+      else if (a === 'act') this.runAct(JSON.parse(b.dataset.act));
+      else if (a === 'model') this.modelMenu();
+      else if (a === 'pick') { Store.set('gemini.model', b.dataset.m); Store.set('gemini.modelName', b.dataset.n || ''); this._used = ''; $('.gm-models', this.el).hidden = true; this.label(); this.input.focus(); }
+    });
+    this.el.addEventListener('pointerdown', e => { if (!this.card.contains(e.target)) this.hide(); });
+    // hold Alt (on its own, ~0.45 s) — a quick tap still opens the Start menu, Alt+key shortcuts still work
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Alt') { clearTimeout(this.holdT); this.holdT = 0; return; }
+      if (e.repeat || e.ctrlKey || e.metaKey || e.shiftKey || Settings.get('geminiAlt') === false || Session.state !== 'desktop' || Dialog.current || AltTab.open) return;
+      clearTimeout(this.holdT);
+      this.holdT = setTimeout(() => { this.holdT = 0; Keyboard._superTap = false; this.held = true; this.show({ hold: true }); }, 450);
+    }, true);
+    document.addEventListener('keyup', e => {
+      if (e.key !== 'Alt') return;
+      clearTimeout(this.holdT); this.holdT = 0;
+      if (this.held) { this.held = false; e.preventDefault(); e.stopImmediatePropagation(); if (this.rec) this.listenEnd(); }
+    }, true);
+    window.addEventListener('blur', () => { clearTimeout(this.holdT); this.holdT = 0; });
+    document.addEventListener('pointerdown', () => { clearTimeout(this.holdT); this.holdT = 0; }, true);
+    const pb = $('#pn-gemini');
+    if (pb) { pb.innerHTML = mark; pb.addEventListener('click', e => { e.stopPropagation(); this.toggle(); }); }
+    this.render();
+  },
+  save() { Store.set('gemini.chat', this.msgs.slice(-30)); Store.set('gemini.at', Date.now()); },
+  show({ hold = false, ask = '' } = {}) {
+    if (Session.state !== 'desktop') return;
+    if (Spotlight.open) Spotlight.hide();
+    if (StartMenu.open) StartMenu.hide();
+    if (!this.open) {
+      if (this.msgs.length && !this.busy && Date.now() - Store.get('gemini.at', 0) > 20 * 60e3) this.msgs = [];   // a fresh chat after 20 quiet minutes, like Siri
+      this.open = true; this.el.hidden = false;
+      this.el.classList.remove('in'); void this.el.offsetWidth; this.el.classList.add('in');
+      this.status();
+    }
+    this.render();
+    this.input.value = ''; this.input.focus();
+    if (ask) this.send(ask);
+    else if (hold && this.SR && Settings.get('geminiVoice') !== false) this.listen();
+  },
+  hide() { if (!this.open) return; this.open = false; this.listenEnd(true); this.el.classList.remove('in'); this.el.hidden = true; try { speechSynthesis.cancel(); } catch {} },
+  toggle() { this.open ? this.hide() : this.show(); },
+  async status() {
+    const sub = $('.gm-sub', this.el);
+    if (this._ready === undefined) { try { const r = await fetch('/gemini/api/status', { cache: 'no-store' }); this._ready = r.ok ? !!(await r.json()).ready : null; } catch { this._ready = null; } }
+    if (this._ready) this.label(); else sub.textContent = this._ready === false ? 'not connected' : 'offline';
+  },
+  /* ---- model picker (Store gemini.model: '' = automatic, fastest first) ---- */
+  nice(id) { const m = /gemini-(?:(\d[\d.]*)-)?(flash-lite|flash|pro)(?:-(latest|preview))?/i.exec(id || ''); return m ? [m[1], m[2].replace(/(^|-)(\w)/g, (_, d, c) => d + c.toUpperCase()), m[3] === 'preview' ? 'preview' : ''].filter(Boolean).join(' ') : String(id || '').replace(/^gemini-/, ''); },
+  label() {
+    const pick = Store.get('gemini.model', ''), sub = $('.gm-sub', this.el);
+    sub.textContent = (pick ? (Store.get('gemini.modelName', '') || this.nice(pick)).replace(/^Gemini /, '') : 'Auto' + (this._used ? ' · ' + this.nice(this._used) : '')) + ' ▾';
+    sub.title = pick ? `Model: ${pick}${this._used && !this._used.startsWith(pick.replace(/-latest$/, '')) ? ` (busy, last answer came from ${this._used})` : ''} — click to change` : 'Automatic: the quickest model that’s free right now — click to choose';
+  },
+  async modelMenu() {
+    const box = $('.gm-models', this.el);
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false; box.innerHTML = '<div class="gm-mload">Loading models…</div>';
+    if (!this._models) { try { const r = await fetch('/gemini/api/models'); const j = await r.json(); if (!r.ok) throw new Error(j.error); this._models = j.models; } catch (e) { box.innerHTML = `<div class="gm-mload">${esc(e.message || 'Couldn’t list models')}</div>`; return; } }
+    const cur = Store.get('gemini.model', ''), row = (id, name, desc) => `<button class="gm-mi${id === cur ? ' on' : ''}" data-g="pick" data-m="${esc(id)}" data-n="${esc(id ? name : '')}"><span><b>${esc(name)}</b><small>${esc(desc)}</small></span>${id === cur ? svg('check') : ''}</button>`;
+    box.innerHTML = row('', 'Automatic', 'Quickest model that’s free right now (Flash-Lite first, then Flash)') + this._models.map(m => row(m.id, m.name, m.id + (m.desc ? ' · ' + m.desc : ''))).join('');
+  },
+  /* ---- chat ---- */
+  CHIPS: [['What can you do?', 'What can you do on SanjivramOS?'], ['Open Terminal', 'Open Terminal'], ['Set a 5 min timer', 'Set a 5 minute timer'], ['Play Deep Cut', 'Open Deep Cut'], ['Dark mode', 'Switch to dark mode'], ['Build me an app', 'Build me a small to-do list web app']],
+  render() {
+    if (!this.el) return;
+    this.el.classList.toggle('has-log', this.msgs.length > 0);
+    this.log.innerHTML = this.msgs.map((m, i) => m.role === 'user' ? `<div class="gm-q">${esc(m.text)}</div>`
+      : `<div class="gm-a${m.err ? ' err' : ''}${m.live ? ' live' : ''}" data-i="${i}">${this.fmt(m.shown ?? m.text)}${(m.acts || []).map(a => `<button class="gm-act" data-g="act" data-act="${esc(JSON.stringify(a))}">${svg(this.actIcon(a))}<span>${esc(this.actLabel(a))}</span></button>`).join('')}${m.err && m.fix ? `<button class="gm-act" data-g="act" data-act='{"k":"messages"}'>${svg('chat')}<span>Open the Antigravity chat</span></button>` : ''}</div>`).join('');
+    this.chips.innerHTML = this.msgs.length ? '' : this.CHIPS.map(([l, q]) => `<button class="gm-chip" data-g="chip" data-q="${esc(q)}">${esc(l)}</button>`).join('');
+    this.log.scrollTop = this.log.scrollHeight;
+  },
+  fmt(t) {
+    const lines = esc(String(t || '').trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').split('\n');
+    let out = '', list = false;
+    for (const l of lines) {
+      const li = /^\s*(?:[-*•]|\d+\.)\s+(.*)/.exec(l);
+      if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${li[1]}</li>`; continue; }
+      if (list) { out += '</ul>'; list = false; }
+      out += l.trim() ? `<p>${l}</p>` : '';
+    }
+    return out + (list ? '</ul>' : '');
+  },
+  ctx() {
+    const wins = WM.list().slice(0, 8).map(w => w.title || (w.app && w.app.name) || w.appId);
+    const d = new Date();
+    return [`Time: ${d.toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
+      `User: ${Settings.get('userName') || 'the owner'}`, `Theme: ${schemeOf(Settings.get('scheme')).base}`,
+      `Open windows (front first): ${wins.join(', ') || 'none'}`, WM.active ? `Focused: ${WM.active.title || WM.active.appId}` : ''].filter(Boolean).join('\n');
+  },
+  async send(text) {
+    text = String(text || '').trim(); if (!text || this.busy) return;
+    this.input.value = '';
+    this.msgs.push({ role: 'user', text });
+    const a = { role: 'model', text: '', live: true }; this.msgs.push(a); this.render();
+    const node = () => $(`.gm-a[data-i="${this.msgs.indexOf(a)}"]`, this.log);
+    this.busy = true; this.el.classList.add('thinking');
+    const ac = this.ac = new AbortController();
+    try {
+      const r = await fetch('/gemini/api/ask', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ messages: this.msgs.filter(m => m !== a && !m.err).slice(-16).map(m => ({ role: m.role, text: m.text })), ctx: this.ctx(), model: Store.get('gemini.model', '') }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || (r.status === 404 ? 'Restart the SanjivramOS server (sanjivramos restart) to turn Gemini on.' : `Gemini failed (${r.status})`)), { fix: r.status === 503 }); }
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', paint = 0;
+      for (;;) {
+        const { value, done } = await rd.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (!line.startsWith('data:')) continue;
+          const j = JSON.parse(line.slice(5));
+          if (j.t) a.text += j.t;
+          if (j.error) throw new Error(j.error);
+          if (j.done) a.model = j.model;
+        }
+        a.shown = a.text.replace(/\[\[[\s\S]*$/, '');   // hide action tags (even half-arrived ones) while streaming
+        if (!paint) paint = requestAnimationFrame(() => { paint = 0; const n = node(); if (n && a.live) { n.innerHTML = this.fmt(a.shown ?? a.text); this.log.scrollTop = this.log.scrollHeight; } });
+      }
+      cancelAnimationFrame(paint); paint = 0;
+      const acts = []; a.text = a.text.replace(/\[\[\s*(\w+)\s*:\s*([^\]]*?)\s*\]\]/g, (_, k, v) => { acts.push({ k: k.toLowerCase(), v }); return ''; }).trim();
+      delete a.shown; delete a.live;
+      a.acts = acts.filter(x => this.actLabel(x));
+      if (!a.text) a.text = a.acts.length ? 'On it.' : '…';
+      this.$sub(a.model);
+      this.render();
+      for (const x of a.acts) this.runAct(x, true);
+      if (this.voiced) this.speak(a.text);
+    } catch (e) {
+      if (e.name === 'AbortError' || ac.signal.aborted) { a.text = a.text || 'Stopped.'; }
+      else { a.text = e.message || 'Gemini isn’t answering right now.'; a.err = true; a.fix = !!e.fix; }
+      delete a.shown; delete a.live; this.render();
+    } finally { this.busy = false; this.voiced = false; this.ac = null; this.el.classList.remove('thinking'); this.save(); }
+  },
+  $sub(model) { if (model) { this._used = model; this.label(); } },
+  stop() { if (this.ac) this.ac.abort(); },
+  /* ---- actions ---- */
+  findApp(name) {
+    const q = String(name).toLowerCase().trim(); if (!q) return null;
+    const all = Apps.list(), keys = a => [a.name, ...(a.aliases || [])].map(s => String(s).toLowerCase());
+    return all.find(a => keys(a).includes(q)) || all.find(a => a.id === q) || all.find(a => keys(a).some(k => k.startsWith(q))) || all.find(a => keys(a).some(k => k.includes(q))) || null;
+  },
+  actIcon(a) { return { open: 'grid', web: 'search', url: 'globe', timer: 'clock', antigravity: 'sparkle', setting: 'settings', messages: 'chat' }[a.k] || 'sparkle'; },
+  actLabel(a) {
+    const v = a.v;
+    if (a.k === 'open') { const app = this.findApp(v); return app ? `Open ${app.name}` : ''; }
+    if (a.k === 'web') return `Search the web for “${v}”`;
+    if (a.k === 'url') return /^https?:\/\//.test(v) ? `Open ${v.replace(/^https?:\/\//, '').slice(0, 40)}` : '';
+    if (a.k === 'timer') return +v > 0 ? `Timer · ${+v} min` : '';
+    if (a.k === 'antigravity') return 'Continue in Antigravity';
+    if (a.k === 'setting') return { dark: 'Dark mode', light: 'Light mode', 'dnd on': 'Do Not Disturb on', 'dnd off': 'Do Not Disturb off', lock: 'Lock screen', wallpaper: 'Next wallpaper' }[v.toLowerCase()] || '';
+    if (a.k === 'messages') return 'Open the Antigravity chat';
+    return '';
+  },
+  runAct(a, auto = false) {
+    const v = a.v;
+    if (a.k === 'open') { const app = this.findApp(v); if (app) { this.hide(); WM.open(app.id); } }
+    else if (a.k === 'web') { this.hide(); WM.open('browser', { url: 'https://www.google.com/search?q=' + encodeURIComponent(v), newWindow: true }); }
+    else if (a.k === 'url' && /^https?:\/\//.test(v)) { this.hide(); WM.open('browser', { url: v, newWindow: true }); }
+    else if (a.k === 'timer' && +v > 0) { Island.startTimer(+v); if (!auto) Toast.show('Timer started', `${+v} min`, 'clock'); }
+    else if (a.k === 'antigravity') { if (!auto || Settings.get('geminiHandoff') !== false) { this.hide(); WM.open('antigravity', { newChat: true, prompt: v }); } }
+    else if (a.k === 'setting') {
+      const s = v.toLowerCase(), base = schemeOf(Settings.get('scheme')).base;
+      if ((s === 'dark' && base !== 'dark') || (s === 'light' && base === 'dark')) Theme.toggle();
+      else if (s === 'dnd on' || s === 'dnd off') Settings.set('dnd', s === 'dnd on');
+      else if (s === 'lock') { this.hide(); Session.lock(); }
+      else if (s === 'wallpaper') Theme.nextWallpaper();
+    } else if (a.k === 'messages') { this.hide(); WM.open('messages'); }
+  },
+  toAntigravity() {
+    const q = [...this.msgs].reverse().find(m => m.role === 'user');
+    const last = this.msgs.filter(m => !m.err).slice(-6).map(m => (m.role === 'user' ? 'Me: ' : 'Gemini: ') + m.text).join('\n');
+    this.hide();
+    WM.open('antigravity', { newChat: true, prompt: q ? (this.msgs.length > 2 ? `Carrying on from my chat with Gemini:\n${last}\n\nPlease keep going with: ${q.text}` : q.text) : '' });
+  },
+  /* ---- voice ---- */
+  listen() {
+    if (!this.SR || this.rec) return;
+    let rec; try { rec = new this.SR(); } catch { return; }
+    rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
+    let final = '';
+    rec.onresult = e => { let interim = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) final += t; else interim += t; } this.input.value = (final + interim).trim(); };
+    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.input.placeholder = 'Mic is blocked — type to Gemini'; };
+    rec.onend = () => { const send = this._sendOnEnd; this.rec = null; this.el.classList.remove('listening'); if (send && this.input.value.trim()) { this.voiced = true; this.send(this.input.value); } };
+    this._sendOnEnd = false;
+    try { rec.start(); this.rec = rec; this.el.classList.add('listening'); this.input.placeholder = 'Listening…'; } catch { this.rec = null; }
+  },
+  listenEnd(cancel = false) {
+    this.input.placeholder = 'Ask Gemini';
+    if (!this.rec) return;
+    this._sendOnEnd = !cancel;
+    try { this.rec.stop(); } catch { this.rec = null; }
+  },
+  speak(text) {
+    if (!('speechSynthesis' in window) || Settings.get('muted')) return;
+    try { const u = new SpeechSynthesisUtterance(String(text).replace(/\*\*/g, '').slice(0, 600)); u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {}
+  },
+};
+
 const Liquid = {
   init() {
     const svgNS = 'http://www.w3.org/2000/svg';
@@ -19658,7 +20059,7 @@ const SanjServer = {
     try {
       const r = await fetch(new URL('sanjivram-server.json', this.base), { cache: 'no-store' });
       const j = r.ok ? await r.json() : {};
-      this.server = j.app === 'SanjivramOS'; this.native = !!j.native; this.localTerminal = !!j.localTerminal; this.linuxUser = j.linuxUser || null; this.httpsPort = +j.httpsPort || 0; this.shell = !!j.shell; this.claude = !!j.claude; this.codex = !!j.codex; this.vip = !!j.vip; this.slander = !!j.slander; this.files = !!j.files; this.desktop = !!j.desktop; this.games = j.games || [];
+      this.server = j.app === 'SanjivramOS'; this.native = !!j.native; this.localTerminal = !!j.localTerminal; this.linuxUser = j.linuxUser || null; this.httpsPort = +j.httpsPort || 0; this.shell = !!j.shell; this.claude = !!j.claude; this.codex = !!j.codex; this.antigravity = !!j.antigravity; this.vip = !!j.vip; this.slander = !!j.slander; this.files = !!j.files; this.desktop = !!j.desktop; this.games = j.games || [];
     } catch { this.server = false; }
     Bus.emit('server'); return this.server;
   }
@@ -19749,7 +20150,8 @@ addEventListener('appinstalled', () => { Offline.prompt = null; });
 /** Store metadata for the built-in apps. System apps can't be removed. */
 const BUILTIN_META = {
   chatgpt: { cat: 'Productivity', desc: 'ChatGPT in its own window, running in Chromium. Sign in once and you stay signed in.' },
-  antigravity: { cat: 'Productivity', desc: 'Google Antigravity, the agent-first code editor, running on this phone (Ubuntu in proot). Sign in with Google inside it.', featured: true },
+  antigravity: { cat: 'Productivity', desc: 'Chat with Google’s Antigravity agent: it writes and runs code, researches and makes files in its own cloud sandbox, and you can save the files to this phone.', featured: true },
+  antigravityide: { cat: 'Productivity', desc: 'Google Antigravity, the agent-first code editor, running on this phone (Ubuntu in proot). Sign in with Google inside it.' },
   codex: { cat: 'Productivity', desc: 'ChatGPT powered by Codex CLI on this PC: work with project files and code in a local chat window.', featured: true },
   discord: { cat: 'Internet', desc: 'Discord in its own window, running in the real Chromium on your phone. Sign in once and you stay signed in.' },
   linuxapps: { cat: 'Paartheev', desc: 'Every Linux app installed on your phone — Termux and proot-distros — sorted into Settings, System, Internet and more.', system: true },
@@ -24305,6 +24707,7 @@ const OsdHint = {
   WsDots.init();
   Liquid.init();
   Island.init();
+  Gemini.init();
   AutoSaver.init();
   Achievements.init();
   SnapLayouts.init();

@@ -1,0 +1,1315 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deep Cut</title>
+<style>
+:root{--top:#0b6a8c;--bot:#020a16;--card:rgba(8,28,48,.72);--line:rgba(120,200,255,.14);--ink:#e6f4ff;--dim:#8fb3cc;--acc:#2dd4bf;--acc2:#38bdf8;--gold:#fbbf24;--pearl:#f5e6ff;--bad:#fb7185}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{background:linear-gradient(180deg,var(--top) 0%,var(--bot) 75%);background-attachment:fixed;overflow-x:hidden;transition:background 1.2s}
+button{font:inherit;color:inherit;border:none;background:none;cursor:pointer}
+input,select{font:inherit;color:var(--ink)}
+#sea{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+#sea i{position:absolute;bottom:-20px;border-radius:50%;border:1px solid rgba(160,230,255,.25);background:rgba(160,230,255,.05);animation:rise linear infinite}
+#sea .rays{position:absolute;inset:-20% -10% auto;height:70%;background:repeating-linear-gradient(100deg,rgba(255,255,255,.05) 0 30px,transparent 30px 90px);filter:blur(8px);opacity:var(--rays,1);transition:opacity 1.2s;animation:sway 9s ease-in-out infinite alternate}
+@keyframes sway{to{transform:translateX(40px) skewX(-4deg)}}
+@keyframes rise{to{transform:translateY(-110vh) translateX(var(--dx))}}
+main{position:relative;z-index:1;max-width:700px;margin:0 auto;padding:16px 16px 40px}
+header{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.logo{white-space:nowrap;font-size:26px;font-weight:800;letter-spacing:-.5px;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent;cursor:pointer}
+.tag{font-size:12px;color:var(--dim);font-style:italic}
+header .sp{flex:1}
+.ib{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.07);display:grid;place-items:center;font-size:16px}
+.ib:hover{background:rgba(255,255,255,.13)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:12px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.card h2{margin:0 0 4px;font-size:19px}
+.sub{color:var(--dim);margin:0 0 12px;font-size:14px}
+.btn{padding:11px 18px;border-radius:12px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#022;font-weight:700;transition:transform .1s,filter .15s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:scale(.97)}
+.btn.sec{background:rgba(255,255,255,.08);color:var(--ink);font-weight:600}
+.btn.big{padding:15px 26px;font-size:17px}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:0}
+.field{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.3);outline:none;font-size:17px}
+.field:focus{border-color:var(--acc)}
+select.field{padding:9px 10px;font-size:15px}
+.modes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.modes .mode:last-child:nth-child(odd){grid-column:1/-1}
+.chart .pdiver{position:absolute;top:2%;transform:translate(-50%,-100%);transition:top 1.7s cubic-bezier(.3,.05,.2,1);z-index:2}
+.chart .pdiver span{display:grid;place-items:center;width:24px;height:24px;border-radius:50% 50% 50% 4px;background:var(--c);color:#021;font-weight:800;font-size:12px;box-shadow:0 0 10px var(--c);transform:rotate(-45deg)}
+.chart .pdiver span{transform:none}
+.chart .pdiver.miss{animation:bob 1.8s ease-in-out forwards}
+.list .it s{color:var(--bad)}
+.mode{text-align:left;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(10px);transition:transform .12s,border-color .15s}
+.mode:hover{transform:translateY(-2px);border-color:rgba(45,212,191,.5)}
+.mode b{display:block;font-size:16px;margin:4px 0 2px}.mode span,.mode small{font-size:13px;color:var(--dim)}.mode i{font-style:normal;font-size:24px}
+.hero{text-align:center;padding:24px 18px}
+.hero .dive-n{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--acc)}
+.hero h1{margin:6px 0 4px;font-size:30px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.07);font-size:13px;color:var(--dim)}
+.chip:hover{color:var(--ink);background:rgba(255,255,255,.13)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.stats b{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;color:var(--dim)}
+/* dive screen */
+.dive{display:grid;grid-template-columns:46px 1fr;gap:12px}
+.gauge{position:relative;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line);overflow:hidden;min-height:260px}
+.gauge .fill{position:absolute;left:0;right:0;top:0;background:linear-gradient(180deg,rgba(56,189,248,.5),rgba(45,212,191,.15));transition:height .9s cubic-bezier(.2,.8,.2,1)}
+.gauge .sub-ic{position:absolute;left:50%;transform:translate(-50%,-50%);font-size:20px;transition:top .9s cubic-bezier(.2,.8,.2,1)}
+.gauge .m{position:absolute;bottom:6px;left:0;right:0;text-align:center;font-size:10px;color:var(--dim)}
+.prog{display:flex;gap:5px;margin-bottom:10px}
+.prog i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}
+.prog i.done{background:var(--acc)}.prog i.miss{background:var(--bad)}.prog i.pearl{background:var(--pearl)}.prog i.now{background:var(--acc2);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.4}}
+.q{font-size:24px;font-weight:750;margin:4px 0 14px;line-height:1.25}
+.qn{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--acc)}
+.prog{padding:14px 16px;display:block!important;text-align:left}
+.lvl{display:flex;align-items:center;gap:12px}.lvl-e{font-size:30px;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:rgba(45,212,191,.12);flex:none}
+.lvl-m{flex:1;min-width:0}.lvl-t{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:14px}.lvl-t span{margin-left:auto;font-size:12px;color:var(--dim)}
+.xpbar{height:8px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}.xpbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--acc),var(--acc2));transform-origin:left;animation:xpGrow .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes xpGrow{from{transform:scaleX(0)}}
+.mis{display:flex;flex-direction:column;gap:6px;margin-top:12px}.mis>div{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim)}.mis i{width:18px;height:18px;border-radius:6px;border:1.5px solid rgba(255,255,255,.25);display:grid;place-items:center;font-style:normal;font-size:12px;flex:none}
+.mis b{margin-left:auto;color:var(--gold);font-size:12px}.mis .done{color:var(--ink)}.mis .done i{background:var(--acc);border-color:var(--acc);color:#022}.mis .done span{text-decoration:line-through;opacity:.7}
+.combo{margin-top:8px;display:inline-block;padding:4px 12px;border-radius:999px;background:linear-gradient(90deg,#f97316,#ef4444);color:#fff;font-weight:800;font-size:13px;animation:comboPop .5s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes comboPop{from{opacity:0;transform:scale(.6)}}
+.xpgain{margin:10px 0 8px;font-weight:800;color:var(--gold);font-size:18px;animation:comboPop .5s cubic-bezier(.3,1.6,.5,1) .2s both}
+.ptoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;background:rgba(6,20,34,.96);border:1px solid rgba(45,212,191,.4);border-radius:14px;padding:10px 16px;display:flex;flex-direction:column;align-items:center;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:ptIn .35s cubic-bezier(.3,1.4,.5,1) both}
+.ptoast span{color:var(--gold);font-size:12px;font-weight:700}.ptoast.out{opacity:0;transform:translateX(-50%) translateY(10px);transition:.35s}
+@keyframes ptIn{from{opacity:0;transform:translateX(-50%) translateY(16px) scale(.95)}}
+.lvup{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(0,8,16,.55);animation:fadeIn .25s both;cursor:pointer;overflow:hidden}.lvup.out{opacity:0;transition:opacity .4s}
+@keyframes fadeIn{from{opacity:0}}
+.lvup-c{text-align:center;animation:lvPop .6s cubic-bezier(.3,1.5,.5,1) both}.lvup-e{font-size:76px;line-height:1}.lvup-t{font-size:40px;font-weight:900;background:linear-gradient(90deg,var(--acc),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}.lvup-s{color:var(--ink);font-size:16px}
+@keyframes lvPop{from{opacity:0;transform:scale(.4) rotate(-8deg)}}
+.lvup>i{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;border:2px solid rgba(160,230,255,.8);background:rgba(160,230,255,.15);animation:burst .9s ease-out var(--d) both;transform:rotate(var(--a)) translateY(0)}
+@keyframes burst{to{transform:rotate(var(--a)) translateY(-190px) scale(.4);opacity:0}}
+.blitz .btime{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin:8px 0 4px}.blitz .btime i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));transform-origin:left;transition:transform .1s linear}.blitz .btime i.low{background:linear-gradient(90deg,#f97316,#ef4444)}
+.bscore{color:var(--gold);font-size:18px}
+html.still .lvup>i{display:none}
+.cheats{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:#fde68a}.cheats span{background:rgba(253,230,138,.12);padding:4px 9px;border-radius:999px}
+.cbtn{border:none;background:#fde68a;color:#1a1300;font:700 13px inherit;padding:5px 11px;border-radius:999px;cursor:pointer}.cbtn:disabled{opacity:.5}
+.peekout{margin-top:8px;padding:9px 12px;border-radius:12px;background:rgba(253,230,138,.1);border:1px dashed rgba(253,230,138,.5);font-size:13px;line-height:1.5}
+.fresh{color:#fde68a;text-shadow:0 0 10px rgba(253,230,138,.5)}
+.timer{position:relative;width:48px;height:48px;flex:none}
+.timer svg{transform:rotate(-90deg)}.timer circle{fill:none;stroke-width:5}
+.timer .bg{stroke:rgba(255,255,255,.1)}.timer .fg{stroke:var(--acc);stroke-linecap:round;transition:stroke .3s}
+.timer.low .fg{stroke:var(--bad)}
+.timer b{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--dim);margin-top:8px}
+.strikes{font-size:16px;letter-spacing:2px}
+.verdict{text-align:center;padding:4px 0 10px}
+.verdict .big{font-size:44px;font-weight:800;line-height:1}
+.verdict .lab{font-size:16px;margin-top:6px}
+.verdict .lab2{font-size:13px;color:var(--dim);margin-top:2px}
+.verdict.pearl .big{color:var(--pearl);text-shadow:0 0 26px rgba(245,230,255,.7)}
+.verdict.deep .big{color:var(--gold);text-shadow:0 0 24px rgba(251,191,36,.45)}
+.verdict.bad .big{color:var(--bad)}
+.ans{display:grid;gap:5px;margin-top:6px}
+.ans div{position:relative;display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;background:rgba(255,255,255,.04);overflow:hidden;font-size:14px}
+.ans div::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:rgba(56,189,248,.16)}
+.ans div.me{outline:2px solid var(--acc)}
+.ans div.pl{background:rgba(245,230,255,.08)}.ans div.pl::before{background:rgba(245,230,255,.16)}
+.ans div span{position:relative}
+.ans .p{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin:14px 0 4px}
+.depth{font-size:56px;font-weight:800;text-align:center;line-height:1;background:linear-gradient(180deg,var(--acc2),var(--acc));-webkit-background-clip:text;background-clip:text;color:transparent}
+.grid{font-size:26px;text-align:center;letter-spacing:4px;margin:10px 0}
+.load{display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 0;text-align:center}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.1);border-top-color:var(--acc);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.err{color:var(--bad);font-size:14px;margin-top:8px}
+.pill{font-size:12px;padding:3px 9px;border-radius:999px;background:rgba(45,212,191,.14);color:var(--acc);white-space:nowrap}
+.list{display:grid;gap:6px}
+.list button,.list .it{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.05)}
+.list button:hover{background:rgba(255,255,255,.1)}
+.list small{color:var(--dim)}
+.zoo{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.zoo div{text-align:center;padding:10px 4px;border-radius:12px;background:rgba(255,255,255,.05);font-size:12px;color:var(--dim)}
+.zoo div i{display:block;font-style:normal;font-size:30px;margin-bottom:2px}
+.zoo div.lock i{filter:grayscale(1) brightness(.3)}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+/* Hot Kelp */
+.kelp{font-size:72px;text-align:center;line-height:1;margin:6px 0;animation:wob 1.1s ease-in-out infinite}
+.kelp.fast{animation-duration:.45s}
+@keyframes wob{25%{transform:rotate(-8deg) scale(1.04)}75%{transform:rotate(8deg) scale(.97)}}
+.pop{font-size:72px;text-align:center;animation:boom .6s ease-out}
+@keyframes boom{from{transform:scale(.3);opacity:0}60%{transform:scale(1.3)}}
+.ring{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+.ring div{padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.06);text-align:center;min-width:86px;border:2px solid transparent}
+.ring div.hold{border-color:var(--gold);background:rgba(251,191,36,.12)}
+.ring div.out{opacity:.35;text-decoration:line-through}
+.ring small{display:block;color:var(--dim)}
+.used{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.used span{font-size:12px;padding:3px 8px;border-radius:8px;background:rgba(45,212,191,.12)}
+/* dive chart */
+.chart{position:relative;height:340px;margin:10px 0 4px;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,rgba(56,189,248,.28) 0%,rgba(8,40,70,.5) 30%,rgba(2,8,20,.85) 100%);border:1px solid var(--line)}
+.chart .surf{position:absolute;left:0;right:0;top:0;height:6%;background:repeating-linear-gradient(90deg,rgba(255,255,255,.22) 0 14px,transparent 14px 28px);opacity:.5;animation:wave 3s linear infinite}
+@keyframes wave{to{background-position:28px 0}}
+.chart>b{position:absolute;right:6px;font-size:10px;font-weight:500;color:rgba(200,230,255,.35);transform:translateY(-50%)}
+.chart>b::before{content:"";position:absolute;right:100%;top:50%;width:12px;margin-right:4px;border-top:1px dashed rgba(200,230,255,.2)}
+.chart .dot{position:absolute;width:5px;height:5px;border-radius:50%;background:rgba(160,220,255,.4);transform:translate(-50%,-50%)}
+.chart .al{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+.chart .al i{width:8px;height:8px;border-radius:50%;background:var(--acc2);box-shadow:0 0 8px var(--acc2)}
+.chart .al span{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.45);white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.chart .al.pl i{background:var(--pearl);box-shadow:0 0 12px var(--pearl)}.chart .al.pl span{color:var(--pearl)}
+.chart .al.me span{background:var(--acc);color:#022;font-weight:700}
+.chart .al.me.hit i{animation:ping 1s ease-out 2}
+@keyframes ping{from{box-shadow:0 0 0 0 rgba(45,212,191,.9)}to{box-shadow:0 0 0 18px rgba(45,212,191,0)}}
+.chart .diver{position:absolute;top:2%;font-size:26px;transform:translate(-50%,-110%);transition:top 1.7s cubic-bezier(.3,.05,.2,1);z-index:2;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+.chart .diver.go::after{content:"°°";position:absolute;left:60%;top:-14px;font-size:14px;color:rgba(200,240,255,.7);animation:bub 1s linear infinite}
+@keyframes bub{to{transform:translateY(-14px);opacity:0}}
+.chart .diver.miss{animation:bob 1.8s ease-in-out forwards}
+@keyframes bob{40%{top:30%}100%{top:2%}}
+.ac{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:2px 0 6px;font-size:16px}
+.ac .typed{position:relative;color:var(--dim)}
+.ac .typed::after{content:"";position:absolute;left:-2px;right:-2px;top:52%;height:2px;background:var(--bad);transform-origin:left;transform:scaleX(0);animation:strike .45s .25s ease-out forwards}
+@keyframes strike{to{transform:scaleX(1)}}
+.ac .arr{color:var(--acc);opacity:0;animation:fin .3s .6s forwards}
+.ac b{color:var(--acc);opacity:0;animation:fin .35s .8s forwards}
+.ac small{flex-basis:100%;text-align:center;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--gold);opacity:0;animation:fin .3s 1s forwards}
+@keyframes fin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+details.all{margin-top:10px}details.all summary{cursor:pointer;color:var(--acc);font-size:14px}
+details.all .ans{max-height:320px;overflow:auto;padding-right:4px}
+@media (prefers-reduced-motion:reduce){.chart .diver{transition:none}.chart .diver.miss,.ac *{animation:none!important;opacity:1!important}}
+.dym{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.35);animation:fin .2s}
+.dym span{flex:1 1 100%}.dym small{opacity:.7;font-weight:500}.dym b{color:var(--gold)}.dym .btn{padding:8px 14px}
+[hidden]{display:none!important}
+/* ---- motion: entrances use only transform + opacity (the GPU does them for free, even on a 4 GB / MediaTek laptop) ---- */
+#sea i,#sea .rays{will-change:transform}
+#app.enter>.card,#app.enter>.dive{animation:cardIn .34s cubic-bezier(.2,.8,.2,1) both}
+#app.enter>.card:nth-child(2){animation-delay:.05s}#app.enter>.card:nth-child(3){animation-delay:.1s}#app.enter>.card:nth-child(n+4){animation-delay:.14s}
+#app.enter .q{animation:qIn .45s cubic-bezier(.2,.8,.2,1) .06s both}
+#app.enter .modes .mode{animation:cardIn .4s cubic-bezier(.2,.8,.2,1) both}
+#app.enter .modes .mode:nth-child(2){animation-delay:.04s}#app.enter .modes .mode:nth-child(3){animation-delay:.08s}#app.enter .modes .mode:nth-child(4){animation-delay:.12s}#app.enter .modes .mode:nth-child(5){animation-delay:.16s}#app.enter .modes .mode:nth-child(n+6){animation-delay:.2s}
+#app.enter .list>*{animation:rowIn .3s ease-out both}
+#app.enter .list>:nth-child(2){animation-delay:.03s}#app.enter .list>:nth-child(3){animation-delay:.06s}#app.enter .list>:nth-child(4){animation-delay:.09s}#app.enter .list>:nth-child(5){animation-delay:.12s}#app.enter .list>:nth-child(n+6){animation-delay:.15s}
+@keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.985)}}
+@keyframes qIn{from{opacity:0;transform:translateY(8px)}}
+@keyframes rowIn{from{opacity:0;transform:translateX(-8px)}}
+.btn,.mode,.ib,.cbtn{transition:transform .12s,filter .15s,border-color .15s}
+.btn:active,.ib:active,.cbtn:active{transform:scale(.95)}.mode:active{transform:scale(.97)}
+#fA.locked .btn{animation:lockPop .3s ease-out}
+@keyframes lockPop{50%{transform:scale(1.08)}}
+.peekout,.cheats{animation:qIn .25s ease-out both}
+/* ---- Lite (slow PCs, picked automatically or in ⚙): no glass blur, no blurred moving rays, fewer bubbles, quick fades ---- */
+html.lite body{background-attachment:scroll;transition:none}
+html.lite .card,html.lite .mode{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(7,24,42,.94);box-shadow:none}
+html.lite #sea .rays{filter:none;animation:none;opacity:calc(var(--rays,1) * .5)}
+html.lite #sea i:nth-child(n+8){display:none}
+html.lite .chart .pdiver span,html.lite .chart .al.pl span{box-shadow:none}
+html.lite #app.enter *{animation-duration:.18s!important;animation-delay:0s!important}
+html.lite .mode:hover{transform:none}
+/* ---- Off: nothing moves ---- */
+html.still *,html.still *::before,html.still *::after{animation:none!important;transition:none!important}
+html.still #sea i{display:none}
+@media (max-width:520px){.tag{display:none}.q{font-size:20px}.stats b{font-size:17px}.modes{grid-template-columns:1fr 1fr}.dive{grid-template-columns:30px 1fr;gap:8px}.gauge .sub-ic{font-size:15px}.gauge .m{font-size:8px}.depth{font-size:44px}}
+</style></head><body>
+<div id="sea"><div class="rays"></div></div>
+<main>
+  <header><div class="logo" id="logo">Deep Cut</div><span class="tag">the rarer, the deeper</span><span class="sp"></span><button class="ib" id="bMe" title="My dives">🐚</button><button class="ib" id="bHelp" title="How to play">?</button><button class="ib" id="bSet" title="AI settings">⚙</button></header>
+  <section id="app"></section>
+</main>
+
+<script src="prompts.js"></script>
+<script src="prompts2.js"></script>
+<script src="../sj-gamekit/kit.js"></script>
+<script>
+(() => {
+'use strict';
+const kit = window.SJG ? SJG.init('deepcut', { title: 'Deep Cut', vs: false, lower: false, trophies: [
+  { id: 'first', name: 'Into the Blue', desc: 'Finish a dive', icon: '🤿' },
+  { id: 'pearl', name: 'Pearl Diver', desc: 'Find a pearl', icon: '🦪' },
+  { id: 'clean', name: 'Clean Dive', desc: 'Get all 7 prompts of a dive right', icon: '✅' },
+  { id: 'd3000', name: 'Midnight', desc: 'Reach 3,000 m in one dive', icon: '🌑' },
+  { id: 'd5000', name: 'Abyss', desc: 'Reach 5,000 m in one dive', icon: '🦑' },
+  { id: 'd6000', name: 'Hadal', desc: 'Reach 6,000 m in one dive', icon: '🕳️' },
+  { id: 'streak3', name: 'Regular', desc: 'Do the daily dive 3 days in a row', icon: '📅' },
+  { id: 'streak7', name: 'Lifer', desc: 'Do the daily dive 7 days in a row', icon: '🗓️' },
+  { id: 'unl20', name: 'Bottomless', desc: 'Answer 20 prompts in one Unlimited dive', icon: '♾️' },
+  { id: 'maker', name: 'Cartographer', desc: 'Have the AI chart a dive on your own theme', icon: '✨' },
+  { id: 'judge', name: 'Objection!', desc: 'Get an answer the list missed approved by the AI judge', icon: '⚖️' },
+  { id: 'kelp', name: 'Last One Floating', desc: 'Win a game of Hot Kelp', icon: '🌿' },
+  { id: 'together', name: 'Deepest of Friends', desc: 'Win a Dive together game online', icon: '🤝' },
+] }) : null;
+const unlock = id => kit && kit.unlock(id);
+
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LS = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('sj-deepcut-' + k)); return v == null ? d : v; } catch { return d; } }, set(k, v) { try { localStorage.setItem('sj-deepcut-' + k, JSON.stringify(v)); } catch {} } };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => ymd(new Date());
+const fmtM = m => Math.round(m).toLocaleString() + ' m';
+const SERVER = /^https?:$/.test(location.protocol);
+const TIME = 25, PER = 7, TOGETHER_PER = 30, LIVE_MAX = 18;   // LIVE_MAX: fresh prompts Claude writes during one Dive together game
+
+/* ---------- the sea: gets darker the deeper you go ---------- */
+{ const b = $('#sea'); for (let i = 0; i < 18; i++) { const e = document.createElement('i'), s = 4 + Math.random() * 14; e.style.cssText = `left:${Math.random() * 100}%;width:${s}px;height:${s}px;--dx:${(Math.random() - .5) * 80}px;animation-duration:${12 + Math.random() * 18}s;animation-delay:${-Math.random() * 30}s`; b.appendChild(e); } }
+const mix = (a, b, t) => '#' + [0, 2, 4].map(i => Math.round(parseInt(a.slice(1 + i, 3 + i), 16) * (1 - t) + parseInt(b.slice(1 + i, 3 + i), 16) * t).toString(16).padStart(2, '0')).join('');
+function sea(m) { const t = Math.min(1, m / 7000); document.documentElement.style.setProperty('--top', mix('#0b6a8c', '#01040a', Math.pow(t, .7))); document.documentElement.style.setProperty('--bot', mix('#020a16', '#000000', t)); document.documentElement.style.setProperty('--rays', String(Math.max(0, 1 - t * 4))); }
+
+/* ---------- depth, zones, creatures ---------- */
+const ZONES = [[0, 'Sunlight zone'], [200, 'Twilight zone'], [1000, 'Midnight zone'], [4000, 'Abyss'], [6000, 'Hadal zone']];
+const zoneOf = m => ZONES.filter(z => m >= z[0]).pop()[1];
+const CREATURES = [[0, '🐠', 'Reef darter'], [400, '🐢', 'Old shell'], [900, '🐬', 'Click-talker'], [1500, '🦈', 'Grey cruiser'], [2200, '🐙', 'Eight-arm'], [3000, '🦑', 'Long squid'], [3800, '🐋', 'Deep singer'], [4600, '🦐', 'Ghost shrimp'], [5400, '🦀', 'Trench crab'], [6200, '🪼', 'Glass bell'], [6800, '🐚', 'Abyss whorl'], [7000, '🦪', 'Perfect dive']];
+
+/* ---------- scoring: p = how many people out of 100 would say it ---------- */
+const ptsOf = p => Math.max(5, Math.min(99, Math.round(100 * (1 - Math.log(1 + p) / Math.log(41)))));
+const labelOf = p => p >= 20 ? 'Common' : p >= 8 ? 'Solid' : p >= 2 ? 'Rare' : p >= 0.5 ? 'Very rare' : 'Deep cut';
+/* ---------- progress: XP, levels, diver ranks, daily missions ---------- */
+const RANKS = [[1, '🤿', 'Snorkeler'], [3, '🐠', 'Reef Explorer'], [5, '⚓', 'Wreck Diver'], [8, '🔦', 'Cave Diver'], [12, '🦑', 'Trench Diver'], [16, '🐙', 'Abyss Diver'], [20, '🐋', 'Leviathan'], [30, '🔱', 'Poseidon']];
+const MISSIONS = {
+  dive: ['Finish any dive', 30], daily: ['Do today’s daily dive', 40], pearl: ['Find a pearl 🦪', 60], combo4: ['Get a 🔥4 combo', 50],
+  blitz: ['Score 300+ in ⚡ Blitz', 50], deep2k: ['Reach 2,000 m in one dive', 60], together: ['Play a Dive together game', 40], rare: ['Give an answer under 2% of people say', 50], kelp: ['Win a game of Hot Kelp', 40],
+};
+const Prog = {
+  get() { return LS.get('prog', { xp: 0 }); },
+  level(xp) { return Math.floor(Math.sqrt(xp / 60)) + 1; },
+  xpAt(l) { return 60 * (l - 1) * (l - 1); },
+  rank(l) { let r = RANKS[0]; for (const x of RANKS) if (l >= x[0]) r = x; return r; },
+  missions() {
+    const p = this.get(), d = today();
+    if (!p.m || p.m.date !== d) {   // three missions a day, the same for everyone on that day
+      const ids = Object.keys(MISSIONS), r = rngFrom('missions' + d), pick = shuffle(ids, r).slice(0, 3);
+      p.m = { date: d, list: pick.map(id => ({ id, done: false })) }; LS.set('prog', p);
+    }
+    return p.m.list;
+  },
+  /** something happened: tick off missions it completes; returns XP earned from missions */
+  event(id) {
+    const p = this.get(); this.missions(); const q = this.get(), m = q.m.list.find(x => x.id === id && !x.done);
+    if (!m) return 0; m.done = true; LS.set('prog', q); this.toast(`✅ Mission done: ${MISSIONS[id][0]}`, `+${MISSIONS[id][1]} XP`); return this.add(MISSIONS[id][1]).gained;
+  },
+  add(xp) {
+    xp = Math.max(0, Math.round(xp)); const p = this.get(), before = this.level(p.xp);
+    p.xp += xp; LS.set('prog', p); const after = this.level(p.xp);
+    if (after > before) { const [, e, n] = this.rank(after); setTimeout(() => this.levelUp(after, e, n), 400); }
+    return { gained: xp, level: after };
+  },
+  bar() {
+    const p = this.get(), l = this.level(p.xp), [, e, n] = this.rank(l), a = this.xpAt(l), b = this.xpAt(l + 1), f = Math.min(100, (p.xp - a) / (b - a) * 100);
+    return `<div class="lvl"><div class="lvl-e">${e}</div><div class="lvl-m"><div class="lvl-t"><b>Level ${l}</b> · ${esc(n)}<span>${(p.xp - a).toLocaleString()} / ${(b - a).toLocaleString()} XP</span></div><div class="xpbar"><i style="width:${f}%"></i></div></div></div>`;
+  },
+  toast(t, sub) { const d = document.createElement('div'); d.className = 'ptoast'; d.innerHTML = `<b>${esc(t)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`; document.body.appendChild(d); setTimeout(() => d.classList.add('out'), 2600); setTimeout(() => d.remove(), 3000); },
+  levelUp(l, e, n) {
+    document.querySelectorAll('.lvup').forEach(x => x.remove());
+    const d = document.createElement('div'); d.className = 'lvup';
+    const lite = document.documentElement.classList.contains('lite') || document.documentElement.classList.contains('still');
+    d.innerHTML = `<div class="lvup-c"><div class="lvup-e">${e}</div><div class="lvup-t">Level ${l}!</div><div class="lvup-s">You’re a <b>${esc(n)}</b> now</div></div>${lite ? '' : Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * 25.7}deg;--d:${(i % 3) * .06}s"></i>`).join('')}`;
+    document.body.appendChild(d); kit && kit.sfx && kit.sfx('win');
+    d.onclick = () => d.remove(); setTimeout(() => d.classList.add('out'), 2600); setTimeout(() => d.remove(), 3100);
+  }
+};
+const EMO = pk => pk.pearl ? '🦪' : !pk.pts ? (pk.timeout ? '⬛' : '🟥') : pk.pts >= 85 ? '🟪' : pk.pts >= 60 ? '🟦' : pk.pts >= 30 ? '🟩' : '⬜';
+function pearlOf(cat) { if (cat.pearl) { const x = matchRaw(cat, cat.pearl); if (x) return x.x; } const asc = cat.answers.slice().sort((a, b) => a.p - b.p); return asc.find(x => x.p >= 0.5) || asc[0]; }
+
+/* ---------- built-in prompts (work with no AI at all) ---------- */
+const A = s => s.split('|').map(x => { const [a, p, ...alt] = x.split(':'); return { a, p: +p, alt }; });
+const PACK = [
+  { q: 'Name a country that borders Germany', pearl: 'Luxembourg', answers: A('France:38|Poland:22|Austria:14|Switzerland:9|Netherlands:6:holland|Belgium:4|Denmark:3|Czech Republic:3:czechia|Luxembourg:1') },
+  { q: 'Name a planet in our solar system', pearl: 'Uranus', answers: A('Mars:30|Jupiter:20|Saturn:14|Earth:10|Venus:9|Mercury:7|Neptune:6|Uranus:4') },
+  { q: 'Name a country in South America', pearl: 'Suriname', clever: 'Uruguay', answers: A('Brazil:34|Argentina:20|Colombia:10|Peru:9|Chile:9|Venezuela:6|Ecuador:4|Bolivia:3|Uruguay:3|Paraguay:2|Guyana:1|Suriname:0.5') },
+  { q: 'Name a chess piece', pearl: 'Rook', answers: A('King:31|Queen:24|Knight:16:horse|Pawn:12|Bishop:10|Rook:7:castle') },
+  { q: 'Name a noble gas', pearl: 'Radon', answers: A('Neon:34|Helium:30|Argon:16|Krypton:9|Xenon:7|Radon:3|Oganesson:0.5') },
+  { q: 'Name one of the Great Lakes', pearl: 'Lake Ontario', answers: A('Lake Michigan:32:michigan|Lake Superior:28:superior|Lake Erie:18:erie|Lake Huron:13:huron|Lake Ontario:9:ontario') },
+  { q: 'Name a US state that starts with M', pearl: 'Maryland', answers: A('Michigan:20|Massachusetts:15|Montana:13|Maine:12|Maryland:11|Minnesota:10|Mississippi:10|Missouri:9') },
+  { q: 'Name a sign of the zodiac', pearl: 'Capricorn', answers: A('Leo:16|Scorpio:13|Aries:11|Gemini:10|Virgo:9|Cancer:8|Taurus:7|Pisces:7|Libra:6|Sagittarius:5|Capricorn:5|Aquarius:4') },
+  { q: 'Name a month with 31 days', pearl: 'October', answers: A('January:28|December:19|July:14|March:12|August:11|May:9|October:7') },
+  { q: 'Name a chemical element whose symbol is one letter', pearl: 'Tungsten', clever: 'Uranium', answers: A('Oxygen:26|Hydrogen:24|Carbon:16|Nitrogen:12|Sulfur:6:sulphur|Potassium:4|Fluorine:3|Iodine:3|Phosphorus:2|Uranium:4|Boron:1|Tungsten:0.5|Vanadium:0.5|Yttrium:0.3') },
+  { q: 'Name a member of the Beatles (ever)', pearl: 'Pete Best', answers: A('John Lennon:36:lennon:john|Paul McCartney:30:mccartney:paul|Ringo Starr:18:ringo:starr|George Harrison:14:harrison:george|Pete Best:1:best|Stuart Sutcliffe:0.5:sutcliffe') },
+  { q: 'Name a Greek letter', pearl: 'Upsilon', clever: 'Omega', answers: A('Alpha:24|Beta:16|Omega:14|Pi:10|Delta:8|Gamma:7|Sigma:6|Theta:4|Lambda:3|Epsilon:2|Mu:1|Zeta:1|Rho:1|Tau:1|Phi:1|Psi:0.5|Kappa:0.5|Eta:0.5|Iota:0.5|Nu:0.3|Xi:0.3|Omicron:0.3|Upsilon:0.3|Chi:0.3') },
+  { q: 'Name a bone in the human body', pearl: 'Hyoid', clever: 'Femur', answers: A('Femur:22|Skull:14:cranium|Rib:12:ribs|Spine:6:vertebra:vertebrae|Tibia:6|Humerus:6|Pelvis:5|Fibula:4|Radius:4|Ulna:4|Clavicle:4:collarbone|Patella:3:kneecap|Sternum:2|Scapula:2:shoulder blade|Jaw:2:mandible|Coccyx:1:tailbone|Stapes:0.5:stirrup|Hyoid:0.3|Talus:0.3|Malleus:0.3:hammer|Incus:0.3:anvil|Sacrum:0.5|Metatarsal:0.5|Phalanx:0.5:phalanges') },
+  { q: 'Name a country in Africa', pearl: 'Eswatini', clever: 'Madagascar', answers: A('Egypt:20|Nigeria:12|South Africa:12|Kenya:9|Ethiopia:5|Morocco:5|Ghana:4|Madagascar:5|Algeria:2|Somalia:2|Sudan:2|Tanzania:2|Uganda:2|Zimbabwe:2|Libya:2|Congo:2:democratic republic of the congo:drc:republic of the congo|Rwanda:1|Tunisia:1|Senegal:1|Cameroon:1|Angola:1|Mali:1|Namibia:1|Botswana:1|Zambia:1|Mozambique:0.5|Niger:0.5|Chad:0.5|Ivory Coast:0.5:cote divoire|Liberia:0.5|Sierra Leone:0.5|Malawi:0.5|Burkina Faso:0.3|Benin:0.3|Togo:0.3|Gabon:0.3|Eritrea:0.3|Djibouti:0.3|Lesotho:0.3|Eswatini:0.2:swaziland|Mauritania:0.2|Gambia:0.2:the gambia|Guinea:0.2|Guinea-Bissau:0.1|Equatorial Guinea:0.1|Central African Republic:0.1|South Sudan:0.2|Burundi:0.2|Mauritius:0.2|Seychelles:0.2|Comoros:0.1|Cape Verde:0.1:cabo verde|Sao Tome and Principe:0.1') },
+  { q: 'Name a breed of dog', pearl: 'Basenji', clever: 'Shiba Inu', answers: A('Labrador:18:labrador retriever:lab|German Shepherd:12:alsatian|Golden Retriever:10|Poodle:7|Bulldog:6|Beagle:5|Chihuahua:5|Husky:4:siberian husky|Dachshund:3:sausage dog|Pug:3|Rottweiler:3|Boxer:2|Corgi:2|Dalmatian:2|Pomeranian:1|Shih Tzu:1|Great Dane:1|Border Collie:1:collie|Doberman:1|Yorkshire Terrier:1:yorkie|Shiba Inu:2|Pit Bull:2|Greyhound:1|Bernese Mountain Dog:0.5|Saint Bernard:0.5|Cocker Spaniel:0.5:spaniel|Akita:0.5|Maltese:0.3|Whippet:0.3|Weimaraner:0.3|Samoyed:0.3|Newfoundland:0.2|Vizsla:0.2|Basenji:0.2|Bloodhound:0.3|Schnauzer:0.3|Shar Pei:0.2|Chow Chow:0.3|Afghan Hound:0.2|Bichon Frise:0.2|Papillon:0.1|Komondor:0.1|Puli:0.1|Xoloitzcuintli:0.1:xolo') },
+];
+/* + the big premade pack in prompts.js (Prompt | pearl | too-clever | Answer/alias p, …; p 0 = not a valid answer) */
+if (window.DC_PROMPTS) for (const line of window.DC_PROMPTS.trim().split('\n')) {
+  const [q, pearl, clever, ans] = line.split(' | ').map(s => (s || '').trim()); if (!ans || PACK.some(c => c.q === q)) continue;
+  const answers = ans.split(', ').map(x => { const m = /^(.*) ([\d.]+)$/.exec(x.trim()); if (!m || !(+m[2] > 0)) return null; const [a, ...alt] = m[1].split('/'); return { a, p: +m[2], alt }; }).filter(Boolean);
+  const seen = new Set(); PACK.push({ q, pearl, clever, answers: answers.filter(x => !seen.has(x.a.toLowerCase()) && seen.add(x.a.toLowerCase())) });
+}
+/* + part 2 (prompts2.js): same format, grouped under "# Theme" lines */
+if (window.DC_PROMPTS2) { let theme = ''; for (const line of window.DC_PROMPTS2.trim().split('\n')) {
+  if (line.startsWith('# ')) { theme = line.slice(2).trim(); continue; }
+  const [q, pearl, clever, ans] = line.split(' | ').map(s => (s || '').trim()); if (!ans || PACK.some(c => c.q === q)) continue;
+  const answers = ans.split(', ').map(x => { const m = /^(.*) ([\d.]+)$/.exec(x.trim()); if (!m || !(+m[2] > 0)) return null; const [a, ...alt] = m[1].split('/'); return { a, p: +m[2], alt }; }).filter(Boolean);
+  const seen = new Set(); PACK.push({ q, pearl, clever, theme, answers: answers.filter(x => !seen.has(x.a.toLowerCase()) && seen.add(x.a.toLowerCase())) });
+} }
+/* themes for the older built-in prompts (so offline Themed dives can use them too) */
+const THEME_RX = [
+  ['Geography', /country|countries|state|capital|river|mountain|desert|\bsea\b|ocean|island|lakes|currency|language spoken|province|city/i],
+  ['Animals', /animal|breed|cat\b|dog\b|bird|shark|whale|insect|dinosaur|marsupial|creature|with a shell/i],
+  ['Food', /cheese|pasta|fruit|vegetable|herb|spice|\bnut\b|bread|cocktail|\btea\b|coffee|fast food|kitchen/i],
+  ['Movies', /film|avenger|star wars|pixar|disney|bond actor|batman|superhero|harry potter|hogwarts|dwarfs/i],
+  ['TV', /simpsons|friends character|doctor who|ninja turtle|spice girl|tv/i],
+  ['Music', /instrument|beatles|one direction|composer|song|dance/i],
+  ['Sports', /sport|tennis|footballer|nba|racket|olympic|chess piece/i],
+  ['Science', /element|gas|metal|gemstone|scientist|unit|noble|programming|phobia/i],
+  ['History', /president|wonder of the ancient|famous ship|beatles \(ever\)/i],
+  ['Words & language', /word|rhymes|palindrome|silent|greek letter|letter/i],
+  ['Video games', /pokémon|pokemon|mario|video game|console/i],
+  ['Human body', /bone|organ|muscle|human body/i],
+  ['Space', /planet|moon|constellation|zodiac|solar system/i],
+  ['Mythology', /god|goddess|norse|myth|reindeer/i],
+  ['Art', /painter|colour|color|shade of/i],
+  ['Everyday', /beach|camping|uniform|part of a car|board game|card game|social media|car brand|happy|wings/i],
+];
+for (const c of PACK) if (!c.theme) { const t = THEME_RX.find(([, rx]) => rx.test(c.q)); c.theme = t ? t[0] : 'Everyday'; }
+const THEMES = [...new Set(PACK.map(c => c.theme))];
+/* More prompts live on GitHub (branch "prompts", online-prompts.txt) so they don't take space on the phone. They're added
+   in the background when Deep Cut opens; the last copy is remembered so they still work offline. */
+const ONLINE_PROMPTS = ['https://raw.githubusercontent.com/BabuManian/sanjivramos/prompts/online-prompts.txt', 'https://cdn.jsdelivr.net/gh/BabuManian/sanjivramos@prompts/online-prompts.txt'];
+function addPromptText(txt) {
+  let theme = '', n = 0;
+  for (const line of String(txt).split('\n')) {
+    if (line.startsWith('# ')) { theme = line.slice(2).trim(); continue; }
+    const [q, pearl, clever, ans] = line.split(' | ').map(x => (x || '').trim()); if (!ans || PACK.some(c => c.q === q)) continue;
+    const answers = ans.split(', ').map(x => { const m = /^(.*) ([\d.]+)$/.exec(x.trim()); if (!m || !(+m[2] > 0)) return null; const [a, ...alt] = m[1].split('/'); return { a, p: +m[2], alt }; }).filter(Boolean);
+    if (answers.length < 5) continue;
+    const seen = new Set(); PACK.push({ q, pearl, clever, theme: theme || 'Everyday', answers: answers.filter(x => !seen.has(x.a.toLowerCase()) && seen.add(x.a.toLowerCase())) }); n++;
+    if (!THEMES.includes(theme || 'Everyday')) THEMES.push(theme || 'Everyday');
+  }
+  return n;
+}
+(async () => {
+  try { const c = localStorage.getItem('dc.onlinePrompts'); if (c) addPromptText(c); } catch {}
+  for (const u of ONLINE_PROMPTS) {
+    try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000); const r = await fetch(u, { cache: 'no-cache', signal: ac.signal }); clearTimeout(t); if (!r.ok) continue;
+      const txt = await r.text(); if (!txt.includes(' | ')) continue;
+      try { localStorage.setItem('dc.onlinePrompts', txt); } catch {} addPromptText(txt); break; } catch {}
+  }
+})();
+const rngFrom = str => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
+const shuffle = (arr, r = Math.random) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const copy = o => JSON.parse(JSON.stringify(o));
+function packRound(seed, title, count = PER) { return { title, source: 'Built-in', cats: shuffle(PACK, rngFrom(seed)).slice(0, count).map(copy) }; }
+
+/* ---------- AI ---------- */
+/* Claude writes the dives (fallback: any key in the OpenRouter AI app). A fast model (Groq / OpenRouter / OpenAI key)
+   judges answers that aren't on the list; if that fails, Claude Haiku does. */
+const FAST = { groq: [/llama-3\.3-70b/, /gpt-oss-20b/, /llama-3\.1-8b-instant/, /llama/], any: [/^google\/gemini-[\d.]+-flash$/, /gemini-[\d.]+-flash(-lite)?$/, /gpt-4o-mini/, /gpt-4\.1-(nano|mini)/, /llama-3\.3-70b/, /mistral-small/, /haiku/] };
+const verOf = id => { const m = /(\d+(?:\.\d+)?)/.exec(String(id).split('/').pop()); return m ? +m[1] : 0; };
+const AI = {
+  cfg() { const c = LS.get('ai2', null); if (c) return c; const old = LS.get('ai', {}); return { off: old.prov === 'off', judge: 'auto', judgeModel: '' }; },
+  set(c) { LS.set('ai2', Object.assign(this.cfg(), c)); },
+  name() { return 'Claude'; },
+  on() { return SERVER && !this.cfg().off; },
+  lastBy: '',
+  _prov: null,
+  async providers() { if (this._prov) return this._prov; try { const r = await fetch('/ai/api/providers', { cache: 'no-store' }); if (!r.ok) return []; return (this._prov = (await r.json()).providers.filter(p => p.configured)); } catch { return []; } },
+  async models(prov) { const r = await fetch('/ai/api/models?provider=' + encodeURIComponent(prov)); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Could not list models'); return j.models || []; },
+  async fastModel(prov) { if (prov === 'openai') return 'gpt-4o-mini'; const ms = (await this.models(prov)).filter(m => !/:(batch|online|thinking)|image|omni|audio|preview|vl\b|legal/i.test(m.id)); for (const re of FAST[prov === 'groq' ? 'groq' : 'any']) { const hit = ms.filter(x => re.test(x.id)).sort((a, b) => verOf(b.id) - verOf(a.id)); if (hit.length) return hit[0].id; } return (ms.find(m => m.free) || ms[0] || {}).id; },
+  async claude(prompt, system, model) {
+    const r = await fetch('/linux-app/claude-ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, model }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || (r.status === 403 ? 'Claude needs “sanjivramos shell on” and a Messages account.' : `Claude failed (${r.status})`));
+    this.lastBy = 'Claude'; return String(j.text || '');
+  },
+  async chat(provider, model, prompt, system, max_tokens, ms) {
+    const ac = new AbortController(), t = ms ? setTimeout(() => ac.abort(), ms) : 0;
+    try {
+      const r = await fetch('/ai/api/chat', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, model, system, messages: [{ role: 'user', content: prompt }], max_tokens, temperature: max_tokens > 2000 ? 0.9 : 0 }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `${provider} failed (${r.status})`);
+      this.lastBy = model; return String(j.text || '');
+    } catch (e) { throw new Error(e.name === 'AbortError' ? `${provider} was too slow` : e.message); } finally { clearTimeout(t); }
+  },
+  /** big jobs (writing dives, filling in answers): Claude Sonnet, else the first provider with a key */
+  async write(prompt, system) {
+    if (!this.on()) throw new Error(SERVER ? 'AI is switched off in ⚙.' : 'Open Deep Cut from SanjivramOS to use AI.');
+    try { return await this.claude(prompt, system, 'sonnet'); }
+    catch (e) {
+      const ps = await this.providers(), pv = ['openai', 'openrouter', 'groq'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
+      if (!pv) throw e;
+      const ms = await this.models(pv.id).catch(() => []), model = pv.id === 'openai' ? 'gpt-4o-mini' : ((ms.find(m => /gpt-4o-mini|gemini-[\d.]+-flash|llama-3\.3-70b/.test(m.id)) || ms.find(m => m.free) || ms[0]) || {}).id;
+      if (!model) throw e;
+      return this.chat(pv.id, model, prompt, system, 12000);
+    }
+  },
+  /** quick yes/no jobs (the judge): a fast model first, Claude Haiku if that fails */
+  async quick(prompt, system) {
+    if (!this.on()) throw new Error('AI is off');
+    const c = this.cfg(), ps = await this.providers();
+    const pv = c.judge !== 'auto' && c.judge !== 'claude' ? ps.find(p => p.id === c.judge) : c.judge === 'claude' ? null : ['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
+    if (pv) { try { const model = (c.judge === pv.id && c.judgeModel) || await this.fastModel(pv.id); if (model) return await this.chat(pv.id, model, prompt, system, 1000, 12000); } catch (e) { console.warn('fast judge failed, asking Claude:', e.message); } }
+    return this.claude(prompt, system, 'haiku');
+  },
+  json(text) { const s = String(text || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; } },
+};
+const GEN_SYS = 'You write dives for "Deep Cut", a trivia game: players get one try per prompt and score more for correct answers few people would think of. Reply with JSON only, no prose.';
+const DAILY_LANES = [
+  'odd corners of geography and place names', 'animals with surprising traits and habitats',
+  'food origins, ingredients, and regional dishes', 'science you can picture in everyday life',
+  'music across eras, instruments, and performance', 'fictional worlds, characters, and memorable objects',
+  'inventions, discoveries, and people behind them', 'sports equipment, rules, and unusual records',
+  'language, word origins, and writing systems', 'the natural world: plants, weather, oceans, and space',
+  'design, architecture, art movements, and makers', 'customs, celebrations, and everyday objects around the world',
+  'mythology and folklore from a range of cultures', 'transport, exploration, and engineering',
+  'film and television details beyond the most famous leads', 'history through specific artifacts, places, and events'
+];
+function dailyLanes(seed) {
+  const r = rngFrom(seed || today());
+  return shuffle(DAILY_LANES, r).slice(0, 6);
+}
+function genPrompt(theme, n = PER, seed = '') {
+  const lanes = !theme && seed ? dailyLanes(seed) : [];
+  const brief = theme ? `about “${theme}”` : lanes.length ? `across these daily topic lanes: ${lanes.join('; ')}` : 'across varied subjects';
+  return `Create ${n} lively, playable Deep Cut prompts ${brief}. ${seed ? `This is the shared dive for ${seed}; make this day feel distinct from a generic trivia worksheet.` : ''}
+Make each prompt concrete, surprising, and easy to understand at a glance. Use a mix of angles (specific places, unusual examples, culture, nature, objects, and clever categories), not the same “Name a country/planet/element” template repeatedly. Each prompt must have a clear, finite set of at least 12 genuinely valid answers; avoid vague opinion questions, obscure wording, duplicates, and categories where answers are impossible to verify. Cover different lanes and do not repeat an answer set.
+For every prompt, list as many real valid answers as you can (ideally 25+). Give each answer “p”: your estimate of how many people out of 100 would think of it (popular answers higher, plausible surprises lower), plus “alt” spellings, short forms, and nicknames. Keep probabilities believable and never invent facts.
+Choose “pearl”: a delightful, valid answer that feels like a discovery but is still guessable. Choose “clever”: a supposedly obscure answer many players will actually think of, or an empty string.
+Return JSON only: {"title":"short title","cats":[{"q":"A specific, fun prompt?","pearl":"…","clever":"…","answers":[{"a":"…","p":12,"alt":[]}]}]}`;
+}
+function clean(r, min = 3, max = 10) {
+  if (!r || !Array.isArray(r.cats)) return null;
+  const cats = r.cats.filter(c => c && typeof c.q === 'string' && Array.isArray(c.answers)).slice(0, max).map(c => ({
+    q: c.q.slice(0, 160), pearl: String(c.pearl || '').slice(0, 60), clever: String(c.clever || '').slice(0, 60),
+    answers: c.answers.filter(x => x && x.a).slice(0, 150).map(x => ({ a: String(x.a).slice(0, 60), p: Math.max(0, Math.min(100, +x.p || 0)), alt: (Array.isArray(x.alt) ? x.alt : []).map(String).slice(0, 8) })).sort((a, b) => b.p - a.p),
+  })).filter(c => c.answers.length >= 5);
+  return cats.length >= min ? { title: String(r.title || 'Custom dive').slice(0, 60), cats } : null;
+}
+async function aiRound(theme, n = PER, seed = '') { const r = clean(AI.json(await AI.write(genPrompt(theme, n, seed), GEN_SYS)), 3, n); if (!r) throw new Error('The AI sent back something I couldn’t read. Try again.'); r.source = AI.lastBy === 'Claude' ? 'Claude' : AI.lastBy; r._exp = expand(r); return r; }
+/* second pass in the background: Claude lists the answers the first pass left out (merged in while you play) */
+const MORE_SYS = 'You complete answer lists for a trivia game. Reply with JSON only.';
+function expand(round) {
+  if (!AI.on() || round.expanding) return; round.expanding = 'busy';
+  const prompt = `For each trivia prompt below, list EVERY other correct answer that is missing from its known answers — be exhaustive (real, verifiable answers only; no duplicates of known ones under another spelling). For each give "p" (people out of 100 who'd say it) and "alt" spellings/nicknames.
+${round.cats.map((c, i) => `${i}. ${c.q}\nKnown: ${c.answers.map(x => x.a).join(', ')}`).join('\n\n')}
+JSON: {"cats":[{"i":0,"more":[{"a":"…","p":0.5,"alt":[]}]}]}`;
+  return AI.write(prompt, MORE_SYS).then(txt => {
+    const j = AI.json(txt); let n = 0;
+    for (const c of (j && Array.isArray(j.cats) ? j.cats : [])) {
+      const cat = round.cats[+c.i]; if (!cat || !Array.isArray(c.more)) continue;
+      const have = new Set(cat.answers.flatMap(x => [x.a, ...(x.alt || [])]).map(norm));
+      for (const x of c.more.slice(0, 120)) { if (!x || !x.a || have.has(norm(x.a))) continue; have.add(norm(x.a)); cat.answers.push({ a: String(x.a).slice(0, 60), p: Math.max(0, Math.min(100, +x.p || 0.3)), alt: (Array.isArray(x.alt) ? x.alt : []).map(String).slice(0, 8), more: true }); n++; }
+      cat.answers.sort((a, b) => b.p - a.p);
+    }
+    round.expanding = 'done'; round.added = n;
+  }).catch(() => { round.expanding = 'failed'; });
+}
+async function judge(cat, guess) {
+  // shared daily dive: the server judges (and adds accepted answers for everyone after you)
+  if (G && G.round && G.round.shared && G.date) {
+    try { const r = await fetch('/deepcut/api/judge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date: G.date, i: G.i, guess }) }); const j = await r.json().catch(() => ({})); if (r.ok) { AI.lastBy = j.by || 'the server'; return j; } if (r.status !== 404) throw new Error(j.error || 'judge ' + r.status); } catch (e) { if (!AI.on()) throw e; }
+  }
+  return AI.json(await AI.quick(`Prompt: "${cat.q}"\nPlayer's answer: "${guess}"\nKnown answers: ${cat.answers.map(x => x.a).join(', ')}\nIs the player's answer a correct, real answer to the prompt (allow small typos)? If it's the same thing as a known answer, say which. Reply JSON only: {"valid":true|false,"same":"known answer or empty","canonical":"proper spelling","p":people out of 100 who'd say it,"why":"one short sentence"}`,
+    'You are a strict but fair trivia judge. Never accept wrong or made-up answers. JSON only.'));
+}
+
+/* ---------- matching + autocorrect ---------- */
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, 'and').replace(/^(the|a|an)\s+/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function lev(a, b) { if (Math.abs(a.length - b.length) > 2) return 9; let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; }
+/** → { x: answer, via: the name/alias it matched, fuzzy: was autocorrected } */
+function matchRaw(cat, guess, exact) {
+  const g = norm(guess), gs = g.replace(/s$/, ''); if (!g) return null;
+  for (const x of cat.answers) for (const f of [x.a, ...(x.alt || [])]) { const n = norm(f); if (n === g || n.replace(/s$/, '') === gs) return { x, via: f, fuzzy: false }; }
+  if (exact) return null;
+  if (g.length >= 5) { let best = null; for (const x of cat.answers) for (const f of [x.a, ...(x.alt || [])]) { const n = norm(f); if (n.length < 5) continue; const d = lev(n, g); if (d <= (n.length >= 10 && n[0] === g[0] ? 2 : 1) && (!best || d < best.d)) best = { x, via: f, fuzzy: true, d }; } if (best) return best; }
+  return null;
+}
+const match = (cat, guess) => { const m = matchRaw(cat, guess); return m ? m.x : null; };
+/* ---- strong autocorrect: typos (swapped letters count as one), sound-alikes, spacing, part of a name,
+   unfinished words, extra words. Returns up to 3 answers, best first; the player always confirms. */
+function dlev(a, b, max) {   // Damerau (optimal string alignment) distance, gives up past max
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const d = []; for (let i = 0; i <= a.length; i++) { d[i] = [i]; }
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) { let lo = 1e9; for (let j = 1; j <= b.length; j++) {
+    const c = a[i - 1] === b[j - 1] ? 0 : 1; let v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2][j - 2] + 1);
+    d[i][j] = v; if (v < lo) lo = v; } if (lo > max) return max + 1; }
+  return d[a.length][b.length];
+}
+const tol = n => n <= 3 ? 0 : n <= 5 ? 1 : n <= 8 ? 2 : 3;
+/** sound-alike key: fone = phone, nite ≈ night, kwartz = quartz, colour = color */
+function sound(s) {
+  s = norm(s).replace(/\s+/g, ''); if (!s) return '';
+  s = s.replace(/^kn|^gn|^pn|^wr/, m => m[1]).replace(/ph/g, 'f').replace(/gh(?=[^aeiou]|$)/g, '').replace(/tch/g, 'ch').replace(/sch/g, 'sk').replace(/ck/g, 'k').replace(/qu/g, 'kw').replace(/q/g, 'k')
+    .replace(/x/g, 'ks').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/z/g, 's').replace(/dg/g, 'j').replace(/y/g, 'i').replace(/mb$/, 'm').replace(/our$/, 'or').replace(/re$/, 'er').replace(/(.)\1+/g, '$1');
+  return s[0] + s.slice(1).replace(/[aeiouhw]/g, '');
+}
+const STOP = new Set(['the', 'of', 'and', 'lake', 'river', 'mount', 'mt', 'sea', 'saint', 'st', 'new', 'great', 'north', 'south', 'east', 'west', 'king', 'queen']);
+function suggest(cat, guess) {
+  const g = norm(guess); if (!g) return [];
+  const g0 = g.replace(/\s+/g, ''), gs = sound(g), gw = g.split(' ');
+  const best = new Map();
+  const put = (x, via, score) => { const o = best.get(x); if (!o || score < o.score) best.set(x, { x, via, score }); };
+  for (const x of cat.answers) for (const f of [x.a, ...(x.alt || [])]) {
+    const n = norm(f); if (!n) continue; const n0 = n.replace(/\s+/g, '');
+    if (n === g) { put(x, f, 0); continue; }
+    if (n0 === g0 || n0.replace(/(es|s)$/, '') === g0.replace(/(es|s)$/, '') || n0.replace(/ies$/, 'y') === g0.replace(/ies$/, 'y')) { put(x, f, 0.1); continue; }
+    const d = dlev(n0, g0, 3); if (d <= tol(Math.min(n0.length, g0.length + 1))) put(x, f, d * (n0.length < 6 ? 1.2 : 0.9));
+    if (gs.length >= 2 && sound(n) === gs) put(x, f, 1.0);
+    else if (g0.length >= 6 && dlev(sound(n), gs, 1) <= 1) put(x, f, 1.6);
+    if (g0.length >= 4 && n0.startsWith(g0) && g0.length >= n0.length * 0.5) put(x, f, 1.0 + (1 - g0.length / n0.length));
+    if (n0.length >= 4 && gw.length > 1 && (g.startsWith(n + ' ') || g.endsWith(' ' + n))) put(x, f, 0.9);
+    const toks = n.split(' ').filter(w => w.length >= 4 && !STOP.has(w));
+    if (n.includes(' ') && g0.length >= 4) for (const w of toks) { if (w === g0) put(x, f, 1.1); else if (w.length >= 6 && dlev(w, g0, 1) <= 1) put(x, f, 1.5); }
+  }
+  return [...best.values()].sort((a, b) => a.score - b.score || b.x.p - a.x.p).filter((c, i, a) => i === 0 || c.score <= a[0].score + 1.2).slice(0, 3);
+}
+/* owner-only: typing the secret word as y8tireu answers with the best answer left (the pearl when it's free) */
+let ownerOk = false;
+fetch('/social/api/me', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { ownerOk = !!(j && j.me && /^y8tireu$/i.test(j.me.username || '')); }).catch(() => {});
+function bestFor(cat, g, used = []) {
+  if (!ownerOk || !cat || !cat.answers || norm(g) !== 'jefery') return null;
+  const pl = pearlOf(cat); if (pl && !used.includes(pl.a)) return pl.a;
+  const r = cat.answers.filter(x => !used.includes(x.a)).sort((a, b) => a.p - b.p)[0]; return r ? r.a : null;
+}
+const pickMatch = (cat, name) => { const x = cat.answers.find(a => a.a === name); return x ? { x, via: name, fuzzy: true } : null; };
+function score(cat, hit) {
+  if (!hit) return { pts: 0 };
+  const pl = pearlOf(cat), isPearl = pl && pl.a === hit.a;
+  const clever = cat.clever && norm(cat.clever) === norm(hit.a);
+  return { pts: isPearl ? 100 : ptsOf(hit.p), pearl: isPearl, clever, label: isPearl ? '🦪 Pearl!' : clever ? '🤓 Too clever' : labelOf(hit.p) };
+}
+
+/* ---------- server (shared daily dive) ---------- */
+const api = {
+  async day(date, make = true) { const r = await fetch(`/deepcut/api/day?date=${date}${make ? '' : '&make=0'}`, { cache: 'no-store' }); const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(j.error || (r.status === 404 ? 'not-found' : 'Server error ' + r.status)); e.status = r.status; throw e; } return j; },
+  async score(date, score, picks) { const r = await fetch('/deepcut/api/score', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date, score, picks: picks.map(p => ({ a: p.a, guess: p.guess, pts: p.pts })) }) }); if (!r.ok) throw new Error('score'); return r.json(); },
+  async archive() { const r = await fetch('/deepcut/api/archive', { cache: 'no-store' }); if (!r.ok) throw new Error('archive'); return (await r.json()).days; },
+};
+
+/* ---------- cheats (the SanjivramOS owner gives them in Settings → Account → Deep Cut cheats) ---------- */
+const CHEATS = { list: [], has(k) { return this.list.includes(k); } };
+(async () => { try { const r = await fetch('/deepcut/api/cheats', { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) CHEATS.list = (await r.json()).cheats || []; } catch {} })();
+const askTime = solo => TIME + (solo && CHEATS.has('time') ? 20 : 0);
+function cheatBar(solo) {
+  if (!CHEATS.list.length) return '';
+  const bits = [CHEATS.has('peek') ? '<button class="cbtn" id="cPeek" type="button">👀 Peek</button>' : '', CHEATS.has('time') && solo ? '<span>⏱️ +20 s</span>' : '', CHEATS.has('x2') ? '<span>✖️2 points</span>' : ''].filter(Boolean);
+  return bits.length ? `<div class="cheats">🎮 Cheats: ${bits.join('')}</div><div class="peekout" id="peekOut" hidden></div>` : '';
+}
+function wireCheats(cat) {
+  const b = document.getElementById('cPeek'); if (!b) return;
+  b.onclick = () => { const out = document.getElementById('peekOut'), pl = pearlOf(cat);
+    const rare = cat.answers.filter(x => x.p >= 0.3 && (!pl || x.a !== pl.a)).sort((a, c) => a.p - c.p).slice(0, 4).map(x => esc(x.a));
+    out.innerHTML = `${pl ? `🦪 Pearl: <b>${esc(pl.a)}</b><br>` : ''}Rare: ${rare.join(', ') || '—'}`; out.hidden = false; b.disabled = true; document.getElementById('ans') && document.getElementById('ans').focus(); };
+}
+
+/* ---------- state ---------- */
+let G = null, timerT = 0;
+const stats = () => LS.get('stats', { dives: 0, best: 0, total: 0, pearls: 0, streak: 0, bestStreak: 0, lastDaily: '', unlBest: 0, maxDepth: 0 });
+function stopTimer() { clearInterval(timerT); timerT = 0; }
+function view(html) { stopTimer(); app.innerHTML = html; window.scrollTo(0, 0); app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); clearTimeout(view.t); view.t = setTimeout(() => app.classList.remove('enter'), 800); }
+/* Animations: 'auto' (Lite on slow devices), 'full', 'lite' or 'off'. Auto = Lite when the device reports ≤4 GB RAM or
+   ≤4 CPU cores, asks for reduced motion, or the first 2 seconds run below ~40 fps. */
+const Motion = {
+  slow: false,
+  mode() { return LS.get('motion', 'auto'); },
+  apply() {
+    const m = this.mode(), r = document.documentElement;
+    const weak = (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    r.classList.toggle('lite', m === 'lite' || (m === 'auto' && (weak || this.slow)));
+    r.classList.toggle('still', m === 'off');
+  },
+  probe() {   // count frames for 2 s; slow ⇒ Lite (auto mode only)
+    let n = 0; const t0 = performance.now();
+    const f = t => { n++; if (t - t0 < 2000) requestAnimationFrame(f); else { if (!document.hidden && n / ((t - t0) / 1000) < 40) { this.slow = true; this.apply(); } } };
+    requestAnimationFrame(f);
+  },
+  label() { const m = this.mode(), on = document.documentElement.classList.contains('lite'); return m === 'auto' ? `Automatic (now ${on ? 'Lite' : 'Full'})` : { full: 'Full', lite: 'Lite', off: 'Off' }[m]; }
+};
+Motion.apply(); setTimeout(() => Motion.probe(), 600);
+
+function home(msg) {
+  G = null; sea(0);
+  const st = stats(), done = LS.get('daily-' + today(), null);
+  view(`
+  <div class="card hero"><div class="dive-n">Daily dive · ${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+    <h1>${done ? fmtM(done.score * 10) : 'How deep can you go?'}</h1>
+    <p class="sub">${done ? `${esc(zoneOf(done.score * 10))} · ${done.grid}${done.pct != null ? ` · deeper than ${done.pct}% of divers` : ''}` : `${PER} prompts, ${TIME} seconds each, one answer. Every point takes you 10 m deeper — the rarer your answer, the deeper you go.`}</p>
+    <button class="btn big" id="bDaily">${done ? 'See today’s dive' : '🤿 Dive'}</button>${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div>
+  <div class="card prog">${Prog.bar()}<div class="mis">${Prog.missions().map(m => `<div class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(MISSIONS[m.id][0])}</span><b>+${MISSIONS[m.id][1]} XP</b></div>`).join('')}</div></div>
+  <div class="modes">
+    <button class="mode" id="bBlitz"><i>⚡</i><b>Blitz</b><span>60 seconds, as many prompts as you can. Wrong answers cost 3 s. Best ${LS.get('blitzBest', 0).toLocaleString()} pts</span></button>
+    <button class="mode" id="bUnl"><i>♾️</i><b>Unlimited</b><span>Keep diving until your ${LS.get('unlLives', 5)} lives run out. Best ${fmtM(st.unlBest * 10)}</span></button>
+    <button class="mode" id="bPacks"><i>🗺️</i><b>Themed dives</b><span>Movies, sport, words… or any theme you type</span></button>
+    <button class="mode" id="bKelp"><i>🌿</i><b>Hot Kelp</b><span>Party game: answer and pass it before it pops</span></button>
+    <button class="mode" id="bTog"><i>🤝</i><b>Dive together</b><span>Multiplayer: same prompts, same time — who dives deepest?</span></button>
+    <button class="mode" id="bArch"><i>🗄️</i><b>Archive</b><span>Past daily dives (don’t count for streaks)</span></button>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="stats"><div><b>${st.dives}</b><span>Dives</span></div><div><b>${fmtM(st.best * 10)}</b><span>Deepest</span></div><div><b>${st.pearls}</b><span>Pearls</span></div><div><b>${st.streak}</b><span>Streak</span></div></div></div>`);
+  $('#bDaily').onclick = () => done ? review(done) : daily();
+  $('#bBlitz').onclick = blitz;
+  $('#bUnl').onclick = unlimited; $('#bPacks').onclick = packs; $('#bKelp').onclick = kelpMenu; $('#bArch').onclick = archive; $('#bTog').onclick = togetherMenu;
+}
+function loading(text, sub = 'Charting every answer takes ~20–60 seconds.') { view(`<div class="card"><div class="load"><div class="spin"></div><div>${esc(text)}</div><div class="sub" style="margin:0">${esc(sub)}</div><button class="btn sec" id="bCancel">Cancel</button></div></div>`); let gone = false; $('#bCancel').onclick = () => { gone = true; home(); }; return () => gone; }
+
+/* ---------- daily ---------- */
+async function daily() {
+  const date = today();
+  let round = LS.get('round-' + date, null), shared = null, note = '';
+  if (SERVER) {
+    const gone = loading('Getting today’s dive…', 'The first diver of the day waits while the AI charts it (~30–60 s).');
+    try { shared = await api.day(date); round = shared.round; round.shared = true; }
+    catch (e) { if (gone()) return; note = e.status === 404 && e.message === 'Not found' ? 'Restart the server (sanjivramos restart) for the shared daily dive.' : e.message; }
+    if (gone()) return;
+    if (shared && shared.mine) { const d = { score: shared.mine.score, grid: '', picks: shared.mine.picks, round, date }; return review(d); }
+  }
+  if (!round) {
+    if (AI.on() && !/AI couldn|No AI/.test(note)) { const gone = loading(`${AI.name()} is charting today’s dive…`); try { round = await aiRound('', PER, date); } catch (e) { note = e.message; } if (gone()) return; }
+    if (!round) round = packRound(date, 'Daily dive');
+    round.title = 'Daily dive'; LS.set('round-' + date, round); if (round._exp) round._exp.then(() => LS.set('round-' + date, round));
+  }
+  if (note && !round.shared) round.note = note + ' Using a dive made on this device.';
+  start(round, 'daily', { date, counts: shared ? shared.counts : null, players: shared ? shared.players : 0 });
+}
+
+/* ---------- the dive ---------- */
+function start(round, mode, extra = {}) { G = Object.assign({ round, mode, i: 0, picks: [], score: 0, strikes: 0 }, extra); ask(); }
+const depthM = () => G.score * 10;
+function gauge() { const m = depthM(), max = G.mode === 'unl' ? Math.max(3000, m + 800) : 7000, f = Math.min(1, m / max); return `<div class="gauge"><div class="fill" style="height:${f * 100}%"></div><div class="sub-ic" style="top:${Math.max(4, f * 100 - 2)}%">🤿</div><div class="m">${Math.round(m)}m</div></div>`; }
+function prog() { if (G.mode === 'unl') return `<div class="row" style="margin-bottom:10px"><span class="qn grow">Unlimited · prompt ${G.i + 1}</span><span class="strikes">${'💔'.repeat(G.strikes)}${'❤️'.repeat(Math.max(0, G.lives - G.strikes))}</span></div>`; return `<div class="prog">${G.round.cats.map((_, k) => `<i class="${k < G.picks.length ? (G.picks[k].pearl ? 'pearl' : G.picks[k].pts ? 'done' : 'miss') : k === G.i ? 'now' : ''}"></i>`).join('')}</div>`; }
+function curCat() { return G.mode === 'unl' ? G.queue[0] : G.round.cats[G.i]; }
+function ask() {
+  const cat = curCat(); sea(depthM());
+  view(`<div class="dive">${gauge()}<div class="card" style="margin:0">${prog()}
+    <div class="row"><span class="qn grow">${G.mode === 'unl' ? esc(cat.src || '') : `${esc(G.round.title)} · ${G.i + 1} of ${G.round.cats.length}`}</span><div class="timer" id="tm"><svg width="48" height="48"><circle class="bg" cx="24" cy="24" r="20"/><circle class="fg" cx="24" cy="24" r="20" stroke-dasharray="125.7" stroke-dashoffset="0"/></svg><b>${TIME}</b></div></div>
+    <div class="q">${esc(cat.q)}</div>
+    <form class="row" id="fA"><input class="field grow" id="ans" maxlength="60" placeholder="One answer…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="bGo">Lock in</button></form>
+    <div class="hint" id="hint">${G.round && G.round.note && G.i === 0 ? esc(G.round.note) : 'Rarer = deeper. You get one try.'}</div>${cheatBar(true)}</div></div>`);
+  const inp = $('#ans'); inp.focus(); wireCheats(cat);
+  const T = askTime(true), end = performance.now() + T * 1000, tm = $('#tm'), fg = tm.querySelector('.fg'), tb = tm.querySelector('b'); tb.textContent = T;
+  timerT = setInterval(() => { const left = Math.max(0, (end - performance.now()) / 1000); tb.textContent = Math.ceil(left); fg.setAttribute('stroke-dashoffset', String(125.7 * (1 - left / T))); tm.classList.toggle('low', left < 6); if (left <= 0) { stopTimer(); submit('', true); } }, 100);
+  let busy = false;
+  const submit = async (guess, timeout, exact, pick) => {
+    if (busy) return; busy = true; stopTimer();
+    let m = timeout ? null : pick ? pickMatch(cat, pick) : matchRaw(cat, guess, exact), hit = m && m.x, judged = false, why = '';
+    if (!hit && !timeout && (AI.on() || G.round.shared) && cat.src !== 'Built-in' && G.round.source !== 'Built-in') {
+      $('#bGo').disabled = true; inp.disabled = true; $('#bGo').textContent = 'Judging…';
+      try { const j = await judge(cat, guess); if (j && j.valid) { const same = j.same && cat.answers.find(x => norm(x.a) === norm(j.same)); if (same) { hit = same; same.alt = [...(same.alt || []), guess]; m = { x: same, via: same.a, fuzzy: true, byJudge: true }; } else { hit = { a: String(j.canonical || guess).slice(0, 60), p: Math.max(0, Math.min(100, +j.p || 0.3)), alt: [guess] }; cat.answers.push(hit); judged = true; } } else if (j) { why = j.why || ''; G.whyBy = AI.lastBy; } }
+      catch (e) { why = 'Judge unavailable: ' + e.message; }
+    }
+    const s = score(cat, hit);
+    if (s.pts && CHEATS.has('x2')) { s.pts *= 2; s.label = (s.label || '') + ' ✖️2'; }
+    const pk = { by: judged || (m && m.byJudge) ? AI.lastBy : '', byJudge: !!(m && m.byJudge), guess, a: hit ? hit.a : null, p: hit ? hit.p : null, pts: s.pts, pearl: !!s.pearl, clever: !!s.clever, label: s.label, judged, timeout: !!timeout, fuzzy: !!(m && m.fuzzy), via: m && m.via, why, q: cat.q };
+    G.picks.push(pk); G.score += pk.pts;
+    G.combo = pk.pts ? (G.combo || 0) + 1 : 0; G.maxCombo = Math.max(G.maxCombo || 0, G.combo); pk.combo = G.combo;
+    if (pk.pts && pk.p != null && pk.p < 2) G.rare = true;
+    if (!pk.pts) G.strikes++;
+    if (pk.pearl) unlock('pearl'); if (judged) unlock('judge');
+    kit && kit.sfx && kit.sfx(pk.pts ? 'win' : 'lose');
+    reveal(cat, pk);
+  };
+  const sug = didYouMean(inp, cat, (g, exact, pick) => submit(g, false, exact, pick));
+  $('#fA').onsubmit = e => { e.preventDefault(); const g = inp.value.trim(); if (!g) { inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake'); return; } sug(g); };
+}
+/** autocorrect you can see: if what you typed is close to (not exactly) an answer, ask first. Enter / Yes = use it,
+    No = keep exactly what you typed, and typing anything just carries on editing. */
+function didYouMean(inp, cat, done) {
+  const box = document.createElement('div'); box.className = 'dym'; box.hidden = true; inp.closest('form').after(box);
+  let offer = null;
+  inp.addEventListener('input', () => { if (offer && inp.value.trim() !== offer.g) { offer = null; box.hidden = true; } });
+  return g => {
+    { const b = bestFor(cat, g); if (b) { offer = null; box.hidden = true; inp.value = b; return done(b, false); } }
+    if (offer && offer.g === g) { const o = offer; offer = null; box.hidden = true; return done(g, false, o.c[0].x.a); }   // Enter again = the first one
+    if (matchRaw(cat, g, true)) return done(g, false);              // exactly an answer (or its alias): straight in
+    const c = suggest(cat, g);
+    if (!c.length) return done(g, false);                           // nothing close: the judge (or a miss)
+    offer = { g, c };
+    box.innerHTML = `<span>Did you mean${c.length > 1 ? '…' : ''}</span>${c.map((s, k) => `<button type="button" class="btn${k ? ' sec' : ''}" data-k="${k}">${esc(s.via)}${norm(s.via) !== norm(s.x.a) ? ` <small>(${esc(s.x.a)})</small>` : ''}${k ? '' : ' ↵'}</button>`).join('')}<button type="button" class="btn sec" data-n>No, keep “${esc(g)}”</button>`;
+    box.hidden = false;
+    box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { offer = null; box.hidden = true; done(g, false, c[+b.dataset.k].x.a); });
+    box.querySelector('[data-n]').onclick = () => { offer = null; box.hidden = true; done(g, true); };
+    inp.focus();
+  };
+}
+function board(cat, mine, counts) {
+  const top = cat.answers.slice().sort((a, b) => b.p - a.p), max = Math.max(1, top[0] ? top[0].p : 1), pl = pearlOf(cat);
+  const total = counts ? Object.values(counts).reduce((s, n) => s + n, 0) : 0;
+  const real = x => total >= 5 && counts[x.a] ? ` · ${Math.round(counts[x.a] / total * 100)}% of divers` : '';
+  const row = (x, tag = '') => `<div class="${mine && x.a === mine ? 'me ' : ''}${pl && x.a === pl.a ? 'pl' : ''}" style="--w:${Math.max(2, x.p / max * 100)}%"><span>${tag}${esc(x.a)}</span><span class="p">${x.p < 1 ? '<1' : Math.round(x.p)}%${real(x)}</span></div>`;
+  const common = top.slice(0, 5), rare = top.filter(x => x.p < 2 && !common.includes(x) && x !== pl).slice(-5).reverse();
+  return `<h3>🦪 The pearl</h3><div class="ans">${row(pl)}</div>
+    <h3>Shallowest answers</h3><div class="ans">${common.map(x => row(x, cat.clever && norm(cat.clever) === norm(x.a) ? '🤓 ' : '')).join('')}</div>
+    ${rare.length ? `<h3>Deep cuts you could have said</h3><div class="ans">${rare.map(x => row(x)).join('')}</div>` : ''}
+    ${mine && !common.some(x => x.a === mine) && !rare.some(x => x.a === mine) && pl.a !== mine ? `<h3>Yours</h3><div class="ans">${row(top.find(x => x.a === mine))}</div>` : ''}
+    <details class="all"><summary>Show all ${top.length} answers</summary><div class="ans">${top.map(x => row(x, cat.clever && norm(cat.clever) === norm(x.a) ? '🤓 ' : '')).join('')}</div></details>
+    <div class="hint">${cat.clever ? '🤓 = “too clever”: the obscure pick everybody thinks of. ' : ''}${G && G.round && G.round.expanding === 'busy' ? 'Claude is still adding answers it missed…' : G && G.round && G.round.added ? `Claude’s second pass added ${G.round.added} answers to this dive.` : ''}</div>`;
+}
+/* the dive: every answer sits at its depth (rarer = deeper); your diver sinks to where yours is */
+function chart(cat, pk) {
+  const pl = pearlOf(cat), depthOf = x => x === pl ? 100 : ptsOf(x.p), Y = d => 6 + d * 0.86;
+  const hx = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return 8 + Math.abs(h % 84); };
+  const sorted = cat.answers.slice().sort((a, b) => b.p - a.p);
+  const want = [...sorted.slice(0, 3), pl, cat.answers.find(x => cat.clever && norm(x.a) === norm(cat.clever)), pk.a && cat.answers.find(x => x.a === pk.a), ...sorted.filter(x => x.p < 1).slice(-2)].filter((x, i, a) => x && a.indexOf(x) === i);
+  const placed = [], COLS = [18, 50, 82, 34, 66, 10, 90];
+  const labels = want.map(x => { const y = Y(depthOf(x)); let col = COLS.find(c => !placed.some(p => Math.abs(p.y - y) < 7 && Math.abs(p.x - c) < 26)); if (col == null) col = hx(x.a); placed.push({ x: col, y }); return { x, y, col }; });
+  const mine = pk.a ? labels.find(l => l.x.a === pk.a) : null;
+  const dots = cat.answers.filter(x => !want.includes(x)).map(x => `<i class="dot" style="left:${hx(x.a)}%;top:${Y(depthOf(x))}%"></i>`).join('');
+  const lab = l => `<div class="al${l.x === pl ? ' pl' : ''}${mine === l ? ' me' : ''}" style="left:${l.col}%;top:${l.y}%"><i></i><span>${l.x === pl ? '🦪 ' : cat.clever && norm(cat.clever) === norm(l.x.a) ? '🤓 ' : ''}${esc(l.x.a)}</span></div>`;
+  const ticks = [0, 250, 500, 750, 1000].map(m => `<b style="top:${Y(m / 10)}%">${m}m</b>`).join('');
+  const target = mine ? { x: mine.col, y: mine.y } : null;
+  return { html: `<div class="chart" id="chart"><div class="surf"></div>${ticks}${dots}${labels.map(lab).join('')}<div class="diver" id="diver" style="left:${target ? target.x : 50}%">🤿</div></div>`, target };
+}
+function animateDive(target, pk) {
+  const d = $('#diver'), big = $('#vbig'); if (!d) return;
+  const pts = pk.pts * 10, T = 1700, t0 = performance.now();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (target) { d.style.top = target.y + '%'; d.classList.add('go'); }
+    else if (!pk.timeout) d.classList.add('miss');
+  }));
+  if (big && pts) { const step = now => { const k = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - k, 3); big.textContent = '+' + Math.round(pts * e) + ' m'; if (k < 1 && document.body.contains(big)) requestAnimationFrame(step); else if (target) { const me = $('.al.me'); me && me.classList.add('hit'); } }; requestAnimationFrame(step); }
+}
+function reveal(cat, pk) {
+  const last = G.mode === 'unl' ? G.strikes >= G.lives : G.i === G.round.cats.length - 1;
+  const counts = G.counts && G.counts[G.i], ch = chart(cat, pk);
+  sea(depthM());
+  view(`<div class="dive">${gauge()}<div class="card" style="margin:0">${prog()}<div class="q" style="font-size:18px">${esc(cat.q)}</div>
+    ${pk.fuzzy ? `<div class="ac"><span class="typed">${esc(pk.guess)}</span><span class="arr">→</span><b>${esc(pk.byJudge ? pk.a : pk.via)}</b><small>${pk.byJudge ? 'the judge matched it' : 'autocorrected'}${pk.via && norm(pk.via) !== norm(pk.a) && !pk.byJudge ? ` · same as ${esc(pk.a)}` : ''}</small></div>` : ''}
+    <div class="verdict ${pk.pearl ? 'pearl' : pk.pts >= 85 ? 'deep' : pk.pts ? '' : 'bad'}"><div class="big" id="vbig">${pk.pts ? '+0 m' : pk.timeout ? '⏱' : '✗'}</div>
+      <div class="lab">${pk.a ? `${esc(pk.a)} — ${esc(pk.label)}${pk.judged ? ' (the judge accepted it)' : ''}` : pk.timeout ? 'Out of time' : `“${esc(pk.guess)}” isn’t on the chart${pk.why ? ' — ' + esc(pk.why) : ''}`}</div>
+      ${pk.judged || pk.byJudge || (!pk.a && pk.why) ? `<div class="lab2">Judged by ${esc(pk.by || G.whyBy || 'AI')}</div>` : ''}${pk.clever ? '<div class="lab2">Lots of people think that one’s obscure — it isn’t.</div>' : ''}
+      <div class="lab2">Now at ${fmtM(depthM())} · ${esc(zoneOf(depthM()))}</div>${pk.combo >= 2 ? `<div class="combo">🔥 ${pk.combo} in a row${pk.combo >= 3 ? ` · +${(pk.combo - 2) * 5} XP` : ''}</div>` : ''}</div>
+    ${ch.html}
+    ${board(cat, pk.a, counts)}
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="bNext">${last ? 'Surface — see results' : 'Dive deeper ↓'}</button></div></div></div>`);
+  const go = () => { if (last) return results(); if (G.mode === 'unl') { G.queue.shift(); G.i++; unlNext(); } else { G.i++; ask(); } };
+  $('#bNext').onclick = go; $('#bNext').focus({ preventScroll: true });
+  animateDive(ch.target, pk);
+}
+async function results() {
+  const sc = G.score, m = sc * 10, grid = G.picks.map(EMO).join('');
+  const st = stats(); st.dives++; st.total += sc; st.pearls += G.picks.filter(p => p.pearl).length; st.maxDepth = Math.max(st.maxDepth || 0, m);
+  if (G.mode !== 'unl') st.best = Math.max(st.best, sc); else st.unlBest = Math.max(st.unlBest || 0, sc);
+  let pct = null;
+  if (G.mode === 'daily') {
+    const y = ymd(new Date(Date.now() - 864e5));
+    st.streak = st.lastDaily === y ? st.streak + 1 : st.lastDaily === today() ? st.streak : 1; st.lastDaily = today(); st.bestStreak = Math.max(st.bestStreak || 0, st.streak);
+    if (st.streak >= 3) unlock('streak3'); if (st.streak >= 7) unlock('streak7');
+  }
+  LS.set('stats', st);
+  const newCreature = CREATURES.filter(c => m >= c[0] && c[0] > (G.prevMax || 0));
+  if (G.mode === 'daily') {
+    const rec = { score: sc, grid, picks: G.picks, round: G.round, date: G.date };
+    if (G.round.shared) { try { const r = await api.score(G.date, sc, G.picks); pct = r.percentile; rec.pct = pct; rec.players = r.players; rec.counts = r.counts; } catch {} }
+    LS.set('daily-' + G.date, rec);
+  }
+  if (G.mode === 'pack') { const saved = LS.get('saved', []), r = saved.find(x => x.title === G.round.title && x.at === G.round.at); if (r) { r.best = Math.max(r.best || 0, sc); LS.set('saved', saved); } }
+  kit && kit.score(m, G.mode === 'daily' ? 'daily' : G.mode === 'unl' ? 'unlimited' : 'themed'); unlock('first');
+  if (G.mode !== 'unl' && G.picks.every(p => p.pts)) unlock('clean');
+  if (m >= 3000) unlock('d3000'); if (m >= 5000) unlock('d5000'); if (m >= 6000) unlock('d6000'); if (G.mode === 'unl' && G.picks.length >= 20) unlock('unl20');
+  const title = G.mode === 'daily' ? `Deep Cut · ${G.date}` : G.mode === 'unl' ? 'Deep Cut · Unlimited' : `Deep Cut · ${G.round.title}`;
+  // XP: a fifth of your points, plus combo bonuses, plus missions
+  const comboXp = G.picks.reduce((a, p) => a + (p.combo >= 3 ? (p.combo - 2) * 5 : 0), 0);
+  let xp = Prog.add(sc / 5 + comboXp).gained;
+  xp += Prog.event('dive'); if (G.mode === 'daily') xp += Prog.event('daily'); if (G.picks.some(p => p.pearl)) xp += Prog.event('pearl');
+  if ((G.maxCombo || 0) >= 4) xp += Prog.event('combo4'); if (m >= 2000) xp += Prog.event('deep2k'); if (G.rare) xp += Prog.event('rare');
+  G.res = { title, m, grid, pct, newCreature, cats: G.mode === 'unl' ? G.seen : G.round.cats, xp };
+  G.done = true; showResults();
+}
+function showResults() {
+  const { title, m, grid, pct, newCreature, cats } = G.res;
+  const share = `${title}\n🤿 ${fmtM(m)} — ${zoneOf(m)}\n${grid}${pct != null ? `\nDeeper than ${pct}% of divers` : ''}`;
+  sea(m);
+  view(`<div class="card" style="text-align:center"><div class="qn">${esc(title)}</div><div class="depth" style="margin-top:12px">${fmtM(m)}</div><div class="sub" style="margin-top:6px">${esc(zoneOf(m))}${pct != null ? ` · deeper than <b>${pct}%</b> of today’s divers` : ''}</div>
+    <div class="grid">${grid}</div>${G.res.xp ? `<div class="xpgain">+${G.res.xp} XP${(G.maxCombo || 0) >= 3 ? ` · best combo 🔥${G.maxCombo}` : ''}</div>${Prog.bar()}` : ''}
+    ${newCreature.length ? `<div class="sub">New sighting: ${newCreature.map(c => `${c[1]} ${esc(c[2])}`).join(', ')}</div>` : ''}
+    <div class="list" style="text-align:left;margin:12px 0">${G.picks.map((p, k) => `<button data-k="${k}"><span>${esc(p.q)}<br><small>${EMO(p)} ${p.a ? esc(p.a) + ' · ' + esc(p.label) : p.timeout ? 'Out of time' : '✗ ' + esc(p.guess)}</small></span><b>${p.pts ? '+' + p.pts * 10 + 'm' : '0'}</b></button>`).join('')}</div>
+    <div class="row" style="justify-content:center"><button class="btn sec" id="bShare">📋 Copy result</button>${G.mode === 'unl' ? '<button class="btn sec" id="bAgain">♾️ Again</button>' : ''}<button class="btn" id="bHome">Surface</button></div></div>`);
+  $('#bShare').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(share) : Promise.reject()).then(() => { $('#bShare').textContent = '✓ Copied'; }, () => prompt('Copy this', share)); };
+  $('#bHome').onclick = () => home(); if ($('#bAgain')) $('#bAgain').onclick = unlimitedGo;
+  app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => peek(cats[+b.dataset.k], G.picks[+b.dataset.k], G.counts && G.counts[+b.dataset.k], showResults));
+}
+function peek(cat, pk, counts, back) { view(`<div class="card"><div class="q" style="font-size:18px">${esc(cat.q)}</div>${board(cat, pk && pk.a, counts)}<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="bBack">Back</button></div></div>`); $('#bBack').onclick = back; }
+function review(d) {
+  const sc = d.score, m = sc * 10, grid = d.grid || d.picks.map(EMO).join('');
+  G = { round: d.round, mode: 'review', picks: d.picks, review: d, done: true, counts: d.counts };
+  sea(m);
+  view(`<div class="card" style="text-align:center"><div class="qn">Daily dive · ${esc(d.date || '')}</div><div class="depth" style="margin-top:12px">${fmtM(m)}</div><div class="sub" style="margin-top:6px">${esc(zoneOf(m))}${d.pct != null ? ` · deeper than ${d.pct}% of divers` : ''}</div><div class="grid">${grid}</div>
+    <div class="list" style="text-align:left">${d.picks.map((p, k) => `<button data-k="${k}"><span>${esc(d.round.cats[k].q)}<br><small>${EMO(p)} ${p.a ? esc(p.a) : p.timeout ? 'Out of time' : '✗ ' + esc(p.guess)}</small></span><b>${p.pts ? '+' + p.pts * 10 + 'm' : '0'}</b></button>`).join('')}</div>
+    <div class="row" style="justify-content:center;margin-top:12px"><button class="btn" id="bHome">Surface</button></div></div>`);
+  $('#bHome').onclick = () => home();
+  app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => peek(d.round.cats[+b.dataset.k], d.picks[+b.dataset.k], d.counts && d.counts[+b.dataset.k], () => review(d)));
+}
+
+/* ---------- Unlimited: keep diving until 3 misses ---------- */
+const UNL_THEMES = ['geography', 'animals', 'food and drink', 'films', 'music', 'sport', 'science', 'history', 'words and language', 'TV shows', 'video games', 'the human body', 'space', 'mythology', 'art', 'cars', 'plants'];
+/* ---------- ⚡ Blitz: 60 seconds, built-in prompts back to back, instant matching (no AI wait), wrong = -3 s ---------- */
+function blitz() {
+  const me = G = { mode: 'blitz', score: 0, n: 0, picks: [], end: performance.now() + 60000, deck: shuffle(PACK).map(copy), k: 0, combo: 0, maxCombo: 0 };
+  sea(0);
+  const next = () => {
+    if (G !== me) return;
+    const cat = me.deck[me.k++ % me.deck.length];
+    view(`<div class="card blitz"><div class="row"><span class="qn grow">⚡ Blitz · ${me.n} answered</span><b class="bscore" id="bsc">${me.score.toLocaleString()} pts</b></div>
+      <div class="btime"><i id="btb"></i></div>
+      <div class="q">${esc(cat.q)}</div>
+      <form class="row" id="fA"><input class="field grow" id="ans" maxlength="60" placeholder="Quick — any answer…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="bGo">Go</button><button class="btn sec" type="button" id="bSkip" title="Skip (−3 s)">Skip</button></form>
+      <div class="hint" id="bmsg">${me.combo >= 2 ? `🔥 ${me.combo} in a row` : 'Rarer answers score more. Wrong or skip = −3 s.'}</div></div>`);
+    const inp = $('#ans'); inp.focus();
+    const bar = $('#btb');
+    const tick = () => { if (G !== me) return stopTimer(); const left = Math.max(0, me.end - performance.now()); bar.style.transform = `scaleX(${left / 60000})`; bar.classList.toggle('low', left < 10000); if (left <= 0) { stopTimer(); blitzEnd(me); } };
+    timerT = setInterval(tick, 100); tick();
+    const miss = (txt) => { me.end -= 3000; me.combo = 0; me.picks.push({ q: cat.q, guess: txt, a: null, pts: 0 }); inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake'); kit && kit.sfx && kit.sfx('lose'); };
+    $('#fA').onsubmit = e => {
+      e.preventDefault(); const g = inp.value.trim(); if (!g) return;
+      const m = matchRaw(cat, g), hit = m && m.x;
+      if (!hit) { miss(g); $('#bmsg').textContent = `✗ “${g}” — not on the chart (−3 s)`; inp.value = ''; return; }
+      const s = score(cat, hit); let pts = s.pts; if (pts && CHEATS.has('x2')) pts *= 2;
+      me.combo++; me.maxCombo = Math.max(me.maxCombo, me.combo); me.score += pts; me.n++; me.picks.push({ q: cat.q, guess: g, a: hit.a, pts, pearl: !!s.pearl });
+      kit && kit.sfx && kit.sfx('win'); const sc = $('#bsc'); if (sc) { sc.textContent = me.score.toLocaleString() + ' pts'; }
+      next();
+    };
+    $('#bSkip').onclick = () => { miss(''); next(); };
+  };
+  next();
+}
+function blitzEnd(me) {
+  if (me.over) return; me.over = true; me.done = true;
+  const best = LS.get('blitzBest', 0), isBest = me.score > best; if (isBest) LS.set('blitzBest', me.score);
+  let xp = Prog.add(me.score / 5).gained; if (me.score >= 300) xp += Prog.event('blitz'); if (me.picks.some(p => p.pearl)) xp += Prog.event('pearl');
+  kit && kit.score(me.score, 'blitz');
+  view(`<div class="card" style="text-align:center"><div class="qn">⚡ Blitz</div><div class="depth" style="margin-top:12px">${me.score.toLocaleString()} pts</div>
+    <div class="sub" style="margin-top:6px">${me.n} right${me.maxCombo >= 3 ? ` · best combo 🔥${me.maxCombo}` : ''}${isBest ? ' · <b>new best!</b>' : ` · best ${best.toLocaleString()}`}</div>
+    <div class="xpgain">+${xp} XP</div>${Prog.bar()}
+    <div class="list" style="text-align:left;margin:12px 0">${me.picks.map(p => `<div class="it"><span>${esc(p.q)}<br><small>${p.a ? (p.pearl ? '🦪 ' : '✓ ') + esc(p.a) : p.guess ? '✗ ' + esc(p.guess) : '⏭ skipped'}</small></span><b>${p.pts ? '+' + p.pts : ''}</b></div>`).join('') || '<div class="sub">No answers this time.</div>'}</div>
+    <div class="row" style="justify-content:center"><button class="btn sec" id="bAgain">⚡ Again</button><button class="btn" id="bHome">Surface</button></div></div>`);
+  $('#bAgain').onclick = blitz; $('#bHome').onclick = () => home();
+}
+function unlimited() {
+  G = null; sea(0);
+  const cur = LS.get('unlLives', 5);
+  view(`<div class="card"><h2>♾️ Unlimited</h2><p class="sub">Prompts keep coming until you run out of lives. A wrong answer or running out of time costs one.</p>
+    <h3>Lives</h3><div class="row">${[3, 5, 7, 10].map(n => `<button class="btn ${n === cur ? '' : 'sec'}" data-l="${n}">${'❤️'.repeat(Math.min(n, 3))}${n > 3 ? ' ×' + n : ''}</button>`).join('')}</div>
+    <div class="row" style="margin-top:14px"><button class="btn big" id="uGo">🤿 Dive</button><button class="btn sec" id="bBack">← Back</button></div></div>`);
+  app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { LS.set('unlLives', +b.dataset.l); unlimited(); });
+  $('#uGo').onclick = unlimitedGo; $('#bBack').onclick = () => home();
+}
+function unlimitedGo() {
+  const pool = shuffle(PACK).map(c => Object.assign(copy(c), { src: 'Built-in' }));
+  G = { mode: 'unl', round: { title: 'Unlimited', source: AI.on() ? AI.name() : 'Built-in' }, i: 0, picks: [], score: 0, strikes: 0, lives: LS.get('unlLives', 5), queue: [], pool, seen: [], prevMax: stats().maxDepth || 0, fetching: null };
+  refill(); unlNext();
+}
+function refill() {
+  if (!AI.on() || G.fetching || G.queue.length > 3 || G.aiFails > 1) return;
+  const theme = UNL_THEMES[(Math.random() * UNL_THEMES.length) | 0], me = G;
+  G.fetching = aiRound(theme, 5).then(r => { if (G === me) G.queue.push(...shuffle(r.cats).map(c => Object.assign(c, { src: `${r.source} · ${theme}` }))); }).catch(() => { me.aiFails = (me.aiFails || 0) + 1; }).finally(() => { me.fetching = null; });
+}
+async function unlNext() {
+  if (!G.queue.length) {
+    if (G.fetching && G.pool.length < 3) { view(`<div class="card"><div class="load"><div class="spin"></div><div>Charting deeper water…</div></div></div>`); await G.fetching; if (G.mode !== 'unl') return; }
+    if (!G.queue.length) { if (!G.pool.length) G.pool = shuffle(PACK).map(c => Object.assign(copy(c), { src: 'Built-in' })); G.queue.push(G.pool.shift()); }
+  }
+  G.seen.push(G.queue[0]); refill(); ask();
+}
+
+/* ---------- Themed dives ---------- */
+const PACKS = [['🔤', 'Words & language'], ['🎬', 'Movies'], ['⚽', 'Sports'], ['🌍', 'Geography'], ['🎵', 'Music'], ['🧪', 'Science'], ['🍜', 'Food'], ['🎮', 'Video games'], ['🐾', 'Animals'], ['📺', 'TV'], ['🏛️', 'History'], ['🫀', 'Human body'], ['🚀', 'Space'], ['🐉', 'Mythology'], ['🎨', 'Art'], ['🏠', 'Everyday']];
+/** a themed dive from the built-in prompts — no AI needed. Typed themes match words in the prompts. */
+function builtinPack(theme) {
+  const low = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), t = low(theme).trim();
+  let pool = PACK.filter(c => low(c.theme) === t);
+  if (pool.length < 3) { const words = t.split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/s$/, ''));
+    pool = PACK.filter(c => words.some(w => low(c.q).includes(w) || low(c.theme).includes(w))); }
+  if (!pool.length) return null;
+  const extra = pool.length < PER ? shuffle(PACK.filter(c => !pool.includes(c) && c.theme === pool[0].theme)) : [];
+  return { title: theme + ' · built-in', source: 'Built-in', cats: shuffle(pool).concat(extra).slice(0, PER).map(c => Object.assign(copy(c), { src: 'Built-in' })) };
+}
+function packs(msg) {
+  G = null; sea(0);
+  const saved = LS.get('saved', []);
+  view(`<div class="card"><h2>🗺️ Themed dives</h2><p class="sub">${AI.on() ? `${esc(AI.name())} charts a fresh ${PER}-prompt dive on the theme — every answer, a pearl, and the “too clever” traps.` : `No AI set up, so dives come from the ${PACK.length} built-in prompts. Turn on an AI in ⚙ for fresh ones on any theme.`}</p>
+    <div class="modes">${PACKS.map(([i, n]) => `<button class="mode" data-t="${esc(n)}"><i>${i}</i><b>${esc(n)}</b><small>${PACK.filter(c => c.theme === n).length} built-in</small></button>`).join('')}</div>
+    <form class="row" id="fTheme" style="margin-top:12px"><input class="field grow" id="theme" maxlength="80" placeholder="Or any theme: Pokémon, 90s cartoons, Roman history…" autocomplete="off"><button class="btn">Chart it</button></form>
+    ${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div>
+  ${saved.length ? `<div class="card"><h2>Your charts</h2><div class="list">${saved.slice(0, 15).map((r, i) => `<button data-s="${i}"><span>${esc(r.title)}<br><small>${esc(r.source || '')}</small></span><small>best ${fmtM((r.best || 0) * 10)}</small></button>`).join('')}</div></div>` : ''}
+  <div class="row"><button class="btn sec" id="bBack">← Back</button></div>`);
+  $('#bBack').onclick = () => home();
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => makePack(b.dataset.t));
+  $('#fTheme').onsubmit = e => { e.preventDefault(); const t = $('#theme').value.trim(); if (t) makePack(t); };
+  app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const r = LS.get('saved', [])[+b.dataset.s]; if (r) start(copy(r), 'pack'); });
+}
+async function makePack(theme) {
+  if (!AI.on()) { const r = builtinPack(theme); return r ? start(r, 'pack') : packs(`No built-in prompts about “${theme}”. Pick one of the themes above, or turn on an AI in ⚙.`); }
+  const gone = loading(`${AI.name()} is charting a dive about “${theme}”…`);
+  try { const r = await aiRound(theme); if (gone()) return; r.at = Date.now(); if (!PACKS.some(p => p[1] === theme)) unlock('maker'); const saved = LS.get('saved', []); saved.unshift(r); LS.set('saved', saved.slice(0, 30)); start(r, 'pack');
+    if (r._exp) r._exp.then(() => { const l = LS.get('saved', []), k = l.findIndex(x => x.at === r.at); if (k >= 0) { l[k] = r; LS.set('saved', l); } }); }
+  catch (e) { if (gone()) return; const r = builtinPack(theme); if (r) { r.title += ' (AI unavailable)'; start(r, 'pack'); } else packs(e.message); }
+}
+
+/* ---------- Archive ---------- */
+async function archive() {
+  G = null; sea(0);
+  view(`<div class="card"><h2>🗄️ Archive</h2><p class="sub">Replay past daily dives. They don’t count toward your streak.</p><div class="list" id="al"><div class="sub">Loading…</div></div></div><div class="row"><button class="btn sec" id="bBack">← Back</button></div>`);
+  $('#bBack').onclick = () => home();
+  let days = [];
+  if (SERVER) try { days = (await api.archive()).filter(d => d.date !== today()); } catch {}
+  const local = Object.keys(localStorage).filter(k => /^sj-deepcut-round-\d{4}-\d{2}-\d{2}$/.test(k)).map(k => k.slice(-10)).filter(d => d !== today() && !days.some(x => x.date === d)).map(date => ({ date, title: 'Daily dive (this device)', local: true }));
+  const all = [...days, ...local].sort((a, b) => b.date.localeCompare(a.date));
+  const el = $('#al'); if (!el) return;
+  el.innerHTML = all.length ? all.map(d => { const mine = LS.get('daily-' + d.date, null); return `<button data-d="${d.date}" data-l="${d.local ? 1 : ''}"><span>${new Date(d.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}<br><small>${d.players ? d.players + ' divers' : esc(d.title)}${d.source ? ' · ' + esc(d.source) : ''}</small></span><small>${mine ? fmtM(mine.score * 10) : 'not dived'}</small></button>`; }).join('') : '<div class="sub">No past dives yet — come back tomorrow.</div>';
+  el.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+    const date = b.dataset.d; let round = LS.get('round-' + date, null), counts = null;
+    if (!b.dataset.l) try { const d = await api.day(date, false); round = d.round; counts = d.counts; } catch {}
+    if (round) start(copy(Object.assign(round, { title: 'Archive · ' + date })), 'archive', { counts });
+  });
+}
+
+/* ---------- My dives ---------- */
+function me() {
+  G = null; sea(0);
+  const st = stats(), deepest = Math.max(st.maxDepth || 0, st.best * 10);
+  view(`<div class="card"><h2>🐚 My dives</h2><div class="stats" style="margin-top:10px"><div><b>${st.dives}</b><span>Dives</span></div><div><b>${fmtM(deepest)}</b><span>Deepest</span></div><div><b>${st.dives ? fmtM(st.total / st.dives * 10) : '–'}</b><span>Average</span></div><div><b>${st.pearls}</b><span>Pearls</span></div></div>
+    <div class="stats" style="margin-top:10px"><div><b>${st.streak}</b><span>Streak</span></div><div><b>${st.bestStreak || 0}</b><span>Best streak</span></div><div><b>${fmtM((st.unlBest || 0) * 10)}</b><span>Unlimited best</span></div><div><b>${LS.get('kelpWins', 0)}</b><span>Hot Kelp wins</span></div></div></div>
+    <div class="card"><h2>Sightings</h2><p class="sub">Dive deeper to meet what lives down there.</p><div class="zoo">${CREATURES.map(c => `<div class="${deepest >= c[0] ? '' : 'lock'}"><i>${c[1]}</i>${deepest >= c[0] ? esc(c[2]) : fmtM(c[0])}</div>`).join('')}</div></div>
+    <div class="row"><button class="btn sec" id="bBack">← Back</button></div>`);
+  $('#bBack').onclick = () => home();
+}
+
+/* =================== DIVE TOGETHER (multiplayer dive) ===================
+   Everyone gets the same prompt at the same time (25 s), answers in secret, then all the divers sink together on one
+   chart. Same answer as someone else = a shared catch: you each get half. The host's game is the referee (it matches,
+   autocorrects and asks the judge); online it talks over the SanjivramOS rooms, or take turns on one device.        */
+const PCOL = ['#f472b6', '#60a5fa', '#facc15', '#4ade80', '#fb923c', '#a78bfa', '#2dd4bf', '#f87171'];
+function chartMulti(cat, res) {
+  const pl = pearlOf(cat), depthOf = x => x === pl ? 100 : ptsOf(x.p), Y = d => 6 + d * 0.86;
+  const hx = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return 8 + Math.abs(h % 84); };
+  const sorted = cat.answers.slice().sort((a, b) => b.p - a.p);
+  const picked = res.filter(r => r.a).map(r => cat.answers.find(x => x.a === r.a)).filter(Boolean);
+  const want = [...picked, pl, ...sorted.slice(0, 3), cat.answers.find(x => cat.clever && norm(x.a) === norm(cat.clever))].filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 12);
+  const placed = [], COLS = [18, 50, 82, 34, 66, 10, 90];
+  const labels = want.map(x => { const y = Y(depthOf(x)); let col = COLS.find(c => !placed.some(p => Math.abs(p.y - y) < 7 && Math.abs(p.x - c) < 26)); if (col == null) col = hx(x.a); placed.push({ x: col, y }); return { x, y, col }; });
+  const dots = cat.answers.filter(x => !want.includes(x)).map(x => `<i class="dot" style="left:${hx(x.a)}%;top:${Y(depthOf(x))}%"></i>`).join('');
+  const lab = l => `<div class="al${l.x === pl ? ' pl' : ''}${picked.includes(l.x) ? ' me' : ''}" style="left:${l.col}%;top:${l.y}%"><i></i><span>${l.x === pl ? '🦪 ' : ''}${esc(l.x.a)}</span></div>`;
+  const ticks = [0, 250, 500, 750, 1000].map(m => `<b style="top:${Y(m / 10)}%">${m}m</b>`).join('');
+  const seenAt = {}, divers = res.map((r, k) => {
+    const l = r.a && labels.find(q => q.x.a === r.a), n = l ? (seenAt[r.a] = (seenAt[r.a] || 0) + 1) - 1 : 0;
+    const x = l ? Math.max(4, Math.min(96, l.col + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 7)) : 8 + (k * 84 / Math.max(1, res.length - 1 || 1));
+    return `<div class="pdiver" data-y="${l ? l.y : ''}" style="left:${x}%;--c:${r.col};transition-delay:${k * 0.15}s"><span>${esc((r.name || '?').slice(0, 1).toUpperCase())}</span></div>`;
+  }).join('');
+  return `<div class="chart" id="chart"><div class="surf"></div>${ticks}${dots}${labels.map(lab).join('')}${divers}</div>`;
+}
+function sinkAll() { requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.pdiver').forEach(d => { if (d.dataset.y) d.style.top = d.dataset.y + '%'; else d.classList.add('miss'); }))); }
+/* Big messages (the whole deck) go through net.js, which splits them safely. (The old own splitter wrapped pieces twice,
+   so some pieces passed the server's 32 KB limit and were dropped — guests kept an old deck and saw different prompts.) */
+const sendBig = (net, obj) => net.send(obj);
+/** the prompt itself rides along with every ask/reveal, so every player always sees exactly the host's prompt */
+const slimCat = c => c && { q: c.q, pearl: c.pearl, clever: c.clever, fresh: !!c.fresh, src: c.src, answers: c.answers.slice().sort((a, b) => b.p - a.p).slice(0, 120) };
+
+function togetherMenu(msg) {
+  G = null; sea(0);
+  view(`<div class="card"><h2>🤝 Dive together</h2><p class="sub">Everyone dives the same ${TOGETHER_PER} prompts at the same time — ${TIME} seconds, one secret answer each. Then all the divers sink together so you see who went deepest. <b>Same answer as someone else? A shared catch — you each get half.</b> So go rarer than your friends.</p>
+    <h3>${TOGETHER_PER} prompts</h3><div class="row"><input class="field grow" id="tTheme" maxlength="60" placeholder="Theme (optional) — Claude writes fresh prompts while you play"></div>
+    <h3>Same device — take turns</h3><div class="row"><input class="field grow" id="tNames" placeholder="Names, comma-separated (2–8)" value="${esc(LS.get('kelpNames', 'Player 1, Player 2'))}"><button class="btn" id="tLocal">Dive here</button></div>
+    <h3>Online</h3><div class="row"><button class="btn" id="tOnline" ${SERVER ? '' : 'disabled'}>🌐 Dive with friends</button><span class="sub" style="margin:0">Make a room, share the code or invite from Messages.</span></div>
+    ${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div><div class="row"><button class="btn sec" id="bBack">← Back</button></div>`);
+  $('#bBack').onclick = () => home();
+  $('#tLocal').onclick = async () => { const names = $('#tNames').value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8); if (names.length < 2) return togetherMenu('Add at least 2 names.'); LS.set('kelpNames', names.join(', ')); const th = $('#tTheme').value.trim(), r = await partyRound(th); if (r) partyGame({ players: names.map((n, i) => ({ id: 'L' + i, name: n })), round: r, local: true, theme: th }); };
+  $('#tOnline').onclick = () => togetherOnline($('#tTheme').value.trim());
+}
+/** 30 prompts. With a theme, Claude writes the first 8 now (fast) and the rest start as premade ones on that theme;
+ *  either way, liveClaude() keeps swapping not-yet-played prompts for brand-new ones while you play. */
+async function partyRound(theme) {
+  const premade = (title, n) => { const rx = theme && new RegExp(theme.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split(/\s+/).join('|'), 'i');
+    const on = rx ? PACK.filter(c => rx.test(c.theme) || rx.test(c.q)) : [], rest = shuffle(PACK.filter(c => !on.includes(c)));
+    return { title, source: 'Built-in', cats: [...shuffle(on), ...rest].slice(0, n).map(copy) }; };
+  if (theme && AI.on()) {
+    const gone = loading(`Claude is charting a dive about “${theme}”…`);
+    try { const r = await aiRound(theme, 8); if (gone()) return null; r.cats.forEach(c => c.fresh = true); const fill = premade('', TOGETHER_PER).cats.filter(c => !r.cats.some(x => x.q === c.q)); r.cats = [...r.cats, ...fill].slice(0, TOGETHER_PER); r.title = theme.slice(0, 40); return r; }
+    catch (e) { if (gone()) return null; }
+  }
+  return premade(theme ? `${theme.slice(0, 30)} (premade)` : 'Premade dive', TOGETHER_PER);
+}
+const LIVE_THEMES = ['', '', '', '', '', '', '', '', 'Food', 'Animals', 'Movies', 'Video games', 'Music', 'Sports', 'Geography', 'Science', 'Space', 'History', 'Everyday', 'Words & language', 'TV', 'Mythology', 'Internet culture', 'School', 'Cars', 'Candy & snacks', 'Superheroes', 'Holidays', 'Things in a kitchen', 'Theme parks', 'Inventions', 'Weather', 'Ocean life', 'Toys', 'Fashion', 'Board games', 'Jobs', 'Famous landmarks', 'Pokémon', 'YouTube', 'Minecraft', 'Fortnite', 'Cartoons', 'Roblox', 'Mario', 'Zelda', 'Among Us', 'Anime', 'Marvel', 'DC Comics', 'Star Wars', 'Harry Potter', 'Disney', 'Pixar', 'Dreamworks', 'Studio Ghibli', 'Lego', 'Dinosaurs', 'Bugs & insects', 'Birds', 'Pets', 'Farm life', 'Jungle animals', 'Sea creatures', 'Reptiles', 'Fruit', 'Vegetables', 'Fast food', 'Desserts', 'Breakfast', 'Pizza', 'Ice cream', 'Drinks', 'Spices', 'Street food', 'Indian food', 'Italian food', 'Mexican food', 'Japanese food', 'Chinese food', 'Cricket', 'Football (soccer)', 'Basketball', 'American football', 'Olympics', 'Tennis', 'Racing & F1', 'Wrestling', 'Skateboarding', 'Chess', 'India', 'Japan', 'USA', 'UK', 'Europe', 'Africa', 'Australia', 'Islands', 'Rivers & lakes', 'Mountains', 'Capital cities', 'Flags', 'Planets', 'Astronauts', 'Rockets', 'Human body', 'Chemistry', 'Physics', 'Robots', 'Computers', 'Phones & apps', 'Coding', 'Social media', 'Memes', 'Gen Z slang', 'Emojis', 'Music artists', 'Rappers', 'K-pop', 'Bollywood', 'Instruments', 'Famous songs', 'Movies from the 2000s', 'Horror', 'Comedy movies', 'Netflix shows', 'Game shows', 'Cartoon villains', 'Fairy tales', 'Greek gods', 'Norse myths', 'Legends & monsters', 'Ancient Egypt', 'Romans', 'Vikings', 'Knights & castles', 'Pirates', 'World War II', 'Inventors', 'Famous scientists', 'Presidents & prime ministers', 'Kings & queens', 'Money', 'Shopping', 'Brands', 'Logos', 'Car brands', 'Trains & planes', 'Ships & boats', 'Camping', 'Beach', 'Winter', 'Halloween', 'Christmas', 'Diwali', 'Birthdays', 'Weddings', 'Family', 'Things that are red', 'Things that are round', 'Things with wheels', 'Things with buttons', 'Things that are loud', 'Things that are tiny', 'Things in a backpack', 'Things in a bedroom', 'Things in a bathroom', 'Things at a hospital', 'Things at a zoo', 'Things at an airport', 'Things at a supermarket', 'Superpowers', 'Magic', 'Colors', 'Shapes', 'Numbers', 'Alphabet', 'Rhymes', 'Opposites', 'Words ending in -ing', 'Three-letter words', 'Famous duos', 'Famous names starting with J', 'Celebrities', 'Athletes', 'YouTubers & streamers', 'Twitch', 'Esports', 'Retro games', 'Nintendo', 'PlayStation', 'Xbox', 'Mobile games', 'Card games', 'Playground games', 'Sports equipment', 'Gym', 'Dance', 'Art', 'Painting', 'Photography', 'Fashion brands', 'Shoes', 'Hats', 'Jewelry', 'Furniture', 'Tools', 'Gardening', 'Flowers', 'Trees', 'Crystals & gems', 'Volcanoes', 'Weather disasters', 'Inventions that changed the world', 'Things invented by accident'];   // '' = Claude picks freely ('varied subjects')
+/** While a Dive together game runs, Claude keeps writing brand-new random prompts and swaps them in for premade ones
+ *  that haven't been played yet (never the current or the next prompt). Guests get the updated deck automatically. */
+function liveClaude(P, isLive, onChange) {
+  if (!AI.on()) return;
+  const token = P.liveTok = {};
+  let made = P.round.cats.filter(c => c.fresh).length;
+  (async () => {
+    while (made < LIVE_MAX && P.liveTok === token && isLive() && P.phase !== 'end') {
+      const theme = P.theme || LIVE_THEMES[Math.floor(Math.random() * LIVE_THEMES.length)];
+      let r = null; try { r = await aiRound(theme, 4, 'live-' + Math.random().toString(36).slice(2, 8)); } catch (e) { await new Promise(ok => setTimeout(ok, 20000)); continue; }
+      if (P.liveTok !== token || !isLive() || P.phase === 'end') return;
+      const slots = []; for (let k = P.i + 2; k < P.round.cats.length; k++) if (!P.round.cats[k].fresh) slots.push(k);
+      if (!slots.length) return;
+      const pick = shuffle(slots).slice(0, Math.min(r.cats.length, LIVE_MAX - made)).sort((a, b) => a - b);
+      pick.forEach((k, j) => { const c = r.cats[j]; if (c && !P.round.cats.some(x => x.q === c.q)) { c.fresh = true; P.round.cats[k] = c; made++; } });
+      onChange();
+    }
+  })();
+}
+/** the referee. send(msg) reaches everyone else (online) — local games pass a no-op. */
+function partyGame({ players, round, local, net, theme, meId }) {
+  const P = { players: players.map((p, k) => ({ ...p, col: PCOL[k % PCOL.length], total: 0 })), round, i: 0, ans: {}, phase: 'ask', endsAt: 0, res: [], local, net, theme };
+  G = { mode: 'together', P, done: false, meId, net }; const me = G;
+  const send = o => { if (net) net.send(o); };
+  const live = () => G === me;
+  const pub = () => ({ players: P.players.map(p => ({ id: p.id, name: p.name, col: p.col, total: p.total })), i: P.i, n: P.round.cats.length, title: P.round.title });
+  P.hello = () => { if (!net) return; sendBig(net, { dt: 'round', round: P.round, st: pub() }); if (P.phase === 'ask') send({ dt: 'ask', i: P.i, cat: slimCat(P.round.cats[P.i]), ms: Math.max(0, P.endsAt - Date.now()), st: pub() }); else if (P.phase === 'reveal') send({ dt: 'reveal', i: P.i, cat: slimCat(P.round.cats[P.i]), res: P.res, st: pub() }); else if (P.phase === 'end') send({ dt: 'end', st: pub() }); };
+  P.addPlayer = (id, name) => { if (!P.players.some(p => p.id === id)) P.players.push({ id, name, col: PCOL[P.players.length % PCOL.length], total: 0 }); };
+  P.exact = {};
+  P.pick = {};
+  P.dbl = {};
+  P.answer = (id, i, guess, exact, pick, x2) => { if (pick) P.pick[id] = String(pick).slice(0, 60); if (P.phase !== 'ask' || i !== P.i || !P.players.some(p => p.id === id) || id in P.ans) return; P.ans[id] = String(guess || '').slice(0, 60); if (x2) P.dbl[id] = true; P.exact[id] = !!exact; send({ dt: 'locked', ids: Object.keys(P.ans) }); if (live()) lockedBar(Object.keys(P.ans)); if (P.players.every(p => p.id in P.ans)) finish(); };
+  const startPrompt = () => {
+    P.phase = 'ask'; P.ans = {}; P.exact = {}; P.pick = {}; P.dbl = {}; P.endsAt = Date.now() + TIME * 1000;
+    send({ dt: 'ask', i: P.i, cat: slimCat(P.round.cats[P.i]), ms: TIME * 1000, st: pub() });
+    if (local) localTurns(0); else askTogether(P.round.cats[P.i], P.i, TIME * 1000, pub(), (g, x, pk) => P.answer(meId, P.i, g, x, pk, CHEATS.has('x2')));
+    clearTimeout(P.t); P.t = setTimeout(() => { if (live() && P.phase === 'ask') finish(); }, local ? 1e9 : TIME * 1000 + 1500);
+  };
+  const localTurns = k => {   // one phone: each player answers in secret, then hands it on
+    if (!live()) return; const p = P.players[k];
+    if (!p) return finish();
+    view(`<div class="card hero"><div class="dive-n">Prompt ${P.i + 1} of ${P.round.cats.length}</div><h1 style="color:${p.col}">${esc(p.name)}’s turn</h1><p class="sub">Everyone else, look away 🙈</p><button class="btn big" id="tGo">I’m ready</button></div>`);
+    $('#tGo').onclick = () => askTogether(P.round.cats[P.i], P.i, TIME * 1000, pub(), (g, x, pk) => { P.ans[p.id] = String(g || '').slice(0, 60); P.exact[p.id] = !!x; if (pk) P.pick[p.id] = pk; localTurns(k + 1); }, p);
+  };
+  const finish = async () => {
+    if (P.phase !== 'ask') return; P.phase = 'judging'; clearTimeout(P.t);
+    const cat = P.round.cats[P.i];
+    if (live() && !local) view(`<div class="card"><div class="load"><div class="spin"></div><div>Checking answers…</div></div></div>`);
+    const res = await Promise.all(P.players.map(async p => {
+      const guess = P.ans[p.id] || '', out = { id: p.id, name: p.name, col: p.col, guess, a: null, pts: 0, timeout: !guess };
+      if (!guess) return out;
+      let m = (P.pick[p.id] && pickMatch(cat, P.pick[p.id])) || matchRaw(cat, guess, P.exact[p.id]), hit = m && m.x, judged = false;
+      if (!hit && AI.on()) { try { const j = await judge(cat, guess); if (j && j.valid) { const same = j.same && cat.answers.find(x => norm(x.a) === norm(j.same)); if (same) { hit = same; m = { via: same.a, fuzzy: true, byJudge: true }; } else { hit = cat.answers.find(x => norm(x.a) === norm(j.canonical || guess)) || { a: String(j.canonical || guess).slice(0, 60), p: Math.max(0, Math.min(100, +j.p || 0.3)), alt: [guess] }; if (!cat.answers.includes(hit)) cat.answers.push(hit); judged = true; } } else if (j) out.why = j.why; } catch {} }
+      if (hit) { const s = score(cat, hit); Object.assign(out, { a: hit.a, p: hit.p, pts: s.pts, pearl: !!s.pearl, clever: !!s.clever, label: s.label, fuzzy: !!(m && m.fuzzy), via: m && m.via, byJudge: !!(m && m.byJudge), judged }); }
+      return out;
+    }));
+    const cnt = {}; for (const r of res) if (r.a) cnt[r.a] = (cnt[r.a] || 0) + 1;
+    for (const r of res) { if (r.a && cnt[r.a] > 1) { r.shared = cnt[r.a]; r.pts = Math.ceil(r.pts / 2); } if (r.pts && P.dbl[r.id]) { r.pts *= 2; r.x2 = true; if (r.label) r.label += ' ✖️2'; } const p = P.players.find(x => x.id === r.id); if (p) p.total += r.pts; }
+    P.res = res; P.phase = 'reveal';
+    const extra = res.filter(r => r.judged).map(r => cat.answers.find(x => x.a === r.a)).filter(Boolean);
+    send({ dt: 'reveal', i: P.i, cat: slimCat(cat), res, add: extra, st: pub() });
+    if (live()) revealTogether(cat, res, pub(), true, next);
+  };
+  const next = () => { if (P.phase !== 'reveal') return; if (P.i + 1 >= P.round.cats.length) { P.phase = 'end'; send({ dt: 'end', st: pub() }); endTogether(pub(), true, again); return; } P.i++; startPrompt(); };
+  const again = async () => { const r = await partyRound(P.theme); if (!r) return; P.round = r; P.i = 0; for (const p of P.players) p.total = 0; G = me; P.start(); };
+  P.start = () => { if (net) sendBig(net, { dt: 'round', round: P.round, st: pub() }); startPrompt(); liveClaude(P, live, () => { if (net) sendBig(net, { dt: 'round', round: P.round, st: pub() }); }); };
+  P.start();
+  return P;
+}
+function standings(st, meId) { const s = st.players.slice().sort((a, b) => b.total - a.total); return `<div class="ring">${s.map((p, k) => `<div style="border-color:${p.col}"><b style="color:${p.col}">${k === 0 && p.total && !(s[1] && s[1].total === p.total) ? '👑 ' : ''}${esc(p.name)}${p.id === meId ? ' (you)' : ''}</b><small>${fmtM(p.total * 10)}</small></div>`).join('')}</div>`; }
+function lockedBar(ids) { const el = $('#locked'); if (el) el.innerHTML = ids.length ? `🔒 ${ids.length} locked in` : ''; }
+function askTogether(cat, i, ms, st, onAnswer, who) {
+  const T = ms / 1000;
+  view(`<div class="card">${standings(st, G && G.meId)}<div class="row"><span class="qn grow">${who ? `<span style="color:${who.col}">${esc(who.name)}</span> · ` : ''}${esc(st.title)} · ${i + 1} of ${st.n}${cat.fresh ? ' · <span class="fresh">✨ new from Claude</span>' : ''}</span><div class="timer" id="tm"><svg width="48" height="48"><circle class="bg" cx="24" cy="24" r="20"/><circle class="fg" cx="24" cy="24" r="20" stroke-dasharray="125.7" stroke-dashoffset="0"/></svg><b>${Math.ceil(T)}</b></div></div>
+    <div class="q">${esc(cat.q)}</div>
+    <form class="row" id="fA"><input class="field grow" id="ans" maxlength="60" placeholder="Your secret answer…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="bGo">Lock in</button></form>
+    <div class="hint"><span id="locked"></span> Rarer = deeper. Same answer as a friend = you split it.</div>${who ? '' : cheatBar(false)}</div>`);
+  const inp = $('#ans'); inp.focus(); if (!who) wireCheats(cat);
+  const end = performance.now() + ms, tm = $('#tm'), fg = tm.querySelector('.fg'), tb = tm.querySelector('b'); let sent = false;
+  const go = (g, exact, pick) => { if (sent) return; sent = true; stopTimer(); inp.disabled = true; $('#fA').classList.add('locked'); $('#bGo').disabled = true; $('#bGo').textContent = 'Locked 🔒'; document.querySelectorAll('.dym').forEach(x => x.hidden = true); onAnswer(g, exact, pick); };
+  timerT = setInterval(() => { const left = Math.max(0, (end - performance.now()) / 1000); tb.textContent = Math.ceil(left); fg.setAttribute('stroke-dashoffset', String(125.7 * (1 - left / TIME))); tm.classList.toggle('low', left < 6); if (left <= 0) go(''); }, 100);
+  const sug = didYouMean(inp, cat, go);
+  $('#fA').onsubmit = e => { e.preventDefault(); const g = inp.value.trim(); if (g) sug(g); };
+  G && (G.asking = i);
+}
+function revealTogether(cat, res, st, isHost, onNext) {
+  const top = Math.max(...st.players.map(p => p.total));
+  view(`<div class="card"><div class="qn">${esc(st.title)} · ${st.i + 1} of ${st.n}</div><div class="q" style="font-size:18px">${esc(cat.q)}</div>
+    ${chartMulti(cat, res)}
+    <div class="list" style="margin-top:10px">${res.slice().sort((a, b) => b.pts - a.pts).map(r => `<div class="it" style="border-left:4px solid ${r.col}"><span><b style="color:${r.col}">${esc(r.name)}</b><br><small>${r.timeout ? '⏱ out of time' : r.a ? `${r.fuzzy ? `<s>${esc(r.guess)}</s> → ` : ''}${esc(r.a)} · ${esc(r.label || '')}${r.shared ? ` · 🤝 shared ×${r.shared}` : ''}` : `✗ “${esc(r.guess)}”${r.why ? ' — ' + esc(r.why) : ''}`}</small></span><b>${r.pts ? '+' + r.pts * 10 + ' m' : '0'}</b></div>`).join('')}</div>
+    ${standings(st, G && G.meId)}
+    ${board(cat, null, null)}
+    <div class="row" style="margin-top:12px;justify-content:flex-end">${isHost ? `<button class="btn" id="bNext">${st.i + 1 >= st.n ? 'Final standings' : 'Next prompt ↓'}</button>` : '<span class="sub">Waiting for the host…</span>'}</div></div>`);
+  sinkAll();
+  if (isHost) { $('#bNext').onclick = onNext; $('#bNext').focus({ preventScroll: true }); }
+}
+function endTogether(st, isHost, onAgain) {
+  const rank = st.players.slice().sort((a, b) => b.total - a.total), meId = G && G.meId;
+  if (rank[0] && (rank[0].id === meId || G.P && G.P.local)) { if (rank[0].id === meId) { unlock('together'); LS.set('togetherWins', LS.get('togetherWins', 0) + 1); } }
+  G.done = true;
+  if (!G.xpDone) { G.xpDone = true; const mine = st.players.find(p => p.id === meId); if (mine && !(G.P && G.P.local)) Prog.add(mine.total / 5 + (rank[0] && rank[0].id === meId ? 40 : 0)); Prog.event('together'); }
+  view(`<div class="card" style="text-align:center"><div class="qn">${esc(st.title)}</div><div class="pop">🏆</div><h2>${esc(rank[0] ? rank[0].name : '')} dove deepest!</h2>
+    <div class="list" style="text-align:left;margin:14px 0">${rank.map((p, k) => `<div class="it" style="border-left:4px solid ${p.col}"><span>${['🥇', '🥈', '🥉'][k] || (k + 1) + '.'} <b style="color:${p.col}">${esc(p.name)}</b></span><b>${fmtM(p.total * 10)}</b></div>`).join('')}</div>
+    <div class="row" style="justify-content:center">${isHost ? '<button class="btn" id="tAgain">Dive again</button>' : '<span class="sub">The host can start another dive.</span>'}<button class="btn sec" id="tQuit">Leave</button></div></div>`);
+  if (isHost) $('#tAgain').onclick = onAgain;
+  $('#tQuit').onclick = () => { if (G && G.net) try { G.net.leave(); } catch {} home(); };
+}
+async function togetherOnline(theme) {
+  if (!window.SJNet) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../sj-gamekit/net.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }).catch(() => {});
+  if (!window.SJNet) return togetherMenu('Online play needs SanjivramOS.');
+  let net; try { net = await SJNet.lobby({ game: 'deepcut', gameName: 'Deep Cut · Dive together', max: 8, min: 2 }); } catch { return togetherMenu(); }
+  const meId = net.me.id;
+  let C = { round: null, st: null, parts: {} }, P = null;
+  const mine = () => G && (G.mode === 'together' || G.mode === 'together-guest');
+  const setG = () => { if (!P) { G = { mode: 'together-guest', net, meId, C }; } else { G.net = net; G.meId = meId; } };
+  const hostStart = async () => {
+    const r = await partyRound(theme); if (!r) { try { net.leave(); } catch {} return home(); }
+    P = partyGame({ players: net.players().map(p => ({ id: p.id, name: p.display || 'Player' })), round: r, net, theme, meId }); setG();
+  };
+  net.on('m', (d, from) => {
+    if (!d || !d.dt) return;
+    if (net.isHost && P) {
+      if (d.dt === 'ans') P.answer(from, d.i, d.g, d.x, d.pk, d.x2);
+      if (d.dt === 'hello') { const pl = net.players().find(p => p.id === from); P.addPlayer(from, (pl && pl.display) || 'Player'); P.hello(); }
+      return;
+    }
+    if (d.dt === 'part') { const c = C.parts[d.id] = C.parts[d.id] || []; c[d.i] = d.p; if (c.filter(x => x != null).length === d.n) { delete C.parts[d.id]; let o; try { o = JSON.parse(c.join('')); } catch { return; } if (o.dt === 'round') { C.round = o.round; C.st = o.st; } } return; }
+    if (d.dt === 'round') { C.round = d.round; C.st = d.st; return; }
+    if (d.cat && d.i != null) { if (!C.round) C.round = { title: (d.st && d.st.title) || '', cats: [] }; C.round.cats[d.i] = d.cat; }
+    if (!C.round) { net.send({ dt: 'hello' }); return; }
+    if (!mine()) setG();
+    if (d.st) C.st = d.st;
+    const cat = C.round.cats[d.i];
+    if (d.dt === 'ask') { if (G.asking === d.i && document.getElementById('ans')) return;   // already answering this one: don't wipe what you're typing
+      askTogether(cat, d.i, d.ms, C.st, (g, x, pk) => net.send({ dt: 'ans', i: d.i, g, x, pk, x2: CHEATS.has('x2') })); }
+    if (d.dt === 'locked') lockedBar(d.ids || []);
+    if (d.dt === 'reveal') { G.asking = -1; for (const x of d.add || []) if (!cat.answers.some(y => y.a === x.a)) cat.answers.push(x); revealTogether(cat, d.res, C.st, false); }
+    if (d.dt === 'end') endTogether(C.st, false);
+  });
+  net.on('closed', () => { if (mine()) home('The room closed.'); });
+  if (net.isHost) hostStart();
+  else { G = { mode: 'together-guest', net, meId, C }; view(`<div class="card"><div class="load"><div class="spin"></div><div>Waiting for the host to chart the dive…</div></div></div>`); net.send({ dt: 'hello' }); }
+}
+
+/* =================== HOT KELP (party) ===================
+   One prompt at a time. Whoever holds the kelp must give a correct answer nobody has said yet to pass it on.
+   The fuse is hidden: 10–30 s, shared by the whole table and it keeps burning as the kelp moves. Passing with
+   under 8 s left tops it back up to 8. When it pops, the holder loses a life; last one floating wins.          */
+function kelpCore(players, deck, emit, lives = LS.get('kelpLives', 3)) {
+  const S = { ps: players.map(p => ({ id: p.id, name: p.name, lives, pts: 0 })), hold: 0, ci: 0, used: [], log: [], pop: null, over: false, winner: null, fuse: 0, q: '' };
+  let cat = null;
+  const alive = () => S.ps.filter(p => p.lives > 0);
+  const nextAlive = from => { for (let k = 1; k <= S.ps.length; k++) { const j = (from + k) % S.ps.length; if (S.ps[j].lives > 0) return j; } return from; };
+  const newPrompt = () => { cat = deck[S.ci++ % deck.length]; S.q = cat.q; S.used = []; S.fuse = performance.now() + 10000 + Math.random() * 20000; };
+  const pub = () => ({ ps: S.ps, hold: S.hold, q: S.q, used: S.used, log: S.log.slice(-6), pop: S.pop, popAt: S.popAt, over: S.over, winner: S.winner });
+  newPrompt();
+  const core = {
+    S, pub, get cat() { return cat; },
+    guess(pid, text) {
+      if (S.over) return; const h = S.ps[S.hold]; if (!h || h.id !== pid) return;
+      let x = match(cat, text);
+      if (!x) { const c = suggest(cat, text); if (c.length && c[0].score <= 1.1 && (c.length === 1 || c[1].score - c[0].score >= 0.5)) x = c[0].x; }
+      if (!x) { S.log.push({ t: `✗ ${h.name}: “${text}”`, bad: 1 }); emit(); return; }
+      if (S.used.includes(x.a)) { S.log.push({ t: `↺ ${h.name}: ${x.a} was already said`, bad: 1 }); emit(); return; }
+      const s = score(cat, x); S.used.push(x.a); h.pts += s.pts;
+      S.log.push({ t: `✓ ${h.name}: ${x.a}${s.pearl ? ' 🦪' : ''} (+${s.pts})` });
+      S.hold = nextAlive(S.hold); S.pop = null;
+      const now = performance.now(); if (S.fuse - now < 8000) S.fuse = now + 8000;
+      emit();
+    },
+    tick() {
+      if (S.over || performance.now() < S.fuse) return;
+      const h = S.ps[S.hold]; h.lives--; const pl = pearlOf(cat);
+      S.pop = { name: h.name, q: cat.q, pearl: pl ? pl.a : '', top: cat.answers.slice(0, 3).map(x => x.a).filter(a => !S.used.includes(a)) };
+      S.log.push({ t: `💥 Popped on ${h.name}!${h.lives ? '' : ' They’re out.'}`, bad: 1 }); S.popAt = performance.now();
+      if (alive().length <= 1) { S.over = true; S.winner = (alive()[0] || h).name; emit(); return; }
+      S.hold = h.lives > 0 ? S.hold : nextAlive(S.hold); newPrompt(); emit();
+    },
+  };
+  return core;
+}
+function kelpMenu(msg) {
+  G = null; sea(0);
+  view(`<div class="card"><h2>🌿 Hot Kelp</h2><p class="sub">Pass the kelp by giving a right answer nobody has said yet. The fuse is hidden (10–30 s) and keeps burning while it moves round. If it pops in your hands you lose a life; last one floating wins. Rare answers score bonus points.</p>
+    <h3>Lives each</h3><div class="row" id="kLives">${[1, 2, 3, 5, 7].map(n => `<button class="btn ${n === LS.get('kelpLives', 3) ? '' : 'sec'}" data-kl="${n}">${n}</button>`).join('')}</div>
+    <div class="row"><input class="field grow" id="kTheme" maxlength="60" placeholder="Theme (optional — the AI charts prompts)"></div>
+    <h3>Same device</h3><div class="row"><input class="field grow" id="kNames" placeholder="Names, comma-separated (2–8)" value="${esc(LS.get('kelpNames', 'Player 1, Player 2'))}"><button class="btn" id="kLocal">Play here</button></div>
+    <h3>Online</h3><div class="row"><button class="btn" id="kOnline" ${SERVER ? '' : 'disabled'}>🌐 Play with friends</button><span class="sub" style="margin:0">Rooms and invites from Messages.</span></div>
+    ${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div><div class="row"><button class="btn sec" id="bBack">← Back</button></div>`);
+  $('#bBack').onclick = () => home();
+  $('#kLocal').onclick = async () => { const names = $('#kNames').value.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8); if (names.length < 2) return kelpMenu('Add at least 2 names.'); LS.set('kelpNames', names.join(', ')); const deck = await kelpDeck($('#kTheme').value.trim()); if (!deck) return; kelpLocal(names, deck); };
+  $('#kOnline').onclick = () => kelpOnline($('#kTheme').value.trim());
+  app.querySelectorAll('[data-kl]').forEach(b => b.onclick = () => { LS.set('kelpLives', +b.dataset.kl); app.querySelectorAll('[data-kl]').forEach(x => x.classList.toggle('sec', x !== b)); });
+}
+async function kelpDeck(theme) {
+  let deck = shuffle(PACK).map(copy);
+  if (theme && AI.on()) { const gone = loading(`${AI.name()} is charting “${theme}” prompts…`); try { const r = await aiRound(theme, 8); if (gone()) return null; deck = shuffle(r.cats).concat(deck); } catch (e) { if (gone()) return null; } }
+  return deck;
+}
+function kelpView(st, myTurn, onGuess, title) {
+  const h = st.ps[st.hold];
+  const html = `<div class="card"><div class="row"><span class="qn grow">${esc(title)}</span></div>
+    ${st.over ? `<div class="pop">🏆</div><h2 style="text-align:center">${esc(st.winner)} is the last one floating!</h2>` : st.pop && performance.now() - (st.popAt || 0) < 2600 ? `<div class="pop">💥</div>` : `<div class="kelp${st.used.length > 4 ? ' fast' : ''}">🌿</div>`}
+    ${st.pop ? `<div class="hint" style="text-align:center">Popped on <b>${esc(st.pop.name)}</b> — “${esc(st.pop.q)}”. Pearl: 🦪 ${esc(st.pop.pearl)}${st.pop.top.length ? ` · unsaid: ${st.pop.top.map(esc).join(', ')}` : ''}</div>` : ''}
+    <div class="ring">${st.ps.map((p, k) => `<div class="${k === st.hold && !st.over ? 'hold' : ''} ${p.lives ? '' : 'out'}"><b>${esc(p.name)}</b><small>${'❤️'.repeat(p.lives) || '💀'} · ${p.pts}</small></div>`).join('')}</div>
+    ${st.over ? '' : `<div class="q" style="text-align:center">${esc(st.q)}</div>
+      <form class="row" id="kf"><input class="field grow" id="kin" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${myTurn ? esc(h.name) + ', your answer…' : 'Waiting for ' + esc(h.name) + '…'}" ${myTurn ? '' : 'disabled'}><button class="btn" ${myTurn ? '' : 'disabled'}>Pass it</button></form>`}
+    <div class="used">${st.used.map(u => `<span>${esc(u)}</span>`).join('')}</div>
+    <div class="hint">${st.log.slice(-4).reverse().map(l => esc(l.t)).join('<br>')}</div></div>
+    <div class="row"><button class="btn sec" id="kQuit">${st.over ? 'Done' : 'Leave'}</button>${st.over ? '<button class="btn" id="kAgain">Play again</button>' : ''}</div>`;
+  const old = $('#kin'), sameTurn = kelpView.last && kelpView.last.q === st.q && kelpView.last.hold === st.hold;
+  if (kelpView.html === html && old) return;          // heartbeat with nothing new: leave the screen (and your typing) alone
+  const keep = old && sameTurn && myTurn ? { v: old.value, a: old.selectionStart, b: old.selectionEnd, f: document.activeElement === old } : null;
+  kelpView.html = html; kelpView.last = { q: st.q, hold: st.hold };
+  app.innerHTML = html;
+  const inp = $('#kin'), f = $('#kf');
+  if (f) f.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) { onGuess(v); inp.value = ''; } };
+  if (inp && keep) { inp.value = keep.v; if (keep.f || myTurn) { inp.focus(); try { inp.setSelectionRange(keep.a, keep.b); } catch {} } }
+  else if (myTurn && inp) inp.focus();
+}
+function kelpLocal(names, deck) {
+  G = { mode: 'kelp' }; const me = G; let core = null, t = 0;
+  const draw = () => {
+    if (G !== me) return; const st = core.pub();
+    kelpView(st, !st.over, v => core.guess(core.S.ps[core.S.hold].id, bestFor(core.cat, v, core.S.used) || v), 'Hot Kelp · same device');
+    $('#kQuit').onclick = () => { clearInterval(t); home(); };
+    if ($('#kAgain')) $('#kAgain').onclick = () => { clearInterval(t); kelpLocal(names, shuffle(deck)); };
+  };
+  core = kelpCore(names.map((n, i) => ({ id: i, name: n })), deck, () => { draw(); if (core.S.pop && performance.now() - core.S.popAt < 50) setTimeout(draw, 2700); });
+  t = setInterval(() => { if (G !== me) return clearInterval(t); core.tick(); if (core.S.over) clearInterval(t); }, 100);
+  draw();
+}
+function kelpWon() { LS.set('kelpWins', LS.get('kelpWins', 0) + 1); unlock('kelp'); Prog.add(30); Prog.event('kelp'); }
+async function kelpOnline(theme) {
+  if (!window.SJNet) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = '../sj-gamekit/net.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }).catch(() => {});
+  if (!window.SJNet) return kelpMenu('Online play needs SanjivramOS.');
+  let net; try { net = await SJNet.lobby({ game: 'deepcut', gameName: 'Deep Cut · Hot Kelp', max: 8, min: 2 }); } catch { return kelpMenu(); }
+  G = { mode: 'kelp-net', net }; const me = G; let st = null, core = null, t = 0;
+  const myId = net.me.id;
+  const draw = () => { if (G !== me || !st) return; kelpView(st, !st.over && st.ps[st.hold] && st.ps[st.hold].id === myId, v => { v = bestFor(core ? core.cat : PACK.find(c => c.q === st.q), v, st.used) || v; if (net.isHost) core.guess(myId, v); else net.send({ hg: v }); }, 'Hot Kelp · online'); $('#kQuit').onclick = () => { clearInterval(t); try { net.leave(); } catch {} home(); }; if ($('#kAgain')) $('#kAgain').onclick = () => { if (net.isHost) net.rematch(); else $('#kAgain').textContent = 'Waiting for the host…'; }; };
+  const host = async () => {
+    const deck = await kelpDeck(theme) || shuffle(PACK).map(copy);
+    core = kelpCore(net.players().map(p => ({ id: p.id, name: p.display || 'Player' })), deck, () => { st = core.pub(); net.send({ hk: st }); draw(); });
+    st = core.pub(); net.send({ hk: st }); draw();
+    let won = false;
+    t = setInterval(() => { if (G !== me) return clearInterval(t); const n = core.S.log.length; core.tick(); if (core.S.log.length !== n && core.S.pop) setTimeout(() => { if (G === me) { st = core.pub(); draw(); } }, 2700); if (core.S.over && !won) { won = true; if ((core.S.ps.find(p => p.id === myId) || {}).lives > 0) kelpWon(); } }, 100);
+    const hb = setInterval(() => { if (G !== me) return clearInterval(hb); net.send({ hk: core.pub() }); }, 1000);
+  };
+  let lastPopKey = '';
+  net.on('m', (d, from) => {
+    if (G !== me || !d) return;
+    if (d.hg && net.isHost && core) core.guess(from, String(d.hg).slice(0, 60));
+    if (d.hk && !net.isHost) { const k = d.hk.pop ? d.hk.pop.name + d.hk.pop.q + d.hk.log.length : ''; if (d.hk.pop && k !== lastPopKey && (!st || !st.pop || st.pop.q !== d.hk.pop.q || st.pop.name !== d.hk.pop.name)) { lastPopKey = k; d.hk.popAt = performance.now(); setTimeout(() => { if (st === d.hk) draw(); }, 2700); } else d.hk.popAt = st ? st.popAt : 0; const wasOver = st && st.over; st = d.hk; draw(); if (st.over && !wasOver && (st.ps.find(p => p.id === myId) || {}).lives > 0) kelpWon(); }
+  });
+  net.on('start', () => { if (net.isHost && G === me) { clearInterval(t); host(); } });
+  if (net.isHost) host(); else view(`<div class="card"><div class="load"><div class="spin"></div><div>Waiting for the host…</div></div></div>`);
+}
+
+/* ---------- settings + help ---------- */
+async function settings() {
+  G = null;
+  view(`<div class="card"><h2>⚙ AI</h2>
+    <p class="sub"><b>Writing dives</b> (and the second pass that adds answers it missed): <b>Claude</b> on your SanjivramOS server. If Claude can’t, the first key in the <b>OpenRouter AI</b> app is used.<br>
+    <b>Judging</b> answers that aren’t on the list: a <b>fast model</b> (Groq, OpenRouter or OpenAI key); if that fails, Claude Haiku. On the daily dive the server judges, and answers it accepts are added for everyone.</p>
+    <h3>Judge</h3><div class="list" id="provs"><div class="sub">Checking what’s set up…</div></div>
+    <div id="mrow" hidden style="margin-top:10px"><label class="sub">Judge model</label><select class="field" id="model"></select></div>
+    <h3>Animations</h3><div class="list" id="motion">${[['auto', 'Automatic', 'Lite on slow PCs, Full on fast ones'], ['full', 'Full', 'Glass blur, light rays, every bubble'], ['lite', 'Lite', 'Smooth on 4 GB / slow laptops'], ['off', 'Off', 'Nothing moves']].map(([k, n, d]) => `<button data-m="${k}"><span>${n}<br><small>${k === 'auto' ? Motion.label() + ' · ' : ''}${d}</small></span><b>${Motion.mode() === k ? '✓' : ''}</b></button>`).join('')}</div>
+    <h3>AI</h3><div class="list"><button id="bOff"><span>${AI.cfg().off ? 'AI is off — built-in prompts only' : 'AI is on'}<br><small>Tap to turn ${AI.cfg().off ? 'on' : 'off'}</small></span><b>${AI.cfg().off ? '⏸' : '✓'}</b></button></div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="bDone">Done</button></div></div>`);
+  $('#bDone').onclick = () => home();
+  $('#bOff').onclick = () => { AI.set({ off: !AI.cfg().off }); settings(); };
+  $('#motion').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; LS.set('motion', b.dataset.m); Motion.apply(); settings(); };
+  const ps = await AI.providers();
+  const opts = [['auto', 'Automatic (fastest available)', ps.length ? 'Uses ' + (['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0]).name + ', then Claude' : 'No fast-model keys yet — add Groq or OpenRouter in the OpenRouter AI app. Claude is used meanwhile.'],
+    ...ps.map(p => [p.id, p.id === 'openai' ? 'ChatGPT (OpenAI)' : p.name, 'Fast model on this key, then Claude']), ['claude', 'Claude only', 'Slower but always there']];
+  const models = async () => {
+    const cur = AI.cfg(), show = cur.judge !== 'auto' && cur.judge !== 'claude'; $('#mrow').hidden = !show; if (!show) return;
+    const sel = $('#model'); sel.innerHTML = '<option>Loading…</option>';
+    try { const ms = await AI.models(cur.judge), auto = await AI.fastModel(cur.judge); sel.innerHTML = `<option value="">Automatic (${esc(auto || '?')})</option>` + ms.slice(0, 300).map(m => `<option value="${esc(m.id)}" ${m.id === cur.judgeModel ? 'selected' : ''}>${esc(m.name)}${m.free ? ' (free)' : ''}</option>`).join(''); sel.onchange = () => AI.set({ judgeModel: sel.value }); }
+    catch (e) { sel.innerHTML = `<option>${esc(e.message)}</option>`; }
+  };
+  const draw = () => { const cur = AI.cfg(), el = $('#provs'); if (!el) return; el.innerHTML = opts.map(([id, n, d]) => `<button data-p="${id}"><span>${esc(n)}<br><small>${esc(d)}</small></span><b>${cur.judge === id ? '✓' : ''}</b></button>`).join(''); el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { AI.set({ judge: b.dataset.p, judgeModel: '' }); draw(); models(); }); };
+  draw(); models();
+}
+function help() {
+  G = null;
+  view(`<div class="card"><h2>How to dive</h2>
+    <p>Each dive has <b>${PER} prompts</b> like <i>“Name a noble gas”</i>. You get <b>${TIME} seconds</b> and <b>one answer</b> for each.</p>
+    <p>Every correct answer earns points — the fewer people who’d say it, the more — and every point takes you <b>10 m deeper</b>. A perfect dive is 7,000 m.</p>
+    <p>🦪 Each prompt hides a <b>pearl</b>: a rare answer that’s satisfying to land on. Find it for the full 100 points.<br>🤓 <b>Too clever</b> answers are the “obscure” picks everyone thinks of — they don’t score much.</p>
+    <p>Typos are <b>autocorrected</b> to the nearest answer (or nickname) on the chart, so check what it became. If the chart missed a real answer, the <b>AI judge</b> can accept it.</p>
+    <p>The <b>daily dive</b> is the same for everyone on this SanjivramOS server, and you’ll see how deep you went compared to the others. <b>Unlimited</b> goes on until your lives run out (pick 3–10). <b>Hot Kelp</b> is the party game.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="bDone">Got it</button></div></div>`);
+  $('#bDone').onclick = () => home();
+}
+$('#bSet').onclick = settings; $('#bHelp').onclick = help; $('#bMe').onclick = me; $('#logo').onclick = () => { if (!G || G.done || /kelp|review/.test(G.mode || '')) home(); };
+window.__deepcut = { setAiRound(f) { aiRound = f; }, Prog, blitz, blitzEnd, CHEATS, slimCat, suggest, sound, dlev, unlimitedGo, partyGame, chartMulti, togetherMenu, match, matchRaw, norm, clean, packRound, PACK, score, pearlOf, ptsOf, kelpCore, get G() { return G; }, home, start, AI, api, unlimited, daily };
+home();
+})();
+</script>
+</body></html>

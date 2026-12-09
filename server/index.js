@@ -13,6 +13,7 @@ import { handleShell, handleAskpass } from './shell.js';
 import { handleVnc, handleVncPort } from './vnc.js';
 import { handleClaude, claudeAsk, handleDesktopRelay } from './claude.js';
 import { handleCodex, codexAsk } from './codex.js';
+import { handleAntigravity } from './antigravity.js';
 import { slanderAction, serveSlander } from './slander.js';
 import { handleVip, chromiumPath } from './vip.js';
 import { ttApi } from './tiktok.js';
@@ -27,6 +28,7 @@ import { playUpgrade, playApi, startLan } from './play.js';
 import { initMaker, makerApi } from './maker.js';
 import { ytApi } from './yt.js';
 import { initAi, aiApi } from './ai.js';
+import { initGemini, geminiApi } from './gemini.js';
 import { initDeepcut, deepcutApi } from './deepcut.js';
 import { initBigword, bigwordApi } from './bigword.js';
 import https from 'node:https';
@@ -47,6 +49,7 @@ const transfers = new Map();
 try { initSocial(DATA); } catch (e) { console.error('[social] off:', e.message); }
 try { initMaker(DATA); } catch (e) { console.error('[maker] off:', e.message); }
 try { initAi(DATA); } catch (e) { console.error('[ai] off:', e.message); }
+try { initGemini(DATA); } catch (e) { console.error('[gemini] off:', e.message); }
 try { initDeepcut(DATA); } catch (e) { console.error('[deepcut] off:', e.message); }
 try { initBigword(DATA); } catch (e) { console.error('[bigword] off:', e.message); }
 // A shell runs any command on this machine, so it's only offered behind a password.
@@ -164,6 +167,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/maker/api/')) { makerApi(req, res, url); return; }
   if (url.pathname.startsWith('/bigword/api/')) { bigwordApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/deepcut/api/')) { deepcutApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
+  if (url.pathname.startsWith('/gemini/api/')) { geminiApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/ai/api/')) { aiApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   // Kushtok (TikTok client): this machine's headless Chromium, own network only.
   if (url.pathname.startsWith('/tt/')) { ttApi(req, res, url, shellOk(req)).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
@@ -204,7 +208,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/sanjivram-server.json') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), codex: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
+    res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), codex: shellOk(req), antigravity: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
     return;
   }
   if (gamesApi(req, res, url)) return;
@@ -325,14 +329,14 @@ server.on('upgrade', (req, socket, head) => {
     if (url.pathname === '/social') socialUpgrade(req, socket, head); else playUpgrade(req, socket, head);
     return;
   }
-  if (url.pathname === '/shell' || url.pathname === '/claude' || url.pathname === '/codex' || url.pathname === '/vip' || vnc) {
+  if (url.pathname === '/shell' || url.pathname === '/claude' || url.pathname === '/codex' || url.pathname === '/antigravity' || url.pathname === '/vip' || vnc) {
     // Browsers resend saved passwords to WebSockets opened by any website, so also require it to come from this site.
     let sameSite = false;
     try { sameSite = new URL(req.headers.origin).host === req.headers.host; } catch {}
     if (!shellOk(req) || !sameSite) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     if (url.pathname === '/shell' && !localTerminal(req) && terminalGate(req)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }   // terminal: owner account only (or the person at a SanjivramOS Linux computer)
     if (url.pathname === '/claude' && claudeGate(req)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }   // needs a Messages account
-    if (vnc) handleVnc(req, socket, head, vnc); else if (url.pathname === '/claude') handleClaude(req, socket, head); else if (url.pathname === '/codex') handleCodex(req, socket, head); else if (url.pathname === '/vip') handleVip(req, socket, head); else handleShell(req, socket, head);
+    if (vnc) handleVnc(req, socket, head, vnc); else if (url.pathname === '/claude') handleClaude(req, socket, head); else if (url.pathname === '/codex') handleCodex(req, socket, head); else if (url.pathname === '/antigravity') handleAntigravity(req, socket, head, path.join(DATA, '.social')); else if (url.pathname === '/vip') handleVip(req, socket, head); else handleShell(req, socket, head);
     return;
   }
   socket.end();

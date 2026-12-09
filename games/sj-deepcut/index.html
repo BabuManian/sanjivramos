@@ -385,14 +385,25 @@ const copy = o => JSON.parse(JSON.stringify(o));
 function packRound(seed, title, count = PER) { return { title, source: 'Built-in', cats: shuffle(PACK, rngFrom(seed)).slice(0, count).map(copy) }; }
 
 /* ---------- AI ---------- */
-/* Claude writes the dives (fallback: any key in the OpenRouter AI app). A fast model (Groq / OpenRouter / OpenAI key)
-   judges answers that aren't on the list; if that fails, Claude Haiku does. */
+/* Gemini (the Antigravity key on the server) and Claude write the dives — whichever didn't write a dive does the
+   second pass that adds missed answers, so both models chip in. Gemini Flash-Lite judges answers first (fast); then a
+   key from the OpenRouter AI app; then Claude Haiku. ⚙ picks the writer: Automatic (Gemini first), Gemini or Claude. */
 const FAST = { groq: [/llama-3\.3-70b/, /gpt-oss-20b/, /llama-3\.1-8b-instant/, /llama/], any: [/^google\/gemini-[\d.]+-flash$/, /gemini-[\d.]+-flash(-lite)?$/, /gpt-4o-mini/, /gpt-4\.1-(nano|mini)/, /llama-3\.3-70b/, /mistral-small/, /haiku/] };
 const verOf = id => { const m = /(\d+(?:\.\d+)?)/.exec(String(id).split('/').pop()); return m ? +m[1] : 0; };
 const AI = {
-  cfg() { const c = LS.get('ai2', null); if (c) return c; const old = LS.get('ai', {}); return { off: old.prov === 'off', judge: 'auto', judgeModel: '' }; },
+  cfg() { const c = LS.get('ai2', null); if (c) return Object.assign({ writer: 'auto' }, c); const old = LS.get('ai', {}); return { off: old.prov === 'off', judge: 'auto', judgeModel: '', writer: 'auto' }; },
   set(c) { LS.set('ai2', Object.assign(this.cfg(), c)); },
-  name() { return 'Claude'; },
+  name() { const w = this.cfg().writer; return w === 'claude' || (w === 'auto' && this._gem === false) ? 'Claude' : 'Gemini'; },
+  _gem: null,   // null = not checked yet, true/false = the server has a Gemini key
+  async gemOk() { if (this._gem != null) return this._gem; try { const r = await fetch('/gemini/api/status', { cache: 'no-store' }); this._gem = r.ok && !!(await r.json()).ready; } catch { this._gem = false; } return this._gem; },
+  async gemini(prompt, system, { fast = false, json = true, ms = 0 } = {}) {
+    const ac = new AbortController(), t = ms ? setTimeout(() => ac.abort(), ms) : 0;
+    try {
+      const r = await fetch('/gemini/api/text', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, fast, big: !fast, json }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) { if (r.status === 503) this._gem = false; throw new Error(j.error || `Gemini failed (${r.status})`); }
+      this.lastBy = 'Gemini'; return String(j.text || '');
+    } catch (e) { throw new Error(e.name === 'AbortError' ? 'Gemini was too slow' : e.message); } finally { clearTimeout(t); }
+  },
   on() { return SERVER && !this.cfg().off; },
   lastBy: '',
   _prov: null,
@@ -413,10 +424,19 @@ const AI = {
       this.lastBy = model; return String(j.text || '');
     } catch (e) { throw new Error(e.name === 'AbortError' ? `${provider} was too slow` : e.message); } finally { clearTimeout(t); }
   },
-  /** big jobs (writing dives, filling in answers): Claude Sonnet, else the first provider with a key */
-  async write(prompt, system) {
+  /** big jobs (writing dives, filling in answers): Gemini / Claude in the order ⚙ says (prefer: 'gemini' | 'claude' forces
+   *  the first try, e.g. the second pass asks the model that did NOT write the dive), else the first provider with a key */
+  async write(prompt, system, prefer = '') {
     if (!this.on()) throw new Error(SERVER ? 'AI is switched off in ⚙.' : 'Open Deep Cut from SanjivramOS to use AI.');
-    try { return await this.claude(prompt, system, 'sonnet'); }
+    const w = prefer || this.cfg().writer, order = w === 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude'];
+    let err = null;
+    for (const who of order) {
+      try {
+        if (who === 'gemini') { if (await this.gemOk()) return await this.gemini(prompt, system, { ms: 150000 }); }
+        else return await this.claude(prompt, system, 'sonnet');
+      } catch (e) { err = e; console.warn(who + ' write failed:', e.message); }
+    }
+    try { throw err || new Error('No AI could write this'); }
     catch (e) {
       const ps = await this.providers(), pv = ['openai', 'openrouter', 'groq'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
       if (!pv) throw e;
@@ -428,8 +448,10 @@ const AI = {
   /** quick yes/no jobs (the judge): a fast model first, Claude Haiku if that fails */
   async quick(prompt, system) {
     if (!this.on()) throw new Error('AI is off');
-    const c = this.cfg(), ps = await this.providers();
-    const pv = c.judge !== 'auto' && c.judge !== 'claude' ? ps.find(p => p.id === c.judge) : c.judge === 'claude' ? null : ['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
+    const c = this.cfg();
+    if ((c.judge === 'auto' || c.judge === 'gemini') && await this.gemOk()) { try { return await this.gemini(prompt, system, { fast: true, ms: 12000 }); } catch (e) { console.warn('Gemini judge failed:', e.message); } }
+    const ps = await this.providers();
+    const pv = c.judge === 'gemini' ? null : c.judge !== 'auto' && c.judge !== 'claude' ? ps.find(p => p.id === c.judge) : c.judge === 'claude' ? null : ['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0];
     if (pv) { try { const model = (c.judge === pv.id && c.judgeModel) || await this.fastModel(pv.id); if (model) return await this.chat(pv.id, model, prompt, system, 1000, 12000); } catch (e) { console.warn('fast judge failed, asking Claude:', e.message); } }
     return this.claude(prompt, system, 'haiku');
   },
@@ -467,15 +489,18 @@ function clean(r, min = 3, max = 10) {
   })).filter(c => c.answers.length >= 5);
   return cats.length >= min ? { title: String(r.title || 'Custom dive').slice(0, 60), cats } : null;
 }
-async function aiRound(theme, n = PER, seed = '') { const r = clean(AI.json(await AI.write(genPrompt(theme, n, seed), GEN_SYS)), 3, n); if (!r) throw new Error('The AI sent back something I couldn’t read. Try again.'); r.source = AI.lastBy === 'Claude' ? 'Claude' : AI.lastBy; r._exp = expand(r); return r; }
-/* second pass in the background: Claude lists the answers the first pass left out (merged in while you play) */
+async function aiRound(theme, n = PER, seed = '') { const r = clean(AI.json(await AI.write(genPrompt(theme, n, seed), GEN_SYS)), 3, n); if (!r) throw new Error('The AI sent back something I couldn’t read. Try again.'); r.source = AI.lastBy; r._exp = expand(r); return r; }
+/* second pass in the background: the OTHER model (Claude if Gemini wrote it, Gemini if Claude did) lists the answers the
+   first pass left out — merged in while you play */
 const MORE_SYS = 'You complete answer lists for a trivia game. Reply with JSON only.';
 function expand(round) {
   if (!AI.on() || round.expanding) return; round.expanding = 'busy';
   const prompt = `For each trivia prompt below, list EVERY other correct answer that is missing from its known answers — be exhaustive (real, verifiable answers only; no duplicates of known ones under another spelling). For each give "p" (people out of 100 who'd say it) and "alt" spellings/nicknames.
 ${round.cats.map((c, i) => `${i}. ${c.q}\nKnown: ${c.answers.map(x => x.a).join(', ')}`).join('\n\n')}
 JSON: {"cats":[{"i":0,"more":[{"a":"…","p":0.5,"alt":[]}]}]}`;
-  return AI.write(prompt, MORE_SYS).then(txt => {
+  const other = round.source === 'Gemini' ? 'claude' : 'gemini';
+  return AI.write(prompt, MORE_SYS, other).then(txt => {
+    if (AI.lastBy && AI.lastBy !== round.source && !String(round.source).includes(' + ')) round.helper = AI.lastBy;
     const j = AI.json(txt); let n = 0;
     for (const c of (j && Array.isArray(j.cats) ? j.cats : [])) {
       const cat = round.cats[+c.i]; if (!cat || !Array.isArray(c.more)) continue;
@@ -725,7 +750,7 @@ function board(cat, mine, counts) {
     ${rare.length ? `<h3>Deep cuts you could have said</h3><div class="ans">${rare.map(x => row(x)).join('')}</div>` : ''}
     ${mine && !common.some(x => x.a === mine) && !rare.some(x => x.a === mine) && pl.a !== mine ? `<h3>Yours</h3><div class="ans">${row(top.find(x => x.a === mine))}</div>` : ''}
     <details class="all"><summary>Show all ${top.length} answers</summary><div class="ans">${top.map(x => row(x, cat.clever && norm(cat.clever) === norm(x.a) ? '🤓 ' : '')).join('')}</div></details>
-    <div class="hint">${cat.clever ? '🤓 = “too clever”: the obscure pick everybody thinks of. ' : ''}${G && G.round && G.round.expanding === 'busy' ? 'Claude is still adding answers it missed…' : G && G.round && G.round.added ? `Claude’s second pass added ${G.round.added} answers to this dive.` : ''}</div>`;
+    <div class="hint">${cat.clever ? '🤓 = “too clever”: the obscure pick everybody thinks of. ' : ''}${G && G.round && G.round.expanding === 'busy' ? `${G.round.source === 'Gemini' ? 'Claude' : 'Gemini'} is still adding answers it missed…` : G && G.round && G.round.added ? `${esc(G.round.helper || 'The AI')}’s second pass added ${G.round.added} answers to this dive.` : ''}</div>`;
 }
 /* the dive: every answer sits at its depth (rarer = deeper); your diver sinks to where yours is */
 function chart(cat, pk) {
@@ -990,7 +1015,7 @@ const slimCat = c => c && { q: c.q, pearl: c.pearl, clever: c.clever, fresh: !!c
 function togetherMenu(msg) {
   G = null; sea(0);
   view(`<div class="card"><h2>🤝 Dive together</h2><p class="sub">Everyone dives the same ${TOGETHER_PER} prompts at the same time — ${TIME} seconds, one secret answer each. Then all the divers sink together so you see who went deepest. <b>Same answer as someone else? A shared catch — you each get half.</b> So go rarer than your friends.</p>
-    <h3>${TOGETHER_PER} prompts</h3><div class="row"><input class="field grow" id="tTheme" maxlength="60" placeholder="Theme (optional) — Claude writes fresh prompts while you play"></div>
+    <h3>${TOGETHER_PER} prompts</h3><div class="row"><input class="field grow" id="tTheme" maxlength="60" placeholder="Theme (optional) — ${esc(AI.name())} writes fresh prompts while you play"></div>
     <h3>Same device — take turns</h3><div class="row"><input class="field grow" id="tNames" placeholder="Names, comma-separated (2–8)" value="${esc(LS.get('kelpNames', 'Player 1, Player 2'))}"><button class="btn" id="tLocal">Dive here</button></div>
     <h3>Online</h3><div class="row"><button class="btn" id="tOnline" ${SERVER ? '' : 'disabled'}>🌐 Dive with friends</button><span class="sub" style="margin:0">Make a room, share the code or invite from Messages.</span></div>
     ${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div><div class="row"><button class="btn sec" id="bBack">← Back</button></div>`);
@@ -1005,7 +1030,7 @@ async function partyRound(theme) {
     const on = rx ? PACK.filter(c => rx.test(c.theme) || rx.test(c.q)) : [], rest = shuffle(PACK.filter(c => !on.includes(c)));
     return { title, source: 'Built-in', cats: [...shuffle(on), ...rest].slice(0, n).map(copy) }; };
   if (theme && AI.on()) {
-    const gone = loading(`Claude is charting a dive about “${theme}”…`);
+    const gone = loading(`${AI.name()} is charting a dive about “${theme}”…`);
     try { const r = await aiRound(theme, 8); if (gone()) return null; r.cats.forEach(c => c.fresh = true); const fill = premade('', TOGETHER_PER).cats.filter(c => !r.cats.some(x => x.q === c.q)); r.cats = [...r.cats, ...fill].slice(0, TOGETHER_PER); r.title = theme.slice(0, 40); return r; }
     catch (e) { if (gone()) return null; }
   }
@@ -1026,7 +1051,7 @@ function liveClaude(P, isLive, onChange) {
       const slots = []; for (let k = P.i + 2; k < P.round.cats.length; k++) if (!P.round.cats[k].fresh) slots.push(k);
       if (!slots.length) return;
       const pick = shuffle(slots).slice(0, Math.min(r.cats.length, LIVE_MAX - made)).sort((a, b) => a - b);
-      pick.forEach((k, j) => { const c = r.cats[j]; if (c && !P.round.cats.some(x => x.q === c.q)) { c.fresh = true; P.round.cats[k] = c; made++; } });
+      pick.forEach((k, j) => { const c = r.cats[j]; if (c && !P.round.cats.some(x => x.q === c.q)) { c.fresh = true; c.by = r.source; P.round.cats[k] = c; made++; } });
       onChange();
     }
   })();
@@ -1085,7 +1110,7 @@ function standings(st, meId) { const s = st.players.slice().sort((a, b) => b.tot
 function lockedBar(ids) { const el = $('#locked'); if (el) el.innerHTML = ids.length ? `🔒 ${ids.length} locked in` : ''; }
 function askTogether(cat, i, ms, st, onAnswer, who) {
   const T = ms / 1000;
-  view(`<div class="card">${standings(st, G && G.meId)}<div class="row"><span class="qn grow">${who ? `<span style="color:${who.col}">${esc(who.name)}</span> · ` : ''}${esc(st.title)} · ${i + 1} of ${st.n}${cat.fresh ? ' · <span class="fresh">✨ new from Claude</span>' : ''}</span><div class="timer" id="tm"><svg width="48" height="48"><circle class="bg" cx="24" cy="24" r="20"/><circle class="fg" cx="24" cy="24" r="20" stroke-dasharray="125.7" stroke-dashoffset="0"/></svg><b>${Math.ceil(T)}</b></div></div>
+  view(`<div class="card">${standings(st, G && G.meId)}<div class="row"><span class="qn grow">${who ? `<span style="color:${who.col}">${esc(who.name)}</span> · ` : ''}${esc(st.title)} · ${i + 1} of ${st.n}${cat.fresh ? ` · <span class="fresh">✨ new from ${esc(cat.by || 'AI')}</span>` : ''}</span><div class="timer" id="tm"><svg width="48" height="48"><circle class="bg" cx="24" cy="24" r="20"/><circle class="fg" cx="24" cy="24" r="20" stroke-dasharray="125.7" stroke-dashoffset="0"/></svg><b>${Math.ceil(T)}</b></div></div>
     <div class="q">${esc(cat.q)}</div>
     <form class="row" id="fA"><input class="field grow" id="ans" maxlength="60" placeholder="Your secret answer…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="bGo">Lock in</button></form>
     <div class="hint"><span id="locked"></span> Rarer = deeper. Same answer as a friend = you split it.</div>${who ? '' : cheatBar(false)}</div>`);
@@ -1274,8 +1299,9 @@ async function kelpOnline(theme) {
 async function settings() {
   G = null;
   view(`<div class="card"><h2>⚙ AI</h2>
-    <p class="sub"><b>Writing dives</b> (and the second pass that adds answers it missed): <b>Claude</b> on your SanjivramOS server. If Claude can’t, the first key in the <b>OpenRouter AI</b> app is used.<br>
-    <b>Judging</b> answers that aren’t on the list: a <b>fast model</b> (Groq, OpenRouter or OpenAI key); if that fails, Claude Haiku. On the daily dive the server judges, and answers it accepts are added for everyone.</p>
+    <p class="sub"><b>Writing dives</b>: <b>Gemini</b> (Google, through the Antigravity key) and <b>Claude</b> on your SanjivramOS server — the one that didn’t write a dive does the second pass that adds answers it missed, so both chip in. If neither can, the first key in the <b>OpenRouter AI</b> app is used.<br>
+    <b>Judging</b> answers that aren’t on the list: <b>Gemini Flash-Lite</b> first (about half a second), then a fast model on an OpenRouter / Groq / OpenAI key, then Claude Haiku. On the daily dive the server judges the same way, and answers it accepts are added for everyone.</p>
+    <h3>Writer</h3><div class="list" id="writer">${[['auto', 'Automatic', 'Gemini writes, Claude adds missed answers (Claude if Gemini isn’t set up)'], ['gemini', 'Gemini first', 'Google Gemini Flash — Claude does the second pass'], ['claude', 'Claude first', 'Claude Sonnet — Gemini does the second pass']].map(([k, n, d]) => `<button data-w="${k}"><span>${n}<br><small>${d}</small></span><b>${AI.cfg().writer === k ? '✓' : ''}</b></button>`).join('')}</div>
     <h3>Judge</h3><div class="list" id="provs"><div class="sub">Checking what’s set up…</div></div>
     <div id="mrow" hidden style="margin-top:10px"><label class="sub">Judge model</label><select class="field" id="model"></select></div>
     <h3>Animations</h3><div class="list" id="motion">${[['auto', 'Automatic', 'Lite on slow PCs, Full on fast ones'], ['full', 'Full', 'Glass blur, light rays, every bubble'], ['lite', 'Lite', 'Smooth on 4 GB / slow laptops'], ['off', 'Off', 'Nothing moves']].map(([k, n, d]) => `<button data-m="${k}"><span>${n}<br><small>${k === 'auto' ? Motion.label() + ' · ' : ''}${d}</small></span><b>${Motion.mode() === k ? '✓' : ''}</b></button>`).join('')}</div>
@@ -1283,10 +1309,13 @@ async function settings() {
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="bDone">Done</button></div></div>`);
   $('#bDone').onclick = () => home();
   $('#bOff').onclick = () => { AI.set({ off: !AI.cfg().off }); settings(); };
+  $('#writer').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; AI.set({ writer: b.dataset.w }); settings(); };
   $('#motion').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; LS.set('motion', b.dataset.m); Motion.apply(); settings(); };
   const ps = await AI.providers();
-  const opts = [['auto', 'Automatic (fastest available)', ps.length ? 'Uses ' + (['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0]).name + ', then Claude' : 'No fast-model keys yet — add Groq or OpenRouter in the OpenRouter AI app. Claude is used meanwhile.'],
+  const gem = await AI.gemOk();
+  const opts = [['auto', 'Automatic (fastest available)', (gem ? 'Gemini Flash-Lite, then ' : '') + (ps.length ? (['openrouter', 'groq', 'openai'].map(id => ps.find(p => p.id === id)).find(Boolean) || ps[0]).name + ', then Claude' : gem ? 'Claude' : 'No fast-model keys yet — add Groq or OpenRouter in the OpenRouter AI app. Claude is used meanwhile.')],
     ...ps.map(p => [p.id, p.id === 'openai' ? 'ChatGPT (OpenAI)' : p.name, 'Fast model on this key, then Claude']), ['claude', 'Claude only', 'Slower but always there']];
+  opts.splice(1, 0, ['gemini', 'Gemini Flash-Lite', gem ? 'Google’s quickest model, then Claude' : 'Not set up — paste a Gemini key into the Antigravity chat in Messages']);
   const models = async () => {
     const cur = AI.cfg(), show = cur.judge !== 'auto' && cur.judge !== 'claude'; $('#mrow').hidden = !show; if (!show) return;
     const sel = $('#model'); sel.innerHTML = '<option>Loading…</option>';
