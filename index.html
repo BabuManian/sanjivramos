@@ -4946,15 +4946,6 @@ body { letter-spacing: var(--tw-letter, normal); }
 /* ---- v32 (2026-12-09): Gemini — hold Alt ---- */
 #gemini { position: fixed; inset: 0; z-index: 99990; pointer-events: auto; }
 #gemini[hidden] { display: none; }
-#gemini .gm-edge { position: absolute; inset: 0; pointer-events: none; border-radius: 18px; padding: 3px;
-  background: conic-gradient(from var(--gm-a, 0deg), #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7, #4f8cff);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  filter: blur(6px); opacity: 0; animation: gmEdge 3.2s linear infinite; }
-#gemini.in .gm-edge { animation: gmEdge 3.2s linear infinite, gmEdgeIn .5s ease-out both; }
-#gemini.thinking .gm-edge, #gemini.listening .gm-edge { animation-duration: 1.4s, .5s; }
-@property --gm-a { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
-@keyframes gmEdge { to { --gm-a: 360deg; } }
-@keyframes gmEdgeIn { from { opacity: 0; } 30% { opacity: 1; } to { opacity: .85; } }
 #gemini .gm-card { position: absolute; left: 50%; top: calc(var(--panel-h, 0px) + 12px); width: min(620px, calc(100vw - 32px)); max-height: min(70vh, 640px);
   transform: translateX(-50%); display: flex; flex-direction: column; border-radius: 26px; overflow: hidden; color: #f2f4ff;
   background: rgba(22, 24, 38, .72); backdrop-filter: blur(28px) saturate(1.6); -webkit-backdrop-filter: blur(28px) saturate(1.6);
@@ -5014,8 +5005,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 .gm-card .gm-foot kbd { font: inherit; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,.12); }
 #pn-gemini .gm-mark { width: 17px; height: 17px; }
 .ish-acts .ish-gem .gm-mark { width: 16px; height: 16px; }
-:root[data-motion="reduce"] #gemini .gm-card, :root[data-motion="reduce"] #gemini .gm-edge { animation: none !important; }
-:root[data-motion="reduce"] #gemini .gm-edge { opacity: .7; }
+:root[data-motion="reduce"] #gemini .gm-card { animation: none !important; }
 @media (max-width: 520px) { #gemini .gm-card { top: calc(var(--panel-h, 0px) + 6px); border-radius: 22px; max-height: 78vh; } .gm-card .gm-foot { display: none; } }
 /* Gemini inside the Dynamic Island (Island.showGemini) */
 #gemini.island { pointer-events: none; }
@@ -5032,15 +5022,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 
 /* ---- v33 (2026-12-09): Gemini, Siri-style — typing bar above the dock, files, voice-reactive glow ---- */
 #gemini { --gm-lvl: 0; }
-/* edge glow: a thick soft rainbow that breathes, swells with your voice and sweeps in when Gemini opens */
-#gemini .gm-edge { border-radius: 22px; padding: calc(5px + var(--gm-lvl) * 12px); filter: blur(calc(9px + var(--gm-lvl) * 8px)); transition: padding .12s, filter .12s; }
-#gemini .gm-edge i { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .9;
-  box-shadow: inset 0 0 calc(26px + var(--gm-lvl) * 70px) rgba(155,114,242,.55), inset 0 0 calc(70px + var(--gm-lvl) * 120px) rgba(79,140,255,.28), inset 0 -40px 90px -40px rgba(240,98,146,.45);
-  animation: gmBreath 2.6s ease-in-out infinite; }
-#gemini.in .gm-edge { animation: gmEdge 3.2s linear infinite, gmSweep .7s cubic-bezier(.2,.9,.3,1) both; }
-@keyframes gmSweep { from { opacity: 0; transform: scale(1.06); filter: blur(30px); } 45% { opacity: 1; } to { opacity: .9; transform: none; } }
-@keyframes gmBreath { 50% { opacity: .55; } }
-#gemini.thinking .gm-edge i { animation-duration: 1.1s; }
+/* edge glow: a thick soft rainbow that breathes { border-radius: 22px; padding: calc(5px + var(--gm-lvl) * 12px); filter: blur(calc(9px + var(--gm-lvl) * 8px)); transition: padding .12s, filter .12s; }
 /* the floating typing bar, a little above the dock (like “Type to Siri”) */
 #gemini .gm-bar { position: absolute; left: 50%; bottom: calc(var(--dock-h, 76px) + 14px); transform: translateX(-50%); width: min(600px, calc(100vw - 32px)); pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
 #gemini.in .gm-bar { animation: gmBarUp .55s cubic-bezier(.2, 1.35, .4, 1) both; }
@@ -5055,9 +5037,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 .gm-bar .gm-in { position: relative; display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 99px; color: #f2f4ff;
   background: rgba(20, 22, 34, .74); border: 1px solid rgba(255,255,255,.16); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6);
   box-shadow: 0 16px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(155,114,242,.18), 0 0 30px rgba(79,140,255,.18); }
-.gm-bar .gm-in::before { content: ''; position: absolute; inset: -2px; border-radius: inherit; padding: 2px; pointer-events: none; opacity: 0; transition: opacity .3s;
-  background: conic-gradient(from var(--gm-a, 0deg), #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7, #4f8cff); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: gmEdge 2.4s linear infinite; }
-.gm-bar .gm-in:focus-within::before { opacity: .6; } #gemini.thinking .gm-bar .gm-in::before, #gemini.listening .gm-bar .gm-in::before, .gm-bar.drop .gm-in::before { opacity: 1; animation-duration: 1s; }
+.gm-bar .gm-in:focus-within::before { opacity: .6; }
 .gm-bar .gm-in input { flex: 1; min-width: 0; border: none; outline: none; background: none; color: inherit; font: inherit; font-size: 15px; padding: 8px 6px; }
 .gm-bar .gm-in input::placeholder { color: rgba(255,255,255,.5); }
 .gm-bar .gm-clip, .gm-bar .gm-send { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; }
@@ -5066,12 +5046,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 .gm-bar .gm-send { background: linear-gradient(135deg, #4f8cff, #9b72f2) !important; }
 /* the orb: three soft colour blobs swirling — slow when idle, fast while thinking, swelling with your voice while listening */
 .gm-bar .gm-orb { position: relative; width: 38px; height: 38px; border-radius: 50%; flex: none; overflow: hidden; isolation: isolate; background: #0d0f1c !important; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 0 calc(10px + var(--gm-lvl) * 30px) rgba(155,114,242,.6); transform: scale(calc(1 + var(--gm-lvl) * .25)); transition: transform .1s; }
-.gm-orb i { position: absolute; width: 70%; height: 70%; border-radius: 50%; filter: blur(5px); mix-blend-mode: screen; animation: gmOrb 4s linear infinite; }
-.gm-orb i:nth-child(1) { background: #4f8cff; left: 0; top: 0; }
-.gm-orb i:nth-child(2) { background: #f06292; right: 0; top: 10%; animation-duration: 5s; animation-direction: reverse; }
-.gm-orb i:nth-child(3) { background: #9b72f2; left: 15%; bottom: 0; animation-duration: 3.4s; }
 @keyframes gmOrb { from { transform: rotate(0) translateX(12%) rotate(0); } to { transform: rotate(360deg) translateX(12%) rotate(-360deg); } }
-#gemini.thinking .gm-orb i { animation-duration: 1.1s; } #gemini.listening .gm-orb i { animation-duration: 1.6s; filter: blur(3px); }
 .gm-orb span { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; opacity: .85; }
 .gm-orb span svg { width: 16px; height: 16px; }
 #gemini.listening .gm-orb span, #gemini.thinking .gm-orb span { opacity: 0; }
@@ -5104,9 +5079,87 @@ body { letter-spacing: var(--tw-letter, normal); }
 /* the Dynamic Island squashes and springs into Gemini */
 .is-pill.gem { animation: gmMorph .6s cubic-bezier(.2, 1.25, .35, 1) both; transform-origin: 50% 0; }
 @keyframes gmMorph { 0% { transform: scale(.55, .35); border-radius: 999px; } 55% { transform: scale(1.03, 1.06); } 78% { transform: scale(.99, .98); } 100% { transform: none; } }
-.is-pill.gem .gm-card .gm-head .gm-mark { filter: drop-shadow(0 0 6px rgba(155,114,242,.8)); }
-:root[data-motion="reduce"] #gemini .gm-edge, :root[data-motion="reduce"] #gemini .gm-edge i, :root[data-motion="reduce"] #gemini .gm-bar, :root[data-motion="reduce"] .gm-orb i, :root[data-motion="reduce"] .is-pill.gem, :root[data-motion="reduce"] .gm-chip, :root[data-motion="reduce"] .gm-card .gm-a.live { animation: none !important; }
+.is-pill.gem .gm-card .gm-head .gm-mark { filter: drop-shadow(0 0 6px rgba(155,114,242,.8)); } :root[data-motion="reduce"] #gemini .gm-bar, :root[data-motion="reduce"] .is-pill.gem, :root[data-motion="reduce"] .gm-chip, :root[data-motion="reduce"] .gm-card .gm-a.live { animation: none !important; }
 @media (max-width: 520px) { #gemini .gm-bar { bottom: calc(var(--dock-h, 64px) + 8px); } .gm-bar .gm-chips { flex-wrap: nowrap; justify-content: flex-start; } }
+/* ---- v34 (2026-12-09): Gemini smooth on slow devices — only transform / opacity animate (the GPU moves layers,
+   nothing is repainted per frame). No full-screen blur, no animated @property, no backdrop blur on small parts.
+   :root[data-motion2="off"] (slow PCs) = everything still except a short fade. ---- */
+#gemini .gm-edge { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+#gemini.in .gm-edge { animation: gmEdgeIn .45s ease-out both; }
+@keyframes gmEdgeIn { from { opacity: 0; } to { opacity: 1; } }
+#gemini .gm-edge b { position: absolute; display: block; overflow: hidden; opacity: .9; will-change: transform, opacity; animation: gmBreath 2.8s ease-in-out infinite; }
+#gemini .gm-edge .t { left: 0; right: 0; top: 0; height: 30px; transform-origin: 50% 0; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+#gemini .gm-edge .b { left: 0; right: 0; bottom: 0; height: 46px; transform-origin: 50% 100%; -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent); animation-delay: -1.4s; }
+#gemini .gm-edge .l { left: 0; top: 0; bottom: 0; width: 24px; transform-origin: 0 50%; -webkit-mask-image: linear-gradient(to right, #000, transparent); mask-image: linear-gradient(to right, #000, transparent); animation-delay: -.7s; }
+#gemini .gm-edge .r { right: 0; top: 0; bottom: 0; width: 24px; transform-origin: 100% 50%; -webkit-mask-image: linear-gradient(to left, #000, transparent); mask-image: linear-gradient(to left, #000, transparent); animation-delay: -2.1s; }
+#gemini .gm-edge i { position: absolute; display: block; will-change: transform; }
+#gemini .gm-edge .t i, #gemini .gm-edge .b i { left: 0; top: 0; bottom: 0; width: 200%; animation: gmFlowX 7s linear infinite;
+  background: linear-gradient(90deg, #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7, #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7, #4f8cff); }
+#gemini .gm-edge .l i, #gemini .gm-edge .r i { left: 0; right: 0; top: 0; height: 200%; animation: gmFlowY 7s linear infinite;
+  background: linear-gradient(180deg, #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7, #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7, #4f8cff); }
+#gemini .gm-edge .b i, #gemini .gm-edge .l i { animation-direction: reverse; }
+@keyframes gmFlowX { to { transform: translateX(-50%); } }
+@keyframes gmFlowY { to { transform: translateY(-50%); } }
+@keyframes gmBreath { 50% { opacity: .5; } }
+#gemini.thinking .gm-edge i, #gemini.listening .gm-edge i { animation-duration: 2.2s; }
+/* the bar's ring: a still gradient that only fades / pulses */
+.gm-bar .gm-in::before { content: ''; position: absolute; inset: -2px; border-radius: inherit; padding: 2px; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: linear-gradient(90deg, #4f8cff, #9b72f2, #f06292, #ffb74d, #4fc3f7); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.gm-bar .gm-in:focus-within::before { opacity: .55; }
+#gemini.thinking .gm-bar .gm-in::before, #gemini.listening .gm-bar .gm-in::before, .gm-bar.drop .gm-in::before { opacity: 1; animation: gmPulse2 1.1s ease-in-out infinite; }
+@keyframes gmPulse2 { 50% { opacity: .45; } }
+/* orb: soft gradient blobs (no blur filter, no blend mode), moved by transform only */
+.gm-orb i { position: absolute; width: 90%; height: 90%; border-radius: 50%; will-change: transform; animation: gmOrb 4s linear infinite; }
+.gm-orb i:nth-child(1) { left: -10%; top: -10%; background: radial-gradient(circle, rgba(79,140,255,.95) 0, rgba(79,140,255,0) 68%); }
+.gm-orb i:nth-child(2) { right: -10%; top: 0; background: radial-gradient(circle, rgba(240,98,146,.9) 0, rgba(240,98,146,0) 68%); animation-duration: 5s; animation-direction: reverse; }
+.gm-orb i:nth-child(3) { left: 5%; bottom: -12%; background: radial-gradient(circle, rgba(155,114,242,.95) 0, rgba(155,114,242,0) 68%); animation-duration: 3.4s; }
+#gemini.thinking .gm-orb i { animation-duration: 1.1s; } #gemini.listening .gm-orb i { animation-duration: 1.6s; }
+.gm-bar .gm-orb { transform: none; transition: transform .08s linear; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 0 14px rgba(155,114,242,.5); }
+/* entrances without filter: blur (blur animations repaint every frame) */
+@keyframes gmRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes gmBarUp { from { opacity: 0; transform: translateX(-50%) translateY(36px) scale(.92); } to { opacity: 1; transform: translateX(-50%); } }
+#gemini.in .gm-bar { will-change: transform, opacity; }
+/* backdrop blur only on the two big glass surfaces; chips get a solid tint */
+.gm-bar .gm-chip, .gm-chipf { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(26, 28, 44, .88) !important; }
+.is-pill.gem { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(14, 14, 22, .94) !important; transition: none !important; will-change: transform; }
+/* slow PCs (Settings → Smooth animations off / auto on a slow device): nothing loops, no backdrop blur at all */
+:root[data-motion2="off"] #gemini .gm-edge b, :root[data-motion2="off"] #gemini .gm-edge i, :root[data-motion2="off"] .gm-orb i,
+:root[data-motion2="off"] .gm-bar .gm-chip, :root[data-motion2="off"] .gm-chipf, :root[data-motion2="off"] .gm-card .gm-q, :root[data-motion2="off"] .gm-card .gm-a.live { animation: none !important; }
+:root[data-motion2="off"] #gemini.thinking .gm-orb i, :root[data-motion2="off"] #gemini.listening .gm-orb i { animation: gmOrb 1.6s linear infinite !important; }
+:root[data-motion2="off"] #gemini .gm-edge b { opacity: .75; will-change: auto; }
+:root[data-motion2="off"] .is-pill.gem { animation: gmFade .18s ease-out both !important; will-change: auto; }
+:root[data-motion2="off"] #gemini.in .gm-bar { animation: gmBarFade .2s ease-out both !important; }
+@keyframes gmFade { from { opacity: 0; } }
+@keyframes gmBarFade { from { opacity: 0; transform: translateX(-50%) translateY(12px); } to { opacity: 1; transform: translateX(-50%); } }
+:root[data-motion2="off"] #gemini .gm-card, :root[data-motion2="off"] .gm-bar .gm-in { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(20, 22, 34, .96); }
+:root[data-motion="reduce"] #gemini .gm-edge b, :root[data-motion="reduce"] #gemini .gm-edge i, :root[data-motion="reduce"] #gemini.in .gm-edge { animation: none !important; }
+:root[data-motion="reduce"] #gemini .gm-edge { opacity: .8; }
+.gm-sv { display: inline-flex; align-items: center; gap: 4px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 6px; padding: 2px 8px; border-radius: 99px; font-size: 11px; background: rgba(76, 200, 140, .18); color: #9ef0c4; border: 1px solid rgba(76,200,140,.35); }
+.gm-card .gm-sv { cursor: pointer; } .gm-sv svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; } .gm-sv.err { background: rgba(255,120,120,.15); color: #ffb4b4; border-color: rgba(255,120,120,.35); }
+/* ---- accounts on this browser (lock screen + setup): pick one, or remove it with × ---- */
+#la-users { width: min(320px, 82vw); display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+#la-users[hidden] { display: none; }
+#lock:has(#lock-acct:not([hidden])) #lock-avatar, #lock:has(#lock-acct:not([hidden])) #lock-name { display: none; }
+#la-users { max-height: 34vh; overflow-y: auto; scrollbar-width: thin; }
+.la-uh { font-size: 12px; opacity: .75; text-align: left; padding-left: 4px; }
+.la-u { display: flex; align-items: center; gap: 4px; border-radius: 14px; background: rgba(255,255,255,.12); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: opacity .2s, transform .2s; }
+.la-u.gone { opacity: 0; transform: scale(.96); }
+.la-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: none; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; border-radius: 14px; }
+.la-pick:hover { background: rgba(255,255,255,.08); }
+.la-av { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: linear-gradient(135deg, var(--accent, #7b5cff), #4f8cff); color: #fff; }
+.la-un { display: flex; flex-direction: column; min-width: 0; } .la-un b, .la-un small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .la-un small { opacity: .7; font-size: 12px; }
+.la-x { width: 32px; height: 32px; flex: none; margin-right: 4px; border: none; border-radius: 50%; background: none; color: #fff; display: grid; place-items: center; cursor: pointer; opacity: .65; }
+.la-x:hover { opacity: 1; background: rgba(255, 90, 90, .35); }
+.la-x svg, .su-old-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.su-old-row { position: relative; } .su-old-row .su-old-acct { padding-right: 48px; }
+.su-old-row .su-old-x { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: none; border-radius: 50%; background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; opacity: .6; }
+.su-old-x:hover { opacity: 1; background: color-mix(in srgb, #ff5a5a 25%, transparent); }
+/* settle when idle: loops pause (keeping their current colours) — see Gemini.calm() */
+#gemini.calm .gm-edge b, #gemini.calm .gm-edge i, #gemini.calm .gm-orb i { animation-play-state: paused !important; }
+#gemini.calm .gm-edge b { will-change: auto; } #gemini.calm .gm-edge i, #gemini.calm .gm-orb i { will-change: auto; }
+/* layout containment: opening Gemini lays out only Gemini, not the whole desktop */
+#gemini { contain: layout style; } #gemini .gm-bar, .gm-card { contain: layout style paint; } #gemini .gm-edge { contain: strict; }
+#cd-pill .cd-ic { display: grid; place-items: center; } #cd-pill .cd-ic svg { width: 16px; height: 16px; animation: cd-spin 2.4s linear infinite; } #cd-pill .cd-ic svg:not(.gm-mark) { stroke: #fff; }
 </style>
 </head>
 <body>
@@ -5132,14 +5185,15 @@ body { letter-spacing: var(--tw-letter, normal); }
     <div id="lock-name">User</div>
     <button class="lock-btn" id="lock-btn">Sign in →</button>
     <div id="lock-pin" hidden><input id="pin-in" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" autocomplete="off" aria-label="PIN"><div id="pin-msg"></div></div>
-    <div id="lock-pass" hidden><input id="lp-in" class="lock-in" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><div class="lock-msg2" id="lp-msg"></div><div class="lock-links"><button id="lp-pin" hidden>Use PIN</button><button id="lp-out">Not you? Sign out</button></div></div>
+    <div id="lock-pass" hidden><input id="lp-in" class="lock-in" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password"><div class="lock-msg2" id="lp-msg"></div><div class="lock-links"><button id="lp-pin" hidden>Use PIN</button><button id="lp-out">Not you? Sign out</button><button id="lp-forget" type="button">Remove from this browser</button></div></div>
     <form id="lock-acct" hidden autocomplete="on">
+      <div id="la-users" hidden></div>
       <input id="la-user" class="lock-in" placeholder="Username" autocomplete="username" aria-label="Username" maxlength="24" spellcheck="false" autocapitalize="off">
       <input id="la-pass" class="lock-in" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
       <input id="la-name" class="lock-in" placeholder="Your name (optional)" aria-label="Your name" maxlength="40" hidden>
       <button class="lock-btn" id="la-go" type="submit">Sign in →</button>
       <div class="lock-msg2" id="la-msg"></div>
-      <div class="lock-links"><button type="button" id="la-mode">Create an account</button><button type="button" id="la-forgot">Forgot password?</button><button type="button" id="la-local">Use without an account</button></div>
+      <div class="lock-links"><button type="button" id="la-mode">Create an account</button><button type="button" id="la-forgot">Forgot password?</button><button type="button" id="la-local" hidden>Use without an account</button></div>
     </form>
   </div>
   <div class="lock-hint">Click anywhere or press Enter to sign in</div>
@@ -5956,7 +6010,7 @@ const DEFAULT_SETTINGS = {
   tiling: false, activeHint: true, scheme: 'dark', lastDark: 'dark',
   layout: 'pop', dockSize: 'm', clock24: false, clockSeconds: false, clockDate: true, deskClock: false, hotCorner: true,
   slideshow: 0, brightness: 100, nightLight: false, dnd: false, notifSound: false, lockPin: '', autoLock: 0, setupDone: false,
-  menuStyle: 'auto', menuTab: 'auto', menuChips: true, menuFreq: true, superKey: true, altSuper: true, geminiAlt: true, geminiIsland: true, geminiVoice: true, geminiHandoff: true, menuAskClaude: true, menuRecent: true, menuIcons: 'm', font: 'fira', reduceMotion: false, custom: null,
+  menuStyle: 'auto', menuTab: 'auto', menuChips: true, menuFreq: true, superKey: true, altSuper: true, geminiAlt: true, geminiIsland: true, geminiHome: true, geminiDesk: true, geminiVoice: true, geminiHandoff: true, menuAskClaude: true, menuRecent: true, menuIcons: 'm', font: 'fira', reduceMotion: false, custom: null,
   screensaver: 0, screensaverStyle: 'stars', tabletMode: false, highContrast: false, bigCursor: false,
   settingsAll: false, browserEngine: 'auto', mobileHome: 'android', phoneHomeApps: null, phoneDock: null,
   lfStart: '~', lfView: 'grid', lfSort: 'name', lfHidden: false, lfThumbs: true, lfConfirm: true,
@@ -7867,10 +7921,9 @@ const Setup = {
   /** Was SanjivramOS used from this internet address (or this browser) before? Offer to sign back in to that account. */
   async findOld() {
     try {
-      const r = await fetch(new URL('social/api/known-accounts', SanjServer.base || location.href), { credentials: 'same-origin', cache: 'no-store' });
-      const j = r.ok ? await r.json() : null;
-      if (!j || !j.accounts || !j.accounts.length || Session.state !== 'setup' || this.step !== 0) return;
-      this.known = j.accounts; this.render();
+      const list = await Account.knownHere();
+      if (!list.length || Session.state !== 'setup' || this.step !== 0) return;
+      this.known = list.map(a => ({ username: a.u, display: a.d })); this.render();
     } catch {}
   },
   useOld(username) {
@@ -7887,6 +7940,7 @@ const Setup = {
       if ((b = pick('[data-su-pack]'))) { const t = THEME_PACKS.find(x => x.id === b.dataset.suPack); if (t) { Themes.remember(); Themes.apply(t.s, t.name); this.picks.pack = t.id; } return this.render(); }
       if ((b = pick('[data-pick-icons]'))) { Settings.set('iconStyle', b.dataset.pickIcons); return this.render(); }
       if (pick('.su-pin-toggle')) { $('.su-pinbox', el).hidden = !$('.su-pinbox', el).hidden; }
+      if ((b = pick('[data-su-forget]'))) { const u = b.dataset.suForget; this.known = (this.known || []).filter(a => a.username !== u); Account.forget(u); if (!this.known.length) this.known = null; return this.render(); }
       if ((b = pick('[data-su-old]'))) return this.useOld(b.dataset.suOld);
       if (pick('.su-old-no')) { this.knownSkip = true; return this.render(); }
       if (pick('.su-forgot')) return PwReset.open(this.val('.su-user').trim() || this.picks.user || '');
@@ -7938,7 +7992,7 @@ const Setup = {
   render() {
     const el = $('#setup'), id = this.STEPS[this.step], noAcct = Social.unavailable || location.protocol === 'file:';
     const sample = ['explorer', 'terminal', 'settings', 'store'].map(i => { const a = Apps.reg.get(i); return a ? tile(a.icon, a.color) : ''; }).join('');
-    const tabs = noAcct ? '' : `<div class="su-tabs">${[['new', 'Create account'], ['in', 'Sign in'], ['local', 'No account']].map(([k, l]) => `<button data-su-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const tabs = noAcct ? '' : `<div class="su-tabs">${[['new', 'Create account'], ['in', 'Sign in']].map(([k, l]) => `<button data-su-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     const form = this.tab === 'local'
       ? `<div class="setup-field"><label>Your name</label><input class="input su-name" maxlength="24" placeholder="e.g. Alex" spellcheck="false" value="${esc(this.picks.name)}"></div>
          <button class="su-link su-pin-toggle">+ Add a lock screen PIN (optional)</button><div class="setup-field su-pinbox" hidden><input class="input su-pin" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 digits"></div>
@@ -7950,7 +8004,7 @@ const Setup = {
          <p class="set-desc">${this.tab === 'new' ? 'One account for SanjivramOS and Messages. Your desktop, settings and apps are saved to it, so they follow you to any device.' : 'Your saved desktop loads automatically.'}</p>`;
     const old = id === 'start' && this.known && this.known.length && !this.knownSkip
       ? `<div class="su-old"><div class="su-old-h">👋 Welcome back!</div><p>${this.known.length > 1 ? 'These accounts were' : 'This account was'} used on your network before. Do you want to sign in to your old account?</p>
-         <div class="su-old-list">${this.known.map(a => `<button type="button" class="su-old-acct" data-su-old="${esc(a.username)}"><span class="su-old-av">${esc((a.display || a.username).slice(0, 1).toUpperCase())}</span><span><b>${esc(a.display || a.username)}</b><small>@${esc(a.username)}</small></span><span class="su-old-go">Sign in</span></button>`).join('')}</div>
+         <div class="su-old-list">${this.known.map(a => `<div class="su-old-row"><button type="button" class="su-old-acct" data-su-old="${esc(a.username)}"><span class="su-old-av">${esc((a.display || a.username).slice(0, 1).toUpperCase())}</span><span><b>${esc(a.display || a.username)}</b><small>@${esc(a.username)}</small></span><span class="su-old-go">Sign in</span></button><button type="button" class="su-old-x" data-su-forget="${esc(a.username)}" title="Remove @${esc(a.username)} from this browser" aria-label="Remove @${esc(a.username)} from this browser">${svg('close')}</button></div>`).join('')}</div>
          <button type="button" class="su-link su-old-no">No thanks, set up a new one</button></div>` : '';
     const body = id === 'start'
       ? `<div class="setup-hero" style="padding-top:6px">${LOGO}<h1>Welcome to SanjivramOS</h1></div>${old}${old ? '' : tabs + `<div class="su-form">${form}</div>`}<div class="su-msg"></div>`
@@ -8389,6 +8443,7 @@ const Session = {
   lastActive: Date.now(),
   login(force) {
     if (this.state !== 'lock') return;
+    if (Account.mustSignIn()) { Account.showSignIn(); return; }   // accounts are required (even PIN / forced logins)
     // don't decide "no account" before we've asked the server whether you're signed in
     if (!force && !Social.checked && !Social.unavailable && PAGE_MODE === 'main' && location.protocol !== 'file:') { if (!this._waitAcct) { this._waitAcct = Date.now(); const tick = () => { if (Social.checked || Social.unavailable || Date.now() - this._waitAcct > 4000) { this._waitAcct = 0; this.login(); } else setTimeout(tick, 100); }; tick(); } return; }
     // SanjivramOS Linux: know whether this is the computer's own screen (password lock) before letting anyone in
@@ -8400,7 +8455,7 @@ const Session = {
     { const r = document.documentElement; r.classList.add('login-anim'); clearTimeout(this._lgT); this._lgT = setTimeout(() => r.classList.remove('login-anim'), 1100); }
     // Auto smooth animations: if the desktop runs under 45 fps once settled, remember this device as slow (lighter effects)
     setTimeout(() => { try { if (!window.SJMotion2 || SJMotion2.get() !== 'auto' || SJMotion2.slowFps() || document.hidden) return; let n = 0; const t0 = performance.now(); const f = t => { n++; if (t - t0 < 2000) return requestAnimationFrame(f); if (!document.hidden && n / ((t - t0) / 1000) < 45) { localStorage.setItem('sjlocal.motion2.slow', '1'); SJMotion2.apply(); } }; requestAnimationFrame(f); } catch {} }, 4000);
-    if (Social.me && PAGE_MODE === 'main') { Account.start(); Account.pull().then(r => { if (r === 'applied') Account.reloadIn(); }); }
+    if (Social.me && PAGE_MODE === 'main') { Account.rememberMe(); Account.start(); Account.pull().then(r => { if (r === 'applied') Account.reloadIn(); }); }
     // one time: put Kushtube in the dock for people who set up before it was a default
     if (PAGE_MODE === 'main' && !Store.get('mig.pinTube')) { Store.set('mig.pinTube', 1); const pins = Settings.get('pinned') || []; if (!pins.includes('html-tube')) { const at = pins.indexOf('settings'); Settings.set('pinned', at >= 0 ? [...pins.slice(0, at), 'html-tube', ...pins.slice(at)] : pins.concat('html-tube')); } }
     const name = (Social.me && Social.me.display) || Settings.get('username') || 'User';
@@ -9471,7 +9526,7 @@ Apps.register({
   keywords: 'antigravity google gemini agent ai assistant code sandbox', aliases: ['antigravity', 'google antigravity', 'gemini agent'],
   launch(win, args = {}) {
     const q = s => $(s, win.body), av = `<img class="ag-av" src="${ANTIGRAVITY_ICON}" alt="">`;
-    win.body.innerHTML = `<div class="cl agx"><aside class="cl-side"><button class="tbtn cl-new">${svg('plus')}<span>New chat</span></button><input class="input cl-find" placeholder="Search chats"><div class="cl-list"></div><div class="cl-sidefoot">Antigravity agent · Google cloud sandbox</div></aside><section class="cl-main"><div class="toolbar cl-bar"><button class="icon-btn cl-toggle" title="Chats">${svg('menu')}</button><b class="cl-title">New chat</b><span class="tb-spacer"></span><span class="cl-status"></span><button class="icon-btn" data-gact="files" title="Files in the sandbox">${svg('folder')}</button><button class="icon-btn" data-gact="ide" title="Send the last request to Antigravity IDE">${svg('code')}</button><button class="icon-btn" data-gact="export" title="Save chat as Markdown">${svg('download')}</button></div><div class="cl-cwdbar">${svg('sparkle')}<select class="input ag-model" title="Model the agent uses">${AG_MODELS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select><span class="ag-env"></span></div><div class="ag-files" hidden><div class="ag-fhead"><b>Sandbox files</b><button class="icon-btn" data-gact="refresh" title="Refresh">${svg('reload')}</button><button class="icon-btn" data-gact="fclose" title="Close">${svg('close')}</button></div><div class="ag-flist"></div></div><div class="cl-log"></div><form class="cl-compose"><textarea class="cl-in" rows="1" placeholder="Ask Antigravity to build, research or fix something…" spellcheck="true"></textarea><button type="button" class="cl-send" title="Send">${svg('up')}</button></form></section></div>`;
+    win.body.innerHTML = `<div class="cl agx"><aside class="cl-side"><button class="tbtn cl-new">${svg('plus')}<span>New chat</span></button><input class="input cl-find" placeholder="Search chats"><div class="cl-list"></div><div class="cl-sidefoot">Antigravity agent · Google cloud sandbox</div></aside><section class="cl-main"><div class="toolbar cl-bar"><button class="icon-btn cl-toggle" title="Chats">${svg('menu')}</button><b class="cl-title">New chat</b><span class="tb-spacer"></span><span class="cl-status"></span><button class="icon-btn" data-gact="desk" title="Do it on this desktop (Gemini controls SanjivramOS)">${svg('workspaces')}</button><button class="icon-btn" data-gact="files" title="Files in the sandbox">${svg('folder')}</button><button class="icon-btn" data-gact="ide" title="Send the last request to Antigravity IDE">${svg('code')}</button><button class="icon-btn" data-gact="export" title="Save chat as Markdown">${svg('download')}</button></div><div class="cl-cwdbar">${svg('sparkle')}<select class="input ag-model" title="Model the agent uses">${AG_MODELS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select><span class="ag-env"></span></div><div class="ag-files" hidden><div class="ag-fhead"><b>Sandbox files</b><button class="icon-btn" data-gact="refresh" title="Refresh">${svg('reload')}</button><button class="icon-btn" data-gact="fclose" title="Close">${svg('close')}</button></div><div class="ag-flist"></div></div><div class="cl-log"></div><form class="cl-compose"><textarea class="cl-in" rows="1" placeholder="Ask Antigravity to build, research or fix something…" spellcheck="true"></textarea><button type="button" class="cl-send" title="Send">${svg('up')}</button></form></section></div>`;
     const log = q('.cl-log'), input = q('.cl-in'), sendBtn = q('.cl-send'), model = q('.ag-model');
     model.value = Store.get('ag.model', ''); model.onchange = () => Store.set('ag.model', model.value);
     q('.cl-toggle').onclick = () => q('.cl').classList.toggle('side-hidden'); if (win.el && win.el.offsetWidth < 640) q('.cl').classList.add('side-hidden');
@@ -9527,6 +9582,7 @@ Apps.register({
     win.body.addEventListener('click', e => { const act = e.target.closest('[data-gact]')?.dataset.gact; if (!act) return;
       if (act === 'files') { const p = q('.ag-files'); p.hidden = !p.hidden; if (!p.hidden) listFiles(); }
       if (act === 'refresh') listFiles(); if (act === 'fclose') q('.ag-files').hidden = true; if (act === 'ide') toIde();
+      if (act === 'desk') { const last = [...chat.msgs].reverse().find(m => m.role === 'user'), t = input.value.trim() || (last && last.text) || ''; if (!t) { Toast.show('Type what to do first', 'Gemini will do it on this desktop — open apps, click, type, change settings.', 'info', 3000); input.focus(); return; } input.value = ''; Gemini.show({ ask: t }); }
       if (act === 'export') downloadBlob(new Blob([`# ${chat.title}\n\n` + chat.msgs.filter(m => m.role !== 'thought').map(m => `${m.role === 'user' ? '**You**' : m.role === 'bot' ? '**Antigravity**' : '> ' + (m.title || 'Error')}: ${m.role === 'activity' ? '' : m.text || ''}`).join('\n\n')], { type: 'text/markdown' }), 'antigravity-chat.md'); });
     win.receive = a => { if (a?.newChat) newChat(); if (a?.prompt) send(a.prompt); }; win.onClose = () => { try { ws?.close(); } catch {} }; win.onFocus = () => input.focus(); paint();
     if (!SanjServer.antigravity) status(SanjServer.server === false ? 'Not connected to the SanjivramOS server' : 'Restart the SanjivramOS server to turn this on', 'bad'); if (args.prompt) send(args.prompt);
@@ -9729,11 +9785,13 @@ const ClaudeDesktop = {
   busy(tool) {
     let el = $('#cd-pill');
     if (!el) {
-      el = h(`<div id="cd-pill" role="status">${svg('claude')}<span></span><button title="Stop Claude">${svg('close')}</button></div>`);
-      el.querySelector('button').onclick = () => Bus.emit('claude-stop');
+      el = h(`<div id="cd-pill" role="status"><i class="cd-ic"></i><span></span><button title="Stop">${svg('close')}</button></div>`);
+      el.querySelector('button').onclick = () => { Bus.emit('claude-stop'); if (typeof Gemini !== 'undefined') Gemini.stop(); };
       document.body.appendChild(el);
     }
-    $('span', el).textContent = 'Claude · ' + String(tool).replace(/_/g, ' ');
+    const who = this.who || 'Claude';
+    if (el._who !== who) { el._who = who; $('.cd-ic', el).innerHTML = who === 'Gemini' ? (Gemini.MARK || svg('sparkle')) : svg('claude'); }
+    $('span', el).textContent = who + ' · ' + String(tool).replace(/_/g, ' ');
     el.classList.add('on');
     document.documentElement.classList.add('cd-active');
     clearTimeout(this._t); this._t = setTimeout(() => this.idle(), 4000);
@@ -12693,6 +12751,8 @@ Apps.register({
           row('Alt works as Super', 'Tap Alt on its own to open the Start menu, and Alt+E, T, C, L, D, S… do what Super+E, T, C, L, D, S… do. Handy when your browser or phone keyboard swallows the Super key. Alt+Tab, Alt+F4 and Alt+arrows still work as before.', sw('altSuper')),
           row('Hold Alt for Gemini', 'Hold Alt for half a second and Gemini drops down from the top of the screen, like Siri. With a microphone it listens while you hold Alt and answers out loud. A quick tap still opens the Start menu.', sw('geminiAlt')),
           row('Gemini opens in the Dynamic Island', 'The Island at the top grows into Gemini. Off: Gemini drops down as its own card instead (it always does when the Island is hidden).', sw('geminiIsland')),
+          row('Gemini can control the desktop', 'Gemini can open and arrange windows, click and type in apps, change settings and the look — the same desktop tools Claude has (never running code in the page).', sw('geminiDesk')),
+          row('Gemini works in your home folder', 'Files Gemini makes are saved in your home folder (~), and it can look at and read files there when you ask. Hidden files and anything outside home stay private. (Needs the server shell, like the Files app.)', sw('geminiHome')),
           row('Gemini listens while Alt is held', 'Talk while holding Alt; let go to send. Turn off to always type.', sw('geminiVoice')),
           row('Gemini hands big jobs to Antigravity', 'When you ask Gemini to build an app or make files, it opens the Antigravity agent with the job.', sw('geminiHandoff')),
           row('Ask Claude from search', 'Show an “Ask Claude” answer at the top of Start menu searches.', sw('menuAskClaude')),
@@ -18761,8 +18821,10 @@ const Island = {
   },
   time() { return ($('#tray-time') || {}).textContent || ''; },
   /** Gemini lives in the island while it's open: the pill grows into the assistant (the card node is moved in, not re-rendered) */
+  /** is the island on screen? (cached: offsetParent forces a full layout — Gemini warms this while you hold Alt) */
+  visible(fresh) { if (fresh || !this._visAt || performance.now() - this._visAt > 5000) { this._vis = this.on && this.el.offsetParent !== null; this._visAt = performance.now(); } return this._vis; },
   showGemini(card) { this.gem = card; this.open = false; this.pinned = false; this.note = null; clearTimeout(this.noteT); clearTimeout(this.leaveT); clearTimeout(this.hoverT); this.render(); },
-  hideGemini() { this.gem = null; this._html = null; this.render(); },
+  hideGemini() { this.gem = null; this._html = null; this.pill.style.transition = 'none'; this.render(); requestAnimationFrame(() => requestAnimationFrame(() => { this.pill.style.transition = ''; })); },
   /** a toast came in: show it here for a few seconds. Returns true if the island took it (no banner needed). */
   notify(title, msg, icon, opts = {}) {
     if (!this.on || this.gem || this.el.offsetParent === null || opts.actions) return false;
@@ -18966,7 +19028,7 @@ const Gemini = {
   init() {
     const mark = `<svg viewBox="0 0 24 24" class="gm-mark"><defs><linearGradient id="gmg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset=".55" stop-color="#9b72f2"/><stop offset="1" stop-color="#f06292"/></linearGradient></defs><path fill="url(#gmg)" d="M12 2c.6 5.2 4.8 9.4 10 10-5.2.6-9.4 4.8-10 10-.6-5.2-4.8-9.4-10-10 5.2-.6 9.4-4.8 10-10z"/></svg>`;
     this.MARK = mark;
-    this.el = h(`<div id="gemini" hidden><div class="gm-edge"><i></i></div><div class="gm-card" role="dialog" aria-label="Gemini">
+    this.el = h(`<div id="gemini" hidden><div class="gm-edge"><b class="t"><i></i></b><b class="r"><i></i></b><b class="b"><i></i></b><b class="l"><i></i></b></div><div class="gm-card" role="dialog" aria-label="Gemini">
       <div class="gm-head">${mark}<b>Gemini</b><button class="gm-sub" data-g="model" title="Choose the model"></button><span class="tb-spacer"></span>
         <button class="gm-ib" data-g="new" title="New chat">${svg('plus')}</button>
         <button class="gm-ib gm-agb" data-g="ag" title="Continue in Antigravity"><img src="${ANTIGRAVITY_ICON}" alt=""></button>
@@ -18993,6 +19055,7 @@ const Gemini = {
       else if (a === 'model') this.modelMenu();
       else if (a === 'pick') { Store.set('gemini.model', b.dataset.m); Store.set('gemini.modelName', b.dataset.n || ''); this._used = ''; $('.gm-models', this.card).hidden = true; this.label(); this.input.focus(); }
       else if (a === 'attach') $('.gm-file', this.bar).click();
+      else if (a === 'show') { const p = b.dataset.p; this.hide(); WM.open('linuxfiles', { path: LinuxFS.dirOf(p), select: LinuxFS.baseOf(p) }); }
       else if (a === 'unatt') { this.pending.splice(+b.dataset.i, 1); this.renderAtt(); }
       else if (a === 'dl' || a === 'copy') { const box = b.closest('.gm-fileblk'), text = box ? $('pre', box).textContent : ''; if (a === 'copy') { navigator.clipboard?.writeText(text).then(() => Toast.show('Copied', '', 'copy', 1200), () => {}); } else this.download(b.dataset.name || 'gemini.txt', text); }
     };
@@ -19012,6 +19075,7 @@ const Gemini = {
       if (e.repeat || e.ctrlKey || e.metaKey || e.shiftKey || Settings.get('geminiAlt') === false || Session.state !== 'desktop' || Dialog.current || AltTab.open) return;
       clearTimeout(this.holdT);
       this.holdT = setTimeout(() => { this.holdT = 0; Keyboard._superTap = false; this.held = true; this.show({ hold: true }); }, 450);
+      requestAnimationFrame(() => { if (this.holdT) Island.visible(true); });   // measure during the hold, not when it opens
     }, true);
     document.addEventListener('keyup', e => {
       if (e.key !== 'Alt') return;
@@ -19024,7 +19088,15 @@ const Gemini = {
     if (pb) { pb.innerHTML = mark; pb.addEventListener('click', e => { e.stopPropagation(); this.toggle(); }); }
     this.render();
   },
-  st(c, on) { this.el.classList.toggle(c, on); this.card.classList.toggle(c, on); },
+  st(c, on) { this.el.classList.toggle(c, on); this.card.classList.toggle(c, on); this.calm(); },
+  /** loops (edge flow, breathing, orb) run while Gemini opens, listens or thinks, then settle ~2.5 s later — nonstop
+   *  animation makes the browser recomposite the whole screen every frame, which is what made slow PCs stutter */
+  calm(now = false) {
+    clearTimeout(this._calmT);
+    const active = this.el.classList.contains('thinking') || this.el.classList.contains('listening');
+    if (active) { this.el.classList.remove('calm'); return; }
+    if (now) this.el.classList.add('calm'); else this._calmT = setTimeout(() => this.el.classList.add('calm'), 2500);
+  },
   save() { Store.set('gemini.chat', this.msgs.slice(-30)); Store.set('gemini.at', Date.now()); },   // file contents stay in memory (this.fdata), only names are saved
   /* ---- files: attach (picker, drop, paste) → sent with the next question; Gemini's file:NAME blocks → Download ---- */
   async addFiles(list) {
@@ -19042,6 +19114,26 @@ const Gemini = {
     this.attEl.hidden = !this.pending.length;
     this.attEl.innerHTML = this.pending.map((f, i) => `<span class="gm-chipf">${/^image\//.test(f.type) ? `<img src="data:${esc(f.type)};base64,${f.data}" alt="">` : svg('file')}<b>${esc(f.name)}</b><small>${this.size(f.size)}</small><button type="button" data-g="unatt" data-i="${i}" title="Remove">${svg('close')}</button></span>`).join('');
   },
+  /* ---- workspace = the home folder (~): Gemini's file blocks are saved there, [[ls:]] / [[read:]] let it look around.
+     Only inside ~, never hidden files/folders (keys live in ~/.codex, ~/sanjivramos/.social…), owner-only like Files. */
+  ws() { return LinuxFS.ok() && Settings.get('geminiHome') !== false; },
+  wsPath(p) {
+    let v = String(p || '').trim().replace(/^["'`]|["'`]$/g, '').replace(/\\/g, '/');
+    if (v === '~' || v === '' || v === '.') return '~';
+    v = v.replace(/^~\/?/, '').replace(/^\.\//, '');
+    if (v.startsWith('/') || v.split('/').some(seg => seg === '..' || seg.startsWith('.'))) return null;
+    return '~/' + v.replace(/\/+/g, '/').replace(/\/$/, '');
+  },
+  async wsList(p = '~') {
+    const j = await LinuxFS.list(p), items = (j.items || j.entries || j.files || []).filter(x => !String(x.name).startsWith('.')).sort((x, y) => (!!y.dir - !!x.dir) || String(x.name).localeCompare(y.name));
+    return items.slice(0, 80).map(x => x.name + (x.dir || x.type === 'dir' || x.isDir ? '/' : '')).join('\n') + (items.length > 80 ? `\n… and ${items.length - 80} more` : '');
+  },
+  async wsSave(name, text) {
+    let p = this.wsPath(name); if (!p || p === '~') p = '~/' + String(name).split('/').pop().replace(/^\.+/, '') || '~/gemini.txt';
+    const parts = p.slice(2).split('/'); let dir = '~';
+    for (const seg of parts.slice(0, -1)) { try { await LinuxFS.op({ op: 'mkdir', dir, name: seg }); } catch {} dir += '/' + seg; }
+    const r = await LinuxFS.saveText(p, text); return r.path || p;
+  },
   size(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; },
   download(name, text) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' })); a.download = String(name).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120) || 'gemini.txt';
@@ -19055,14 +19147,16 @@ const Gemini = {
       if (this.msgs.length && !this.busy && Date.now() - Store.get('gemini.at', 0) > 20 * 60e3) this.msgs = [];   // a fresh chat after 20 quiet minutes, like Siri
       this.open = true; this.el.hidden = false;
       // the Dynamic Island grows into Gemini when it's on screen (setting geminiIsland); otherwise the card drops down
-      this.inIsland = Settings.get('geminiIsland') !== false && Island.on && Island.el.offsetParent !== null;
+      this.inIsland = Settings.get('geminiIsland') !== false && Island.on && Island.visible();
       this.el.classList.toggle('island', this.inIsland);
       if (this.inIsland) Island.showGemini(this.card); else if (this.card.parentNode !== this.el) this.el.appendChild(this.card);
-      this.el.classList.remove('in'); void this.el.offsetWidth; this.el.classList.add('in');
+      this.el.classList.remove('calm'); this.calm();
+      this.el.classList.add('in');   // the overlay was display:none, so its entrance animations start fresh — no forced reflow needed
       this.status();
+      if (this.ws() && Date.now() - (this._homeAt || 0) > 30000) { this._homeAt = Date.now(); this.wsList('~').then(t => { this._home = t; }, () => {}); }
     }
     this.render();
-    this.input.value = ''; this.input.focus();
+    this.input.value = ''; requestAnimationFrame(() => { if (this.open && document.activeElement !== this.input) this.input.focus({ preventScroll: true }); });   // focusing now would force a full style+layout pass mid-open
     if (ask) this.send(ask);
     else if (hold && this.SR && Settings.get('geminiVoice') !== false) this.listen();
   },
@@ -19095,16 +19189,18 @@ const Gemini = {
       + head('ChatGPT Codex', j.cliWhy ? '' : 'Codex CLI on this computer (your ChatGPT account’s limits apply)') + (j.codex || []).map(m => row(m.id, m.name, (m.id.slice(6) || 'default') + ' · ' + m.desc)).join('');
   },
   /* ---- chat ---- */
-  CHIPS: [['What can you do?', 'What can you do on SanjivramOS?'], ['Open Terminal', 'Open Terminal'], ['Set a 5 min timer', 'Set a 5 minute timer'], ['Play Deep Cut', 'Open Deep Cut'], ['Dark mode', 'Switch to dark mode'], ['Build me an app', 'Build me a small to-do list web app']],
+  CHIPS: [['What can you do?', 'What can you do on SanjivramOS?'], ['Tidy my windows', 'Tidy up my open windows: put the two most recent side by side and minimise the rest.'], ['Summarize this window', 'Read the window I have open and summarize it in 3 short bullet points.'], ['Make it cozy', 'Give my desktop a cozy evening look (warm wallpaper, dark mode, a matching accent).'], ['Set a 5 min timer', 'Set a 5 minute timer'], ['Play Deep Cut', 'Open Deep Cut'], ['Make me a game', 'Open the Game Maker and tell me how to make a game with Gemini there.']],
   render() {
     if (!this.el) return;
     this.card.classList.toggle('has-log', this.msgs.length > 0);
-    this.log.innerHTML = this.msgs.map((m, i) => m.role === 'user' ? `<div class="gm-q">${(m.files || []).map(f => `<span class="gm-qf">${svg('paperclip')}${esc(f.name)}</span>`).join('')}${esc(m.text)}</div>`
-      : `<div class="gm-a${m.err ? ' err' : ''}${m.live ? ' live' : ''}" data-i="${i}">${this.fmt(m.shown ?? m.text)}${(m.acts || []).map(a => `<button class="gm-act" data-g="act" data-act="${esc(JSON.stringify(a))}">${svg(this.actIcon(a))}<span>${esc(this.actLabel(a))}</span></button>`).join('')}${m.err && m.fix ? `<button class="gm-act" data-g="act" data-act='{"k":"messages"}'>${svg('chat')}<span>Open the Antigravity chat</span></button>` : ''}</div>`).join('');
-    this.chips.innerHTML = this.msgs.length ? '' : this.CHIPS.map(([l, q]) => `<button class="gm-chip" data-g="chip" data-q="${esc(q)}">${esc(l)}</button>`).join('');
-    this.log.scrollTop = this.log.scrollHeight;
+    const html = this.msgs.map((m, i) => m.hidden ? '' : m.role === 'user' ? `<div class="gm-q">${(m.files || []).map(f => `<span class="gm-qf">${svg('paperclip')}${esc(f.name)}</span>`).join('')}${esc(m.text)}</div>`
+      : `<div class="gm-a${m.err ? ' err' : ''}${m.live ? ' live' : ''}" data-i="${i}">${this.fmt(m.shown ?? m.text, m.saved)}${(m.acts || []).map(a => `<button class="gm-act" data-g="act" data-act="${esc(JSON.stringify(a))}">${svg(this.actIcon(a))}<span>${esc(this.actLabel(a))}</span></button>`).join('')}${m.err && m.fix ? `<button class="gm-act" data-g="act" data-act='{"k":"messages"}'>${svg('chat')}<span>Open the Antigravity chat</span></button>` : ''}</div>`).join('');
+    if (html !== this._logHtml || this.log.childElementCount !== this.msgs.filter(m => !m.hidden).length) { this._logHtml = html; this.log.innerHTML = html; }   // unchanged: keep the DOM
+    const chips = this.msgs.length ? '' : this.CHIPS.map(([l, q]) => `<button class="gm-chip" data-g="chip" data-q="${esc(q)}">${esc(l)}</button>`).join('');
+    if (chips !== this._chipsHtml) { this._chipsHtml = chips; this.chips.innerHTML = chips; }
+    cancelAnimationFrame(this._scrollRaf); this._scrollRaf = requestAnimationFrame(() => { this.log.scrollTop = this.log.scrollHeight; });   // reading scrollHeight now would force a layout
   },
-  fmt(t) {
+  fmt(t, saved) {
     const src = String(t || '').trim(), EXT = { js: 'js', javascript: 'js', ts: 'ts', python: 'py', py: 'py', html: 'html', css: 'css', json: 'json', bash: 'sh', sh: 'sh', shell: 'sh', md: 'md', markdown: 'md', csv: 'csv', sql: 'sql', java: 'java', c: 'c', cpp: 'cpp', go: 'go', rust: 'rs', yaml: 'yml', xml: 'xml', txt: 'txt' };
     if (src.includes('```')) {
       let out = '', last = 0, n = 0; const re = /```([^\n`]*)\n?([\s\S]*?)(?:```|$)/g; let m;
@@ -19113,7 +19209,8 @@ const Gemini = {
         out += this.fmtText(src.slice(last, m.index)); last = re.lastIndex; n++;
         const info = m[1].trim(), file = /^file:\s*(.+)$/i.exec(info), lang = (info.split(/\s/)[0] || '').toLowerCase();
         const name = file ? file[1].trim() : `gemini-${n}.${EXT[lang] || 'txt'}`;
-        out += `<div class="gm-fileblk${file ? ' isfile' : ''}"><div class="gm-fh">${svg(file ? 'file' : 'code')}<b>${esc(file ? name : (lang || 'code'))}</b><span class="tb-spacer"></span><button class="gm-fb" data-g="copy" title="Copy">${svg('copy')}</button><button class="gm-fb dl" data-g="dl" data-name="${esc(name)}" title="Download ${esc(name)}">${svg('download')}<span>Download</span></button></div><pre>${esc(m[2].replace(/\n$/, ''))}</pre></div>`;
+        const sv = file && (saved || []).find(x => x.name === name);
+        out += `<div class="gm-fileblk${file ? ' isfile' : ''}"><div class="gm-fh">${svg(file ? 'file' : 'code')}<b>${esc(file ? name : (lang || 'code'))}</b>${sv ? (sv.err ? `<small class="gm-sv err" title="${esc(sv.err)}">not saved</small>` : `<button class="gm-sv" data-g="show" data-p="${esc(sv.path)}" title="Show in Files">${svg('folder')}${esc(sv.path)}</button>`) : ''}<span class="tb-spacer"></span><button class="gm-fb" data-g="copy" title="Copy">${svg('copy')}</button><button class="gm-fb dl" data-g="dl" data-name="${esc(name)}" title="Download ${esc(name)}">${svg('download')}<span>Download</span></button></div><pre>${esc(m[2].replace(/\n$/, ''))}</pre></div>`;
       }
       return out + this.fmtText(src.slice(last));
     }
@@ -19135,14 +19232,16 @@ const Gemini = {
     const d = new Date();
     return [`Time: ${d.toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
       `User: ${Settings.get('userName') || 'the owner'}`, `Theme: ${schemeOf(Settings.get('scheme')).base}`,
-      `Open windows (front first): ${wins.join(', ') || 'none'}`, WM.active ? `Focused: ${WM.active.title || WM.active.appId}` : ''].filter(Boolean).join('\n');
+      `Open windows (front first): ${wins.join(', ') || 'none'}`, WM.active ? `Focused: ${WM.active.title || WM.active.appId}` : '',
+      this.ws() && this._home ? `Your workspace is the home folder ~ . It contains:\n${this._home}` : ''].filter(Boolean).join('\n');
   },
-  async send(text) {
+  async send(text, { hidden = false, depth = 0 } = {}) {
     text = String(text || '').trim(); if ((!text && !this.pending.length) || this.busy) return;
+    let follow = '';
     this.input.value = '';
     const files = this.pending; this.pending = []; this.renderAtt();
     if (!text) text = files.length > 1 ? 'Here are some files.' : 'Here’s a file.';
-    const um = { role: 'user', text }; if (files.length) { um.files = files.map(f => ({ name: f.name, type: f.type, size: f.size })); this.fdata.set(um, files); }
+    const um = { role: 'user', text }; if (hidden) um.hidden = true; if (files.length) { um.files = files.map(f => ({ name: f.name, type: f.type, size: f.size })); this.fdata.set(um, files); }
     this.msgs.push(um);
     const a = { role: 'model', text: '', live: true }; this.msgs.push(a); this.render();
     const node = () => $(`.gm-a[data-i="${this.msgs.indexOf(a)}"]`, this.log);
@@ -19151,7 +19250,7 @@ const Gemini = {
     try {
       const r = await fetch('/gemini/api/ask', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ messages: (() => { const list = this.msgs.filter(m => m !== a && !m.err).slice(-16), withF = list.filter(m => this.fdata.has(m)).slice(-3);   // file contents ride along for the last 3 messages that had files
-          return list.map(m => ({ role: m.role, text: m.text, ...(withF.includes(m) ? { files: this.fdata.get(m).map(f => ({ name: f.name, type: f.type, data: f.data })) } : {}) })); })(), ctx: this.ctx(), model: Store.get('gemini.model', '') }) });
+          return list.map(m => ({ role: m.role, text: m.text, ...(withF.includes(m) ? { files: this.fdata.get(m).map(f => ({ name: f.name, type: f.type, data: f.data })) } : {}) })); })(), ctx: this.ctx(), model: Store.get('gemini.model', ''), workspace: this.ws(), desktop: Settings.get('geminiDesk') !== false }) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || (r.status === 404 ? 'Restart the SanjivramOS server (sanjivramos restart) to turn Gemini on.' : `Gemini failed (${r.status})`)), { fix: r.status === 503 }); }
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', paint = 0;
       for (;;) {
@@ -19170,9 +19269,40 @@ const Gemini = {
         if (!paint) paint = requestAnimationFrame(() => { paint = 0; const n = node(); if (n && a.live) { n.innerHTML = this.fmt(a.shown ?? a.text); this.log.scrollTop = this.log.scrollHeight; } });
       }
       cancelAnimationFrame(paint); paint = 0;
-      const acts = []; a.text = a.text.replace(/\[\[\s*(\w+)\s*:\s*([^\]]*?)\s*\]\]/g, (_, k, v) => { acts.push({ k: k.toLowerCase(), v }); return ''; }).trim();
+      const acts = []; a.text = a.text.replace(/\[\[\s*(\w+)\s*:\s*((?:[^\]]|\](?!\]))*?)\s*\]\]/g, (_, k, v) => { acts.push({ k: k.toLowerCase(), v }); return ''; }).trim();
       delete a.shown; delete a.live;
       a.acts = acts.filter(x => this.actLabel(x));
+      // desktop control: [[desk: tool {json}]] runs the same tools Claude uses (ClaudeDesktop.run); results go back to Gemini
+      const desks = a.acts.filter(x => x.k === 'desk'), deskOut = [];
+      if (desks.length && Settings.get('geminiDesk') !== false) {
+        ClaudeDesktop.who = 'Gemini';
+        try {
+          for (const x of desks.slice(0, 6)) {
+            const m = /^([a-z_]+)\s*([\s\S]*)$/.exec(x.v.trim()); if (!m) continue;
+            let args = {}; try { args = m[2] ? JSON.parse(m[2]) : {}; } catch { deskOut.push(`${m[1]}: the arguments weren't valid JSON`); continue; }
+            if (m[1] === 'run_js') { deskOut.push('run_js: not allowed for Gemini'); continue; }
+            try { const r = await ClaudeDesktop.run(m[1], args, 'on'); x.ok = true; deskOut.push(`${m[1]} → ${JSON.stringify(r === undefined ? 'done' : r).slice(0, 6000)}`); }
+            catch (e) { x.err = e.message; deskOut.push(`${m[1]} failed: ${e.message}`); }
+          }
+        } finally { ClaudeDesktop.who = ''; }
+        if (deskOut.length && depth < 6) follow = '[Desktop results — the user can’t see this message; continue (more [[desk:]] steps if needed), then tell them briefly what you did]\n\n' + deskOut.join('\n\n');
+      }
+      // workspace: save Gemini's file blocks into ~, run its ls / read requests and hand the results back (up to 4 rounds)
+      if (this.ws()) {
+        const saved = [];
+        for (const m of a.text.matchAll(/```file:\s*([^\n`]+)\n([\s\S]*?)```/g)) { try { saved.push({ name: m[1].trim(), path: await this.wsSave(m[1].trim(), m[2].replace(/\n$/, '') + '\n') }); } catch (e) { saved.push({ name: m[1].trim(), err: e.message }); } }
+        if (saved.length) { a.saved = saved; this._homeAt = 0; }
+        const looks = a.acts.filter(x => x.k === 'read' || x.k === 'ls'), out = [];
+        for (const x of looks.slice(0, 4)) {
+          const p = this.wsPath(x.v);
+          if (!p) { out.push(`${x.k} ${x.v}: not allowed (only inside the home folder, no hidden files).`); continue; }
+          try {
+            if (x.k === 'ls') out.push(`Folder ${p}:\n${await this.wsList(p) || '(empty)'}`);
+            else { const r = await LinuxFS.readText(p); out.push(`File ${r.path || p}${r.text.length > 120000 ? ' (first 120000 characters)' : ''}:\n${r.text.slice(0, 120000)}`); }
+          } catch (e) { out.push(`${x.k} ${p}: ${e.message}`); }
+        }
+        if (out.length && depth < 4) follow = (follow ? follow + '\n\n' : '') + '[Workspace results — the user can’t see this message; continue your answer using it]\n\n' + out.join('\n\n');
+      }
       if (!a.text) a.text = a.acts.length ? 'On it.' : '…';
       this.$sub(a.model);
       this.render();
@@ -19182,7 +19312,8 @@ const Gemini = {
       if (e.name === 'AbortError' || ac.signal.aborted) { a.text = a.text || 'Stopped.'; }
       else { a.text = e.message || 'Gemini isn’t answering right now.'; a.err = true; a.fix = !!e.fix; }
       delete a.shown; delete a.live; this.render();
-    } finally { this.busy = false; this.voiced = false; this.ac = null; this.st('thinking', false); this.save(); }
+    } finally { this.busy = false; this.ac = null; this.st('thinking', false); this.save(); if (!follow) this.voiced = false; }
+    if (follow) await this.send(follow, { hidden: true, depth: depth + 1 });
   },
   $sub(model) { if (model) { this._used = model; this.label(); } },
   stop() { if (this.ac) this.ac.abort(); },
@@ -19192,7 +19323,7 @@ const Gemini = {
     const all = Apps.list(), keys = a => [a.name, ...(a.aliases || [])].map(s => String(s).toLowerCase());
     return all.find(a => keys(a).includes(q)) || all.find(a => a.id === q) || all.find(a => keys(a).some(k => k.startsWith(q))) || all.find(a => keys(a).some(k => k.includes(q))) || null;
   },
-  actIcon(a) { return { open: 'grid', web: 'search', url: 'globe', timer: 'clock', antigravity: 'sparkle', setting: 'settings', messages: 'chat' }[a.k] || 'sparkle'; },
+  actIcon(a) { return { desk: 'workspaces', read: 'file', ls: 'folder', open: 'grid', web: 'search', url: 'globe', timer: 'clock', antigravity: 'sparkle', setting: 'settings', messages: 'chat' }[a.k] || 'sparkle'; },
   actLabel(a) {
     const v = a.v;
     if (a.k === 'open') { const app = this.findApp(v); return app ? `Open ${app.name}` : ''; }
@@ -19202,6 +19333,8 @@ const Gemini = {
     if (a.k === 'antigravity') return 'Continue in Antigravity';
     if (a.k === 'setting') return { dark: 'Dark mode', light: 'Light mode', 'dnd on': 'Do Not Disturb on', 'dnd off': 'Do Not Disturb off', lock: 'Lock screen', wallpaper: 'Next wallpaper' }[v.toLowerCase()] || '';
     if (a.k === 'messages') return 'Open the Antigravity chat';
+    if (a.k === 'desk') { const t = (/^([a-z_]+)/.exec(v.trim()) || [])[1]; return t ? (a.err ? '⚠ ' : '') + t.replace(/_/g, ' ') : ''; }
+    if (a.k === 'read' || a.k === 'ls') { const p = this.wsPath(v); return p ? (a.k === 'read' ? `Read ${p}` : `Looked in ${p}`) : ''; }
     return '';
   },
   runAct(a, auto = false) {
@@ -19218,6 +19351,7 @@ const Gemini = {
       else if (s === 'lock') { this.hide(); Session.lock(); }
       else if (s === 'wallpaper') Theme.nextWallpaper();
     } else if (a.k === 'messages') { this.hide(); WM.open('messages'); }
+    else if ((a.k === 'read' || a.k === 'ls') && !auto) { const p = this.wsPath(v); if (p) { this.hide(); WM.open('linuxfiles', a.k === 'ls' ? { path: p } : { path: LinuxFS.dirOf(p), select: LinuxFS.baseOf(p) }); } }
   },
   toAntigravity() {
     const q = [...this.msgs].reverse().find(m => m.role === 'user');
@@ -19239,13 +19373,17 @@ const Gemini = {
   },
   /** the edge glow and the orb swell with your voice while listening (a second mic tap via Web Audio; silent if not allowed) */
   async level(on) {
-    if (!on) { cancelAnimationFrame(this._lvlRaf); try { this._lvlStream?.getTracks().forEach(t => t.stop()); this._lvlCtx?.close(); } catch {} this._lvlStream = this._lvlCtx = null; this.el.style.setProperty('--gm-lvl', 0); this.card.style.setProperty('--gm-lvl', 0); return; }
+    const strips = $$('.gm-edge b', this.el), orb = $('.gm-orb', this.bar);
+    const paint = v => { const k = (1 + v * 1.6).toFixed(3); for (const b of strips) b.style.transform = b.classList.contains('t') || b.classList.contains('b') ? `scaleY(${k})` : `scaleX(${k})`; orb.style.transform = v ? `scale(${(1 + v * .25).toFixed(3)})` : ''; };
+    if (!on) { cancelAnimationFrame(this._lvlRaf); try { this._lvlStream?.getTracks().forEach(t => t.stop()); this._lvlCtx?.close(); } catch {} this._lvlStream = this._lvlCtx = null; paint(0); return; }
     try {
       const stream = this._lvlStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!this.rec) return this.level(false);
       const ctx = this._lvlCtx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an);
-      const buf = new Uint8Array(an.fftSize); let sm = 0;
-      const tick = () => { an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) ** 2; sm = sm * .7 + Math.min(1, Math.sqrt(sum / buf.length) / 40) * .3; this.el.style.setProperty('--gm-lvl', sm.toFixed(3)); this.card.style.setProperty('--gm-lvl', sm.toFixed(3)); this._lvlRaf = requestAnimationFrame(tick); };
+      const buf = new Uint8Array(an.fftSize); let sm = 0, shown = -1, f = 0;
+      const tick = () => { this._lvlRaf = requestAnimationFrame(tick); if (++f & 1) return;   // 30 updates a second is plenty
+        an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) ** 2; sm = sm * .6 + Math.min(1, Math.sqrt(sum / buf.length) / 40) * .4;
+        if (Math.abs(sm - shown) > .03) { shown = sm; paint(sm); } };
       tick();
     } catch {}
   },
@@ -23748,7 +23886,35 @@ const Account = {
     if (PAGE_MODE !== 'main' || location.protocol === 'file:' || Social.unavailable) return 'local';
     if (Social.me) return 'account';
     if (!Social.checked) return 'local';
-    return Settings.get('localOnly') ? 'local' : 'signin';
+    return 'signin';   // accounts are required: no more "use without an account" while the account server is reachable
+  },
+  /** Not signed in, but accounts work here → you have to sign in or make an account. (Off when the account server is
+   *  unreachable — nobody gets locked out — and on SanjivramOS Linux, which unlocks with the Linux password.) */
+  mustSignIn() {
+    return PAGE_MODE === 'main' && location.protocol !== 'file:' && !Social.unavailable && Social.checked && !Social.me && !(SanjServer.native && SanjServer.linuxUser);
+  },
+  /* accounts used in this browser (device-only, never synced) + the server's "seen on this device / network" list */
+  LIST: 'sj.accounts',
+  browserList() { try { return (JSON.parse(localStorage.getItem(this.LIST)) || []).filter(a => a && a.u); } catch { return []; } },
+  rememberMe() {
+    const me = Social.me; if (!me || !me.username) return;
+    const l = this.browserList().filter(a => a.u.toLowerCase() !== me.username.toLowerCase());
+    l.unshift({ u: me.username, d: me.display || me.username, at: Date.now() });
+    try { localStorage.setItem(this.LIST, JSON.stringify(l.slice(0, 12))); } catch {}
+  },
+  async knownHere() {
+    const out = this.browserList();
+    try {
+      const r = await fetch(new URL('social/api/known-accounts', SanjServer.base || location.href), { credentials: 'same-origin', cache: 'no-store' });
+      const j = r.ok ? await r.json() : null;
+      for (const a of (j && j.accounts) || []) if (!out.some(x => x.u.toLowerCase() === a.username.toLowerCase())) out.push({ u: a.username, d: a.display || a.username, at: a.last || 0, seen: true });
+    } catch {}
+    return out;
+  },
+  /** remove an account from this browser: from the local list and from the server's welcome-back list for this device/network */
+  async forget(username) {
+    try { localStorage.setItem(this.LIST, JSON.stringify(this.browserList().filter(a => a.u.toLowerCase() !== String(username).toLowerCase()))); } catch {}
+    try { await fetch(new URL('social/api/known-accounts/forget', SanjServer.base || location.href), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username }) }); } catch {}
   },
   synced: k => k.startsWith('webos.') && !/^webos\.(offline|cache)/.test(k),
   snapshot() {
@@ -23800,8 +23966,8 @@ const Account = {
     let t = null; Bus.on('settings', () => { clearTimeout(t); t = setTimeout(() => this.push(), 4000); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.push(); });
   },
-  async signOut() {
-    const ok = await Dialog.confirm('Sign out of this device?', 'Your desktop is saved to your account. This device goes back to a fresh desktop, and signing in again brings everything back.', { okText: 'Sign out', cancelText: 'Cancel' });
+  async signOut(asked) {   // asked: the caller already confirmed (e.g. "Remove from this browser")
+    const ok = asked || await Dialog.confirm('Sign out of this device?', 'Your desktop is saved to your account. This device goes back to a fresh desktop, and signing in again brings everything back.', { okText: 'Sign out', cancelText: 'Cancel' });
     if (!ok) return;
     await this.push(true);
     await Social.logout();
@@ -23827,7 +23993,20 @@ const Account = {
     });
     $('#la-mode').onclick = () => { this.creating = !this.creating; this.renderSignIn(); };
     $('#la-forgot').onclick = () => PwReset.open($('#la-user').value.trim());
-    $('#la-local').onclick = () => { Settings.set('localOnly', true); $('#lock-acct').hidden = true; Session.login(); };
+    $('#la-local').onclick = () => { if (!Social.unavailable) return; Settings.set('localOnly', true); $('#lock-acct').hidden = true; Session.login(); };
+    $('#la-users').addEventListener('click', async e => {
+      const x = e.target.closest('[data-forget]');
+      if (x) { const u = x.dataset.forget; x.closest('.la-u').classList.add('gone'); await this.forget(u); this.renderUsers(await this.knownHere()); Toast.show('Removed from this browser', `@${u} won’t be listed here any more. Signing in to it again brings it back.`, 'user', 3500); return; }
+      const p = e.target.closest('[data-u]');
+      if (p) { this.creating = false; this.renderSignIn(); $('#la-user').value = p.dataset.u; $('#la-pass').value = ''; setTimeout(() => $('#la-pass').focus(), 30); }
+    });
+    $('#lp-forget').onclick = async () => { const me = Social.me; if (!me) return; if (!(await Dialog.open({ title: `Remove @${me.username} from this browser?`, message: 'You’ll be signed out here and the account won’t be listed on this browser any more. The account itself (and its desktop and messages) isn’t deleted — sign in again any time.', okText: 'Remove', danger: true }))) return; await this.forget(me.username); this.signOut(true); };
+    // signed out somewhere else / session ended while on the desktop → back to the sign-in screen
+    Bus.on('social', d => {
+      if (d && d.t !== 'auth') return;
+      if (Social.me) { this.rememberMe(); return; }
+      if (Session.state === 'desktop' && this.mustSignIn()) { Session.showLock(); this.showSignIn(); }
+    });
     const lp = $('#lp-in');
     lp.addEventListener('keydown', async e => {
       e.stopPropagation();
@@ -23866,7 +24045,20 @@ const Account = {
     $('#la-msg').textContent = this.creating ? 'Same account as Messages: 3–24 letters/numbers, a password of 6+ characters.' : '';
   },
   prepareLock() { Session.syncUser(); const m = this.mode(); $('.lock-hint').textContent = m === 'signin' ? 'Click to sign in to your account' : m === 'account' || m === 'linux' ? 'Click or press Enter, then type your password' : 'Click anywhere or press Enter to sign in'; },
-  showSignIn() { $('#lock-btn').hidden = true; $('#lock-pass').hidden = true; $('#lock-acct').hidden = false; this.renderSignIn(); setTimeout(() => $('#la-user').focus(), 40); },
+  async showSignIn() {
+    $('#lock-btn').hidden = true; $('#lock-pass').hidden = true; $('#lock-acct').hidden = false; $('#lock-pin').hidden = true;
+    $('#la-local').hidden = !Social.unavailable;
+    $('.lock-hint').textContent = 'You need a SanjivramOS account to use this computer';
+    this.renderSignIn(); setTimeout(() => $('#la-user').focus(), 40);
+    const list = await this.knownHere();
+    if (this._firstSignIn !== false) { this._firstSignIn = false; if (!list.length && !this.creating) { this.creating = true; this.renderSignIn(); } }   // nobody here yet → straight to "make an account"
+    this.renderUsers(list);
+  },
+  renderUsers(list) {
+    const box = $('#la-users'); if (!box) return;
+    box.hidden = !list.length;
+    box.innerHTML = list.length ? `<div class="la-uh">Accounts on this browser</div>` + list.map(a => `<div class="la-u"><button type="button" class="la-pick" data-u="${esc(a.u)}"><span class="la-av">${esc((a.d || a.u).slice(0, 1).toUpperCase())}</span><span class="la-un"><b>${esc(a.d || a.u)}</b><small>@${esc(a.u)}</small></span></button><button type="button" class="la-x" data-forget="${esc(a.u)}" title="Remove @${esc(a.u)} from this browser" aria-label="Remove @${esc(a.u)} from this browser">${svg('close')}</button></div>`).join('') : '';
+  },
   showPassword() {
     const linux = this.mode() === 'linux';
     $('#lock-btn').hidden = true; $('#lock-acct').hidden = true; $('#lock-pass').hidden = false; $('#lp-pin').hidden = !Settings.get('lockPin'); $('#lp-msg').textContent = '';

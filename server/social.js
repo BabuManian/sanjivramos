@@ -5,6 +5,7 @@
 // local to each browser, so a server identity is needed for people on different devices to talk to each other.
 import crypto from 'node:crypto';
 import { ghSave, ghDelete, ghRead, ghExportAll, ghSavesOn } from './ghsaves.js';
+import { initGhFiles, ghFileAdded, ghFileDeleted } from './ghfiles.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import dns from 'node:dns/promises';
@@ -73,6 +74,9 @@ const MIGRATIONS = [
   `CREATE TABLE game_saves(user_id INTEGER, game TEXT, data TEXT NOT NULL, updated INTEGER NOT NULL, bytes INTEGER DEFAULT 0, PRIMARY KEY(user_id, game));`,
   // v10: "forgot password" requests — the owner has to approve them before a new password can be set
   `CREATE TABLE pw_resets(id INTEGER PRIMARY KEY, user_id INTEGER, token TEXT, note TEXT, ip TEXT, created INTEGER, status TEXT DEFAULT 'pending', decided_by INTEGER, decided INTEGER);`,
+  // v11: accounts someone removed from a browser's "welcome back" / lock-screen list (key 'd:<device>' or 'i:<ip>').
+  // The device_users / user_ips rows stay (admins and bans use them); they're just no longer offered on that browser.
+  `CREATE TABLE known_hidden(key TEXT, user_id INTEGER, at INTEGER, PRIMARY KEY(key, user_id));`,
 ];
 export function initSocial(dataDir) {
   DIR = path.join(dataDir, '.social'); FILES = path.join(DIR, 'files');
@@ -92,6 +96,8 @@ export function initSocial(dataDir) {
   // catch up the private GitHub backup with every save already in the database
   if (ghSavesOn()) setTimeout(() => { try { const n = ghExportAll(q('SELECT u.username, g.game, g.data FROM game_saves g JOIN users u ON u.id=g.user_id')); if (n) log(`backing up ${n} game save(s) to GitHub`); } catch (e) { log('saves backup:', e.message); } }, 15000).unref();
   try { purgeMessages(q('SELECT id FROM messages WHERE deleted=1').map(r => r.id)); } catch (e) { log('purge:', e.message); }
+  // private GitHub copy of every file uploaded in Messages (catches up on earlier ones too)
+  try { initGhFiles(DIR, FILES, () => q('SELECT f.id, f.name, f.created, u.username FROM files f LEFT JOIN users u ON u.id=f.owner')); } catch (e) { log('gh-files off:', e.message); }
   log('database ready', path.join(DIR, 'social.db'));
 }
 let hasFts = false;
@@ -225,6 +231,7 @@ function limited(map, key, max, ms) { const now = Date.now(), a = (map.get(key) 
 function newSession(res, user, req) {
   const token = crypto.randomBytes(32).toString('hex');
   noteIp(user, req);
+  try { const dev = deviceOf(req) || req.newDevice, ip = clientIp(req); run('DELETE FROM known_hidden WHERE user_id=? AND key IN (?, ?)', user.id, 'd:' + (dev || '-'), 'i:' + (ip || '-')); } catch {}   // signed in here again: offer it again
   run('INSERT INTO sessions(token,user_id,created,last,agent) VALUES(?,?,?,?,?)', sha(token), user.id, Date.now(), Date.now(), String(req.headers['user-agent'] || '').slice(0, 160));
   addCookie(res, `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${90 * 86400}`);
 }
@@ -287,8 +294,22 @@ export async function handleSocial(req, res, url) {
       const add = rows => rows.forEach(r => { const o = seen.get(r.id); if (!o || r.last > o.last) seen.set(r.id, r); });
       if (dev) add(q(`SELECT u.id, u.username, u.display, d.last FROM device_users d JOIN users u ON u.id=d.user_id WHERE d.device=? AND d.last>? AND IFNULL(u.banned,0)=0 AND IFNULL(u.role,'')!='bot'`, dev, since));
       if (ip && !ownBrowser(req)) add(q(`SELECT u.id, u.username, u.display, i.last FROM user_ips i JOIN users u ON u.id=i.user_id WHERE i.ip=? AND i.last>? AND IFNULL(u.banned,0)=0 AND IFNULL(u.role,'')!='bot'`, ip, since));
-      const accounts = [...seen.values()].sort((a, b) => b.last - a.last).slice(0, 3).map(r => ({ username: r.username, display: r.display, last: r.last }));
+      const hid = new Set(q(`SELECT user_id FROM known_hidden WHERE key IN (?, ?)`, 'd:' + (dev || '-'), 'i:' + (ip || '-')).map(r => r.user_id));
+      const accounts = [...seen.values()].filter(r => !hid.has(r.id)).sort((a, b) => b.last - a.last).slice(0, 6).map(r => ({ username: r.username, display: r.display, last: r.last }));
       return send(res, 200, { accounts });
+    }
+    // "remove this account from this browser": stop offering it on this device and this network's welcome-back list.
+    // Signing in to it again on this browser brings it back (see the login handler).
+    if (p === '/social/api/known-accounts/forget' && req.method === 'POST') {
+      const ip = clientIp(req), dev = deviceOf(req);
+      if (limited(attempts, 'kaf' + ip, 30, 600e3)) return send(res, 429, { error: 'Too many requests' });
+      let b; try { b = JSON.parse((await body(req)).toString() || '{}'); } catch { return send(res, 400, { error: 'Bad request' }); }
+      const u = q1('SELECT id FROM users WHERE username=? COLLATE NOCASE', String(b.username || '').trim());
+      if (!u) return send(res, 200, { ok: true });
+      const now = Date.now();
+      if (dev) run('INSERT OR REPLACE INTO known_hidden(key,user_id,at) VALUES(?,?,?)', 'd:' + dev, u.id, now);
+      if (ip) run('INSERT OR REPLACE INTO known_hidden(key,user_id,at) VALUES(?,?,?)', 'i:' + ip, u.id, now);
+      return send(res, 200, { ok: true });
     }
     // forgot password: ask → the owner approves in Messages → set a new password with the secret token from the request
     if (p === '/social/api/forgot' && req.method === 'POST') {
@@ -397,6 +418,7 @@ export async function handleSocial(req, res, url) {
       const id = crypto.randomBytes(16).toString('hex');
       fs.writeFileSync(path.join(FILES, id), buf, { mode: 0o600 });
       run('INSERT INTO files(id,owner,name,mime,size,kind,created) VALUES(?,?,?,?,?,?,?)', id, me.id, name, mime, buf.length, kind, Date.now());
+      ghFileAdded({ id, name, created: Date.now(), username: me.username });   // private GitHub copy (ghfiles.js)
       return send(res, 200, { id, name, mime, size: buf.length, url: `/social/file/${id}` });
     }
     if (p === '/social/gifmedia') return gifMedia(req, res, url);
@@ -800,7 +822,7 @@ function purgeMessages(ids) {
   for (const id of fileIds) {
     if (q('SELECT 1 FROM messages WHERE meta LIKE ? LIMIT 1', '%' + id + '%').length || q('SELECT 1 FROM users WHERE avatar LIKE ? LIMIT 1', '%' + id + '%').length || q('SELECT 1 FROM stickers WHERE file_id=? LIMIT 1', id).length) continue;
     run('DELETE FROM file_access WHERE file_id=?', id); run('DELETE FROM files WHERE id=?', id);
-    try { fs.rmSync(path.join(FILES, id), { force: true }); } catch {}
+    try { fs.rmSync(path.join(FILES, id), { force: true }); } catch {} ghFileDeleted(id);
   }
   return ids;
 }
@@ -1283,7 +1305,7 @@ function deleteAccount(u) {
       const used = q(`SELECT 1 FROM messages WHERE deleted=0 AND meta LIKE ? LIMIT 1`, '%' + id + '%').length || q('SELECT 1 FROM users WHERE avatar LIKE ? AND id<>? LIMIT 1', '%' + id + '%', u.id).length;
       if (used) continue;
       run('DELETE FROM file_access WHERE file_id=?', id); run('DELETE FROM files WHERE id=?', id);
-      try { fs.rmSync(path.join(FILES, id), { force: true }); } catch {}
+      try { fs.rmSync(path.join(FILES, id), { force: true }); } catch {} ghFileDeleted(id);
     }
     run('DELETE FROM users WHERE id=?', u.id);
     db.exec('COMMIT');

@@ -206,6 +206,29 @@ const withFiles = t => [t.text, ...fileParts(t.files, { media: false }).map(p =>
 const convoText = turns => turns.map(t => (t.role === 'model' ? 'Assistant' : 'User') + ': ' + withFiles(t)).join('\n\n');
 
 /** shellOk(req): the server shell is on and this isn't the public tunnel — needed for Claude / Codex (they run CLIs here) */
+export const WORKSPACE_SYSTEM = `
+Workspace: your workspace is the user's home folder (~) on this computer (the "Right now" list shows what's in it).
+- Files you write in \`\`\`file:NAME blocks are SAVED there automatically (file:notes.md → ~/notes.md; file:project/app.py → ~/project/app.py). To change an existing file, read it first, then write the whole new version with the same name.
+- To look inside a folder: [[ls: ~/folder]]. To read a text file: [[read: ~/path/file.txt]]. Put these on their own lines at the end, then stop — the results come back to you in the next message and you continue from there. Read only what you need (up to 4 at a time).
+- Hidden files/folders (names starting with a dot) and anything outside ~ are off limits.`;
+
+export const DESKTOP_SYSTEM = `
+Desktop control: you can operate the SanjivramOS desktop with [[desk: TOOL {json args}]] (one per line, at the very end; up to 6 per reply). The results come back to you in the next message — then continue with more steps or tell the user briefly what you did. Look before you act: call get_desktop_state / read_window first when you need ids or what's on screen. For simple "open X" requests [[open: X]] is enough.
+Tools:
+- get_desktop_state {} — open windows (id, app, title, state), active window, look, workspace
+- list_apps {"query":"…"} — installed apps (id, name)
+- open_app {"app":"notepad","args":{…}} — returns the window id
+- window_action {"window_id":"w3" or "app":"…","action":"focus|close|minimize|maximize|restore|snap_left|snap_right|center|fullscreen|always_on_top|not_on_top|move_to_workspace|resize","workspace":2,"width":800,"height":600,"x":0,"y":0}
+- read_window {"window_id":"w3"} — visible text, fields (with values) and buttons
+- click {"window_id":"w3","text":"button / link / tab text","index":0}
+- type_text {"window_id":"w3","text":"…","field":"placeholder or label (optional)","mode":"replace|append","submit":false}
+- press_keys {"keys":"Ctrl+S"}
+- get_settings {"query":"dock"} or {"keys":["clock24"]} · set_settings {"settings":{"clock24":true}}
+- list_looks {"kind":"wallpapers|layouts|schemes|theme_packs|accents|fonts|icon_styles","query":"…"} · apply_look {"theme_pack":"…","scheme":"…","layout":"…","wallpaper":"…","accent":"#rrggbb","icon_style":"…","font":"…","dark":true}
+- system_action {"action":"show_desktop|switch_workspace|overview|start_menu|spotlight|toggle_dark|dnd_on|dnd_off|lock|screensaver|undo_look|close_all_windows|minimize_all|tile_windows|untile_windows","workspace":2}
+- notify {"title":"…","message":"…"} · run_in_terminal {"command":"…"} · add_widget {"type":"clock|calendar|notes|weather|…"}
+Example: [[desk: open_app {"app":"notepad"}]]`;
+
 export async function geminiApi(req, res, url, shellOk = () => false) {
   const cliWhy = () => !shellOk(req) ? 'Claude and Codex need the server shell: in Termux run sanjivramos shell on, then sanjivramos restart (and they stay off on the public tunnel link).' : claudeGate(req);
   const p = url.pathname;
@@ -230,7 +253,7 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
     const info = {};
     try {
       const text = await geminiText(key, String(b.system || '').slice(0, 40000), [{ role: 'user', text: prompt }],
-        { kind: b.fast ? 'quick' : b.big ? 'big' : 'chat', json: !!b.json, timeout: Math.min(+b.timeout || (b.fast ? 15000 : 120000), 180000), info });
+        { kind: b.fast ? 'quick' : b.big ? 'big' : 'chat', json: !!b.json, timeout: Math.min(+b.timeout || (b.fast ? 15000 : 120000), 180000), info, model: okModel(b.model) ? b.model : '' });
       return send(res, 200, { text, model: info.model });
     } catch (e) { return send(res, 502, { error: e.message }); }
   }
@@ -238,7 +261,8 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
     const turns = (Array.isArray(b.messages) ? b.messages : []).slice(-24).filter(m => m && typeof m.text === 'string').map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: m.text.slice(0, 20000),
       ...(m.role !== 'model' && Array.isArray(m.files) ? { files: m.files.filter(f => f && typeof f.data === 'string' && /^[A-Za-z0-9+/=]*$/.test(f.data.slice(0, 200))).slice(0, 10) } : {}) }));
     if (!turns.some(t => t.role === 'user')) return send(res, 400, { error: 'Empty question' });
-    const sys = typeof b.system === 'string' && b.system.trim() ? b.system.slice(0, 20000) : ASK_SYSTEM.replace('You are Gemini,', cliModel.startsWith('claude') ? 'You are Claude (made by Anthropic), answering in the Gemini panel,' : cliModel ? 'You are ChatGPT (Codex, made by OpenAI), answering in the Gemini panel,' : 'You are Gemini,') + (b.ctx ? '\n\nRight now on this computer:\n' + String(b.ctx).slice(0, 4000) : '');
+    const sys = typeof b.system === 'string' && b.system.trim() ? b.system.slice(0, 20000) : ASK_SYSTEM.replace('You are Gemini,', cliModel.startsWith('claude') ? 'You are Claude (made by Anthropic), answering in the Gemini panel,' : cliModel ? 'You are ChatGPT (Codex, made by OpenAI), answering in the Gemini panel,' : 'You are Gemini,')
+      + (b.workspace && shellOk(req) ? WORKSPACE_SYSTEM : '') + (b.desktop && shellOk(req) ? DESKTOP_SYSTEM : '') + (b.ctx ? '\n\nRight now on this computer:\n' + String(b.ctx).slice(0, 6000) : '');
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
     const ac = new AbortController(); res.on('close', () => ac.abort());
     const ev = o => { try { res.write('data: ' + JSON.stringify(o) + '\n\n'); } catch {} };
@@ -249,7 +273,7 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
         const prompt = before.length ? `The conversation so far:\n\n${convoText(before)}\n\nAnswer the latest user message:\n${last}` : last;
         const text = who === 'claude'
           ? await claudeText(prompt, { system: sys, model: /^[\w.-]{2,64}$/.test(id) ? id : 'sonnet', timeout: 180000, signal: ac.signal })
-          : await codexText(`${sys}\n\n${prompt}`, { chat: true, model: id, timeout: 150000, signal: ac.signal });
+          : await codexText(`${sys}\n\n${prompt}`, { chat: true, model: id, timeout: 150000, signal: ac.signal, cwd: b.workspace && shellOk(req) ? os.homedir() : '' });
         ev({ t: text }); ev({ done: true, model: who === 'claude' ? (id || 'claude') : (id ? 'codex ' + id : 'codex') });
       } catch (e) { ev({ error: e.message }); }
       return res.end();

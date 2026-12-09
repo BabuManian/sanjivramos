@@ -841,7 +841,7 @@ Make levels lively, not empty: mix block types (r stone, w wood, m metal, a sand
 Answer with ONLY JSON — no explanation, no code fences.`;
 const NEW_FORMAT = `{"title":"…","template":"platformer|topdown|3d","settings":{"win":"goal|coins","lives":1|3|5|0,"theme":0-7 (0 sunny,1 sunset,2 night,3 cave,4 space,5 candy,6 forest,7 snow),"speed":1|2|3,"jump":1|2|3,"doubleJump":true|false,"shoot":true|false,"timer":0|30|60|120},"levels":[{"rows":["…","…"],"signs":[{"x":0,"y":0,"text":"what a sign or character says"}]}]}`;
 /* Other AI providers (OpenRouter, Groq… set up in the OpenRouter AI app). Model values look like "ai:<provider>:<model id>". */
-const aiLabel = m => m === 'codex' ? 'ChatGPT' : /^ai:/.test(m || '') ? (m.split(':').slice(2).join(':').split('/').pop().replace(/:free$/, '') || 'AI') : 'Claude';
+const aiLabel = m => m === 'codex' ? 'ChatGPT' : /^gemini:/.test(m || '') ? 'Gemini' : /^ai:/.test(m || '') ? (m.split(':').slice(2).join(':').split('/').pop().replace(/:free$/, '') || 'AI') : 'Claude';
 async function aiModelOptions(pref) {
   let out = '';
   try {
@@ -879,8 +879,16 @@ async function askCodex(prompt, system = '') {
     ws.onclose = () => { if (!settled) finish(new Error(failure || 'Codex connection closed before it replied.')); };
   });
 }
+/** Google Gemini through the SanjivramOS server (server/gemini.js, the Antigravity key). Values: "gemini:<model id>" ("gemini:" = best available) */
+async function askGemini(prompt, system, model) {
+  const r = await fetch(location.origin + '/gemini/api/text', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, big: true, model: model.slice(7), timeout: 170000 }) });
+  const j = await r.json().catch(() => ({ error: 'Gemini sent back something unexpected.' }));
+  if (!r.ok) throw new Error(j.error || 'Gemini isn’t available right now.');
+  return String(j.text || '').replace(/^```(?:json)?\s*|\s*```$/g, '');
+}
 async function askClaude(prompt, system, model) {
   if (model === 'codex') return askCodex(prompt, system);
+  if (/^gemini:/.test(model || '')) return askGemini(prompt, system, model);
   if (/^ai:/.test(model || '')) {
     const [, provider, ...rest] = model.split(':');
     const r = await fetch(location.origin + '/ai/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, model: rest.join(':'), system, max_tokens: 12000, messages: [{ role: 'user', content: prompt }] }) });
@@ -929,7 +937,7 @@ function claudeDialog(tab = 'new') {
     <div class="seg" id="cTabs">${[['new', '✨ Make a new game'], ['edit', '✏️ Change this level'], ['ideas', '💡 Ideas & help']].map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
     <textarea id="cAsk" rows="4" maxlength="1500" style="width:100%;margin-top:10px;font:inherit;padding:10px;border-radius:10px;box-sizing:border-box" placeholder=""></textarea>
     <div class="row" id="cNewOpts" style="flex-wrap:wrap;gap:8px;margin-top:6px"><label>Type <select id="cType"><option value="">Claude picks</option><option value="platformer">🏃 Side view</option><option value="topdown">🗺️ Top-down</option><option value="3d">🧊 3D</option></select></label><label>Levels <select id="cLv"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label></div>
-    <div class="row" style="gap:8px;margin-top:6px"><label>AI <select id="cModel"><optgroup label="ChatGPT"><option value="codex" ${pref === 'codex' ? 'selected' : ''}>ChatGPT · Codex on this PC</option></optgroup><optgroup label="Claude"><option value="sonnet" ${pref === 'sonnet' ? 'selected' : ''}>Claude · Smart (better levels)</option><option value="haiku" ${pref === 'haiku' ? 'selected' : ''}>Claude · Fast</option></optgroup></select></label></div>
+    <div class="row" style="gap:8px;margin-top:6px"><label>AI <select id="cModel"><optgroup label="ChatGPT"><option value="codex" ${pref === 'codex' ? 'selected' : ''}>ChatGPT · Codex on this PC</option></optgroup><optgroup label="Gemini (Google)">${[['gemini:', 'Gemini · best available'], ['gemini:gemini-flash-latest', 'Gemini Flash'], ['gemini:gemini-flash-lite-latest', 'Gemini Flash-Lite · fastest'], ['gemini:gemini-pro-latest', 'Gemini Pro · smartest'], ['gemini:gemini-4-carbon', 'Gemini 4 Carbon']].map(([v, l]) => `<option value="${v}" ${pref === v ? 'selected' : ''}>${l}</option>`).join('')}</optgroup><optgroup label="Claude"><option value="sonnet" ${pref === 'sonnet' ? 'selected' : ''}>Claude · Smart (better levels)</option><option value="haiku" ${pref === 'haiku' ? 'selected' : ''}>Claude · Fast</option></optgroup></select></label></div>
     <div id="cOut" style="white-space:pre-wrap;max-height:40vh;overflow:auto;margin-top:10px;line-height:1.5"></div>
     <div class="row"><span id="cStatus" style="opacity:.8"></span><span class="sp"></span><button id="cX">Close</button><button id="cGo" class="pri">Ask Claude</button></div>`);
   const ask = $('cAsk'), tabs = $('cTabs');
