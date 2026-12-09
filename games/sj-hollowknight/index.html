@@ -19,6 +19,13 @@ async function idbfsFolders(){try{const db=await new Promise((ok,no)=>{const r=i
   const all=await new Promise(ok=>{const out=[],st=db.transaction('FILE_DATA').objectStore('FILE_DATA'),q=st.openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return ok(out);out.push([c.key,c.value]);c.continue()};q.onerror=()=>ok(out)});
   const key=new TextEncoder().encode('M2H_lastLanguage'),fix=[];
   for(const[k,v]of all){if(!/\/PlayerPrefs$/.test(String(k))||!v||!(v.contents instanceof Uint8Array))continue;const b=v.contents;outer:for(let i=0;i<b.length-key.length-3;i++){for(let j=0;j<key.length;j++)if(b[i+j]!==key[j])continue outer;const at=i+key.length;if(b[at]===2&&!(b[at+1]===69&&b[at+2]===78)){const nb=b.slice();nb[at+1]=69;nb[at+2]=78;fix.push([k,{...v,contents:nb,timestamp:new Date()}])}break}}
+  // every Hollow Knight folder (its PlayerPrefs has HK keys) gets the newest copy of each save slot it's missing, so the
+  // game finds your saves whichever folder this address uses (it only reads them when you open "Select profile")
+  const folderOf=k=>(/^\/idbfs\/[0-9a-f]{32}/.exec(String(k))||[])[0],dec=new TextDecoder('latin1');
+  const hk=new Set(all.filter(([k,v])=>/\/PlayerPrefs$/.test(String(k))&&v&&v.contents instanceof Uint8Array&&/KeyAttack_V2|M2H_lastLanguage/.test(dec.decode(v.contents))).map(([k])=>folderOf(k)));
+  const best={};for(const[k,v]of all){const m=/\/(user\d\.dat(?:\.bak\d?)?)$/.exec(String(k));if(!m||!v||!(v.contents instanceof Uint8Array))continue;const t=+new Date(v.timestamp||0);if(!best[m[1]]||t>best[m[1]].t)best[m[1]]={t,v}}
+  const have=new Set(all.map(([k])=>String(k)));
+  for(const d of hk)for(const[f,b]of Object.entries(best))if(!have.has(d+'/'+f))fix.push([d+'/'+f,{...b.v,timestamp:new Date()}]);
   if(fix.length)await new Promise(ok=>{const t=db.transaction('FILE_DATA','readwrite');for(const[k,v]of fix)t.objectStore('FILE_DATA').put(v,k);t.oncomplete=ok;t.onerror=ok});
   db.close();return new Set(all.map(([k])=>(/^\/idbfs\/[0-9a-f]{32}/.exec(String(k))||[])[0]).filter(Boolean))}catch{return new Set()}}
 let knownFolders=null;const foldersReady=idbfsFolders().then(s=>knownFolders=s);

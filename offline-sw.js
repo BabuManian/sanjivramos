@@ -2,7 +2,7 @@
 // browser's cache so it still opens with no connection to the SanjivramOS server.
 // Only files that are safe to keep are cached; terminals, files, the Web Browser and other live
 // server features are always passed straight through to the network.
-const CACHE = 'sjos-offline-v1';
+const CACHE = 'sjos-offline-v2';
 const scope = new URL(self.registration.scope);
 const rel = url => url.pathname.slice(scope.pathname.length); // path inside SanjivramOS, no leading slash
 
@@ -31,6 +31,14 @@ async function shell(req) {
     if (hit) return hit;
     throw err;
   }
+}
+async function shell2(req) {
+  const key = req.url.split('#')[0].split('?')[0];
+  try {
+    const res = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]);
+    if (res.ok) put(key, res.clone());
+    return res;
+  } catch (err) { const hit = await caches.match(key); if (hit) return hit; throw err; }
 }
 // Libraries, icon and built-in games: answer from the cache at once and refresh it in the background.
 async function stale(req, event) {
@@ -66,6 +74,8 @@ self.addEventListener('fetch', event => {
   const p = rel(url);
   if (isShell(p) && (req.mode === 'navigate' || req.destination === 'document')) return event.respondWith(shell(req));
   if (p === 'sanjivram-server.json') return event.respondWith(serverInfo(req));
+  // a game's page: network first like the desktop (a fix must arrive on the next open, not the one after), cache when offline
+  if (/^games\/sj-[\w.-]+\/(index\.html)?$/.test(p)) return event.respondWith(shell2(req));
   if (isStatic(p)) return event.respondWith(stale(req, event));
   // everything else (APIs, live server features, other games) goes to the network untouched
 });
