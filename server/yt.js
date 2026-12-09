@@ -364,7 +364,139 @@ async function forYou({ subs, aff, seeds, seen, region }) {
 
 /* ---------------- Shorts for you: Shorts from your subs, channels whose Shorts you watch/like, and similar channels,
    two of those to every general hashtag Short; each page walks on to the next few channels ---------------- */
-async function shortsForYou({ chans, seen, page }) {
+/* ---------------- less brainrot: well-liked creators up front, and a filter for the junk (clean=1 from the app) ----------------
+   POPULAR = big, family-friendly channels (MrBeast first) mixed into Home / For you; SHORTS_POP = the Shorts lineup
+   (CarterPCs and friends) mixed into Shorts next to your own creators. ROT = titles that are brainrot / rage-bait. */
+const POPULAR = ['UCX6OQ3DkcsbYNE6H8uQQuVA' /* MrBeast */, 'UCY1kMZp36IQSyNx_9h4mpCg' /* Mark Rober */, 'UCRijo3ddMTht_IHyNSNXpNQ' /* Dude Perfect */,
+  'UCBJycsmduvYEL83R_U4JriQ' /* MKBHD */, 'UCHnyfMqiRRG1u-2MsSQLbXA' /* Veritasium */, 'UCsXVk37bltHxD1rDPwtNM8Q' /* Kurzgesagt */, 'UCnmGIkw-KdI0W5siakKPKog' /* Ryan Trahan */,
+  'UCyps-v4WNjWDnYRKmZ4BUGw' /* Airrack */, 'UCDogdKl7t7NHzQ95aEwkdMw' /* Sidemen */, 'UCXuqSBlHAE6Xw-yeJA0Tunw' /* Linus Tech Tips */, 'UCMiJRAwDNSNzuYeN2uWa0pA' /* Mrwhosetheboss */,
+  'UCq8DICunczvLuJJq414110A' /* Zach King */, 'UC6107grRI4m0o2-emgoDnAA' /* SmarterEveryDay */, 'UCIPPMRA040LQr5QPyJEbmXA' /* MrBeast Gaming */, 'UCAiLfjNXkNv24uhpzUgPa6A' /* Beast Philanthropy */,
+  'UCKaCalz5N5ienIbfPzEbYuA' /* Jordan Matter */, 'UCbp9MyKCTEww4CxEzc_Tp0Q' /* Stokes Twins */, 'UCwVg9btOceLQuNCdoQk9CXg' /* Ben Azelart */, 'UClQubH2NeMmGLTLgNdLBwXg' /* ZHC */,
+  'UCvK4bOhULCpmLabd2pDMtnA' /* Yes Theory */, 'UCMyOj6fhvKFMjxUCp3b_3gA' /* Nick DiGiovanni */, 'UCGGZ_POGmIWG1pQXTDzQv-g' /* Michelle Khare */, 'UCWFKCr40YwOZQx8FHU_ZqqQ' /* JerryRigEverything */,
+  'UCQIUhhcmXsu6cN6n3y9-Pww' /* Jesser */, 'UC513PdAP2-jWkJunTh5kXRw' /* CrunchLabs */, 'UCdC0An4ZPNr_YiFiYoVbwaw' /* Daily Dose Of Internet */];
+export const SHORTS_POP = ['UCi7wDE2ZTiR5QYYrUY5WhtA' /* CarterPCs */, 'UCX6OQ3DkcsbYNE6H8uQQuVA' /* MrBeast */, 'UCY1kMZp36IQSyNx_9h4mpCg' /* Mark Rober */, 'UCq8DICunczvLuJJq414110A' /* Zach King */,
+  'UCMiJRAwDNSNzuYeN2uWa0pA' /* Mrwhosetheboss */, 'UCRijo3ddMTht_IHyNSNXpNQ' /* Dude Perfect */, 'UCKaCalz5N5ienIbfPzEbYuA' /* Jordan Matter */, 'UCMyOj6fhvKFMjxUCp3b_3gA' /* Nick DiGiovanni */,
+  'UCbp9MyKCTEww4CxEzc_Tp0Q' /* Stokes Twins */, 'UCwVg9btOceLQuNCdoQk9CXg' /* Ben Azelart */, 'UCQIUhhcmXsu6cN6n3y9-Pww' /* Jesser */, 'UClQubH2NeMmGLTLgNdLBwXg' /* ZHC */,
+  'UCdC0An4ZPNr_YiFiYoVbwaw' /* Daily Dose Of Internet */, 'UCBJycsmduvYEL83R_U4JriQ' /* MKBHD */, 'UCnmGIkw-KdI0W5siakKPKog' /* Ryan Trahan */, 'UCyps-v4WNjWDnYRKmZ4BUGw' /* Airrack */];
+const ROT = /\b(skibidi|sigma|rizz\w*|gyatt?|fanum|ohio|mewing|looksmax\w*|brain ?rot|tralalero|tralala|bombardiro|tung ?tung|sahur|crocodilo|cappuccina|lirili|npc streamer|sussy|amogus|grimace shake|ishowspeed|kai cenat|adin ross)\b|🚨|bombshell|breaking news|\bexposed\b|\btrump\b|\bbiden\b|\bmaga\b|democrat|republican|election|politic|fox news|\bcnn\b|msnbc|\bdrama\b|scandal|arrested|you won'?t believe|gone wrong|mukbang|\bmeme compilation\b|multi do\b|\b123 ?go\b|troom ?troom|5[- ]minute crafts|\bblossom\b|bright side|so yummy|la la life|ideas 4 you|kids diana|vlad and niki|gotcha!|\bprank(s|ed)? (on|gone)\b/i;
+export const noRot = list => (list || []).filter(v => v && !ROT.test(`${v.title || ''} ${v.author || ''}`));
+/** newest uploads from the popular channels, dealt round-robin (MrBeast first) so one channel never floods it */
+function popularFeed() {
+  return cached('popfeed', 30 * 60e3, async () => {
+    const lists = await limitAll(POPULAR, 4, id => channel(id, 'videos'));
+    const decks = lists.map((c, i) => (c ? c.videos : []).filter(v => !v.short && v.length !== 'LIVE' && (!v.published || Date.now() - v.published < 400 * 86400e3)).slice(0, 5)
+      .map(v => ({ ...v, author: v.author || c.name, authorId: v.authorId || POPULAR[i], why: { kind: 'popular', name: c.name } })));
+    const out = []; for (let k = 0; k < 5; k++) for (const d of decks) if (d[k]) out.push(d[k]);
+    if (!out.length) throw new Error('No popular videos');
+    return noRot(out);
+  }, 12 * 3600e3);
+}
+/** "some other videos": when trending is thin (it often comes back with 1–2 items), wholesome topics picked per day */
+const DISCOVER = ['amazing science experiments', 'funny animals', 'gaming highlights', 'engineering explained', 'easy recipe', 'nature documentary', 'best sports moments', 'space exploration', 'lego build', 'magic tricks revealed', 'world records', 'cool inventions', 'travel adventure', 'art timelapse', 'minecraft build'];
+async function discoverPool(region) {
+  let items = []; try { items = noRot(await home(region)); } catch {}
+  if (items.length >= 20) return items;
+  const day = Math.floor(Date.now() / 86400e3), topics = [0, 1, 2].map(k => DISCOVER[(day * 3 + k) % DISCOVER.length]);
+  const more = await limitAll(topics, 3, t => search(t, 1, 'video'));
+  const extra = []; for (let k = 0; k < 20; k++) for (const l of more) { const v = l && l[k]; if (v && !v.short && v.length !== 'LIVE' && (v.len || 0) > 120) extra.push(v); }
+  return [...items, ...noRot(extra)];
+}
+/** a, a, b, a, a, b… (na from a for every nb from b), no duplicates */
+function mixLists(a, b, na = 2, nb = 1, max = 80) {
+  const out = [], ids = new Set(); let i = 0, j = 0;
+  const put = v => { if (v && !ids.has(v.id)) { ids.add(v.id); out.push(v); } };
+  while ((i < a.length || j < b.length) && out.length < max) { for (let n = 0; n < na && i < a.length; n++) put(a[i++]); for (let n = 0; n < nb && j < b.length; n++) put(b[j++]); }
+  return out;
+}
+
+/* ---------------- Anime (~/games/sj-anime): free episodes from official channels, grouped into series, + discovery ----------------
+   ANIME_SRC = channels that post full episodes they own or license. epInfo() reads "Show Name Episode 12" style titles. */
+export const ANIME_SRC = ['UCGbshtvS9t-8CW11W7TooQg' /* Muse Asia */, 'UC0wNSTMWIL3qaorLx0jie6A' /* Ani-One Asia */, 'UCejtUitnpnf8Be-v5NuDSLw' /* GUNDAM CHANNEL INTL */,
+  'UC6pGDc4bFGD1_36IKv3FnYg' /* Crunchyroll */, 'UCQYYekTKCb1y12sas08T6gQ' /* Toei Animation */, 'UCPZkYpT5XIUou8sV8zk-3jQ' /* RetroCrush */, 'UCzGf0DdUJVrsbcWL3e_tK1Q' /* TMS */,
+  'UC8wrbl5viYtQmRUgdFdf4ew' /* Pokémon TV */, 'UCLGBzNvdJmFFVUlhRkv9L4A' /* Tezuka Productions */, 'UCQ5URCSs1f5Cz9rh-cDGxNQ' /* Bandai Namco Filmworks */, 'UCDb0peSmF5rLX7BvuTcJfCw' /* Aniplex USA */];
+const EP_RE = /\b(?:ep(?:isode|isodio|isódio)?|eps|ride)\.?\s*(\d{1,4})\b|第\s*(\d{1,4})\s*[話话集]|#\s?(\d{1,4})\b|\bE(\d{1,3})\b/i;
+const NOT_EP = /\b(trailer|teaser|pv\d*|preview|clip|opening|ending|\bop\b|\bed\b|music video|theme song|shorts?|highlights?|podcast|reaction|recap|interview|anniversary|special message|commercial|\bcm\b|livestream|making of)\b/i;
+const tagless = t => String(t || '').replace(/[【\[《(（][^】\]》)）]*[】\]》)）]/g, ' ').replace(/\s+/g, ' ').trim();
+export function epInfo(title) {
+  const t = String(title || ''), m = EP_RE.exec(t); if (!m) return null;
+  const ep = +(m[1] || m[2] || m[3] || m[4]);
+  // "Clip title | Series name | Episode 9": the series is the segment right before the episode marker
+  const parts = t.split(/\s*[|｜]\s*/);
+  if (parts.length > 2) { const at = parts.findIndex(x => EP_RE.test(x)); if (at > 1) { const nm = tagless(parts[at - 1]); if (nm.length >= 2) return { series: nm.slice(0, 80), ep, season: 1, dub: /\bdub/i.test(t), sub: /\bsub/i.test(t) }; } }
+  let series = t.slice(0, m.index).replace(/[【\[(（][^】\])）]*[】\])）]/g, ' ').replace(/\b(season|s)\s*\d+\s*$/i, '').replace(/[|｜:：\-–—,]+\s*$/g, '').replace(/\s+/g, ' ').trim();
+  if (series.length < 2) { const after = t.slice(m.index + m[0].length).replace(/[【\[(（][^】\])）]*[】\])）]/g, ' ').split(/[|｜]/)[0].replace(/^[\s:：\-–—]+/, '').trim(); series = after.slice(0, 60); }
+  if (series.length < 2) return null;
+  const season = +((/\b(?:season|s)\s*(\d{1,2})\b/i.exec(t) || [])[1] || 1);
+  return { series: series.slice(0, 80), ep, season, dub: /\bdub(bed)?\b/i.test(t), sub: /\bsub(bed|titles?)?\b|eng sub/i.test(t) };
+}
+const keyOf = s => String(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** a channel's playlists (one per series on official anime channels) */
+function chPlaylists(id) {
+  return cached('cpl:' + id, 12 * 3600e3, async () => {
+    const j = await ytdlp(`https://www.youtube.com/channel/${id}/playlists`, { flat: true, end: 40, ms: 60000 });
+    return (j.entries || []).filter(e => e && e.id && e.title).map(e => ({ pid: e.id, title: e.title, thumb: https(((e.thumbnails || []).slice(-1)[0] || {}).url || '').replace(/\?.*$/, '') }));
+  }, 7 * 86400e3);
+}
+const cleanSeries = t => { const a = cleanSeries0(tagless(t)); if (a.length >= 2) return a; const br = (String(t).match(/[【\[《(（]([^】\]》)）]+)[】\]》)）]/g) || []).map(x => cleanSeries0(x.slice(1, -1))).filter(x => !/^\d{4}|^(en|eng|english|multi)/i.test(x)).sort((x, y) => y.length - x.length)[0]; return br || a; };
+const cleanSeries0 = t => String(t).replace(/\b(english|eng)\s*(sub(bed|titles?)?|dub(bed)?)\b|\bmulti-?subs?\b|\bfull episodes?\b|\bHD remaster\b|\ball episodes\b/ig, '').replace(/^[\s\-–—:|]+|[\s\-–—:|]+$/g, '').replace(/\s+/g, ' ').trim();
+/** a series' episodes from its playlist: trailers/PVs/clips dropped, sorted by episode number */
+export function animePlaylist(pid) {
+  return cached('apl:' + pid, 6 * 3600e3, async () => {
+    const j = await ytdlp(`https://www.youtube.com/playlist?list=${encodeURIComponent(pid)}`, { flat: true, end: 400, ms: 90000 });
+    const eps = (j.entries || []).map(dlCard).filter(v => v && v.title && !/^\[(private|deleted)/i.test(v.title)).filter(v => !NOT_EP.test(v.title) && !(v.len && v.len < 540)).map(v => { const e = epInfo(v.title); return { ...v, author: v.author || j.channel || j.uploader, authorId: v.authorId || j.channel_id, ep: e ? e.ep : null, season: e ? e.season : 1, dub: /\bdub/i.test(v.title) }; });
+    const numbered = eps.filter(v => v.ep != null).length > eps.length / 2;
+    if (numbered) eps.sort((a, b) => (a.season - b.season) || ((a.ep ?? 1e9) - (b.ep ?? 1e9)));
+    return { pid, name: cleanSeries(j.title || ''), channel: j.channel || j.uploader || '', channelId: j.channel_id || '', eps, tags: (String(j.title || '').match(/[【\[]([^】\]]+)[】\]]/g) || []).map(x => x.slice(1, -1)).slice(0, 3) };
+  }, 3 * 86400e3);
+}
+/** latest episodes from the source channels + the series they belong to */
+function animeHome(src) {
+  return cached('anime:' + src.join(), 60 * 60e3, async () => {
+    const [lists, pls] = await Promise.all([limitAll(src, 4, id => channel(id, 'videos')), limitAll(src, 3, id => chPlaylists(id))]);
+    const eps = [];
+    lists.forEach((c, i) => { if (!c) return; for (const v of c.videos) { if (v.short || v.length === 'LIVE' || NOT_EP.test(v.title) || (v.len && v.len < 540)) continue; const e = epInfo(v.title); if (!e && (v.len || 0) < 900) continue; eps.push({ ...v, author: v.author || c.name, authorId: v.authorId || src[i], ep: e ? e.ep : null, series: e ? e.series : null, season: e ? e.season : 1, dub: e ? e.dub : false }); } });
+    const groups = new Map();
+    for (const v of eps) { if (!v.series) continue; const k = v.authorId + '|' + keyOf(v.series); const g = groups.get(k) || { key: k, name: v.series, channel: v.author, channelId: v.authorId, eps: [], latest: 0 }; g.eps.push(v); g.latest = Math.max(g.latest, v.published || 0); groups.set(k, g); }
+    const fromTitles = [...groups.values()].filter(g => g.eps.length > 1).map(g => ({ key: g.key, name: g.name, channel: g.channel, channelId: g.channelId, thumb: g.eps[0].thumb, count: g.eps.length, latest: g.latest, eps: g.eps.sort((a, b) => (a.season - b.season) || (a.ep - b.ep)).map(v => v.id) }));
+    // playlists that look like a show (not trailers / music / events)
+    const fromPl = [];
+    pls.forEach((list, i) => (list || []).forEach((p, k) => { if (NOT_EP.test(p.title) || /\b(gp20\d\d|grand prix|characters?|songs?|music|events?|live|news|campaign|games?|moments|collaborations?|chat|spotlight|trailers?|best|greatest|watch party|digidrop|compilations?|uploads|favou?rites|behind the scenes|merch|ads?|promo(tion)?s?|announcements?|reviews?|podcast|asmr|vtuber|cosplay|concert|countdown)\b/i.test(p.title) || /gp20\d\d/i.test(p.title) || /^(english|eng|japanese|spanish|subbed|dubbed|uploads|shorts)$/i.test(cleanSeries(p.title)) || !cleanSeries(p.title)) return; const c = lists[i]; fromPl.push({ key: 'pl:' + p.pid, pid: p.pid, name: cleanSeries(p.title), raw: p.title, channel: c ? c.name : '', channelId: src[i], thumb: p.thumb, order: k, dub: /\bdub/i.test(p.title) }); }));
+    const series = [...fromPl.sort((a, b) => a.order - b.order), ...fromTitles.filter(g => !fromPl.some(p => keyOf(p.name) === keyOf(g.name)))];
+    if (!eps.length && !series.length) throw new Error('No episodes found');
+    return { latest: eps.sort((a, b) => (b.published || 0) - (a.published || 0)).slice(0, 60), series: series.slice(0, 160), channels: lists.map((c, i) => c ? { id: src[i], name: c.name, thumb: c.thumb || '' } : null).filter(Boolean) };
+  }, 24 * 3600e3);
+}
+/** every episode of a series we can find: the channel's uploads + a search, filtered to that show */
+function animeSeries(name, ch) {
+  return cached('aser:' + ch + ':' + keyOf(name), 3 * 3600e3, async () => {
+    const want = keyOf(name), pool = [];
+    const [c, s1, s2] = await Promise.all([ch ? channel(ch, 'videos').catch(() => null) : null, search(name + ' episode', 1, 'video').catch(() => []), search(name + ' episode', 2, 'video').catch(() => [])]);
+    if (c) pool.push(...c.videos.map(v => ({ ...v, author: v.author || c.name, authorId: v.authorId || ch })));
+    pool.push(...s1, ...s2);
+    const seen = new Set(), eps = [];
+    for (const v of pool) { if (!v || seen.has(v.id) || v.short) continue; seen.add(v.id); const e = epInfo(v.title); if (!e || (ch && v.authorId && v.authorId !== ch)) continue; const k = keyOf(e.series); if (!(k.includes(want) || want.includes(k))) continue; eps.push({ ...v, ep: e.ep, season: e.season, dub: e.dub }); }
+    eps.sort((a, b) => (a.season - b.season) || (a.ep - b.ep) || ((a.dub ? 1 : 0) - (b.dub ? 1 : 0)));
+    return { name, channelId: ch, eps };
+  }, 24 * 3600e3);
+}
+/** find more: search YouTube for full-episode uploads, score the channels posting them. Official-looking channels rank first. */
+const ANIME_Q = ['anime episode 1 english sub official', 'anime full episode english dub', 'full episode anime official channel', 'anime episode english subtitles free', 'official anime channel full episodes', 'anime series episode 1 full', 'classic anime full episode', 'new anime episode official free'];
+function animeDiscover(have, round = 0) {
+  const qs = [0, 1, 2, 3].map(k => ANIME_Q[(round * 4 + k) % ANIME_Q.length]);
+  return cached('adisc:' + qs.join('|'), 6 * 3600e3, async () => {
+    const res = await limitAll(qs, 4, q => search(q, 1, 'video'));
+    const tally = new Map();
+    res.forEach(list => (list || []).forEach(v => {
+      if (!v.authorId || v.short) return; const e = epInfo(v.title); if (!e || (v.len && (v.len < 600 || v.len > 4 * 3600))) return;
+      const t = tally.get(v.authorId) || { id: v.authorId, name: v.author, n: 0, views: 0, samples: [] };
+      t.n++; t.views += v.views || 0; if (t.samples.length < 3) t.samples.push({ id: v.id, title: v.title, thumb: v.thumb }); tally.set(v.authorId, t);
+    }));
+    return [...tally.values()].map(t => ({ ...t, official: /official|muse|ani-?one|crunchyroll|toei|tms|gundam|bandai|aniplex|retrocrush|discotek|viz|pok[eé]mon|tezuka|animax|sentai|funimation|netflix|kadokawa|sunrise|toho/i.test(t.name || '') }))
+      .sort((a, b) => (b.official - a.official) || (b.n - a.n) || (b.views - a.views)).slice(0, 30);
+  }, 48 * 3600e3).then(list => list.filter(t => !have.includes(t.id)));
+}
+
+async function shortsForYou({ chans, seen, page, clean = false }) {
   const seenSet = new Set(seen), per = 6, pick = [];
   const depth = chans.length ? Math.floor((page - 1) * per / chans.length) * 4 : 0;   // each pass over your channels goes 4 Shorts deeper
   if (chans.length) for (let i = 0; i < per; i++) pick.push(chans[((page - 1) * per + i) % chans.length]);
@@ -374,7 +506,7 @@ async function shortsForYou({ chans, seen, page }) {
   const decks = lists.map((c, i) => (c ? c.videos : []).filter(v => !seenSet.has(v.id))
     .slice(depth, depth + 4).map(v => ({ ...v, short: true, author: v.author || c.name, authorId: v.authorId || uniq[i], why: { kind: 'chan', name: c.name } })));
   const mine = []; for (let k = 0; k < 4; k++) for (const d of decks) if (d[k]) mine.push(d[k]);
-  let general = []; try { general = (await shorts(page, '')).filter(v => !seenSet.has(v.id)); } catch {}
+  let general = []; try { general = (await shorts(page, '')).filter(v => !seenSet.has(v.id)); if (clean) general = noRot(general); } catch {}
   const out = [], ids = new Set(); let a = 0, b = 0;
   while (a < mine.length || b < general.length) {
     for (let n = 0; n < 2 && a < mine.length; n++) { const v = mine[a++]; if (!ids.has(v.id)) { ids.add(v.id); out.push(v); } }
@@ -391,7 +523,10 @@ function warm(force) {
   if (!force && Date.now() - lastUse > 12 * 3600e3) return;
   home('US').then(l => prefetch(l.slice(0, 4).map(v => v.id))).catch(() => {});
   shorts(1, '').then(l => prefetch(l.slice(0, 3).map(v => v.id))).catch(() => {});
+  popularFeed().then(l => prefetch(l.slice(0, 2).map(v => v.id))).catch(() => {});
+  if (lastAnime && Date.now() - lastAnime < 3 * 86400e3) animeHome(ANIME_SRC).catch(() => {});
 }
+let lastAnime = 0;
 setTimeout(() => warm(true), 8000).unref();
 setInterval(() => warm(false), 20 * 60e3).unref();
 
@@ -474,9 +609,16 @@ export async function ytApi(req, res, url) {
     const region = /^[A-Z]{2}$/.test(q('region')) ? q('region') : 'US';
     let m;
     if (p === '/yt/api/status') return send(200, { ytdlp: ytdlpOk(), helper: !!(W && !W.dead && W.ready), invidious: goodInv, piped: goodPiped, last: lastSource, lastErr }), true;
-    if (p === '/yt/api/home') { const items = await home(region); prefetch(items.slice(0, 4).map(v => v.id)); return send(200, { items }), true; }
+    if (p === '/yt/api/home') {
+      let items = await home(region);
+      if (q('clean') === '1') {
+        if (q('mix') === '1') { let pop = []; try { pop = await popularFeed(); } catch {} items = mixLists(pop, await discoverPool(region), 2, 1); }
+        else { items = noRot(items); if (items.length < 10) items = await discoverPool(region); }
+      } prefetch(items.slice(0, 4).map(v => v.id)); return send(200, { items }), true; }
     if (p === '/yt/api/search') { const s = q('q').slice(0, 200).trim(); if (!s) return send(400, { error: 'Type something to search for.' }), true; return send(200, { items: await search(s, page, q('type') === 'channel' ? 'channel' : 'video') }), true; }
-    if (p === '/yt/api/shorts') { const items = await shorts(page, q('q').slice(0, 100)); prefetch(items.slice(0, 2).map(v => v.id)); return send(200, { items }), true; }
+    if (p === '/yt/api/shorts') {
+      const clean = q('clean') === '1', qq = q('q').slice(0, 100);
+      const items = clean && !qq ? await cached('shpop:' + page, 15 * 60e3, () => shortsForYou({ chans: SHORTS_POP, seen: [], page, clean: true }), 6 * 3600e3) : (clean ? noRot(await shorts(page, qq)) : await shorts(page, qq)); prefetch(items.slice(0, 2).map(v => v.id)); return send(200, { items }), true; }
     if (p === '/yt/api/prefetch') { prefetch(q('ids').split(',').filter(x => VID.test(x)).slice(0, 8)); return send(200, { ok: true }), true; }
     if ((m = /^\/yt\/api\/video\/([\w-]{11})$/.exec(p))) return send(200, await video(m[1])), true;
     if ((m = /^\/yt\/api\/related\/([\w-]{11})$/.exec(p))) return send(200, await related(m[1], q('title').slice(0, 200)), 1800), true;
@@ -484,17 +626,26 @@ export async function ytApi(req, res, url) {
     if ((m = /^\/yt\/api\/channel\/(UC[\w-]{22})$/.exec(p))) return send(200, await channel(m[1], q('tab') === 'shorts' ? 'shorts' : 'videos')), true;
     if (p === '/yt/api/shortsfy') {
       const ids = (k, re, n) => q(k).split(',').filter(x => re.test(x)).slice(0, n);
-      const chans = [...new Set(ids('chans', CHAN, 40))], seen = ids('seen', VID, 150);
-      const key = 'sfy:' + page + ':' + crypto.createHash('sha1').update(chans.join() + '|' + seen.join()).digest('hex');
-      const items = await cached(key, 15 * 60e3, () => shortsForYou({ chans, seen, page }), 6 * 3600e3);
+      const clean = q('clean') === '1';
+      // your creators (pins + the channels you watch) first, then the popular Shorts lineup
+      const chans = [...new Set([...ids('chans', CHAN, 40), ...(clean ? SHORTS_POP : [])])].slice(0, 56), seen = ids('seen', VID, 150);
+      const key = 'sfy:' + (clean ? 'c:' : '') + page + ':' + crypto.createHash('sha1').update(chans.join() + '|' + seen.join()).digest('hex');
+      const items = await cached(key, 15 * 60e3, () => shortsForYou({ chans, seen, page, clean }), 6 * 3600e3);
       prefetch(items.slice(0, 2).map(v => v.id)); return send(200, { items }), true;
     }
     if (p === '/yt/api/foryou') {
       const ids = (k, re, n) => q(k).split(',').filter(x => re.test(x)).slice(0, n);
       const args = { subs: ids('subs', CHAN, 80), aff: ids('aff', CHAN, 30), seeds: ids('seeds', VID, 10), seen: ids('seen', VID, 120), region };
       const key = 'fy:' + crypto.createHash('sha1').update(JSON.stringify(args)).digest('hex');
-      return send(200, await cached(key, 10 * 60e3, () => forYou(args), 6 * 3600e3)), true;
+      const fy = await cached(key, 10 * 60e3, () => forYou(args), 6 * 3600e3);
+      if (q('clean') !== '1') return send(200, fy), true;
+      let pop = []; try { pop = (await popularFeed()).filter(v => !args.seen.includes(v.id)); } catch {}
+      return send(200, { ...fy, items: mixLists(noRot(fy.items), pop, 2, 1) }), true;
     }
+    if (p === '/yt/api/anime') { lastAnime = Date.now(); const src = [...new Set([...(q('def') === '0' ? [] : ANIME_SRC), ...q('src').split(',').filter(x => CHAN.test(x))])].slice(0, 30); return send(200, await animeHome(src)), true; }
+    if (p === '/yt/api/anime/playlist') { const pid = q('id'); if (!/^[\w-]{10,64}$/.test(pid)) return send(400, { error: 'Bad playlist' }), true; return send(200, await animePlaylist(pid)), true; }
+    if (p === '/yt/api/anime/series') { const name = q('name').slice(0, 100).trim(), ch = CHAN.test(q('ch')) ? q('ch') : ''; if (!name) return send(400, { error: 'Which series?' }), true; return send(200, await animeSeries(name, ch)), true; }
+    if (p === '/yt/api/anime/discover') { const have = [...ANIME_SRC, ...q('have').split(',').filter(x => CHAN.test(x))]; return send(200, { channels: await animeDiscover(have, Math.max(0, +q('round') || 0)) }), true; }
     if (p === '/yt/api/feed') { const ids = q('ids').split(',').filter(x => CHAN.test(x)).slice(0, 60); return send(200, { items: await feed(ids) }), true; }
     send(404, { error: 'Unknown Kushtube request' }); return true;
   } catch (e) {

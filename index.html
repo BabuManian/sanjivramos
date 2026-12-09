@@ -5207,6 +5207,11 @@ body { letter-spacing: var(--tw-letter, normal); }
 .ca-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 48px 24px; opacity: .8; }
 .ca-empty > svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.6; opacity: .5; }
 .ca-empty p { margin: 0; font-size: 14px; }
+/* ---- see-through app windows (Kushtube's Transparency setting toggles .see-through from inside its page) ---- */
+.window.see-through { background: color-mix(in srgb, var(--surface) 38%, transparent) !important; -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5); }
+.window.see-through .win-body, .window.see-through .win-body > iframe { background: transparent !important; }
+.window.see-through.dragging { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-motion2="off"] .window.see-through, :root[data-blur="off"] .window.see-through { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--surface) 88%, transparent) !important; }
 </style>
 </head>
 <body>
@@ -23296,6 +23301,7 @@ const SJ_HTML_APPS = [
   ['sj-stack', 'Tower Stack', 'bricks', 'linear-gradient(135deg,#60a5fa,#c084fc)', 'Games', 440, 720, 'Drop blocks to build the tallest tower. Perfect drops grow it back.'],
   ['sj-arena', 'Arena Duels 3D', 'crosshair', 'linear-gradient(135deg,#3b82f6,#ec4899)', 'Games', 1100, 680, '3D gunfights vs bots: 1v1 to 4v4 duels or endless zombie waves, 5 maps, and 500 weapons across primary, secondary, utility and melee.'],
   ['sj-tube', 'Kushtube', 'youtube', 'linear-gradient(135deg,#faa41a,#ff3d6e)', 'Internet', 1200, 780, 'YouTube without ads, made for SanjivramOS: trending, search, channels, subscriptions, swipeable Shorts, up to 1080p, sound-only mode and sponsor skipping. Your subs and history sync to your account.', 'youtube yt video videos shorts kushtube tube invidious piped watch stream music'],
+  ['sj-anime', 'Anime', 'sparkle', 'linear-gradient(135deg,#a78bfa,#f472b6)', 'Internet', 1180, 760, 'Watch anime free from official YouTube channels (Muse Asia, Ani-One, Gundam, Toei, TMS, Pokémon…): series with every episode in order, continue watching, My list, and Find more to discover new channels.', 'anime cartoon japanese episodes series crunchyroll muse ani-one gundam watch tv shows'],
   ['sj-hollow', 'Hollow Halls', 'ghost', 'linear-gradient(135deg,#18181b,#7f1d1d)', 'Games', 1100, 700, '3D horror: find 8 pages in a pitch-dark hospital while something tall hunts you. Hide in lockers. Don’t run.', 'horror scary 3d first person hide'],
   ['sj-rooftop', 'Rooftop Run', 'rocket', 'linear-gradient(135deg,#0ea5e9,#db2777)', 'Games', 1100, 700, '3D parkour: wall-run, slide, vault and climb across the city rooftops. Three cities, gold times, endless mode, online races.', 'parkour free running 3d wallrun'],
   ['sj-clash', 'Stick Clash 3D', 'sword', 'linear-gradient(135deg,#7c3aed,#dc2626)', 'Games', 1100, 700, '3D stick-figure fighting: 9 fighters with specials, combos, blocking and ring-outs. vs CPU, 2 players or survival.', 'stickman fight 3d fighting versus'],
@@ -23616,7 +23622,7 @@ const Social = {
       this.tries = 0;
       const h = await this.req('hello');
       if (h.error) return;
-      this.me = h.me; this.friends = h.friends; this.ice = h.ice || []; this.gif = h.gif; this.privacy = h.prefs || {};
+      this.me = h.me; this.friends = h.friends; this.ice = h.ice || []; this.gif = h.gif; this.botModels = h.botModels || {}; this.botIds = h.bots || {}; this.privacy = h.prefs || {};
       this.convos.clear(); for (const c of h.convos) this.convos.set(c.id, c);
       this.calls.clear(); for (const c of h.calls || []) this.calls.set(c.id, c);
       this.ready = true; this.badge(); Bus.emit('social', { t: 'ready' });
@@ -23731,8 +23737,8 @@ const Social = {
   load(name) {
     this._mods = this._mods || {};
     return this._mods[name] = this._mods[name] || new Promise((res, rej) => {
-      if (name === 'messages' && !document.getElementById('sjm-css')) document.head.appendChild(Object.assign(document.createElement('link'), { id: 'sjm-css', rel: 'stylesheet', href: 'vendor/sj-social/messages.css?v=10' }));
-      const s = document.createElement('script'); s.src = `vendor/sj-social/${name}.js?v=13`; s.onload = () => res(window['SJ_' + name]); s.onerror = () => { this._mods[name] = null; rej(new Error('Couldn’t load ' + name)); }; document.head.appendChild(s);
+      if (name === 'messages' && !document.getElementById('sjm-css')) document.head.appendChild(Object.assign(document.createElement('link'), { id: 'sjm-css', rel: 'stylesheet', href: 'vendor/sj-social/messages.css?v=11' }));
+      const s = document.createElement('script'); s.src = `vendor/sj-social/${name}.js?v=14`; s.onload = () => res(window['SJ_' + name]); s.onerror = () => { this._mods[name] = null; rej(new Error('Couldn’t load ' + name)); }; document.head.appendChild(s);
     });
   },
   /** https address of this same server (self-signed), when this page is plain http on the network. */

@@ -844,6 +844,13 @@ function botsHello(me) {
   run('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)', key, JSON.stringify(list.map(u => u.id)));
 }
 const botBusy = new Map();   // cid → { again } while a reply is being written
+/* which model each AI chat answers with — chosen per person in Messages (prefs.botModels); first = default */
+export const BOT_MODELS = {
+  claude: [['claude-haiku-5-5', 'Claude Haiku 5.5 · fast'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-opus-5-5', 'Claude Opus 5.5 · smartest'], ['claude-fable-5-1', 'Claude Fable 5.1']],
+  codex: [['gpt-5.6-luna', 'GPT-5.6 Luna · fast'], ['gpt-5.6-terra', 'GPT-5.6 Terra'], ['gpt-6-luna', 'GPT-6 Luna']],
+  antigravity: [['gemini-flash-lite-latest', 'Gemini Flash-Lite · fast'], ['gemini-flash-latest', 'Gemini Flash'], ['gemini-pro-latest', 'Gemini Pro · smartest'], ['gemini-4-carbon', 'Gemini 4 Carbon']],
+};
+const botModel = (me, k) => { const want = (prefsOf(me).botModels || {})[k], list = BOT_MODELS[k] || []; return (list.find(x => x[0] === want) || list[0] || [])[0]; };
 function botReply(cid, uid) {
   const ids = memberIds(cid), k = Object.keys(botIds).find(k => ids.includes(botIds[k]));
   if (!k || isBot(uid)) return;
@@ -875,27 +882,27 @@ function botReply(cid, uid) {
         const key = geminiKey(DIR);
         if (!key) { post(me.role === 'owner' ? 'I need a Gemini API key first. Get a free one with your Google account at aistudio.google.com/apikey, then paste it here as a message on its own (it starts with “AIza” or “AQ.”). I’ll save it and delete the message.' : 'The SanjivramOS owner hasn’t connected me to Gemini yet, so I can’t answer.'); continue; }
         const sys = `You are Antigravity, the AI assistant from Google Antigravity (powered by Gemini), texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat; for coding on the computer, suggest the Antigravity app in SanjivramOS. Don't prefix your reply with your name.`;
-        try { post(await geminiText(key, sys, hist.map(m => ({ role: m.user_id === bot ? 'model' : 'user', text: m.kind === 'text' ? m.body : `[sent a ${m.kind}]` })))); }
+        try { post(await geminiText(key, sys, hist.map(m => ({ role: m.user_id === bot ? 'model' : 'user', text: m.kind === 'text' ? m.body : `[sent a ${m.kind}]` })), { model: botModel(me, 'antigravity'), kind: 'chat' })); }
         catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
         continue;
       }
       if (k === 'codex') {
         const sys = `You are ChatGPT Codex, made by OpenAI, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat. Don't prefix your reply with your name.`;
-        try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: 120000 })); }
+        try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: 120000, model: botModel(me, 'codex') })); }
         catch (e) { post(/usage limit/i.test(e.message) ? `Sorry, the ChatGPT account I run on has hit its Codex usage limit, so I can’t answer right now. (${e.message})` : `Sorry, I couldn’t answer right now (${e.message}).`); break; }
         continue;
       }
       const system = k === 'claude'
         ? `You are Claude, made by Anthropic, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat; for jobs on the computer, suggest the Claude app in SanjivramOS. Don't prefix your reply with your name.`
         : `You are the “SanjivramOS” updates chat inside the Messages app of SanjivramOS (a web desktop OS made by its owner). Answer questions about SanjivramOS updates and how to use the new features, using these release notes (newest first):\n\n${list.map(u => `${u.date} — ${u.title}: ${plain(u.text)}`).join('\n')}\n\nIf the notes don't cover something, say you don't know yet. Plain text only (no markdown), short and friendly, like a text message. Don't prefix your reply with your name.`;
-      try { post(await claudeText(`The chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { system, model: k === 'claude' ? 'sonnet' : 'haiku' })); }
+      try { post(await claudeText(`The chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { system, model: k === 'claude' ? botModel(me, 'claude') : 'haiku' })); }
       catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
     } while (s.again);
   })().finally(() => { clearInterval(ti); botBusy.delete(cid); });
 }
 
 const OPS = {
-  hello(me) { try { botsHello(me); } catch (e) { log('bots:', e.message); } return { prefs: prefsOf(me), me: meOf(me), friends: friendList(me.id), convos: convoList(me.id), ice: iceServers(), calls: [...calls.values()].filter(c => isMember(c.cid, me.id)).map(callOut), gif: !!gifKey() }; },
+  hello(me) { try { botsHello(me); } catch (e) { log('bots:', e.message); } return { botModels: BOT_MODELS, bots: Object.fromEntries(Object.entries(botIds)), prefs: prefsOf(me), me: meOf(me), friends: friendList(me.id), convos: convoList(me.id), ice: iceServers(), calls: [...calls.values()].filter(c => isMember(c.cid, me.id)).map(callOut), gif: !!gifKey() }; },
   'user.search'(me, a) { const s = String(a.q || '').trim(); if (s.length < 1) return { users: [] }; return { users: q(`SELECT * FROM users WHERE (username LIKE ? OR display LIKE ?) AND id<>? AND banned=0 LIMIT 20`, s + '%', '%' + s + '%', me.id).filter(u => !blocked(me.id, u.id)).map(publicUser) }; },
   'user.get'(me, a) { const u = userById(+a.id); if (!u) throw new Error('No such user'); return { user: publicUser(u), friend: friendRow(me.id, u.id), blocked: !!q1('SELECT 1 FROM blocks WHERE user_id=? AND blocked=?', me.id, u.id) }; },
   'profile.update'(me, a) {
@@ -995,6 +1002,7 @@ const OPS = {
   'prefs.set'(me, a) {
     const p = prefsOf(me);
     for (const k of ['readReceipts', 'showOnline', 'showActivity']) if (typeof a[k] === 'boolean') p[k] = a[k];
+    if (a.botModels && typeof a.botModels === 'object') { const bm = { ...(p.botModels || {}) }; for (const [k, v] of Object.entries(a.botModels)) if (BOT_MODELS[k] && BOT_MODELS[k].some(x => x[0] === v)) bm[k] = v; p.botModels = bm; }
     run('UPDATE users SET prefs=? WHERE id=?', JSON.stringify(p), me.id);
     presence(me.id);
     for (const r of q('SELECT convo_id FROM members WHERE user_id=?', me.id)) emitReceipts(r.convo_id);

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Anime</title>
+<style>
+/* Anime for SanjivramOS: free episodes from official YouTube channels, grouped into series. Colours follow the desktop. */
+:root{color-scheme:dark;--accent:#a78bfa;--accent-rgb:167,139,250;--on-accent:#140f24;--text:#f3f1f8;--text-2:#b9b4c8;--text-3:#8a849c;--surface:#2f2c38;--surface-2:#27242f;--surface-3:#3d3948;--border:rgba(255,255,255,.08);--hover:rgba(255,255,255,.07);
+  --font:"Fira Sans",Ubuntu,"Noto Sans","Segoe UI",Roboto,sans-serif;--bg:color-mix(in srgb,var(--surface-2) 72%,#000);--glass:18%;--r:16px;--ease:cubic-bezier(.2,.8,.2,1)}
+:root[data-light]{color-scheme:light;--bg:color-mix(in srgb,var(--surface-2) 82%,#fff)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:transparent;color:var(--text);font:14px/1.45 var(--font);overflow:hidden}
+button,input,select{font:inherit;color:inherit}button{border:none;background:none;cursor:pointer;padding:0}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#app{display:flex;flex-direction:column;height:100%;background:color-mix(in srgb,var(--bg) calc(100% - var(--glass)),transparent)}
+header{display:flex;align-items:center;gap:12px;padding:10px 14px;flex:none}
+.brand{display:flex;align-items:center;gap:9px;cursor:pointer;flex:none;font-weight:800;font-size:19px;letter-spacing:-.4px}
+.mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:conic-gradient(from 200deg,var(--accent),#f472b6,#60a5fa,var(--accent));box-shadow:0 4px 18px rgba(var(--accent-rgb),.35);color:#fff;font-size:17px}
+#sform{flex:1;max-width:560px;margin:0 auto;position:relative}
+#sform svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--text-3)}
+#q{width:100%;height:40px;border-radius:20px;border:1px solid var(--border);background:color-mix(in srgb,var(--surface-2) 85%,transparent);padding:0 16px 0 40px;outline:none}
+#q:focus{border-color:rgba(var(--accent-rgb),.7);box-shadow:0 0 0 4px rgba(var(--accent-rgb),.15)}
+nav{display:flex;gap:4px;flex:none}
+nav button{height:36px;padding:0 13px;border-radius:18px;color:var(--text-2);font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px}
+nav button:hover{background:var(--hover);color:var(--text)}nav button.on{background:rgba(var(--accent-rgb),.2);color:var(--accent)}
+main{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.wrap{padding:6px 18px 40px;max-width:1700px;margin:0 auto}
+h2{font-size:18px;margin:18px 0 10px;display:flex;align-items:center;gap:8px}h2 small{font-weight:500;color:var(--text-3);font-size:13px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px}.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;height:32px;padding:0 13px;border-radius:16px;background:color-mix(in srgb,var(--surface-2) 85%,transparent);border:1px solid var(--border);font-weight:600;font-size:12.5px}
+.chips button.on{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,260px);gap:14px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px 16px}
+.sc{cursor:pointer;min-width:0;content-visibility:auto;contain-intrinsic-size:auto 230px}
+.th{position:relative;aspect-ratio:16/9;border-radius:var(--r);overflow:hidden;background:var(--surface-3)}
+.th img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s var(--ease)}.sc:hover .th img{transform:scale(1.05)}
+.sc:hover .th{box-shadow:0 0 0 2px rgba(var(--accent-rgb),.85),0 12px 28px rgba(0,0,0,.35)}
+.badge{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:8px;font-size:11px;font-weight:700;background:rgba(0,0,0,.72);color:#fff}
+.badge.r{left:auto;right:8px}.prog{position:absolute;left:0;bottom:0;height:4px;background:var(--accent)}
+.sc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:8px;font-size:14.5px;line-height:1.3}
+.sc small{display:block;color:var(--text-2);font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{color:var(--text-2);text-align:center;padding:50px 20px}
+.err{background:rgba(225,29,72,.12);border:1px solid rgba(225,29,72,.4);padding:12px 16px;border-radius:14px;margin:12px 0}
+.skel{background:linear-gradient(90deg,var(--surface-2),var(--surface-3),var(--surface-2));background-size:200% 100%;animation:sk 1.1s infinite;border-radius:var(--r);aspect-ratio:16/9}
+@keyframes sk{to{background-position:-200% 0}}
+.pill{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:19px;background:var(--surface-3);font-weight:600;white-space:nowrap}
+.pill.acc{background:var(--accent);color:var(--on-accent)}.pill:active{transform:scale(.97)}.pill svg{width:17px;height:17px}
+/* series page */
+.shead{position:relative;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:22px;align-items:center;padding:18px;border-radius:22px;overflow:hidden;margin-top:10px;isolation:isolate}
+.shead .bg{position:absolute;inset:-40px;background:center/cover;filter:blur(36px) saturate(1.4);opacity:.4;z-index:-1}
+.shead h1{margin:6px 0 8px;font-size:clamp(20px,2.4vw,30px);line-height:1.15}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}.tags span{padding:2px 9px;border-radius:9px;background:rgba(var(--accent-rgb),.2);color:var(--accent);font-size:12px;font-weight:700}
+.eps{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.ep{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:14px;align-items:center;padding:8px;border-radius:14px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 110px}
+.ep:hover{background:var(--hover)}.ep .th{border-radius:11px}.ep b{display:block;font-size:14px}.ep small{color:var(--text-2);font-size:12.5px}
+.ep .n{font-size:22px;font-weight:800;color:var(--text-3);width:44px;text-align:right}.ep.seen .n{color:var(--accent)}.ep.seen b::after{content:" ✓";color:var(--accent)}
+/* player */
+#player{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;background:var(--bg)}#player .bar{background:var(--bg);box-shadow:0 1px 0 var(--border)}
+#player.on{display:flex}
+#player .bar{display:flex;align-items:center;gap:8px;padding:8px 10px;flex:none}
+#player .bar b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#player iframe{flex:1;border:0;width:100%;background:transparent}
+.ib{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--text-2)}.ib:hover{background:var(--hover);color:var(--text)}.ib:disabled{opacity:.3}
+/* sources */
+.src{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--surface-2) 80%,transparent);margin-bottom:8px}
+.src .av{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--accent),#60a5fa)}
+.src .n{flex:1;min-width:0}.src .n b{display:block}.src .n small{color:var(--text-2);font-size:12.5px}
+.ok{color:#4ade80;font-weight:700;font-size:11.5px}.unv{color:#fbbf24;font-weight:700;font-size:11.5px}
+.samples{display:flex;gap:6px;margin-top:6px}.samples img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.sw{position:relative;width:42px;height:24px;border-radius:12px;background:var(--surface-3);flex:none;transition:background .2s}.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}.sw.on{background:var(--accent)}.sw.on::after{transform:translateX(18px)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:14px;font-weight:600;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+@media (max-width:760px){header{flex-wrap:wrap}#sform{order:3;flex-basis:100%;max-width:none}nav{margin-left:auto}nav button span{display:none}.wrap{padding:6px 12px 30px}.shead{grid-template-columns:1fr}.ep{grid-template-columns:120px minmax(0,1fr)}.ep .n{display:none}.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+</style></head>
+<body><div id="app">
+<header><div class="brand" data-go="home"><div class="mark">✦</div><span>Anime</span></div>
+<form id="sform"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search series…" autocomplete="off"></form>
+<nav id="nav"></nav></header>
+<main id="main"></main></div>
+<div id="player"><div class="bar"><button class="ib" id="pClose" title="Back (Esc)"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><b id="pTitle"></b>
+<button class="ib" id="pPrev" title="Previous episode"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button><button class="ib" id="pNext" title="Next episode"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button></div><iframe id="pFrame" title="Player" allow="autoplay; fullscreen; picture-in-picture"></iframe></div>
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], main = $('#main');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pic = u => u && /^https?:\/\//.test(u) ? '/yt/img?u=' + encodeURIComponent(u) : (u || '');
+const thumbOf = id => pic(`https://i.ytimg.com/vi/${id}/mqdefault.jpg`);
+const fmt = s => { s = Math.max(0, s | 0); const h = s / 3600 | 0, m = (s % 3600) / 60 | 0; return h ? `${h}h ${m}m` : `${m} min`; };
+function toast(t) { $$('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2400); }
+
+/* ---- your stuff (webos.* → saved to your SanjivramOS account) ---- */
+const KEY = 'webos.anime';
+const DEF = { list: [], src: [], off: [], prog: {}, recent: [] };   // prog[videoId] = { t, len }, recent = [{ key, name, pid, ch, vid, ep, at }]
+let D; try { D = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY)) || {}); } catch { D = JSON.parse(JSON.stringify(DEF)); }
+let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {} }, 300); };
+
+/* ---- look: follow the SanjivramOS theme + see-through window ---- */
+function syncTheme() {
+  try {
+    const pd = parent !== window && parent.document.documentElement; if (!pd) return;
+    const cs = getComputedStyle(pd);
+    for (const v of ['--accent', '--accent-rgb', '--on-accent', '--font', '--text', '--text-2', '--text-3', '--surface', '--surface-2', '--surface-3', '--border', '--hover']) { const x = cs.getPropertyValue(v).trim(); if (x) document.documentElement.style.setProperty(v, x); }
+    const light = pd.dataset.theme === 'light'; document.documentElement.style.colorScheme = light ? 'light' : 'dark'; document.documentElement.toggleAttribute('data-light', light);
+    const w = frameElement && frameElement.closest('.window'); if (w) w.classList.add('see-through');
+  } catch {}
+}
+syncTheme(); try { new parent.MutationObserver(syncTheme).observe(parent.document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] }); } catch {}
+
+/* ---- API (Kushtube's server: /yt/api/anime…) ---- */
+const memo = new Map();
+function api(path, ttl = 10 * 60e3) {
+  const c = memo.get(path); if (c && Date.now() - c.t < ttl) return c.p;
+  const p = fetch('/yt/api/' + path, { credentials: 'same-origin' }).then(async r => { let j = {}; try { j = await r.json(); } catch {} if (r.status === 404 && !j.error) throw new Error('The Anime app needs the updated server — in Termux run: sanjivramos restart'); if (!r.ok) throw new Error(j.error || 'Error ' + r.status); return j; });
+  memo.set(path, { t: Date.now(), p }); p.catch(() => memo.delete(path)); return p;
+}
+const srcQuery = () => `anime?src=${D.src.map(s => s.id).join(',')}`;
+const cache = { get(k) { try { return JSON.parse(localStorage.getItem('anime.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('anime.' + k, JSON.stringify(v)); } catch {} } };
+
+/* ---- nav ---- */
+let view = 'home', chanFilter = '';
+const NAV = [['home', 'Home', '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'], ['list', 'My list', '<path d="M6 3h12v18l-6-4-6 4z"/>'], ['sources', 'Sources', '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5M8 11h6M11 8v6"/>']];
+function renderNav() { $('#nav').innerHTML = NAV.map(([k, l, i]) => `<button data-go="${k}" class="${view === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${i}</svg><span>${l}</span></button>`).join(''); }
+function go(v, arg) { view = v; renderNav(); main.scrollTop = 0; ({ home, list: myList, sources, series: () => seriesView(arg), search: () => searchView(arg) }[v] || home)(); }
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+  const s = e.target.closest('[data-series]'); if (s) { go('series', JSON.parse(s.dataset.series)); return; }
+  const p = e.target.closest('[data-play]'); if (p) { const x = JSON.parse(p.dataset.play); play(x.list, x.i, x.meta); }
+});
+$('#sform').onsubmit = e => { e.preventDefault(); const q = $('#q').value.trim(); if (q) go('search', q); };
+
+/* ---- cards ---- */
+const sKey = s => s.pid ? 'pl:' + s.pid : (s.key || s.name);
+const sArg = s => esc(JSON.stringify({ pid: s.pid || '', name: s.name, ch: s.channelId || s.ch || '', channel: s.channel || '', thumb: s.thumb || '', ids: s.eps && typeof s.eps[0] === 'string' ? s.eps : undefined }));
+const seriesCard = s => { const r = D.recent.find(x => x.key === sKey(s)); return `<div class="sc" data-series="${sArg(s)}"><div class="th"><img loading="lazy" decoding="async" src="${esc(pic(s.thumb))}" alt="">${s.count ? `<span class="badge r">${s.count} eps</span>` : ''}${r ? '<span class="badge">▶ Continue</span>' : ''}</div><b>${esc(s.name)}</b><small>${esc(s.channel || '')}</small></div>`; };
+const epCard = (v, list, i, meta) => { const pr = D.prog[v.id], pct = pr && pr.len ? Math.min(100, pr.t / pr.len * 100) : 0; return `<div class="sc" data-play="${esc(JSON.stringify({ list: list.map(x => ({ id: x.id, title: x.title, ep: x.ep })), i, meta }))}"><div class="th"><img loading="lazy" decoding="async" src="${thumbOf(v.id)}" alt="">${v.ep != null ? `<span class="badge">EP ${v.ep}</span>` : ''}${v.len ? `<span class="badge r">${fmt(v.len)}</span>` : ''}${pct ? `<span class="prog" style="width:${pct}%"></span>` : ''}</div><b>${esc(v.title)}</b><small>${esc(v.author || meta.channel || '')}</small></div>`; };
+const skel = n => `<div class="grid">${'<div class="skel"></div>'.repeat(n)}</div>`;
+
+/* ---- home ---- */
+async function home() {
+  const snap = cache.get('home');
+  main.innerHTML = `<div class="wrap"><div id="cont"></div><div id="mine"></div><h2>New episodes</h2><div class="row" id="latest">${'<div class="skel"></div>'.repeat(6)}</div><h2>Series <small id="scount"></small></h2><div class="chips" id="chans"></div><div id="series" style="margin-top:12px">${skel(12)}</div></div>`;
+  const myView = view;
+  const paint = j => {
+    if (view !== myView) return;
+    const off = new Set(D.off), on = s => !off.has(s.channelId);
+    // continue watching
+    const cont = D.recent.slice(0, 12);
+    $('#cont').innerHTML = cont.length ? `<h2>Continue watching</h2><div class="row">${cont.map(r => `<div class="sc" data-series="${esc(JSON.stringify({ pid: r.pid, name: r.name, ch: r.ch, channel: r.channel, thumb: r.thumb, resume: r.vid }))}"><div class="th"><img loading="lazy" src="${thumbOf(r.vid)}" alt="">${r.ep != null ? `<span class="badge">EP ${r.ep}</span>` : ''}${D.prog[r.vid] && D.prog[r.vid].len ? `<span class="prog" style="width:${Math.min(100, D.prog[r.vid].t / D.prog[r.vid].len * 100)}%"></span>` : ''}</div><b>${esc(r.name)}</b><small>${esc(r.channel || '')}</small></div>`).join('')}</div>` : '';
+    $('#mine').innerHTML = D.list.length ? `<h2>My list</h2><div class="row">${D.list.slice(0, 20).map(seriesCard).join('')}</div>` : '';
+    const latest = j.latest.filter(v => !off.has(v.authorId)).slice(0, 24);
+    $('#latest').innerHTML = latest.length ? latest.map((v, i) => epCard(v, [v], 0, { name: v.series || v.title, ch: v.authorId, channel: v.author })).join('') : '<div class="empty">No new episodes.</div>';
+    const chans = j.channels.filter(c => !off.has(c.id));
+    $('#chans').innerHTML = `<button class="${chanFilter ? '' : 'on'}" data-ch="">All</button>` + chans.map(c => `<button class="${chanFilter === c.id ? 'on' : ''}" data-ch="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+    const ser = j.series.filter(on).filter(s => !chanFilter || s.channelId === chanFilter);
+    $('#scount').textContent = ser.length + ' shows';
+    $('#series').innerHTML = ser.length ? `<div class="grid">${ser.map(seriesCard).join('')}</div>` : '<div class="empty">No series here yet. Add channels in Sources.</div>';
+  };
+  $('#chans').onclick = e => { const b = e.target.closest('[data-ch]'); if (!b) return; chanFilter = b.dataset.ch; paint(home.last); };
+  if (snap) { home.last = snap; paint(snap); }
+  try { const j = await api(srcQuery()); home.last = j; cache.set('home', { latest: j.latest.slice(0, 40), series: j.series, channels: j.channels }); paint(j); }
+  catch (e) { if (view === myView && !snap) $('#series').innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; }
+}
+
+/* ---- series ---- */
+async function seriesView(s) {
+  const key = sKey(s), inList = () => D.list.some(x => sKey(x) === key);
+  main.innerHTML = `<div class="wrap"><div class="shead"><div class="bg" style="background-image:url('${esc(pic(s.thumb))}')"></div><div class="th"><img src="${esc(pic(s.thumb))}" alt=""></div><div><small style="color:var(--text-2)">${esc(s.channel || '')}</small><h1>${esc(s.name)}</h1><div class="tags" id="tags"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pill acc" id="playB" disabled>▶ Play</button><button class="pill" id="listB">${inList() ? '✓ In my list' : '+ My list'}</button></div></div></div><div class="eps" id="eps">${'<div class="skel" style="aspect-ratio:auto;height:96px"></div>'.repeat(5)}</div></div>`;
+  $('#listB').onclick = () => { if (inList()) D.list = D.list.filter(x => sKey(x) === key ? false : true); else D.list.unshift({ pid: s.pid, name: s.name, channelId: s.ch, channel: s.channel, thumb: s.thumb, key }); save(); $('#listB').textContent = inList() ? '✓ In my list' : '+ My list'; toast(inList() ? 'Added to My list' : 'Removed'); };
+  const myView = view;
+  let data;
+  try { data = s.pid ? await api('anime/playlist?id=' + encodeURIComponent(s.pid), 3600e3) : await api(`anime/series?name=${encodeURIComponent(s.name)}&ch=${encodeURIComponent(s.ch || '')}`, 3600e3); }
+  catch (e) { if (view === myView) $('#eps').innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; return; }
+  if (view !== myView) return;
+  const eps = data.eps || [], meta = { key, name: s.name, pid: s.pid, ch: s.ch || data.channelId, channel: s.channel || data.channel, thumb: s.thumb };
+  $('#tags').innerHTML = [...(data.tags || []), eps.length ? eps.length + ' episodes' : '', eps.some(v => v.dub) ? 'Dub' : ''].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
+  if (!eps.length) { $('#eps').innerHTML = '<div class="empty">No episodes can be played here.<br><small>Some channels only show their episodes in certain countries.</small></div>'; return; }
+  const list = eps.map(v => ({ id: v.id, title: v.title, ep: v.ep }));
+  $('#eps').innerHTML = eps.map((v, i) => { const pr = D.prog[v.id], seen = pr && pr.len && pr.t > pr.len * 0.9; return `<div class="ep${seen ? ' seen' : ''}" data-play="${esc(JSON.stringify({ list, i, meta }))}"><span class="n">${v.ep != null ? v.ep : i + 1}</span><div class="th"><img loading="lazy" src="${thumbOf(v.id)}" alt="">${pr && pr.len ? `<span class="prog" style="width:${Math.min(100, pr.t / pr.len * 100)}%"></span>` : ''}</div><div><b>${esc(v.title)}</b><small>${[v.len ? fmt(v.len) : '', v.dub ? 'English dub' : ''].filter(Boolean).join(' · ')}</small></div></div>`; }).join('').replace(/<span class="n">/g, '<span class="n">');
+  // resume where you were, else the first episode you haven't finished
+  let start = s.resume ? Math.max(0, list.findIndex(v => v.id === s.resume)) : list.findIndex(v => !(D.prog[v.id] && D.prog[v.id].len && D.prog[v.id].t > D.prog[v.id].len * 0.9));
+  if (start < 0) start = 0;
+  const b = $('#playB'); b.disabled = false; b.textContent = D.prog[list[start].id] ? `▶ Resume EP ${list[start].ep ?? start + 1}` : `▶ Play EP ${list[start].ep ?? start + 1}`;
+  b.onclick = () => play(list, start, meta);
+  if (s.resume) play(list, start, meta);
+}
+
+/* ---- search (series names you have + a YouTube search for episodes) ---- */
+async function searchView(q) {
+  const k = q.toLowerCase(), j = home.last || cache.get('home') || { series: [] };
+  const mine = (j.series || []).filter(s => s.name.toLowerCase().includes(k));
+  main.innerHTML = `<div class="wrap"><h2>Series matching “${esc(q)}”</h2><div id="mine">${mine.length ? `<div class="grid">${mine.map(seriesCard).join('')}</div>` : '<div class="empty">None in your sources.</div>'}</div><h2>Episodes on YouTube</h2><div id="yt">${skel(8)}</div></div>`;
+  const myView = view;
+  try {
+    const r = await api(`anime/series?name=${encodeURIComponent(q)}`, 3600e3); if (view !== myView) return;
+    const meta = { key: 'q:' + q.toLowerCase(), name: q, ch: '', channel: '' };
+    $('#yt').innerHTML = r.eps.length ? `<div class="grid">${r.eps.map((v, i) => epCard(v, r.eps, i, meta)).join('')}</div><p style="color:var(--text-3);font-size:12.5px">Results come from all of YouTube — official channels are the safe bet.</p>` : '<div class="empty">No episodes found.</div>';
+  } catch (e) { if (view === myView) $('#yt').innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; }
+}
+
+/* ---- my list ---- */
+function myList() { main.innerHTML = `<div class="wrap"><h2>My list</h2>${D.list.length ? `<div class="grid">${D.list.map(seriesCard).join('')}</div>` : '<div class="empty">Tap “+ My list” on a series to keep it here.</div>'}</div>`; }
+
+/* ---- sources + find more ---- */
+let round = 0;
+async function sources() {
+  const j = home.last || cache.get('home') || { channels: [] };
+  const all = [...(j.channels || []), ...D.src.filter(x => !(j.channels || []).some(c => c.id === x.id))];
+  main.innerHTML = `<div class="wrap" style="max-width:860px"><h2>Your sources</h2><p style="color:var(--text-2);margin:0 0 12px">Official YouTube channels that post full episodes for free. Turn one off to hide it.</p>
+    <div id="srcs">${all.map(c => `<div class="src"><span class="av">${esc((c.name || '?').charAt(0))}</span><div class="n"><b>${esc(c.name)}</b><small>${D.src.some(x => x.id === c.id) ? 'Added by you' : 'Built in'}</small></div>${D.src.some(x => x.id === c.id) ? `<button class="pill" data-rm="${esc(c.id)}">Remove</button>` : ''}<button class="sw${D.off.includes(c.id) ? '' : ' on'}" data-tog="${esc(c.id)}" title="Show / hide"></button></div>`).join('')}</div>
+    <h2 style="margin-top:28px">Find more <small>searches YouTube for full episodes and the channels posting them</small></h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pill acc" id="findB">✦ Find more channels</button><input id="addQ" class="pill" style="flex:1;min-width:200px;border:1px solid var(--border);background:var(--surface-2)" placeholder="…or add a channel by name"></div>
+    <div id="found" style="margin-top:14px"></div></div>`;
+  $('#srcs').onclick = e => {
+    const t = e.target.closest('[data-tog]'); if (t) { const id = t.dataset.tog; D.off = D.off.includes(id) ? D.off.filter(x => x !== id) : [...D.off, id]; save(); t.classList.toggle('on'); return; }
+    const r = e.target.closest('[data-rm]'); if (r) { D.src = D.src.filter(x => x.id !== r.dataset.rm); save(); memo.clear(); sources(); }
+  };
+  const showFound = (list, note) => { $('#found').innerHTML = (note ? `<p style="color:var(--text-2)">${note}</p>` : '') + (list.length ? list.map(c => `<div class="src" style="align-items:flex-start"><span class="av">${esc((c.name || '?').charAt(0))}</span><div class="n"><b>${esc(c.name)}</b> <span class="${c.official ? 'ok' : 'unv'}">${c.official ? '✓ looks official' : '⚠ unverified'}</span><small style="display:block">${c.n ? c.n + ' episode' + (c.n > 1 ? 's' : '') + ' found' : ''}${c.subs ? ' · ' + c.subs.toLocaleString() + ' subscribers' : ''}</small>${c.samples ? `<div class="samples">${c.samples.map(v => `<img src="${thumbOf(v.id)}" title="${esc(v.title)}" alt="">`).join('')}</div>` : ''}</div><button class="pill acc" data-add="${esc(c.id)}" data-name="${esc(c.name)}">+ Add</button></div>`).join('') + '<p style="color:var(--text-3);font-size:12.5px">Only add channels that own or license the shows (official studios and distributors). Unverified channels may be re-uploads.</p>' : '<div class="empty">Nothing new this time — try again.</div>'); };
+  $('#findB').onclick = async () => { $('#findB').disabled = true; $('#found').innerHTML = skel(3); try { const r = await api(`anime/discover?round=${round++}&have=${[...D.src.map(s => s.id)].join(',')}`, 3600e3); showFound(r.channels.filter(c => !D.src.some(s => s.id === c.id))); } catch (e) { $('#found').innerHTML = `<div class="err">⚠ ${esc(e.message)}</div>`; } $('#findB').disabled = false; $('#findB').textContent = '✦ Find even more'; };
+  let t = 0;
+  $('#addQ').oninput = e => { clearTimeout(t); const q = e.target.value.trim(); if (q.length < 2) return; t = setTimeout(async () => { try { const r = await api('search?type=channel&q=' + encodeURIComponent(q)); showFound(r.items.filter(c => c.type === 'channel').slice(0, 6).map(c => ({ id: c.id, name: c.name, subs: c.subs, official: /official|anime|animation|studio|pictures|entertainment/i.test(c.name || '') })), 'Channels named like that:'); } catch {} }, 350); };
+  $('#found').onclick = e => { const b = e.target.closest('[data-add]'); if (!b) return; if (!D.src.some(x => x.id === b.dataset.add)) D.src.push({ id: b.dataset.add, name: b.dataset.name }); save(); memo.clear(); b.textContent = '✓ Added'; b.disabled = true; toast(b.dataset.name + ' added — its shows appear on Home'); };
+}
+
+/* ---- player: Kushtube's player in embed mode; next episode plays by itself ---- */
+let P = null;
+function play(list, i, meta) {
+  P = { list, i, meta };
+  const v = list[i]; $('#player').classList.add('on');
+  $('#pTitle').textContent = `${meta.name}${v.ep != null ? ' · EP ' + v.ep : ''} — ${v.title || ''}`;
+  $('#pFrame').src = `/games/sj-tube/?embed=1#watch/${encodeURIComponent(v.id)}`;
+  $('#pPrev').disabled = i <= 0; $('#pNext').disabled = i >= list.length - 1;
+  D.recent = [{ key: meta.key, name: meta.name, pid: meta.pid || '', ch: meta.ch || '', channel: meta.channel || '', thumb: meta.thumb || '', vid: v.id, ep: v.ep }, ...D.recent.filter(r => r.key !== meta.key)].slice(0, 30); save();
+}
+function closePlayer() { $('#player').classList.remove('on'); $('#pFrame').src = 'about:blank'; P = null; if (view === 'home') home(); }
+$('#pClose').onclick = closePlayer;
+$('#pPrev').onclick = () => P && P.i > 0 && play(P.list, P.i - 1, P.meta);
+$('#pNext').onclick = () => P && P.i < P.list.length - 1 && play(P.list, P.i + 1, P.meta);
+addEventListener('keydown', e => { if (e.key === 'Escape' && P) closePlayer(); });
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !P) return; const d = e.data || {};
+  if (d.kushTime) { D.prog[d.kushTime] = { t: d.t, len: d.len || 0 }; save(); }
+  if (d.kushEnded) { const len = (D.prog[d.kushEnded] || {}).len || 0; D.prog[d.kushEnded] = { t: len, len }; save(); if (P.i < P.list.length - 1) { toast('Next episode'); setTimeout(() => P && play(P.list, P.i + 1, P.meta), 1200); } else toast('That was the last episode'); }
+});
+
+renderNav(); go('home');
+window.__anime = { get D() { return D; }, go, play, get P() { return P; } };
+})();
+</script></body></html>

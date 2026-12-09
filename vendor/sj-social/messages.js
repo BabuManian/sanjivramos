@@ -289,9 +289,13 @@
       win.setTitle(`${S.convoTitle(c)} — Messages`);
       const call = [...S.calls.values()].find(x => x.cid === c.id);
       const noText = (c.members || []).some(u => u.noText && u.id !== S.me.id);
+      // AI chats (Claude / Codex / Antigravity): pick the model instead of call buttons — saved to your account
+      const oth = c.kind === 'dm' ? S.convoOther(c) : null, botK = oth && Object.keys(S.botIds || {}).find(k => S.botIds[k] === oth.id), botList = botK && (S.botModels || {})[botK];
+      const botCur = botList && (((S.privacy || {}).botModels || {})[botK] || botList[0][0]);
+      const modelSel = botList ? `<select class="sjm-model" title="Which model answers in this chat">${botList.map(([v, l]) => `<option value="${esc(v)}"${v === botCur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '';
       main.innerHTML = `<header class="sjm-head"><button class="sjm-ib sjm-back" data-a="back" title="Back">${svg('back') || '‹'}</button>${convoAv(c)}<div class="who" data-a="info"><b>${esc(S.convoTitle(c))}${c.theme && c.theme.emoji && P().chatThemes ? ' ' + esc(c.theme.emoji) : ''}</b><span class="sjm-stl">${statusLine(c)}</span></div>
           ${call ? `<button class="sjm-btn pri" data-a="joincall">Join call</button>` : ''}
-          ${noText ? '' : `<button class="sjm-ib" data-a="voice" title="Voice call">${svg('phone')}</button><button class="sjm-ib" data-a="video" title="Video call">${svg('video')}</button>`}
+          ${modelSel || (noText ? '' : `<button class="sjm-ib" data-a="voice" title="Voice call">${svg('phone')}</button><button class="sjm-ib" data-a="video" title="Video call">${svg('video')}</button>`)}
           <button class="sjm-ib" data-a="search" title="Search in chat">${svg('search')}</button><button class="sjm-ib" data-a="info" title="Details">${svg('info') || 'ⓘ'}</button></header>
         <div class="sjm-pinbar" hidden></div>
         <div class="sjm-msgs" role="log" aria-live="polite"></div><div class="sjm-typing"></div>
@@ -302,6 +306,8 @@
             <button class="sjm-ib" data-a="pick" title="Emoji, GIFs & stickers">${svg('smile')}</button><button class="sjm-send" data-a="send" title="Send">${svg('mic')}</button></div>
           <div class="sjm-pick" hidden></div></div>`;
       main.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', e => act(b.dataset.a, e)));
+      const msel = main.querySelector('.sjm-model');
+      if (msel) msel.onchange = async () => { const r = await S.req('prefs.set', { botModels: { [botK]: msel.value } }); if (r && r.prefs) { S.privacy = r.prefs; Toast.show('Model changed', `${S.convoTitle(c)} now answers with ${msel.selectedOptions[0].textContent.split(' · ')[0]}`, 'sparkle', 2200); } else Toast.show('Couldn’t change the model', (r && r.error) || '', 'info'); };
       const ta = q('.sjm-ta');
       ta.value = (store.get('drafts', {})[c.id]) || '';
       // empty = natural one-line height; otherwise fit the text (re-measured when the width changes — measuring while the
