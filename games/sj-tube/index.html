@@ -612,7 +612,15 @@ async function watch(id) {
   $('#qsel').onchange = e => { D.set.quality = e.target.value; save(); const t = vid.currentTime, paused = vid.paused; start(e.target.value, t); if (paused) vid.pause(); };
   $('#spd').onchange = e => { D.set.speed = +e.target.value; save(); vid.playbackRate = D.set.speed; };
   vid.addEventListener('loadedmetadata', () => { vid.playbackRate = D.set.speed; });
-  const cap = $('#cap'); if (cap) cap.onchange = e => { $$('track', vid).forEach(t => t.remove()); if (e.target.value !== '') { const c = S.captions[+e.target.value], tr = document.createElement('track'); tr.kind = 'subtitles'; tr.label = c.label; tr.srclang = c.lang || 'en'; tr.src = c.url; tr.default = true; vid.appendChild(tr); setTimeout(() => { if (vid.textTracks[0]) vid.textTracks[0].mode = 'showing'; }, 100); } };
+  const cap = $('#cap'); if (cap) cap.onchange = async e => {
+    // one track at a time: drop the old ones and switch every text track off before showing the new one
+    $$('track', vid).forEach(t => { if (t._blob) URL.revokeObjectURL(t._blob); t.remove(); }); for (const t of vid.textTracks) t.mode = 'disabled';
+    if (e.target.value === '') return;
+    const c = S.captions[+e.target.value], tr = document.createElement('track');
+    tr.kind = 'subtitles'; tr.label = c.label; tr.srclang = c.lang || 'en';
+    try { const txt = await (await fetch(c.url)).text(); tr._blob = tr.src = URL.createObjectURL(new Blob([cleanVtt(txt)], { type: 'text/vtt' })); } catch { tr.src = c.url; }
+    vid.appendChild(tr); tr.track.mode = 'showing';
+  };
   $('#theater').onclick = () => { D.set.theater = !D.set.theater; save(); $('#w').classList.toggle('theater', !!D.set.theater); };
   $('#pip').onclick = () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else (vid.requestPictureInPicture ? vid.requestPictureInPicture() : Promise.reject()).catch(() => toast('Picture-in-picture isn’t available here')); };
   $('#auto').onchange = e => { D.set.autoplay = e.target.checked; save(); };
@@ -632,6 +640,25 @@ async function watch(id) {
     if (!W || W.v !== v) return; fillRelated(r.related || []);
     if (r.authorThumb && !v.authorThumb) { v.authorThumb = r.authorThumb; $('#avbox').innerHTML = `<img src="${esc(pic(r.authorThumb))}" alt="">`; }
   }).catch(() => fillRelated([]));
+}
+/** YouTube's auto-generated captions "roll": every cue repeats the line before it (plus 10 ms in-between cues and
+ *  per-word <c> tags), which showed every sentence twice. Keep each line once, drop the flash cues. */
+function cleanVtt(text) {
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n\n+/), out = [];
+  let head = 'WEBVTT', prev = [];
+  const tsec = t => { const p = t.split(':').map(Number); return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1]; };
+  for (const b of blocks) {
+    const lines = b.split('\n'), ti = lines.findIndex(l => /-->/.test(l));
+    if (ti < 0) { if (/^WEBVTT/.test(b)) head = lines[0]; continue; }
+    const m = /([\d:.]+)\s*-->\s*([\d:.]+)/.exec(lines[ti]); if (!m) continue;
+    if (tsec(m[2]) - tsec(m[1]) < 0.05) continue;   // the 10 ms "flash" cues between rolling lines
+    const text = lines.slice(ti + 1).map(l => l.replace(/<\/?c[^>]*>|<\d{2}:\d{2}[^>]*>/g, '').trim()).filter(Boolean);
+    const fresh = text.filter(l => !prev.includes(l));
+    if (!fresh.length) continue;
+    prev = text;
+    out.push(`${m[1]} --> ${m[2]}\n${fresh.join('\n')}`);
+  }
+  return head + '\n\n' + out.join('\n\n') + '\n';
 }
 function share(link) { (navigator.share ? navigator.share({ url: link }) : navigator.clipboard ? navigator.clipboard.writeText(link).then(() => toast('Link copied')) : Promise.reject()).catch(e => { if (e && e.name === 'AbortError') return; prompt('Copy the link', link); }); }
 function linkify(t) {

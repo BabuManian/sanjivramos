@@ -5288,6 +5288,18 @@ body { letter-spacing: var(--tw-letter, normal); }
 .dl-sw { display: flex; gap: 3px; } .dl-sw i { width: 10px; height: 30px; border-radius: 4px; background: var(--a); } .dl-sw i:nth-child(2) { opacity: .6; } .dl-sw i:nth-child(3) { opacity: .3; }
 .dl-n { flex: 1; min-width: 140px; display: flex; flex-direction: column; } .dl-n em { font-style: normal; font-size: 11px; color: var(--accent); margin-left: 6px; } .dl-n small { opacity: .65; font-size: 12px; }
 .dl-empty { opacity: .7; text-align: center; padding: 30px 10px; }
+/* ---- Quicksave ---- */
+.qs-fab { position: absolute; right: 10px; top: 10px; z-index: 6; width: 34px; height: 34px; border: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #fff; background: rgba(0,0,0,.45); opacity: .35; transition: opacity .2s; }
+.win-body:hover .qs-fab, .qs-fab:focus-visible { opacity: 1; } .qs-fab svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; }
+.qs-panel { position: absolute; right: 10px; top: 52px; bottom: 10px; z-index: 7; width: min(330px, calc(100% - 20px)); display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--fg); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0,0,0,.4); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.qs-head { display: flex; align-items: center; gap: 6px; } .qs-head b { display: flex; align-items: center; gap: 8px; font-size: 16px; } .qs-head b svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.qs-kind { font-size: 12.5px; opacity: .72; } .qs-acts { display: flex; gap: 8px; } .qs-acts kbd { font: inherit; font-size: 11px; padding: 0 5px; border-radius: 4px; background: rgba(255,255,255,.2); margin-left: 4px; }
+.qs-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.qs-slot { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.qs-th { width: 72px; height: 44px; flex: none; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.qs-th img { width: 100%; height: 100%; object-fit: cover; } .qs-th svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .5; }
+.qs-n { flex: 1; min-width: 0; display: flex; flex-direction: column; } .qs-n b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .qs-n small { font-size: 11.5px; opacity: .65; }
+.qs-empty { opacity: .7; font-size: 13px; text-align: center; padding: 20px 6px; }
 </style>
 </head>
 <body>
@@ -23460,7 +23472,7 @@ SJ_HTML_APPS.forEach(([dir, name, icon, color, cat, width, height, desc, kw = ''
         else if (a.doc || a.tpl != null || a.handoff) { try { f.contentWindow.postMessage({ sjoffice: 1, doc: a.doc || null, tpl: a.tpl != null ? a.tpl : null, handoff: !!a.handoff }, location.origin); } catch {} }
       };
       const renderGame = () => { win.body.innerHTML = `<iframe title="${esc(name)}" src="${esc(src(args))}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-popups allow-modals" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen style="display:block;width:100%;height:100%;border:0"></iframe>`; };
-      if (dir === 'sj-hollowknight') GameSaves.wrap(win, id, renderGame); else renderGame();
+      if (dir === 'sj-hollowknight') GameSaves.wrap(win, id, renderGame); else { renderGame(); if (cat === 'Games') QuickSave.attach(win, id); }
     }
   });
 });
@@ -24417,12 +24429,13 @@ const GameSaves = {
   status(id, text) { for (const w of WM.windowsOf(id)) { const b = w.body && w.body.querySelector('[data-act="gsave"]'); if (b) b.title = text + ' — click to save now'; } },
   /** wrap a Seraph game's launch: restore first, then watch it */
   wrap(win, id, launch) {
-    if (!this.on()) return launch([]);
-    const extra = [{ act: 'gsave', icon: 'cloud', title: 'Your progress is saved to your SanjivramOS account — click to save now', run: () => { this.upload(id, true); Toast.show('Saving to your account…'); } }];
+    const qs = { act: 'qsave', icon: 'save', title: 'Quicksave — save any time, many slots (F6 save · F9 load)', run: frame => QuickSave.panel(win, frame, id) };
+    if (!this.on()) { launch([qs]); QuickSave.attach(win, id, { button: false }); return; }
+    const extra = [qs, { act: 'gsave', icon: 'cloud', title: 'Your progress is saved to your SanjivramOS account — click to save now', run: () => { this.upload(id, true); Toast.show('Saving to your account…'); } }];
     const go = async () => {
       let restored = false; try { restored = await Promise.race([this.restore(id), new Promise(r => setTimeout(r, 5000))]); } catch {}
       await this.begin(id);
-      launch(extra);
+      launch(extra); QuickSave.attach(win, id, { button: false });
       if (restored) Toast.show('☁ Loaded your saved progress');
       const iv = setInterval(() => this.upload(id), 45000);
       const prev = win.onClose; win.onClose = () => { clearInterval(iv); try { prev && prev(); } catch {} this.upload(id).finally(() => this.open.delete(id)); };
@@ -24432,6 +24445,115 @@ const GameSaves = {
 };
 addEventListener('pagehide', () => { for (const id of GameSaves.open.keys()) GameSaves.upload(id); });
 window.GameSaves = GameSaves;
+/* ---------- Quicksave: save any game as often as you like, in many slots (F6 save · F9 load the newest) ----------
+   How exact a save is depends on the game:
+   · emulator games (EmulatorJS): a real save state — the exact moment, restored instantly;
+   · games with window.SJ_SAVESTATE = { save(), load(state) }: their own exact state;
+   · everything else (Flash, Unity, HTML5): a snapshot of all the progress the game keeps (localStorage + IndexedDB,
+     found by GameSaves' tracking) — loading it puts that back and restarts the game.
+   Slots live in IndexedDB 'sj-quicksaves' (big states don't fit localStorage; the sj- prefix keeps GameSaves away). */
+const QuickSave = {
+  MAX: 30,
+  db() { return this._db || (this._db = new Promise((ok, bad) => { const r = indexedDB.open('sj-quicksaves', 1); r.onupgradeneeded = () => { const s = r.result.createObjectStore('slots', { keyPath: 'id' }); s.createIndex('game', 'game'); }; r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); })); },
+  async tx(mode, fn) { const db = await this.db(); return new Promise((ok, bad) => { const t = db.transaction('slots', mode), st = t.objectStore('slots'); let out; Promise.resolve(fn(st)).then(v => { out = v; }); t.oncomplete = () => ok(out); t.onerror = () => bad(t.error); }); },
+  req: r => new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); }),
+  async list(game) { return (await this.tx('readonly', st => this.req(st.index('game').getAll(game)))).sort((a, b) => b.at - a.at); },
+  async put(slot) { return this.tx('readwrite', st => this.req(st.put(slot))); },
+  async del(id) { return this.tx('readwrite', st => this.req(st.delete(id))); },
+  /** what this game supports */
+  kind(frame) {
+    try { const w = frame.contentWindow; if (w.EJS_emulator && w.EJS_emulator.gameManager && w.EJS_emulator.gameManager.getState) return 'emu'; if (w.SJ_SAVESTATE && typeof w.SJ_SAVESTATE.save === 'function') return 'hook'; } catch {}
+    return 'progress';
+  },
+  thumb(frame, png) {
+    try {
+      if (png && png.length) return 'data:image/png;base64,' + btoa(Array.from(png, c => String.fromCharCode(c)).join(''));
+      const cs = [...frame.contentDocument.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height), c = cs[0];
+      if (!c || !c.width) return '';
+      const k = Math.min(1, 220 / c.width), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
+      t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', .6);
+    } catch { return ''; }
+  },
+  /** one save at a time: two emulator getState() calls at once crash the emulator (mashing F6) */
+  save(game, frame, name) { const run = this._q = (this._q || Promise.resolve()).catch(() => {}).then(() => this.save1(game, frame, name)); return run; },
+  async save1(game, frame, name) {
+    const kind = this.kind(frame), w = frame.contentWindow;
+    let data, png = null;
+    if (kind === 'emu') { const gm = w.EJS_emulator.gameManager; data = await gm.getState(); try { png = gm.screenshot(); } catch {} if (!data || !data.length) throw new Error('The emulator isn’t running yet'); }
+    else if (kind === 'hook') data = JSON.parse(JSON.stringify(await w.SJ_SAVESTATE.save()));
+    else {
+      if (!GameSaves.open.has(game)) await GameSaves.begin(game); await GameSaves.learn(game); data = await GameSaves.pack(game);
+      // our own games keep their data under "sj-<name>…" keys, which GameSaves leaves out on purpose
+      const pre = /^html-/.test(game) ? 'sj-' + game.slice(5) : ''; if (pre) for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre)) data.ls[k] = localStorage.getItem(k); }
+      if (!Object.keys(data.ls).length && !Object.keys(data.idb).length) throw new Error('This game hasn’t saved any progress yet — play a bit, then try again'); }
+    const all = await this.list(game);
+    const slot = { id: game + ':' + Date.now().toString(36), game, at: Date.now(), kind, name: name || `Save ${all.length + 1}`, named: !!name, thumb: this.thumb(frame, png), data };
+    await this.put(slot);
+    // keep at most MAX per game: the oldest unnamed ones go first
+    const extra = all.length + 1 - this.MAX; if (extra > 0) for (const s of all.filter(s => !s.named).reverse().slice(0, extra)) await this.del(s.id);
+    return slot;
+  },
+  async load(slot, frame) {
+    const w = frame.contentWindow;
+    if (slot.kind === 'emu') { if (this.kind(frame) !== 'emu') throw new Error('Start the game first, then load'); w.EJS_emulator.gameManager.loadState(slot.data); return 'now'; }
+    if (slot.kind === 'hook') { await w.SJ_SAVESTATE.load(slot.data); return 'now'; }
+    for (const [k, v] of Object.entries(slot.data.ls || {})) { try { localStorage.setItem(k, v); } catch {} }
+    for (const [n, dump] of Object.entries(slot.data.idb || {})) { try { await GameSaves.loadDb(n, dump); } catch (e) { console.warn('quicksave: database', n, e.message); } }
+    try { w.location.reload(); } catch { frame.src = frame.src; }
+    return 'reload';
+  },
+  KIND: { emu: 'Exact moment', hook: 'Exact moment', progress: 'Game progress' },
+  /** the panel inside a game window */
+  async panel(win, frame, game) {
+    let p = win.body.querySelector('.qs-panel');
+    if (p) { p.remove(); return; }
+    p = h(`<div class="qs-panel"><div class="qs-head"><b>${svg('save')} Quicksave</b><span class="tb-spacer"></span><button class="icon-btn" data-qs="x" title="Close">${svg('close')}</button></div>
+      <div class="qs-kind"></div><div class="qs-acts"><button class="btn pri" data-qs="save">Save now <kbd>F6</kbd></button><button class="btn" data-qs="named">Save as…</button></div><div class="qs-list"></div></div>`);
+    win.body.appendChild(p);
+    const draw = async () => {
+      const k = this.kind(frame);
+      $('.qs-kind', p).textContent = k === 'progress' ? 'This game saves its progress (levels, unlocks, coins…). Loading a save puts that progress back and restarts the game.' : 'Saves the exact moment — load it any time to jump straight back.';
+      const l = await this.list(game);
+      $('.qs-list', p).innerHTML = l.length ? l.map(s => `<div class="qs-slot"><div class="qs-th">${s.thumb ? `<img src="${s.thumb}" alt="">` : svg('save')}</div><div class="qs-n"><b>${esc(s.name)}</b><small>${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${this.KIND[s.kind]}</small></div><button class="btn sm pri" data-qs="load" data-id="${esc(s.id)}">Load</button><button class="icon-btn" data-qs="ren" data-id="${esc(s.id)}" title="Rename">${svg('edit')}</button><button class="icon-btn" data-qs="del" data-id="${esc(s.id)}" title="Delete">${svg('trash')}</button></div>`).join('') : '<p class="qs-empty">No saves yet. Press <b>F6</b> (or Save now) whenever you want — make as many as you like.</p>';
+    };
+    p.addEventListener('click', async e => {
+      const b = e.target.closest('[data-qs]'); if (!b) return; const a = b.dataset.qs, id = b.dataset.id;
+      try {
+        if (a === 'x') return p.remove();
+        if (a === 'save') { await this.save(game, frame); Toast.show('Saved', 'Quicksave', 'save', 1400); }
+        if (a === 'named') { const n = ((await Dialog.prompt('Save as', 'Name this save:', '', { okText: 'Save' })) || '').trim(); if (n) { await this.save(game, frame, n.slice(0, 40)); Toast.show('Saved', n, 'save', 1400); } }
+        if (a === 'load') { const s = (await this.list(game)).find(x => x.id === id); if (s) { const how = await this.load(s, frame); Toast.show('Loaded', s.name + (how === 'reload' ? ' — restarting the game' : ''), 'save', 1800); if (how === 'reload') p.remove(); } }
+        if (a === 'ren') { const l = await this.list(game), s = l.find(x => x.id === id), n = ((await Dialog.prompt('Rename save', 'New name:', s ? s.name : '', { okText: 'Rename' })) || '').trim(); if (s && n) { s.name = n.slice(0, 40); s.named = true; await this.put(s); } }
+        if (a === 'del') { await this.del(id); }
+        if (p.isConnected) draw();
+      } catch (err) { Toast.show('Quicksave', err.message, 'info', 3500); }
+    });
+    draw();
+  },
+  /** F6 = save, F9 = load the newest — also while the game (inside its frame) has the keyboard */
+  keys(win, frame, game) {
+    const onKey = async e => {
+      if (e.key !== 'F6' && e.key !== 'F9') return; e.preventDefault(); e.stopPropagation();
+      try {
+        if (e.key === 'F6') { await this.save(game, frame); Toast.show('Quicksaved', 'F9 loads it', 'save', 1200); const p = win.body.querySelector('.qs-panel'); if (p) { p.remove(); this.panel(win, frame, game); } }
+        else { const s = (await this.list(game))[0]; if (!s) return Toast.show('No saves yet', 'Press F6 to quicksave', 'info', 1800); await this.load(s, frame); Toast.show('Loaded', s.name, 'save', 1200); }
+      } catch (err) { Toast.show('Quicksave', err.message, 'info', 3000); }
+    };
+    const hook = () => { try { frame.contentWindow.addEventListener('keydown', onKey, true); } catch {} };
+    frame.addEventListener('load', hook); hook();
+    const prev = win.onKey; win.onKey = e => { if (e.key === 'F6' || e.key === 'F9') { onKey(e); return true; } return prev ? prev(e) : undefined; };
+  },
+  /** add Quicksave to a game window: toolbar games pass `button: false` (they add the toolbar button themselves) */
+  attach(win, game, { button = true } = {}) {
+    const find = () => win.body.querySelector('iframe');
+    const go = () => { const f = find(); if (!f) return setTimeout(go, 300); this.keys(win, f, game);
+      if (button && !win.body.querySelector('.qs-fab')) { const b = h(`<button class="qs-fab" title="Quicksave — F6 save · F9 load">${svg('save')}</button>`); b.onclick = () => this.panel(win, f, game); win.body.appendChild(b); }
+      if (!GameSaves.open.has(game)) GameSaves.begin(game);   // learn what this game stores (for progress saves)
+    };
+    go();
+  },
+};
+window.QuickSave = QuickSave;
 const SeraphGames = {
   data: Object.assign({ games: [], at: 0 }, Store.get('seraph.games', null) || {}),
   _ids: new Set(), _busy: null,
