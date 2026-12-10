@@ -5321,6 +5321,21 @@ body { letter-spacing: var(--tw-letter, normal); }
 .nb-acts button { width: 30px; height: 30px; border: none; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; cursor: pointer; } .nb-acts svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 @media (pointer: coarse) { .nb-acts { opacity: 1; } }
 .nb-empty { opacity: .65; text-align: center; padding: 30px; }
+/* ---- Game Stash ---- */
+.gs { height: 100%; overflow: auto; background: var(--surface); color: var(--fg); padding: 14px; box-sizing: border-box; }
+.gs-top { display: flex; flex-direction: column; gap: 10px; position: sticky; top: -14px; z-index: 2; margin: -14px -14px 12px; padding: 14px 14px 10px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); border-bottom: 1px solid var(--border); }
+.gs-title { display: flex; align-items: baseline; gap: 10px; } .gs-title b { font-size: 19px; } .gs-title small { opacity: .65; }
+.gs-tabs, .gs-genres { display: flex; gap: 6px; flex-wrap: wrap; }
+.gs-tabs button, .gs-genres button { border: 1px solid var(--border); background: color-mix(in srgb, var(--fg) 4%, transparent); color: inherit; font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 14px; cursor: pointer; }
+.gs-tabs button.on, .gs-genres button.on { background: var(--accent); color: #fff; border-color: transparent; }
+.gs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+.gs-tile { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 0 0 8px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--fg) 4%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform .12s; content-visibility: auto; contain-intrinsic-size: auto 170px; }
+.gs-tile:hover { transform: translateY(-2px); } .gs-art { display: grid; place-items: center; aspect-ratio: 4 / 3; color: #fff; font-weight: 800; font-size: 30px; letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.gs-name { padding: 0 9px; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gs-tile small { padding: 0 9px; opacity: .6; font-size: 11px; }
+.gs-star { position: absolute; top: 6px; right: 8px; font-style: normal; font-size: 18px; color: rgba(255,255,255,.55); text-shadow: 0 1px 4px rgba(0,0,0,.4); } .gs-star.on { color: #facc15; }
+.gs-more { grid-column: 1 / -1; justify-self: center; } .gs-empty { grid-column: 1 / -1; text-align: center; opacity: .65; padding: 30px; } .gs-note { opacity: .5; font-size: 11.5px; text-align: center; margin: 18px 0 4px; }
+.gsp { height: 100%; display: flex; flex-direction: column; background: #000; } .gsp-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--surface); color: var(--fg); font-size: 13px; }
+.gsp-frame { flex: 1; width: 100%; border: 0; background: #000; }
 </style>
 </head>
 <body>
@@ -16866,6 +16881,7 @@ const Spotlight = {
       }
       SETTINGS_INDEX.filter(x => (x.label + ' ' + x.keys).toLowerCase().includes(q)).slice(0, 4).forEach(x => items.push({ group: 'Settings', icon: x.icon, title: x.label, sub: 'Settings', run: () => WM.open('settings', { section: x.section }) }));
       this.COMMANDS.filter(c => c[0].toLowerCase().includes(q)).forEach(c => items.push({ group: 'Commands', icon: c[1], title: c[0], sub: 'Command', run: c[2] }));
+      if (q.length > 1 && typeof GameStash !== 'undefined') { if (GameStash.list) GameStash.list.filter(g => g.name.toLowerCase().includes(q)).slice(0, 4).forEach(g => items.push({ group: 'Game Stash', icon: 'gamepad', title: g.name, sub: g.genre + ' · Game Stash', run: () => GameStash.play(g) })); else GameStash.load().catch(() => {}); }
       FS.list().filter(n => n.toLowerCase().includes(q)).slice(0, 4).forEach(n => items.push({ group: 'Files', icon: 'file', title: n, sub: 'Note', run: () => WM.open('notepad', { file: n }) }));
       AppStore.entries().filter(e => !AppStore.isInstalled(e) && (e.name + ' ' + (e.desc || '')).toLowerCase().includes(q)).slice(0, 3).forEach(e => items.push({ group: 'App Store', tile: tile(e.icon || 'globe', e.color), title: e.name, sub: 'Get from the App Store', run: () => WM.open('store', { app: e.id }) }));
       const tm = raw.match(/^timer\s+(.+)$/i);
@@ -19551,7 +19567,9 @@ const Gemini = {
   $sub(model) { if (model) { this._used = model; this.label(); } },
   stop() { if (this.ac) this.ac.abort(); },
   /* ---- actions ---- */
-  findApp(name) { return Apps.resolve(name); },
+  findApp(name) { return Apps.resolve(name) || this.stashGame(name); },
+  /** a Game Stash game by (nearly) its exact name → a pretend app that opens it */
+  stashGame(name) { const n = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const g = n.length > 2 && (GameStash.list || []).find(x => x.name.toLowerCase().replace(/[^a-z0-9]/g, '') === n); if (!g) { GameStash.load().catch(() => {}); return null; } return { id: 'stashplay', name: g.name, stash: g }; },
   actIcon(a) { return { call: 'phone', pet: 'chat', desk: 'workspaces', read: 'file', ls: 'folder', open: 'grid', web: 'search', url: 'globe', timer: 'clock', antigravity: 'sparkle', setting: 'settings', messages: 'chat' }[a.k] || 'sparkle'; },
   actLabel(a) {
     const v = a.v;
@@ -19570,7 +19588,7 @@ const Gemini = {
   },
   runAct(a, auto = false) {
     const v = a.v;
-    if (a.k === 'open') { const app = this.findApp(v); if (app) { this.hide(); WM.open(app.id); } }
+    if (a.k === 'open') { const app = this.findApp(v); if (app) { this.hide(); if (app.stash) GameStash.play(app.stash); else WM.open(app.id); } }
     else if (a.k === 'web') { this.hide(); WM.open('browser', { url: 'https://www.google.com/search?q=' + encodeURIComponent(v), newWindow: true }); }
     else if (a.k === 'url' && /^https?:\/\//.test(v)) { this.hide(); WM.open('browser', { url: v, newWindow: true }); }
     else if (a.k === 'timer' && +v > 0) { Island.startTimer(+v); if (!auto) Toast.show('Timer started', `${+v} min`, 'clock'); }
@@ -23708,6 +23726,76 @@ const GameHub = {
   },
 };
 BUILTIN_META.gamehub = { cat: 'Games', desc: 'Every game in one place: the SanjivramOS games (Pixel Quest, Arena Duels 3D, Turbo Drive 3D…), all the Seraph games and the other built-in ones. Search, filter by genre, favorites and recently played.' };
+
+/* ---------- Game Stash: the Ultimate Game Stash collection (~1,900 single-file HTML games not already in SanjivramOS).
+   Catalog: vendor/ugs/catalog.json [[name, file, bytes]] built from the UGS doc + the ugs-singlefiles npm package.
+   Games load straight from unpkg.com (their own web address), so they can't touch SanjivramOS logins, files or the shell. ---------- */
+const GameStash = {
+  CDN: 'https://unpkg.com/ugs-singlefiles@1.0.6/UGS-Files/cl',
+  list: null,
+  async load() { if (this.list) return this.list; if (this._p) return this._p; return this._p = fetch('vendor/ugs/catalog.json').then(r => r.json()).then(a => this.list = a.map(([name, f, size]) => ({ name, f, size, genre: this.genre(name) }))).catch(e => { this._p = null; throw e; }); },
+  GENRES: [['Racing', /race|racing|drift|car|moto|bike|drive|driving|kart|truck|rally|speed|road|traffic|parking/i], ['Shooter', /shoot|gun|sniper|war|battle|zombie|army|strike|tank|1v1|fps|bullet|soldier|combat/i], ['Sports', /soccer|football|basket|ball|golf|tennis|hockey|baseball|bowling|pool|volley|boxing|wrestl|skate|ski|surf/i], ['Puzzle', /puzzle|2048|sudoku|block|tetris|match|mahjong|maze|word|chess|logic|sort|merge|cut the|brain/i], ['Platformer', /run|jump|dash|mario|sonic|platform|geometry|ninja|escape|climb|fall|parkour|obby/i], ['Horror', /fnaf|freddy|horror|scary|baldi|granny|backrooms|creepy|night|evil|slender|ghost|dead/i], ['Idle', /idle|clicker|tycoon|simulator|capitalist|cookie|factory|farm|incremental|empire|life/i], ['Emulators & tools', /emulator|editor|proxy|browser|soundboard|pico|ruffle|scratch|calculator|player|turbowarp|notepad|code|tool|chat/i]],
+  genre(n) { for (const [g, re] of this.GENRES) if (re.test(n)) return g; return 'Arcade'; },
+  url(g) { return this.CDN + g.f + '.html'; },
+  fav() { return new Set(Store.get('stash.fav') || []); },
+  recent() { return Store.get('stash.recent') || []; },
+  play(g) { Store.set('stash.recent', [g.f].concat(this.recent().filter(x => x !== g.f)).slice(0, 40)); WM.open('stashplay', { f: g.f, name: g.name }); },
+  hue(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; },
+  initials(n) { const w = n.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase(); },
+};
+Apps.register({
+  id: 'gamestash', name: 'Game Stash', icon: 'gamepad', color: 'linear-gradient(135deg,#22d3ee,#6366f1)', width: 1100, height: 720, minWidth: 340, minHeight: 400,
+  keywords: 'games ultimate game stash ugs unblocked html games play arcade 1900', aliases: ['game stash', 'ugs', 'ultimate game stash', 'stash'],
+  launch(win, args = {}) {
+    const q = s => $(s, win.body);
+    const st = { q: args.q || '', tab: Store.get('stash.tab', 'all'), genre: '' };
+    win.body.innerHTML = `<div class="gs"><div class="gs-top"><div class="gs-title"><b>Game Stash</b><small class="gs-count">Loading…</small></div>
+      <input class="input gs-q" type="search" placeholder="Search 1,900 games…" value="${esc(st.q)}">
+      <div class="gs-tabs">${[['all', 'All'], ['fav', '★ Favorites'], ['recent', 'Recent'], ['random', '🎲 Random']].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</div>
+      <div class="gs-genres"><button data-genre="" class="on">Every genre</button>${GameStash.GENRES.map(g => g[0]).concat('Arcade').map(g => `<button data-genre="${g}">${g}</button>`).join('')}</div></div>
+      <div class="gs-grid"></div><p class="gs-note">From the Ultimate Game Stash. Games load from unpkg.com, outside SanjivramOS, and keep their saves there. Rights belong to each game's owners.</p></div>`;
+    const grid = q('.gs-grid'); let shown = [], limit = 120;
+    const tile = g => { const h = GameStash.hue(g.name), fav = GameStash.fav().has(g.f); return `<button class="gs-tile" data-f="${esc(g.f)}" title="${esc(g.name)}"><span class="gs-art" style="background:linear-gradient(135deg,hsl(${h} 70% 55%),hsl(${(h + 50) % 360} 70% 38%))">${esc(GameStash.initials(g.name))}</span><span class="gs-name">${esc(g.name)}</span><small>${esc(g.genre)}</small><i class="gs-star${fav ? ' on' : ''}" data-star="${esc(g.f)}" title="Favorite">★</i></button>`; };
+    const render = () => {
+      const all = GameStash.list || [], favs = GameStash.fav(), rec = GameStash.recent(), words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
+      let l = st.tab === 'fav' ? all.filter(g => favs.has(g.f)) : st.tab === 'recent' ? rec.map(f => all.find(g => g.f === f)).filter(Boolean) : all;
+      if (st.genre) l = l.filter(g => g.genre === st.genre);
+      if (words.length) l = l.filter(g => words.every(w => g.name.toLowerCase().includes(w)));
+      shown = l;
+      win.body.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === st.tab));
+      q('.gs-count').textContent = `${l.length.toLocaleString()} game${l.length === 1 ? '' : 's'}`;
+      grid.innerHTML = l.length ? l.slice(0, limit).map(tile).join('') + (l.length > limit ? `<button class="btn gs-more">Show more (${(l.length - limit).toLocaleString()} left)</button>` : '') : `<p class="gs-empty">${st.tab === 'fav' ? 'Tap ★ on a game to keep it here.' : st.tab === 'recent' ? 'Games you play show up here.' : 'No games match.'}</p>`;
+    };
+    win.body.addEventListener('click', e => {
+      const star = e.target.closest('[data-star]'); if (star) { e.stopPropagation(); const s = GameStash.fav(); s.has(star.dataset.star) ? s.delete(star.dataset.star) : s.add(star.dataset.star); Store.set('stash.fav', [...s]); star.classList.toggle('on'); if (st.tab === 'fav') render(); return; }
+      const t = e.target.closest('.gs-tile'); if (t) { const g = (GameStash.list || []).find(x => x.f === t.dataset.f); if (g) GameStash.play(g); return; }
+      if (e.target.closest('.gs-more')) { limit += 240; render(); return; }
+      const tab = e.target.closest('[data-tab]'); if (tab) { if (tab.dataset.tab === 'random') { const l = shown.length ? shown : GameStash.list || []; if (l.length) GameStash.play(l[Math.floor(Math.random() * l.length)]); return; } st.tab = tab.dataset.tab; Store.set('stash.tab', st.tab); limit = 120; render(); return; }
+      const gb = e.target.closest('[data-genre]'); if (gb) { st.genre = gb.dataset.genre; win.body.querySelectorAll('[data-genre]').forEach(b => b.classList.toggle('on', b === gb)); limit = 120; render(); }
+    });
+    let qt = 0; q('.gs-q').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { st.q = e.target.value.trim(); limit = 120; render(); }, 120); };
+    q('.gs-q').onkeydown = e => { if (e.key === 'Enter' && shown[0]) GameStash.play(shown[0]); };
+    GameStash.load().then(render).catch(() => { q('.gs-count').textContent = 'Couldn’t load the list'; });
+    win.receive = a => { if (a && a.q != null) { st.q = a.q; q('.gs-q').value = a.q; render(); } };
+    win.onFocus = () => q('.gs-q').focus();
+  }
+});
+Apps.register({
+  id: 'stashplay', name: 'Game', icon: 'gamepad', color: 'linear-gradient(135deg,#22d3ee,#6366f1)', width: 1000, height: 680, minWidth: 320, minHeight: 260, hidden: true,
+  findExisting(a) { return a && a.f ? WM.windowsOf('stashplay').find(w => w.stashF === a.f) : null; },
+  launch(win, args = {}) {
+    const g = { f: String(args.f || '').replace(/[^\w.\-()]/g, ''), name: args.name || 'Game' };
+    win.stashF = g.f; if (win.setTitle) win.setTitle(g.name);
+    win.body.innerHTML = `<div class="gsp"><div class="gsp-bar"><b>${esc(g.name)}</b><span class="tb-spacer"></span>
+      <button class="icon-btn" data-g="reload" title="Restart">${svg('reload')}</button><button class="icon-btn" data-g="full" title="Full screen">${svg('max')}</button><button class="icon-btn" data-g="tab" title="Open in a browser tab">${svg('external')}</button></div>
+      <iframe class="gsp-frame" allow="fullscreen; autoplay; gamepad; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-modals allow-downloads allow-orientation-lock" src="${esc(GameStash.url(g))}"></iframe></div>`;
+    const fr = $('.gsp-frame', win.body);
+    fr.addEventListener('load', () => { try { fr.focus(); } catch {} });
+    win.body.addEventListener('click', e => { const a = e.target.closest('[data-g]')?.dataset.g; if (a === 'reload') fr.src = GameStash.url(g); if (a === 'full') (fr.requestFullscreen || fr.webkitRequestFullscreen).call(fr); if (a === 'tab') window.open(GameStash.url(g), '_blank', 'noopener'); });
+    win.onFocus = () => { try { fr.focus(); } catch {} };
+  }
+});
+BUILTIN_META.gamestash = { cat: 'Games', desc: 'About 1,900 more HTML games from the Ultimate Game Stash, the ones SanjivramOS didn’t have yet. Search, filter by genre, keep favorites, or roll a random one.', featured: true };
 Apps.register({
   id: 'gamehub', name: 'Games', icon: 'gamepad', color: 'linear-gradient(135deg,#f472b6,#7c3aed)', width: 1000, height: 680, minWidth: 360, minHeight: 360,
   keywords: 'games game hub arcade play seraph all games launcher library', aliases: ['games', 'game hub', 'gamehub'],
