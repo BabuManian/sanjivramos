@@ -3,6 +3,7 @@
 //   GET  /gemini/api/status                        → { ready, model }
 //   POST /gemini/api/text {prompt, system, fast, json, big}  → { text, model }      (one-shot, e.g. Deep Cut)
 //   POST /gemini/api/transcribe {type, data(base64 audio)}    → { text }             (the hold-Alt voice input)
+//   POST /gemini/api/image {prompt, model, aspect, image?:{type,data}} → { images:[dataURL], by, notes:[] }   (Nano Banana app)
 //   GET  /gemini/api/models                        → { models:[{id, name, desc}] }   (text models this key can use, cached 10 min)
 //        (+ claude:[…], codex:[…] when this person may use them: the hold-Alt assistant can answer with Claude or Codex too)
 //   POST /gemini/api/ask  {messages:[{role,text}], ctx, model?, system?}   model 'claude:<id>' / 'codex:<id>' → that CLI
@@ -13,6 +14,7 @@ import os from 'node:os';
 import { permGate, claudeGate } from './social.js';
 import { claudeText } from './claude.js';
 import { codexText } from './codex.js';
+import { providerKey } from './ai.js';
 
 export const GEMINI_MODEL = process.env.SJ_GEMINI_MODEL || 'gemini-flash-latest';
 const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -246,11 +248,50 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
   }
   if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
   if (!sameSite(req)) return send(res, 403, { error: 'Cross-site request refused' });
-  let b; try { b = await readBody(req, p === '/gemini/api/ask' ? 32e6 : p === '/gemini/api/transcribe' ? 16e6 : 1e6); } catch (e) { return send(res, 400, { error: e.message }); }
+  let b; try { b = await readBody(req, p === '/gemini/api/ask' ? 32e6 : p === '/gemini/api/transcribe' || p === '/gemini/api/image' ? 16e6 : 1e6); } catch (e) { return send(res, 400, { error: e.message }); }
   const cliModel = p === '/gemini/api/ask' && /^(claude|codex):/.test(String(b.model || '')) ? String(b.model) : '';
   if (cliModel) { const w = cliWhy(); if (w) return send(res, 403, { error: w }); }
-  const key = geminiKey(); if (!key && !cliModel) return send(res, 503, { error: NO_KEY });
+  const key = geminiKey(); if (!key && !cliModel && p !== '/gemini/api/image') return send(res, 503, { error: NO_KEY });
 
+  if (p === '/gemini/api/image') {
+    // Nano Banana (Gemini image models) on the Gemini key → the same via OpenRouter → a free generator (Pollinations, no key)
+    const prompt = String(b.prompt || '').trim().slice(0, 4000); if (!prompt) return send(res, 400, { error: 'Describe the picture first.' });
+    const aspect = /^(1:1|16:9|9:16|4:3|3:4|3:2|2:3)$/.test(b.aspect) ? b.aspect : '1:1';
+    const want = String(b.model || 'auto'), img = b.image && /^image\/(png|jpeg|webp)$/.test(b.image.type) && typeof b.image.data === 'string' ? b.image : null;
+    const GM = { 'auto': 'gemini-nano-banana-3', 'nano-banana-3': 'gemini-nano-banana-3', 'nano-banana-2.1': 'gemini-nano-banana-2.1', 'flash-image': 'gemini-3.1-flash-image', 'pro-image': 'gemini-3-pro-image' };
+    const notes = [];
+    if (want !== 'free' && key) {
+      try {
+        const parts = [{ text: prompt }]; if (img) parts.push({ inlineData: { mimeType: img.type, data: img.data } });
+        const r = await fetch(API + encodeURIComponent(GM[want] || GM.auto) + ':generateContent', { method: 'POST', signal: AbortSignal.timeout(120000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: aspect } } }) });
+        const j = await r.json().catch(() => ({}));
+        const out = (j.candidates?.[0]?.content?.parts || []).filter(x => x.inlineData).map(x => `data:${x.inlineData.mimeType};base64,${x.inlineData.data}`);
+        if (out.length) return send(res, 200, { images: out, by: 'Nano Banana (' + (GM[want] || GM.auto) + ')', notes });
+        notes.push(r.status === 429 ? 'Your Gemini key has no image quota (free keys get none — turn on billing in AI Studio to use Nano Banana).' : 'Gemini: ' + (j.error?.message || 'no image came back').slice(0, 160));
+      } catch (e) { notes.push('Gemini: ' + e.message); }
+    }
+    const ork = want !== 'free' && providerKey('openrouter');
+    if (ork) {
+      try {
+        const content = img ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${img.type};base64,${img.data}` } }] : prompt;
+        const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(120000), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + ork, 'X-Title': 'SanjivramOS' },
+          body: JSON.stringify({ model: 'google/' + (GM[want] || GM.auto), modalities: ['image', 'text'], messages: [{ role: 'user', content }], image_config: { aspect_ratio: aspect } }) });
+        const j = await r.json().catch(() => ({}));
+        const out = (j.choices?.[0]?.message?.images || []).map(x => x.image_url && x.image_url.url).filter(Boolean);
+        if (out.length) return send(res, 200, { images: out, by: 'Nano Banana via OpenRouter', notes });
+        notes.push('OpenRouter: ' + String(j.error?.message || r.status).slice(0, 160));
+      } catch (e) { notes.push('OpenRouter: ' + e.message); }
+    }
+    if (img) return send(res, 502, { error: 'Editing a picture needs Nano Banana. ' + notes.join(' ') });
+    try {   // free fallback: no key, ~5 s
+      const [w, h] = { '1:1': [1024, 1024], '16:9': [1344, 768], '9:16': [768, 1344], '4:3': [1152, 864], '3:4': [864, 1152], '3:2': [1216, 810], '2:3': [810, 1216] }[aspect];
+      const u = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&nologo=true&seed=${Math.floor(Math.random() * 1e9)}`;
+      const r = await fetch(u, { signal: AbortSignal.timeout(120000) }); if (!r.ok || !/^image\//.test(r.headers.get('content-type') || '')) throw new Error('free generator said ' + r.status);
+      const buf = Buffer.from(await r.arrayBuffer());
+      return send(res, 200, { images: [`data:${r.headers.get('content-type')};base64,${buf.toString('base64')}`], by: 'Free generator (Pollinations)', notes });
+    } catch (e) { return send(res, 502, { error: [...notes, e.message].join(' ') }); }
+  }
   if (p === '/gemini/api/transcribe') {
     const type = String(b.type || '').toLowerCase().split(';')[0], data = String(b.data || '');
     if (!/^audio\//.test(type) || !data || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 400))) return send(res, 400, { error: 'No audio' });

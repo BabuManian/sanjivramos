@@ -336,7 +336,7 @@ server.on('upgrade', (req, socket, head) => {
     if (!shellOk(req) || !sameSite) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     if (url.pathname === '/shell' && !localTerminal(req) && terminalGate(req)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }   // terminal: owner account only (or the person at a SanjivramOS Linux computer)
     if (url.pathname === '/claude' && claudeGate(req)) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }   // needs a Messages account
-    if (vnc) handleVnc(req, socket, head, vnc); else if (url.pathname === '/claude') handleClaude(req, socket, head); else if (url.pathname === '/codex') handleCodex(req, socket, head); else if (url.pathname === '/antigravity') handleAntigravity(req, socket, head, path.join(DATA, '.social')); else if (url.pathname === '/vip') handleVip(req, socket, head); else handleShell(req, socket, head);
+    if (vnc) handleVnc(req, socket, head, vnc); else if (url.pathname === '/claude') handleClaude(req, socket, head); else if (url.pathname === '/codex') handleCodex(req, socket, head); else if (url.pathname === '/antigravity') handleAntigravity(req, socket, head, path.join(DATA, '.social'), { home: localTerminal(req) || !terminalGate(req) }); else if (url.pathname === '/vip') handleVip(req, socket, head); else handleShell(req, socket, head);
     return;
   }
   socket.end();

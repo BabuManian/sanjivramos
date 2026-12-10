@@ -5300,6 +5300,27 @@ body { letter-spacing: var(--tw-letter, normal); }
 .qs-th img { width: 100%; height: 100%; object-fit: cover; } .qs-th svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .5; }
 .qs-n { flex: 1; min-width: 0; display: flex; flex-direction: column; } .qs-n b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .qs-n small { font-size: 11.5px; opacity: .65; }
 .qs-empty { opacity: .7; font-size: 13px; text-align: center; padding: 20px 6px; }
+/* Antigravity: attachments + home switch */
+.ag-att { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 max(10px, calc((100% - 780px) / 2)) 6px; } .ag-att[hidden] { display: none; }
+.ag-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 12px; font-size: 12.5px; background: color-mix(in srgb, #7b5cff 18%, transparent); }
+.ag-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; } .ag-chip button { border: none; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; padding: 2px; border-radius: 50%; }
+.agx .ag-home.on { color: #7b5cff; background: color-mix(in srgb, #7b5cff 16%, transparent); }
+/* ---- Nano Banana ---- */
+.nb { height: 100%; overflow: auto; padding: 14px; box-sizing: border-box; background: var(--surface); color: var(--fg); display: flex; flex-direction: column; gap: 14px; }
+.nb-make { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, #facc15 14%, transparent), color-mix(in srgb, #fb923c 10%, transparent)); border: 1px solid var(--border); }
+.nb-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .nb-head b { font-size: 19px; } .nb-head small { opacity: .7; }
+.nb-prompt { resize: vertical; min-height: 64px; font-size: 15px; }
+.nb-chips { display: flex; gap: 6px; flex-wrap: wrap; } .nb-chips button { border: 1px solid var(--border); background: color-mix(in srgb, var(--fg) 4%, transparent); color: inherit; font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 14px; cursor: pointer; } .nb-chips button.on { background: #f59e0b; color: #1c1300; border-color: transparent; font-weight: 600; }
+.nb-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .nb-row select { width: auto; }
+.nb-edit { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 6%, transparent); } .nb-edit[hidden] { display: none; } .nb-edit img { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; } .nb-edit span { flex: 1; font-size: 13px; }
+.nb-st { font-size: 13px; min-height: 1em; } .nb-st.busy { opacity: .8; } .nb-st.busy::before { content: '⏳ '; } .nb-st.bad { color: #ef4444; } .nb-st.warn { color: #d97706; }
+.nb-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.nb-pic { position: relative; margin: 0; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--fg) 5%, transparent); border: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.nb-pic img { width: 100%; display: block; aspect-ratio: 1; object-fit: cover; } .nb-pic figcaption { padding: 6px 10px 8px; display: flex; flex-direction: column; font-size: 12.5px; } .nb-pic figcaption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nb-pic figcaption small { opacity: .6; font-size: 11px; }
+.nb-acts { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; } .nb-pic:hover .nb-acts, .nb-pic:focus-within .nb-acts { opacity: 1; }
+.nb-acts button { width: 30px; height: 30px; border: none; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; cursor: pointer; } .nb-acts svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+@media (pointer: coarse) { .nb-acts { opacity: 1; } }
+.nb-empty { opacity: .65; text-align: center; padding: 30px; }
 </style>
 </head>
 <body>
@@ -9701,7 +9722,7 @@ Apps.register({
   keywords: 'antigravity google gemini agent ai assistant code sandbox', aliases: ['antigravity', 'google antigravity', 'gemini agent'],
   launch(win, args = {}) {
     const q = s => $(s, win.body), av = `<img class="ag-av" src="${ANTIGRAVITY_ICON}" alt="">`;
-    win.body.innerHTML = `<div class="cl agx"><aside class="cl-side"><button class="tbtn cl-new">${svg('plus')}<span>New chat</span></button><input class="input cl-find" placeholder="Search chats"><div class="cl-list"></div><div class="cl-sidefoot">Antigravity agent · Google cloud sandbox</div></aside><section class="cl-main"><div class="toolbar cl-bar"><button class="icon-btn cl-toggle" title="Chats">${svg('menu')}</button><b class="cl-title">New chat</b><span class="tb-spacer"></span><span class="cl-status"></span><button class="icon-btn" data-gact="desk" title="Do it on this desktop (Gemini controls SanjivramOS)">${svg('workspaces')}</button><button class="icon-btn" data-gact="files" title="Files in the sandbox">${svg('folder')}</button><button class="icon-btn" data-gact="ide" title="Send the last request to Antigravity IDE">${svg('code')}</button><button class="icon-btn" data-gact="export" title="Save chat as Markdown">${svg('download')}</button></div><div class="cl-cwdbar">${svg('sparkle')}<select class="input ag-model" title="Model the agent uses">${AG_MODELS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select><span class="ag-env"></span></div><div class="ag-files" hidden><div class="ag-fhead"><b>Sandbox files</b><button class="icon-btn" data-gact="refresh" title="Refresh">${svg('reload')}</button><button class="icon-btn" data-gact="fclose" title="Close">${svg('close')}</button></div><div class="ag-flist"></div></div><div class="cl-log"></div><form class="cl-compose"><textarea class="cl-in" rows="1" placeholder="Ask Antigravity to build, research or fix something…" spellcheck="true"></textarea><button type="button" class="cl-send" title="Send">${svg('up')}</button></form></section></div>`;
+    win.body.innerHTML = `<div class="cl agx"><aside class="cl-side"><button class="tbtn cl-new">${svg('plus')}<span>New chat</span></button><input class="input cl-find" placeholder="Search chats"><div class="cl-list"></div><div class="cl-sidefoot">Antigravity agent · Google cloud sandbox</div></aside><section class="cl-main"><div class="toolbar cl-bar"><button class="icon-btn cl-toggle" title="Chats">${svg('menu')}</button><b class="cl-title">New chat</b><span class="tb-spacer"></span><span class="cl-status"></span><button class="icon-btn ag-home" data-gact="home" title="Home folder access for the agent">${svg('home')}</button><button class="icon-btn" data-gact="desk" title="Do it on this desktop (Gemini controls SanjivramOS)">${svg('workspaces')}</button><button class="icon-btn" data-gact="files" title="Files in the sandbox">${svg('folder')}</button><button class="icon-btn" data-gact="ide" title="Send the last request to Antigravity IDE">${svg('code')}</button><button class="icon-btn" data-gact="export" title="Save chat as Markdown">${svg('download')}</button></div><div class="cl-cwdbar">${svg('sparkle')}<select class="input ag-model" title="Model the agent uses">${AG_MODELS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select><span class="ag-env"></span></div><div class="ag-files" hidden><div class="ag-fhead"><b>Sandbox files</b><button class="icon-btn" data-gact="refresh" title="Refresh">${svg('reload')}</button><button class="icon-btn" data-gact="fclose" title="Close">${svg('close')}</button></div><div class="ag-flist"></div></div><div class="cl-log"></div><div class="ag-att" hidden></div><form class="cl-compose"><button type="button" class="cl-att ag-clip" title="Add files (or drop / paste them)">${svg('paperclip')}</button><input type="file" multiple hidden class="ag-file-in"><textarea class="cl-in" rows="1" placeholder="Ask Antigravity to build, research or fix something…" spellcheck="true"></textarea><button type="button" class="cl-send" title="Send">${svg('up')}</button></form></section></div>`;
     const log = q('.cl-log'), input = q('.cl-in'), sendBtn = q('.cl-send'), model = q('.ag-model');
     model.value = Store.get('ag.model', ''); model.onchange = () => Store.set('ag.model', model.value);
     q('.cl-toggle').onclick = () => q('.cl').classList.toggle('side-hidden'); if (win.el && win.el.offsetWidth < 640) q('.cl').classList.add('side-hidden');
@@ -9724,6 +9745,8 @@ Apps.register({
     const argText = a => { if (!a || typeof a !== 'object') return String(a || ''); const v = a.CommandLine || a.command || a.TargetFile || a.AbsolutePath || a.path || a.query || a.Url || a.url || Object.values(a).find(x => typeof x === 'string'); return String(v || JSON.stringify(a)).slice(0, 140); };
     const onEvent = d => {
       if (d.type === 'start') { status('Starting the sandbox…', 'busy'); return; }
+      if (d.type === 'tools') { if (!chat.msgs.some(m => m.role === 'bot') || chat.homeChat === undefined) chat.homeChat = !!d.home; return; }
+      if (d.type === 'uploaded') { if (d.env) { chat.env = d.env; envLabel(); } if (d.error) Toast.show('Couldn’t upload', d.error, 'info', 3000); else if (d.files.length) { add({ role: 'activity', title: `Uploaded ${d.files.length} file${d.files.length > 1 ? 's' : ''} → /workspace/uploads`, text: d.files.map(f => `${f.path} (${f.size} bytes)`).join('\n') }); if (!busy) status(''); AgChats.put(chat); soon(); } return; }
       if (d.type === 'meta') { if (d.interaction) chat.prev = d.interaction; if (d.env) chat.env = d.env; envLabel(); return; }
       if (d.type === 'thought') { if (!think) think = add({ role: 'thought', title: '', text: '' }); think.text += d.text; think.title = (think.text.match(/\*\*([^*]+)\*\*/g) || []).pop()?.replace(/\*/g, '') || 'Thinking'; status(think.title, 'busy'); soon(); return; }
       if (d.type === 'step') {
@@ -9740,7 +9763,22 @@ Apps.register({
     };
     function stop() { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'stop' })); } catch {} }
     const listFiles = async () => { if (!chat.env) { q('.ag-flist').innerHTML = '<div class="cl-none">No sandbox yet. Send a message first.</div>'; return; } q('.ag-flist').innerHTML = '<div class="cl-none">Loading…</div>'; try { (await connect()).send(JSON.stringify({ type: 'files', env: chat.env })); } catch (e) { q('.ag-flist').innerHTML = `<div class="cl-none">${esc(e.message)}</div>`; } };
-    const send = async text => { text = String(text || '').trim(); if (!text || busy) return; if (!chat.msgs.length) chat.title = text.slice(0, 52) + (text.length > 52 ? '…' : ''); add({ role: 'user', text }); busy = true; bot = think = null; calls = {}; sendBtn.innerHTML = svg('close'); sendBtn.classList.add('stop'); status('Connecting…', 'busy'); try { const sock = await connect(); sock.send(JSON.stringify({ type: 'prompt', prompt: text, model: model.value, prev: chat.prev, env: chat.env })); } catch (e) { finish(e.message); } };
+    const send = async text => { text = String(text || '').trim(); if (!text || busy) return; if (!chat.msgs.length) chat.title = text.slice(0, 52) + (text.length > 52 ? '…' : ''); add({ role: 'user', text }); busy = true; bot = think = null; calls = {}; sendBtn.innerHTML = svg('close'); sendBtn.classList.add('stop'); status('Connecting…', 'busy'); try { const sock = await connect(); const uploads = pending.splice(0); paintAtt(); if (uploads.length) add({ role: 'activity', title: `Uploading ${uploads.length} file${uploads.length > 1 ? 's' : ''} to the sandbox`, text: uploads.map(f => f.name).join('\n') }); sock.send(JSON.stringify({ type: 'prompt', prompt: text, model: model.value, prev: chat.prev, env: chat.env, home: Store.get('ag.home', true), homeChat: chat.prev ? chat.homeChat === true : undefined, uploads })); } catch (e) { finish(e.message); } };
+    // files: 📎, drop or paste → sent with your next message (or right away when the chat already has a sandbox)
+    const pending = [];
+    const paintAtt = () => { const b = q('.ag-att'); b.hidden = !pending.length; b.innerHTML = pending.map((f, i) => `<span class="ag-chip">${svg('file')}${esc(f.name)}<button data-unatt="${i}" title="Remove">${svg('close')}</button></span>`).join(''); };
+    const addFiles = async list => {
+      for (const f of [...list].slice(0, 20)) {
+        if (f.size > 30e6) { Toast.show('File too big', `${f.name} is over 30 MB.`, 'info', 2500); continue; }
+        const data = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.readAsDataURL(f); });
+        pending.push({ name: f.name, type: f.type || 'application/octet-stream', data });
+      }
+      if (chat.env && !busy && pending.length) {   // sandbox already there: upload now
+        const files = pending.splice(0); paintAtt();
+        try { (await connect()).send(JSON.stringify({ type: 'upload', env: chat.env, files })); status(`Uploading ${files.length} file${files.length > 1 ? 's' : ''}…`, 'busy'); } catch (e) { Toast.show('Couldn’t upload', e.message, 'info'); pending.push(...files); }
+      }
+      paintAtt();
+    };
     const toIde = async () => {
       const last = [...chat.msgs].reverse().find(m => m.role === 'user')?.text || input.value.trim();
       if (!last) return Toast.show('Antigravity IDE', 'Type a request first, then send it to the IDE.', 'info', 2600);
@@ -9757,8 +9795,17 @@ Apps.register({
     win.body.addEventListener('click', e => { const act = e.target.closest('[data-gact]')?.dataset.gact; if (!act) return;
       if (act === 'files') { const p = q('.ag-files'); p.hidden = !p.hidden; if (!p.hidden) listFiles(); }
       if (act === 'refresh') listFiles(); if (act === 'fclose') q('.ag-files').hidden = true; if (act === 'ide') toIde();
+      if (act === 'home') { Store.set('ag.home', !Store.get('ag.home', true)); homeBtn(); Toast.show(Store.get('ag.home', true) ? 'Home folder: on' : 'Home folder: off', Store.get('ag.home', true) ? 'New chats can look at, read and copy files from your home folder (hidden files and keys stay private).' : 'The agent won’t touch your home folder.', 'home', 2800); }
       if (act === 'desk') { const last = [...chat.msgs].reverse().find(m => m.role === 'user'), t = input.value.trim() || (last && last.text) || ''; if (!t) { Toast.show('Type what to do first', 'Gemini will do it on this desktop — open apps, click, type, change settings.', 'info', 3000); input.focus(); return; } input.value = ''; Gemini.show({ ask: t }); }
       if (act === 'export') downloadBlob(new Blob([`# ${chat.title}\n\n` + chat.msgs.filter(m => m.role !== 'thought').map(m => `${m.role === 'user' ? '**You**' : m.role === 'bot' ? '**Antigravity**' : '> ' + (m.title || 'Error')}: ${m.role === 'activity' ? '' : m.text || ''}`).join('\n\n')], { type: 'text/markdown' }), 'antigravity-chat.md'); });
+    const homeBtn = () => { const b = q('.ag-home'); if (b) { b.classList.toggle('on', Store.get('ag.home', true)); b.title = Store.get('ag.home', true) ? 'Home folder access: on (new chats) — click to turn off' : 'Home folder access: off — click to turn on'; } };
+    homeBtn();
+    q('.ag-clip').onclick = () => q('.ag-file-in').click();
+    q('.ag-file-in').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+    q('.ag-att').onclick = e => { const b = e.target.closest('[data-unatt]'); if (b) { pending.splice(+b.dataset.unatt, 1); paintAtt(); } };
+    win.body.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+    win.body.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
+    input.addEventListener('paste', e => { if (e.clipboardData?.files?.length) { e.preventDefault(); addFiles(e.clipboardData.files); } });
     win.receive = a => { if (a?.newChat) newChat(); if (a?.prompt) send(a.prompt); }; win.onClose = () => { try { ws?.close(); } catch {} }; win.onFocus = () => input.focus(); paint();
     if (!SanjServer.antigravity) status(SanjServer.server === false ? 'Not connected to the SanjivramOS server' : 'Restart the SanjivramOS server to turn this on', 'bad'); if (args.prompt) send(args.prompt);
   }
@@ -20865,6 +20912,7 @@ addEventListener('appinstalled', () => { Offline.prompt = null; });
 /** Store metadata for the built-in apps. System apps can't be removed. */
 const BUILTIN_META = {
   chatgpt: { cat: 'Productivity', desc: 'ChatGPT in its own window, running in Chromium. Sign in once and you stay signed in.' },
+  nanobanana: { cat: 'Creativity', desc: 'Make pictures from a description, or edit your own photos, with Google’s Nano Banana (Gemini image models). Falls back to a free generator when your key has no image quota.', featured: true },
   layouts: { cat: 'System', desc: 'Save your whole desktop — look, dock, icons, widgets and open apps — as named layouts and switch between them.', featured: true },
   facetalk: { cat: 'Social', desc: 'Video calls first: your camera preview with fun looks, your people one tap away, and recent calls — over Messages calls.', featured: true },
   translate: { cat: 'Productivity', desc: 'Translate between 35 languages with Gemini: auto-detect, talk instead of typing, and hear the translation out loud.', featured: true },
@@ -24235,6 +24283,77 @@ Apps.register({
     home();
   }
 });
+/* ---------- Nano Banana: make and edit pictures with Gemini's image models (free generator as a fallback) ---------- */
+const NanoBanana = {
+  db() { return this._db || (this._db = new Promise((ok, bad) => { const r = indexedDB.open('sj-nanobanana', 1); r.onupgradeneeded = () => r.result.createObjectStore('pics', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); })); },
+  async all() { const db = await this.db(); return new Promise(ok => { const q = db.transaction('pics').objectStore('pics').getAll(); q.onsuccess = () => ok((q.result || []).sort((a, b) => b.at - a.at)); q.onerror = () => ok([]); }); },
+  async put(p) { const db = await this.db(); return new Promise(ok => { const t = db.transaction('pics', 'readwrite'); t.objectStore('pics').put(p); t.oncomplete = ok; t.onerror = ok; }); },
+  async del(id) { const db = await this.db(); return new Promise(ok => { const t = db.transaction('pics', 'readwrite'); t.objectStore('pics').delete(id); t.oncomplete = ok; t.onerror = ok; }); },
+  async toFile(p) { const b = await (await fetch(p.url)).blob(); return new File([b], `nano-banana-${new Date(p.at).toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${/png/.test(b.type) ? 'png' : 'jpg'}`, { type: b.type }); },
+  async saveHome(p) { const f = await this.toFile(p), dir = '~/Pictures/Nano Banana'; try { await LinuxFS.op({ op: 'mkdir', dir: '~/Pictures', name: 'Nano Banana' }); } catch {} try { await LinuxFS.op({ op: 'mkdir', dir: '~', name: 'Pictures' }); await LinuxFS.op({ op: 'mkdir', dir: '~/Pictures', name: 'Nano Banana' }); } catch {} const r = await LinuxFS.upload(dir, f); return (r && r.path) || dir + '/' + f.name; },
+};
+Apps.register({
+  id: 'nanobanana', name: 'Nano Banana', icon: 'image', color: 'linear-gradient(135deg,#facc15,#fb923c)', width: 980, height: 700, minWidth: 340, minHeight: 440,
+  keywords: 'nano banana image generator ai art picture draw create gemini imagen dall-e midjourney edit photo', aliases: ['nano banana', 'image generator', 'ai art', 'imagine'],
+  launch(win) {
+    const q = s => $(s, win.body);
+    const STYLES = [['', 'Any style'], ['photo', 'Photo'], ['anime', 'Anime'], ['3d', '3D render'], ['pixel', 'Pixel art'], ['watercolor', 'Watercolor'], ['sticker', 'Sticker'], ['logo', 'Logo'], ['cinematic', 'Cinematic']];
+    const STYLE_TXT = { photo: 'photorealistic photo, natural light, high detail', anime: 'anime illustration, clean lines, vibrant colors', '3d': '3D render, soft studio lighting, Pixar-like', pixel: 'pixel art, 16-bit, crisp pixels', watercolor: 'watercolor painting, soft washes, paper texture', sticker: 'die-cut sticker, bold outline, white border, flat colors', logo: 'minimal vector logo, flat, centered, plain background', cinematic: 'cinematic still, dramatic lighting, shallow depth of field' };
+    let style = '', editImg = null, busy = false;
+    win.body.innerHTML = `<div class="nb"><div class="nb-make">
+        <div class="nb-head"><b>🍌 Nano Banana</b><small>Describe a picture — Gemini makes it.</small></div>
+        <div class="nb-edit" hidden><img alt=""><span>Editing this picture</span><button class="icon-btn" data-nb="unedit" title="Stop editing">${svg('close')}</button></div>
+        <textarea class="input nb-prompt" rows="3" placeholder="A cozy treehouse library at night, fireflies, warm lanterns…"></textarea>
+        <div class="nb-chips">${STYLES.map(([k, l]) => `<button data-style="${k}" class="${k ? '' : 'on'}">${l}</button>`).join('')}</div>
+        <div class="nb-row"><select class="input nb-aspect" title="Shape">${[['1:1', 'Square'], ['16:9', 'Wide 16:9'], ['9:16', 'Tall 9:16'], ['4:3', '4:3'], ['3:4', '3:4']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+          <select class="input nb-model" title="Model">${[['auto', 'Auto (Nano Banana, else free)'], ['nano-banana-3', 'Nano Banana 3'], ['nano-banana-2.1', 'Nano Banana 2.1'], ['flash-image', 'Gemini 3.1 Flash Image'], ['pro-image', 'Gemini 3 Pro Image'], ['free', 'Free generator']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+          <button class="btn sm" data-nb="pick" title="Upload a photo to edit">${svg('upload')} Edit a photo</button><input type="file" accept="image/png,image/jpeg,image/webp" hidden class="nb-file">
+          <span class="tb-spacer"></span><button class="btn pri nb-go" data-nb="go">✨ Make it</button></div>
+        <div class="nb-st"></div></div>
+      <div class="nb-gal"></div></div>`;
+    const st = (t, cls = '') => { const e = q('.nb-st'); e.textContent = t; e.className = 'nb-st ' + cls; };
+    q('.nb-model').value = Store.get('nb.model', 'auto'); q('.nb-aspect').value = Store.get('nb.aspect', '1:1');
+    q('.nb-model').onchange = e => Store.set('nb.model', e.target.value); q('.nb-aspect').onchange = e => Store.set('nb.aspect', e.target.value);
+    const gallery = async () => {
+      const list = await NanoBanana.all();
+      q('.nb-gal').innerHTML = list.length ? list.map(p => `<figure class="nb-pic" data-id="${esc(p.id)}"><img src="${p.url}" alt="${esc(p.prompt)}" loading="lazy"><figcaption><span title="${esc(p.prompt)}">${esc(p.prompt)}</span><small>${esc(p.by || '')}</small></figcaption>
+        <div class="nb-acts"><button data-nb="dl" title="Download">${svg('download')}</button><button data-nb="home" title="Save to ~/Pictures/Nano Banana">${svg('folder')}</button><button data-nb="wall" title="Set as wallpaper">${svg('image')}</button><button data-nb="edit" title="Edit this picture">${svg('edit')}</button><button data-nb="del" title="Delete">${svg('trash')}</button></div></figure>`).join('')
+        : '<p class="nb-empty">Your pictures show up here.</p>';
+    };
+    const setEdit = img => { editImg = img; q('.nb-edit').hidden = !img; if (img) $('img', q('.nb-edit')).src = `data:${img.type};base64,${img.data}`; q('.nb-prompt').placeholder = img ? 'What should change? e.g. “make it night time”, “add a hat”, “turn it into a watercolor”' : 'A cozy treehouse library at night, fireflies, warm lanterns…'; q('.nb-go').textContent = img ? '✨ Edit it' : '✨ Make it'; };
+    const go = async () => {
+      const raw = q('.nb-prompt').value.trim(); if (!raw || busy) { if (!raw) q('.nb-prompt').focus(); return; }
+      busy = true; q('.nb-go').disabled = true; st(editImg ? 'Editing your picture…' : 'Making your picture…', 'busy');
+      const prompt = raw + (style ? ', ' + STYLE_TXT[style] : '');
+      try {
+        const r = await fetch('/gemini/api/image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, model: q('.nb-model').value, aspect: q('.nb-aspect').value, image: editImg }) });
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Restart the SanjivramOS server (sanjivramos restart) to turn this on.' : 'Couldn’t make the picture'));
+        for (const url of j.images) await NanoBanana.put({ id: 'nb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), prompt: raw, by: j.by, url });
+        st(`Made by ${j.by}.${j.notes && j.notes.length ? ' ' + j.notes[0] : ''}`, j.notes && j.notes.length ? 'warn' : '');
+        await gallery();
+      } catch (e) { st(e.message, 'bad'); } finally { busy = false; q('.nb-go').disabled = false; }
+    };
+    win.body.addEventListener('click', async e => {
+      const c = e.target.closest('[data-style]'); if (c) { style = c.dataset.style; win.body.querySelectorAll('[data-style]').forEach(b => b.classList.toggle('on', b === c)); return; }
+      const b = e.target.closest('[data-nb]'); if (!b) return; const a = b.dataset.nb, fig = b.closest('.nb-pic'), id = fig && fig.dataset.id;
+      const p = id ? (await NanoBanana.all()).find(x => x.id === id) : null;
+      try {
+        if (a === 'go') return go();
+        if (a === 'pick') return q('.nb-file').click();
+        if (a === 'unedit') return setEdit(null);
+        if (a === 'dl' && p) { const f = await NanoBanana.toFile(p); downloadBlob(f, f.name); }
+        if (a === 'home' && p) { if (!LinuxFS.ok()) return Toast.show('Can’t reach your files', 'Saving to the home folder needs the SanjivramOS server shell.', 'info'); const where = await NanoBanana.saveHome(p); Toast.show('Saved', where, 'folder', 2500, { actions: [{ label: 'Show in Files', fn: () => WM.open('linuxfiles', { path: '~/Pictures/Nano Banana' }) }] }); }
+        if (a === 'wall' && p) { if (LinuxFS.ok()) { const where = await NanoBanana.saveHome(p); Settings.set('customWallpaper', LinuxFS.rel(where)); } else Settings.set('customWallpaper', p.url); Settings.set('wallpaper', 'custom'); Toast.show('Wallpaper set', p.prompt.slice(0, 60), 'image', 2200); }
+        if (a === 'edit' && p) { const m = /^data:([^;]+);base64,(.*)$/.exec(p.url); if (m) { setEdit({ type: m[1], data: m[2] }); q('.nb-prompt').value = ''; q('.nb-prompt').focus(); win.body.querySelector('.nb').scrollTop = 0; } }
+        if (a === 'del' && p) { await NanoBanana.del(id); gallery(); }
+      } catch (err) { Toast.show('Nano Banana', err.message, 'info', 3000); }
+    });
+    q('.nb-file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 12e6) return Toast.show('Picture too big', 'Pick one under 12 MB.', 'info'); const data = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.readAsDataURL(f); }); setEdit({ type: f.type, data }); q('.nb-prompt').focus(); };
+    q('.nb-prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } });
+    gallery(); setTimeout(() => q('.nb-prompt').focus(), 50);
+  }
+});
+
 /* ---------- Desktop layouts: save the whole desktop under a name and switch between them ----------
    A layout = every desktop/look setting (layout, panel, dock + pins, colours, wallpaper, fonts, icons…) + desktop icons
    and their spots + widgets + the open apps with their window positions. Stored in Store 'desklayouts' (synced). */

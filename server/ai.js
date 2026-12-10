@@ -28,6 +28,7 @@ export function initAi(DATA) {
 }
 function save() { fs.writeFileSync(FILE + '.tmp', JSON.stringify(conf, null, 1), { mode: 0o600 }); fs.renameSync(FILE + '.tmp', FILE); }
 const hint = k => k ? k.slice(0, 8) + '…' + k.slice(-4) : '';
+export function providerKey(id) { const p = provider(id); return p ? p.key : ''; }   // for other server modules (Nano Banana via OpenRouter)
 function provider(id) {
   const c = conf.providers[id]; if (!c || !c.key) return null;
   const b = BUILTIN[id];
