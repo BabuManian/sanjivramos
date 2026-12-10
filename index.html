@@ -5435,6 +5435,14 @@ body { letter-spacing: var(--tw-letter, normal); }
 :root[data-icons="vivid"] .app-tile.ci-art .ci-img { filter: saturate(1.5) contrast(1.05); }
 :root[data-icons="neon"] .app-tile.ci-art .ci-img { filter: saturate(1.3) brightness(.95); width: 76%; height: 76%; }
 :root[data-icons="sticker"] .app-tile.ci-art .ci-img, :root[data-icons="paper"] .app-tile.ci-art .ci-img { width: 78%; height: 78%; }
+/* ---- wasmdroid ---- */
+.wd { height: 100%; overflow: auto; padding: 18px; box-sizing: border-box; background: var(--surface); color: var(--fg); display: flex; flex-direction: column; gap: 14px; }
+.wd-hero { display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, #3ddc84 22%, transparent), color-mix(in srgb, #0b6b3a 14%, transparent)); }
+.wd-hero span { font-size: 46px; } .wd-hero h2 { margin: 0 0 4px; } .wd-hero p { margin: 0; opacity: .85; line-height: 1.45; font-size: 13.5px; }
+.wd-chk { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.wd-chk li { display: flex; gap: 8px; align-items: center; } .wd-chk b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: #fff; flex: none; }
+.wd-chk .ok b { background: #22c55e; } .wd-chk .bad b { background: #ef4444; }
+.wd-go { align-self: flex-start; } .wd-note { margin: 0; font-size: 12.5px; opacity: .7; line-height: 1.5; } .wd-note a { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -23838,6 +23846,33 @@ const GameHub = {
   },
 };
 BUILTIN_META.gamehub = { cat: 'Games', desc: 'Every game in one place: the SanjivramOS games (Pixel Quest, Arena Duels 3D, Turbo Drive 3D…), all the Seraph games and the other built-in ones. Search, filter by genre, favorites and recently played.' };
+
+/* ---------- wasmdroid: Android 17 (LineageOS 24) running in a browser tab on Linux compiled to WebAssembly
+   (github.com/Aditya1404Sal/wasmdroid, MIT; built on unkernel). It needs cross-origin isolation (shared memory for its
+   4–8 CPUs), which only a top-level tab gets, so it opens in its own tab — it can't run inside a SanjivramOS window. ---------- */
+Apps.register({
+  id: 'wasmdroid', name: 'wasmdroid', icon: 'emoji:🤖', color: 'linear-gradient(135deg,#3ddc84,#0b6b3a)', width: 560, height: 600, minWidth: 340, minHeight: 420,
+  keywords: 'wasmdroid android emulator wasm webassembly lineageos android 17 apk play store phone browser', aliases: ['wasmdroid', 'android emulator', 'android in browser', 'android 17'],
+  launch(win) {
+    const URL_ = 'https://wasmdroid.dev/';
+    const jspi = typeof WebAssembly === 'object' && ('Suspending' in WebAssembly || 'promising' in WebAssembly);
+    const gl2 = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+    const mem = navigator.deviceMemory || 0, ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const ok = jspi && gl2 && !ios;
+    const row = (good, text) => `<li class="${good ? 'ok' : 'bad'}"><b>${good ? '✓' : '✕'}</b>${text}</li>`;
+    win.body.innerHTML = `<div class="wd"><div class="wd-hero"><span>🤖</span><div><h2>wasmdroid</h2><p>A real Android 17 phone (LineageOS 24) running in your browser: Linux compiled to WebAssembly, on your own device. Install APKs, browse, even use the Play Store through Aurora.</p></div></div>
+      <ul class="wd-chk">${row(jspi, 'WebAssembly JSPI (Chrome, Edge, Firefox or Opera on a computer, or Chrome on Android)')}${row(gl2, 'WebGL2 graphics')}${row(!ios, 'Not an iPhone or iPad (not supported yet)')}${row(!mem || mem >= 4, `About 3 GB of free memory${mem ? ` (this device reports ${mem} GB+)` : ''}`)}</ul>
+      <button class="btn pri wd-go" ${ok ? '' : 'data-warn="1"'}>Open Android in a new tab</button>
+      <p class="wd-note">It opens in its own browser tab because it needs shared memory for its virtual CPUs, which a window inside SanjivramOS can’t give it. The first start downloads about 400 MB (kept in that browser for next time); after that the phone is ready in a few seconds. The free site has a daily limit — if it says it’s resting, try again later.</p>
+      <p class="wd-note">Saved a phone with “Download”? Open wasmdroid and drop the <b>.wasmdroid</b> file on its page. Source: <a href="https://github.com/Aditya1404Sal/wasmdroid" target="_blank" rel="noopener">github.com/Aditya1404Sal/wasmdroid</a> (MIT) · built on <a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener">unkernel</a>.</p></div>`;
+    $('.wd-go', win.body).onclick = e => {
+      if (e.currentTarget.dataset.warn && !confirm('This browser may not be able to run it (see the checks). Open it anyway?')) return;
+      const w = window.open(URL_, '_blank', 'noopener');
+      if (!w) Toast.show('Pop-up blocked', 'Allow pop-ups for SanjivramOS, or open wasmdroid.dev yourself.', 'info', 4000);
+    };
+  }
+});
+BUILTIN_META.wasmdroid = { cat: 'Internet', desc: 'Android 17 (LineageOS 24) running in a browser tab on Linux compiled to WebAssembly. Install APKs, browse, use Google apps through microG. Opens in its own tab.', featured: true };
 
 /* ---------- SteamGridDB art (server/sgdb.js keeps the API key): chosen pictures override a game's own art everywhere ---------- */
 const SGDB = {
