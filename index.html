@@ -8489,6 +8489,7 @@ const StartMenu = {
     // "Every Game": all the games together (SanjivramOS, consoles, Seraph, Game Stash) — its own tab, not repeated under "All"
     const everyGame = all.filter(a => GAME_CATS.has(catOf(a))); if (everyGame.length) groups.set('Every Game', everyGame);
     const bigCats = new Set(['Every Game', 'Game Stash']);
+    if (groups.has('Game Stash')) groups.set('Games', (groups.get('Games') || []).concat(groups.get('Game Stash')).sort((a, b) => a.name.localeCompare(b.name)));
     // Linux: installed Linux apps (hidden lxs-… apps) plus the ones made in the App Store, in their own tab.
     const lxOn = Settings.get('lxMenu'), lxMine = groups.get('Linux Apps') || [];
     const lxSys = lxOn ? LinuxSys.visible().map(x => Apps.get(LinuxSys.idOf(x))).filter(Boolean) : [];
@@ -8537,7 +8538,7 @@ const StartMenu = {
       html += rows('More', more2);
     }
     else if (this.cat === 'all') html = (Settings.get('menuFreq') ? (x => x && `<div class="sm-freq">${x}</div>`)(section('Frequently used', AppUsage.top(8).map(id => Apps.get(id)).filter(Boolean))) : '') + '\u0001'
-      + (['win10', 'classic'].includes(style) ? section('All apps', all.filter(a => !a.stash)) : cats.filter(c => !bigCats.has(c)).map(c => section(libraryLabel(c), groups.get(c))).join('\u0001'))
+      + (['win10', 'classic'].includes(style) ? section('All apps', all.filter(a => !a.stash)) : cats.filter(c => !bigCats.has(c)).map(c => section(libraryLabel(c), c === 'Games' ? groups.get(c).filter(a => !a.stash) : groups.get(c))).join('\u0001'))
       + (lxOn && Settings.get('lxMenuAll') ? '\u0001' + section('Linux apps', lxMine.concat(lxSys)) : '');
     else if (this.cat === 'fav') html = section(style === 'win11' ? 'Pinned' : 'Favorites (in the dock)', favs) || '<div class="sm-empty">Nothing here yet — right-click an app and choose “Add to Dock”.</div>';
     else if (this.cat === 'linux') {
@@ -23297,10 +23298,11 @@ const PhoneHome = {
     const l = Settings.get('phoneHomeApps') || ['explorer', 'store', 'camera', 'photos', 'music', 'calendar', 'weather', 'clock', 'notepad', 'calc', 'paint', 'todo', 'seraph', 'gx', 'snake', 'video'];
     return l.map(id => Apps.get(id)).filter(a => a && !dock.has(a.id));
   },
-  cats() {
+  cats(mergeStash = true) {
     const meta = new Map(AppStore.entries().map(e => [e.id, e])), groups = new Map();
     this.apps().forEach(a => { const c = (meta.get(a.id) || {}).cat || 'Other'; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(a); });
     const every = this.apps().filter(a => GAME_CATS.has((meta.get(a.id) || {}).cat)); if (every.length) groups.set('Every Game', every);
+    if (mergeStash && groups.has('Game Stash')) groups.set('Games', (groups.get('Games') || []).concat(groups.get('Game Stash')).sort((a, b) => a.name.localeCompare(b.name)));
     return LIBRARY_ORDER.filter(c => groups.has(c)).concat([...groups.keys()].filter(c => !LIBRARY_ORDER.includes(c))).map(c => [c, groups.get(c)]);
   },
   icon(a, label = true) { return `<button class="ph-app" data-papp="${a.id}" title="${esc(a.name)}">${tile(a.icon, a.color)}${label ? `<span>${esc(a.name)}</span>` : ''}</button>`; },
@@ -23651,6 +23653,7 @@ const GameHub = {
     SJ_HTML_APPS.forEach(r => { if (r[4] === 'Games') add('html-' + r[0].slice(3), 'sj', { desc: r[7] }); });
     const base = SeraphGames.base();
     (SeraphGames.data.games || []).forEach(g => add(SeraphGames.idOf(g), 'seraph', { genre: g.genre || '', thumb: g.thumb ? new URL(g.thumb, base).href : '' }));
+    (GameStash.list || []).forEach(g => add(GameStash.idOf(g), 'stash', { genre: g.genre || '', thumb: GameStash.thumb(g) }));
     const meta = new Map(AppStore.entries().map(e => [e.id, e]));
     Apps.list().forEach(a => { const c = (meta.get(a.id) || {}).cat || (BUILTIN_META[a.id] || {}).cat; if (c === 'Games' && a.id !== 'gamehub') add(a.id, 'more', { desc: (BUILTIN_META[a.id] || {}).desc || '' }); });
     return out;
@@ -23771,8 +23774,9 @@ const GameHub = {
     const st = { tab: (args && args.tab) || 'all', q: '', genre: '' };
     win.body.innerHTML = `<div class="gh"><div class="gh-top"><input type="search" class="gh-q" placeholder="Search games…" aria-label="Search games"><select class="gh-genre" aria-label="Genre"></select><button class="gh-rand" title="Play a random game">🎲 Random</button><div class="gh-tabs"></div></div><div class="gh-daily" hidden></div><div class="gh-count"></div><div class="gh-grid"></div></div>`;
     const q = $('.gh-q', win.body), genre = $('.gh-genre', win.body), grid = $('.gh-grid', win.body), tabs = $('.gh-tabs', win.body), count = $('.gh-count', win.body), daily = $('.gh-daily', win.body);
-    const TABS = [['all', 'All'], ['online', '🌐 Online'], ['fav', '★ Favorites'], ['recent', 'Recent'], ['trophies', '🏆 Trophies'], ['sj', 'SanjivramOS'], ['seraph', 'Seraph'], ['more', 'More']];
-    const SRC = { sj: 'SanjivramOS', seraph: 'Seraph', more: 'Built-in' };
+    const TABS = [['all', 'All'], ['online', '🌐 Online'], ['fav', '★ Favorites'], ['recent', 'Recent'], ['trophies', '🏆 Trophies'], ['sj', 'SanjivramOS'], ['seraph', 'Seraph'], ['stash', 'Game Stash'], ['more', 'More']];
+    const SRC = { sj: 'SanjivramOS', seraph: 'Seraph', stash: 'Game Stash', more: 'Built-in' };
+    let limit = 240;
     let shown = [];
     const render = () => {
       const all = this.all(), fav = this.fav(), recent = this.recent();
@@ -23796,17 +23800,18 @@ const GameHub = {
       if (st.tab === 'all' && !words.length && !st.genre) list = list.slice().sort((a, b) => (fav.has(b.id) - fav.has(a.id)) || 0);
       shown = list;
       const loading = !(SeraphGames.data.games || []).length && SeraphGames.local();
-      count.textContent = `${list.length} game${list.length === 1 ? '' : 's'}` + (st.tab === 'all' ? ` · ${all.filter(g => g.src === 'sj').length} SanjivramOS · ${all.filter(g => g.src === 'seraph').length} Seraph · ${all.filter(g => g.src === 'more').length} built-in` : '') + (loading ? ' · loading Seraph…' : '');
-      grid.innerHTML = list.length ? list.map(g => `<button class="gh-card" data-id="${esc(g.id)}" title="${esc(g.desc || g.name)}"><div class="gh-pic">${g.thumb ? `<img src="${esc(g.thumb)}" alt="" loading="lazy" draggable="false">` : tile(g.app.icon, g.app.color)}</div><div class="gh-name">${esc(g.name)}</div><div class="gh-sub">${esc(SRC[g.src])}${g.genre ? ' · ' + esc(g.genre) : ''}</div><span class="gh-star${fav.has(g.id) ? ' on' : ''}" data-star="${esc(g.id)}" role="button" aria-label="Favorite">★</span></button>`).join('')
+      count.textContent = `${list.length} game${list.length === 1 ? '' : 's'}` + (st.tab === 'all' ? ` · ${all.filter(g => g.src === 'sj').length} SanjivramOS · ${all.filter(g => g.src === 'seraph').length} Seraph · ${all.filter(g => g.src === 'stash').length} Game Stash · ${all.filter(g => g.src === 'more').length} built-in` : '') + (loading ? ' · loading Seraph…' : '');
+      grid.innerHTML = list.length ? list.slice(0, limit).map(g => `<button class="gh-card" data-id="${esc(g.id)}" title="${esc(g.desc || g.name)}"><div class="gh-pic">${g.thumb ? `<img src="${esc(g.thumb)}" alt="" loading="lazy" draggable="false">` : tile(g.app.icon, g.app.color)}</div><div class="gh-name">${esc(g.name)}</div><div class="gh-sub">${esc(SRC[g.src])}${g.genre ? ' · ' + esc(g.genre) : ''}</div><span class="gh-star${fav.has(g.id) ? ' on' : ''}" data-star="${esc(g.id)}" role="button" aria-label="Favorite">★</span></button>`).join('') + (list.length > limit ? `<button class="btn gh-more" style="grid-column:1/-1;justify-self:center">Show more (${(list.length - limit).toLocaleString()} left)</button>` : '')
         : `<div class="gh-empty">${st.tab === 'fav' ? 'Tap ★ on a game to keep it here.' : st.tab === 'recent' ? 'Games you play show up here.' : 'No games match.'}</div>`;
     };
-    q.addEventListener('input', () => { st.q = q.value; render(); });
-    genre.addEventListener('change', () => { st.genre = genre.value; render(); });
-    tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { st.tab = b.dataset.tab; render(); } });
+    q.addEventListener('input', () => { st.q = q.value; limit = 240; render(); });
+    genre.addEventListener('change', () => { st.genre = genre.value; limit = 240; render(); });
+    tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { st.tab = b.dataset.tab; limit = 240; render(); } });
     daily.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) this.play(b.dataset.play); });
     win.body.addEventListener('sjg-update', () => { if (st.tab === 'trophies') render(); });
     $('.gh-rand', win.body).addEventListener('click', () => { const pool = shown.length ? shown : this.all(); if (pool.length) this.play(pool[Math.random() * pool.length | 0].id); });
     grid.addEventListener('click', e => {
+      if (e.target.closest('.gh-more')) { limit += 480; render(); return; }
       const star = e.target.closest('[data-star]');
       if (star) { e.stopPropagation(); const f = this.fav(), id = star.dataset.star; f.has(id) ? f.delete(id) : f.add(id); Store.set('gamehub.fav', [...f]); render(); return; }
       const pl = e.target.closest('[data-play]'); if (pl) { this.play(pl.dataset.play); return; }
@@ -25639,7 +25644,7 @@ const ConsoleHome = {
   k: null, f: null, cat: 0, tab: 0, sel: null, xmb: { c: 0, i: {} }, djOpen: false,
   kind() { const l = Settings.get('layout'); return CONSOLE_IDS.includes(l) ? l : null; },
   apps() { return PhoneHome.apps(); },
-  cats() { return PhoneHome.cats(); },
+  cats() { return PhoneHome.cats(false); },   // console layouts: their Games row stays the main games (Game Stash has its own group)
   desc(a) { if (!this._meta) this._meta = new Map(AppStore.entries().map(e => [e.id, e])); const m = this._meta.get(a.id); return (m && m.desc) || (m && m.cat) || 'App'; },
   recent(n = 12) {
     const seen = new Set(), out = [], add = a => { if (a && !a.hidden && !seen.has(a.id) && out.length < n) { seen.add(a.id); out.push(a); } };
