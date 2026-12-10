@@ -29,6 +29,22 @@ export function gameRedirect(req, url) {
   return m && installedGames().includes(m[1]) ? `/games/${m[1]}${url.pathname}${url.search}` : null;
 }
 
+// Game Stash (~/games/ugs): third-party single-file games. They're served as sandboxed pages (their own "opaque"
+// origin), so they can't read SanjivramOS logins, storage or call its APIs. Sandboxed pages have no localStorage, so a
+// small stand-in is put at the top of each page: it keeps the game's data in memory and sends it to the Game Stash
+// window (postMessage), which saves it and hands it back next time through the frame's name.
+const UGS_CSP = 'sandbox allow-scripts allow-forms allow-pointer-lock allow-popups allow-modals allow-downloads allow-orientation-lock allow-presentation';
+const UGS_SHIM = `<script>(function(){try{localStorage.length;return}catch(e){}var P='__sjugs:',d={};try{var h=location.hash,i=h.indexOf('__sjugs=');if(i>=0){d=JSON.parse(decodeURIComponent(h.slice(i+8)))||{};var rest=h.slice(0,i).replace(/[#&]$/,'');try{history.replaceState(history.state,'',location.pathname+location.search+(rest&&rest!=='#'?rest:''))}catch(e){}}else if(String(window.name).indexOf(P)===0)d=JSON.parse(window.name.slice(P.length))||{}}catch(e){}var t;function save(){clearTimeout(t);t=setTimeout(function(){try{parent.postMessage({sjugsSave:d},'*')}catch(e){}},500)}function mk(m,keep){var o={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},setItem:function(k,v){m[String(k)]=String(v);keep&&save()},removeItem:function(k){delete m[String(k)];keep&&save()},clear:function(){for(var k in m)delete m[k];keep&&save()},key:function(i){var a=Object.keys(m);return i<a.length?a[i]:null}};Object.defineProperty(o,'length',{get:function(){return Object.keys(m).length}});return new Proxy(o,{get:function(t,p){if(p in t)return t[p];return typeof p==='string'&&Object.prototype.hasOwnProperty.call(m,p)?m[p]:undefined},set:function(t,p,v){t.setItem(p,v);return true},deleteProperty:function(t,p){t.removeItem(p);return true},has:function(t,p){return p in t||Object.prototype.hasOwnProperty.call(m,p)},ownKeys:function(){return Object.keys(m)},getOwnPropertyDescriptor:function(t,p){return Object.prototype.hasOwnProperty.call(m,p)?{value:m[p],enumerable:true,configurable:true}:undefined}})}try{Object.defineProperty(window,'localStorage',{value:mk(d,true),configurable:true});Object.defineProperty(window,'sessionStorage',{value:mk({},false),configurable:true})}catch(e){}try{var c='';Object.defineProperty(document,'cookie',{get:function(){return c},set:function(v){var kv=String(v).split(';')[0];var k=kv.split('=')[0].trim();var a=c?c.split('; ').filter(function(x){return x.split('=')[0]!==k}):[];a.push(kv.trim());c=a.join('; ')},configurable:true})}catch(e){}})();</script>`;
+function serveUgsHtml(req, res, file) {
+  let html = fs.readFileSync(file, 'utf8');
+  const head = /<head[^>]*>/i.exec(html.slice(0, 65536)), dt = /<!doctype[^>]*>/i.exec(html.slice(0, 65536));
+  const at = head ? head.index + head[0].length : dt ? dt.index + dt[0].length : 0;
+  html = html.slice(0, at) + UGS_SHIM + html.slice(at);
+  const buf = Buffer.from(html);
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': buf.length, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': UGS_CSP });
+  res.end(req.method === 'HEAD' ? undefined : buf);
+}
+
 /** Serves /games/<name>/...; returns false for other paths. */
 export function serveGame(req, res, url) {
   const m = /^\/games\/([\w.-]+)(\/.*)?$/.exec(url.pathname);
@@ -54,7 +70,10 @@ export function serveGame(req, res, url) {
     if (fs.existsSync(nf)) fs.createReadStream(nf).pipe(res); else res.end('Not found');
     return true;
   }
-  const headers = { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' };
+  const ugs = m[1] === 'ugs';
+  if (ugs && /\.html?$/i.test(file)) { serveUgsHtml(req, res, file); return true; }
+  const headers = { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': ugs ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff' };
+  if (ugs) headers['content-security-policy'] = UGS_CSP;
   const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
   if (r && (r[1] || r[2])) {
     const start = r[1] ? +r[1] : Math.max(0, st.size - +r[2]), end = r[1] && r[2] ? Math.min(+r[2], st.size - 1) : st.size - 1;

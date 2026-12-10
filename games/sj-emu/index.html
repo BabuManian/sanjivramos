@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SanjivramOS Emulator</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 15px system-ui, sans-serif; overflow: hidden; }
+  #game { width: 100%; height: 100%; }
+  .msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<script>
+// Plays one of your own ROM files with EmulatorJS.
+// ?rom=<id> → the file saved by Retro Station in IndexedDB "sj-roms" (same site), ?core=<EmulatorJS system>.
+// Uses the EmulatorJS copy that comes with the Seraph download when there is one (works offline), else its CDN.
+(async () => {
+  const p = new URLSearchParams(location.search), id = p.get('rom') || '', core = (p.get('core') || '').replace(/[^\w]/g, '');
+  const fail = t => { document.body.innerHTML = `<div class="msg"><div>${t}</div></div>`; };
+  if (!id || !core) return fail('No game was picked.');
+  const rom = await new Promise(ok => {
+    const r = indexedDB.open('sj-roms', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('roms', { keyPath: 'id' });
+    r.onsuccess = () => { const q = r.result.transaction('roms').objectStore('roms').get(id); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); };
+    r.onerror = () => ok(null);
+  });
+  if (!rom) return fail('That game file isn’t on this device any more. Add it again in Retro Station.');
+  let data = 'https://cdn.emulatorjs.org/stable/data/';
+  try { const r = await fetch('../seraph/storage/emulatorjs/data/loader.js', { method: 'HEAD' }); if (r.ok) data = '../seraph/storage/emulatorjs/data/'; } catch {}
+  document.title = rom.name;
+  window.EJS_player = '#game';
+  window.EJS_core = core;
+  window.EJS_gameName = rom.name.replace(/\.[^.]+$/, '');
+  window.EJS_gameUrl = URL.createObjectURL(new File([rom.data], rom.name));
+  window.EJS_pathtodata = data;
+  window.EJS_startOnLoaded = true;
+  window.EJS_color = '#6d5dfc';
+  const s = document.createElement('script'); s.src = data + 'loader.js'; s.onerror = () => fail('Couldn’t load the emulator. Check the internet connection, or download Seraph for offline play.');
+  document.body.appendChild(s);
+})();
+</script>
+</body>
+</html>
