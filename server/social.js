@@ -77,7 +77,16 @@ const MIGRATIONS = [
   // v11: accounts someone removed from a browser's "welcome back" / lock-screen list (key 'd:<device>' or 'i:<ip>').
   // The device_users / user_ips rows stay (admins and bans use them); they're just no longer offered on that browser.
   `CREATE TABLE known_hidden(key TEXT, user_id INTEGER, at INTEGER, PRIMARY KEY(key, user_id));`,
+  // v12: the last few versions of every game save, so a bad save (e.g. a fresh browser saving over real progress) can be undone
+  `CREATE TABLE game_save_history(user_id INTEGER, game TEXT, data TEXT NOT NULL, updated INTEGER NOT NULL, bytes INTEGER DEFAULT 0, PRIMARY KEY(user_id, game, updated));`,
 ];
+/** keep the save being replaced as a version (the 5 newest per game) */
+function keepVersion(uid, game, cur) {
+  try {
+    run('INSERT OR REPLACE INTO game_save_history(user_id, game, data, updated, bytes) VALUES(?,?,?,?,?)', uid, game, cur.data, cur.updated, cur.bytes || cur.data.length);
+    run('DELETE FROM game_save_history WHERE user_id=? AND game=? AND updated NOT IN (SELECT updated FROM game_save_history WHERE user_id=? AND game=? ORDER BY updated DESC LIMIT 5)', uid, game, uid, game);
+  } catch {}
+}
 export function initSocial(dataDir) {
   DIR = path.join(dataDir, '.social'); FILES = path.join(DIR, 'files');
   fs.mkdirSync(FILES, { recursive: true, mode: 0o700 });
@@ -349,6 +358,7 @@ export async function handleSocial(req, res, url) {
     if (p === '/social/api/gamesave' && req.method === 'GET') {
       const g = String(url.searchParams.get('g') || '').slice(0, 80);
       if (!g) return send(res, 200, { saves: q('SELECT game, updated, bytes FROM game_saves WHERE user_id=? ORDER BY updated DESC', me.id) });
+      if (url.searchParams.get('versions')) return send(res, 200, { versions: q('SELECT updated, bytes FROM game_save_history WHERE user_id=? AND game=? ORDER BY updated DESC', me.id, g) });
       let row = q1('SELECT data, updated FROM game_saves WHERE user_id=? AND game=?', me.id, g);
       if (!row) {   // not in the database: bring it back from the private GitHub backup, if there is one
         const b = ghRead(me.username, g);
@@ -363,10 +373,25 @@ export async function handleSocial(req, res, url) {
       const json = JSON.stringify(b.data);
       const used = (q1('SELECT SUM(bytes) n FROM game_saves WHERE user_id=? AND game<>?', me.id, g) || {}).n || 0;
       if (used + json.length > 80 * 1024 * 1024) return send(res, 413, { error: 'Your account’s game saves are full (80 MB).' });
-      const updated = Date.now();
+      const cur = q1('SELECT data, updated, bytes FROM game_saves WHERE user_id=? AND game=?', me.id, g);
+      // a browser that never loaded the newest save (new address, or it timed out) must not overwrite it
+      if (cur && typeof b.base === 'number' && b.base < cur.updated && !b.force) return send(res, 409, { error: 'Your account has newer progress for this game. Reopen the game to load it.', conflict: true, updated: cur.updated });
+      if (cur && cur.data === json) return send(res, 200, { ok: true, updated: cur.updated, same: true });
+      const updated = Math.max(Date.now(), cur ? cur.updated + 1 : 0);
+      if (cur) keepVersion(me.id, g, cur);
       run('INSERT INTO game_saves(user_id, game, data, updated, bytes) VALUES(?,?,?,?,?) ON CONFLICT(user_id, game) DO UPDATE SET data=excluded.data, updated=excluded.updated, bytes=excluded.bytes', me.id, g, json, updated, json.length);
       ghSave(me.username, g, json);   // + the private GitHub backup (pushed in batches)
       return send(res, 200, { ok: true, updated });
+    }
+    if (p === '/social/api/gamesave/revert' && req.method === 'POST') {   // put an older version back (the current one becomes a version too)
+      let b; try { b = JSON.parse((await body(req, 4096)).toString() || '{}'); } catch { return send(res, 400, { error: 'Bad request' }); }
+      const g = String(b.game || '').slice(0, 80), old = q1('SELECT data, updated, bytes FROM game_save_history WHERE user_id=? AND game=? AND updated=?', me.id, g, +b.updated || 0);
+      if (!old) return send(res, 404, { error: 'That version is gone' });
+      const cur = q1('SELECT data, updated, bytes FROM game_saves WHERE user_id=? AND game=?', me.id, g); if (cur) keepVersion(me.id, g, cur);
+      const updated = Math.max(Date.now(), cur ? cur.updated + 1 : 0);
+      run('INSERT INTO game_saves(user_id, game, data, updated, bytes) VALUES(?,?,?,?,?) ON CONFLICT(user_id, game) DO UPDATE SET data=excluded.data, updated=excluded.updated, bytes=excluded.bytes', me.id, g, old.data, updated, old.bytes);
+      ghSave(me.username, g, old.data);
+      return send(res, 200, { ok: true, updated, data: JSON.parse(old.data) });
     }
     if (p === '/social/api/gamesave' && req.method === 'DELETE') { run('DELETE FROM game_saves WHERE user_id=? AND game=?', me.id, String(url.searchParams.get('g') || '')); ghDelete(me.username, String(url.searchParams.get('g') || '')); return send(res, 200, { ok: true }); }
     // the account's saved desktop

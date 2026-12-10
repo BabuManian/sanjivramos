@@ -5336,11 +5336,11 @@ body { letter-spacing: var(--tw-letter, normal); }
 .gs-more { grid-column: 1 / -1; justify-self: center; } .gs-empty { grid-column: 1 / -1; text-align: center; opacity: .65; padding: 30px; } .gs-note { opacity: .5; font-size: 11.5px; text-align: center; margin: 18px 0 4px; }
 .gsp { height: 100%; display: flex; flex-direction: column; background: #000; } .gsp-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--surface); color: var(--fg); font-size: 13px; }
 .gsp-frame { flex: 1; width: 100%; border: 0; background: #000; }
-/* ---- Game Stash thumbnails + Retro Station ---- */
+/* ---- Game Stash thumbnails + Thanish Station ---- */
 .gs-art { display: block; aspect-ratio: 4 / 3; overflow: hidden; background: #111; } .gs-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gs-gen, .rs-gen { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 30px; letter-spacing: 1px; text-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .gsp-src { opacity: .55; font-size: 11.5px; margin-left: 8px; }
-/* ---- Retro Station (console-menu style) ---- */
+/* ---- Thanish Station (console-menu style) ---- */
 .rs2 { --sa: #f43f5e; --sb: #7c3aed; --bg: #eef1f6; --bg2: #e2e7ef; --card: #fff; --ink: #1f2530; --mut: #6b7484; --line: rgba(20,30,50,.08);
   position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; outline: none; color: var(--ink); font-family: inherit;
   background: radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--sa) 22%, transparent), transparent 60%), repeating-linear-gradient(135deg, var(--bg) 0 14px, var(--bg2) 14px 15px); transition: background .4s; }
@@ -5423,6 +5423,18 @@ body { letter-spacing: var(--tw-letter, normal); }
 .rs2-pics { flex: 1; min-height: 120px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; align-content: start; padding: 4px 2px; }
 .rs2-pic { position: relative; border: 0; padding: 0; border-radius: 12px; overflow: hidden; background: var(--bg2); cursor: pointer; aspect-ratio: 4 / 3; transition: transform .15s; } .rs2-pic:hover { transform: scale(1.04); box-shadow: 0 0 0 3px var(--sa); }
 .rs2-pic img { width: 100%; height: 100%; object-fit: contain; } .rs2-pic small { position: absolute; right: 6px; bottom: 5px; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 10.5px; }
+/* "art:" icons: a game's picture inside a normal tile, so it follows the icon style (shape, frame, shine) */
+.app-tile.ci-art .ci-img { width: 82%; height: 82%; margin: auto; object-fit: cover; border-radius: inherit; filter: none; position: relative; z-index: 0; }
+:root[data-icons^="liquid"] .app-tile.ci-art .ci-img, .ic-prev[data-icons^="liquid"].ic-prev.ic-prev .app-tile.ci-art .ci-img { z-index: 0; opacity: .92; }
+:root[data-icons^="liquid"] .app-tile.ci-art::after, .ic-prev[data-icons^="liquid"].ic-prev.ic-prev .app-tile.ci-art::after { z-index: 1; pointer-events: none; }
+:root[data-icons="glass"] .app-tile.ci-art::after, :root[data-icons="glossy"] .app-tile.ci-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,.06) 48%, transparent 50%); }
+:root[data-icons="circle"] .app-tile.ci-art .ci-img, :root[data-icons="amoled"] .app-tile.ci-art .ci-img { border-radius: 50%; }
+:root[data-icons="square"] .app-tile.ci-art .ci-img, :root[data-icons="retro"] .app-tile.ci-art .ci-img { border-radius: 2px; }
+:root[data-icons="mono"] .app-tile.ci-art .ci-img, :root[data-icons="ink"] .app-tile.ci-art .ci-img, :root[data-icons="graphite"] .app-tile.ci-art .ci-img { filter: grayscale(1) contrast(1.05); }
+:root[data-icons="vintage"] .app-tile.ci-art .ci-img { filter: sepia(.75) saturate(1.1); }
+:root[data-icons="vivid"] .app-tile.ci-art .ci-img { filter: saturate(1.5) contrast(1.05); }
+:root[data-icons="neon"] .app-tile.ci-art .ci-img { filter: saturate(1.3) brightness(.95); width: 76%; height: 76%; }
+:root[data-icons="sticker"] .app-tile.ci-art .ci-img, :root[data-icons="paper"] .app-tile.ci-art .ci-img { width: 78%; height: 78%; }
 </style>
 </head>
 <body>
@@ -6107,16 +6119,18 @@ function glyphOf(color) {
 }
 /** Custom icons: an uploaded picture ("data:image/…"), a picture address ("https://…") or an emoji ("emoji:🐧").
  *  Anything else is the name of a built-in icon. */
-const isCustomIcon = icon => typeof icon === 'string' && (/^data:image\//.test(icon) || /^https?:\/\//.test(icon) || icon.startsWith('emoji:') || icon.startsWith('lxicon:') || icon.startsWith('lxframe:'));
+const isCustomIcon = icon => typeof icon === 'string' && (/^data:image\//.test(icon) || /^https?:\/\//.test(icon) || icon.startsWith('emoji:') || icon.startsWith('art:') || icon.startsWith('lxicon:') || icon.startsWith('lxframe:'));
 /** "lxicon:/path/to/icon.png" — an installed Linux app's own icon, served by the SanjivramOS server. */
 const lxIconUrl = icon => (typeof SanjServer !== 'undefined' && SanjServer.base ? SanjServer.base.pathname : '/') + 'linux-icon?p=' + encodeURIComponent(icon.replace(/^lx(icon|frame):/, ''));
+/** "art:https://…" — a game's picture placed inside a normal tile, so it takes the icon style's shape, frame and shine */
+const iconUrlOf = icon => typeof icon !== 'string' ? '' : icon.startsWith('art:') ? icon.slice(4) : /^(https?:|data:image\/)/.test(icon) ? icon : '';
 const customIconHtml = icon => icon.startsWith('emoji:')
   ? `<span class="ci-emoji">${esc(icon.slice(6))}</span>`
-  : `<img class="ci-img${/^lx(icon|frame):/.test(icon) ? ' ci-lx' : ''}" src="${esc(/^lx(icon|frame):/.test(icon) ? lxIconUrl(icon) : icon)}" alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer">`;
+  : `<img class="ci-img${/^lx(icon|frame):/.test(icon) ? ' ci-lx' : ''}" src="${esc(/^lx(icon|frame):/.test(icon) ? lxIconUrl(icon) : icon.startsWith('art:') ? icon.slice(4) : icon)}" alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer">`;
 const tile = (icon, color, cls = '') => {
   if (isCustomIcon(icon)) {
-    const emoji = icon.startsWith('emoji:'), framed = icon.startsWith('lxframe:');
-    return `<div class="app-tile ci-tile${emoji ? ' ci-em' : framed ? ' ci-frame' : ' ci-pic'}${cls ? ' ' + cls : ''}" style="--tile:${color || 'linear-gradient(135deg,#475569,#0f172a)'};--glyph:${glyphOf(color)}">${customIconHtml(icon)}</div>`;
+    const emoji = icon.startsWith('emoji:'), art = icon.startsWith('art:'), framed = art || icon.startsWith('lxframe:');
+    return `<div class="app-tile ci-tile${emoji ? ' ci-em' : framed ? ' ci-frame' + (art ? ' ci-art' : '') : ' ci-pic'}${cls ? ' ' + cls : ''}" style="--tile:${color || 'linear-gradient(135deg,#475569,#0f172a)'};--glyph:${glyphOf(color)}">${customIconHtml(icon)}</div>`;
   }
   const art = ART[icon];
   return `<div class="app-tile${art ? ' has-art' : ''}${cls ? ' ' + cls : ''}" style="--tile:${color};--glyph:${glyphOf(color)}">${svg(icon, 'g')}${art ? `<svg viewBox="0 0 64 64" class="art">${art}</svg>` : ''}</div>`;
@@ -21460,6 +21474,7 @@ async function launchLinuxGui(win, a) {
 async function iconFile(icon, color) {
   if (/^data:image\/png;base64,/.test(icon)) return icon;
   if (String(icon).startsWith('lxicon:')) icon = new URL(lxIconUrl(icon), location.href).href;
+  if (String(icon).startsWith('art:')) icon = icon.slice(4);
   const cols = (String(color || '').match(/#[0-9a-f]{6}/gi) || ['#475569', '#0f172a']);
   if (String(icon).startsWith('emoji:') || /^https?:/.test(icon) || /^data:image\//.test(icon)) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -23632,7 +23647,7 @@ SJ_HTML_APPS.forEach(([dir, name, icon, color, cat, width, height, desc, kw = ''
         else if (a.doc || a.tpl != null || a.handoff) { try { f.contentWindow.postMessage({ sjoffice: 1, doc: a.doc || null, tpl: a.tpl != null ? a.tpl : null, handoff: !!a.handoff }, location.origin); } catch {} }
       };
       const renderGame = () => { win.body.innerHTML = `<iframe title="${esc(name)}" src="${esc(src(args))}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-popups allow-modals" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen style="display:block;width:100%;height:100%;border:0"></iframe>`; };
-      if (dir === 'sj-hollowknight') GameSaves.wrap(win, id, renderGame); else { renderGame(); if (cat === 'Games') QuickSave.attach(win, id); }
+      if (cat === 'Games') GameSaves.wrap(win, id, () => renderGame(), { sj: true }); else renderGame();
     }
   });
 });
@@ -23832,7 +23847,7 @@ const SGDB = {
   async post(p, body) { const r = await fetch(this.u(p), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Restart the SanjivramOS server (sanjivramos restart) to turn on SteamGridDB.' : 'SteamGridDB error')); return j; },
   async load() { if (!SanjServer.server) { this.st = { off: true }; return this; } try { const [a, st] = await Promise.all([this.get('art'), this.get('status')]); this.art = a.art || {}; this.st = st; } catch (e) { this.st = { off: true, error: e.message }; } return this; },
   /** a game's picture changed: update its app icon too */
-  applied(key, url) { if (url) this.art[key] = url; else delete this.art[key]; const a = Apps.get(key); if (a && a.stash) { const g = (GameStash.list || []).find(x => GameStash.idOf(x) === key); if (g) a.icon = GameStash.thumb(g) || 'emoji:🎮'; Bus.emit('apps'); } },
+  applied(key, url) { if (url) this.art[key] = url; else delete this.art[key]; const a = Apps.get(key); if (a && a.stash) { const g = (GameStash.list || []).find(x => GameStash.idOf(x) === key); if (g) a.icon = GameStash.thumb(g) ? 'art:' + GameStash.thumb(g) : 'emoji:🎮'; Bus.emit('apps'); } },
 };
 
 /* ---------- Game Stash: the Ultimate Game Stash collection (1,890 single-file HTML games not already in SanjivramOS).
@@ -23868,10 +23883,23 @@ const GameStash = {
       <iframe class="gsp-frame" allow="fullscreen; autoplay; gamepad; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-modals allow-downloads allow-orientation-lock"></iframe></div>`;
     const fr = $('.gsp-frame', win.body);
     // the downloaded copy runs sandboxed with no storage: its saved data goes in through the address (#__sjugs=…, read and removed at once by the page)
-    const start = async () => { let u = this.url(g); if (this.local()) { const d = JSON.stringify(await this.getSave(g.f)); if (d !== '{}' && d.length < 1.5e6) u += '#__sjugs=' + encodeURIComponent(d); } fr.src = 'about:blank'; setTimeout(() => { fr.src = u; }, 0); };
-    const onMsg = e => { if (e.source === fr.contentWindow && e.data && e.data.sjugsSave && typeof e.data.sjugsSave === 'object') this.putSave(g.f, e.data.sjugsSave); };
+    const id = this.idOf(g); let upT = 0;
+    // the newest of: this browser's copy and the copy in your account (a new address starts empty, so the account's wins)
+    const start = async () => {
+      let u = this.url(g);
+      if (this.local()) {
+        let d = await this.getSave(g.f);
+        if (GameSaves.on()) try { const j = await Promise.race([GameSaves.pull(id), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 20000))]); const m = GameSaves.meta(id);
+          if (j.data && j.data.ls && j.updated > (m.updated || 0)) { d = j.data.ls; await this.putSave(g.f, d); GameSaves.meta(id, { updated: j.updated, hash: GameSaves.sig(JSON.stringify(d)) }); if (Object.keys(d).length) Toast.show('☁ Loaded your saved progress', g.name, 'cloud', 2500); } } catch {}
+        const s = JSON.stringify(d); if (s !== '{}' && s.length < 1.5e6) u += '#__sjugs=' + encodeURIComponent(s);
+      }
+      fr.src = 'about:blank'; setTimeout(() => { fr.src = u; }, 0);
+    };
+    const upload = async d => { if (!GameSaves.on()) return; const m = GameSaves.meta(id), h = GameSaves.sig(JSON.stringify(d)); if (m.hash === h) return; const r = await GameSaves.send(id, { ls: d }, m.updated || 0).catch(() => ({})); if (r.ok) GameSaves.meta(id, { updated: r.updated, hash: h }); };
+    let last = null;
+    const onMsg = e => { if (e.source === fr.contentWindow && e.data && e.data.sjugsSave && typeof e.data.sjugsSave === 'object') { last = e.data.sjugsSave; this.putSave(g.f, last); clearTimeout(upT); upT = setTimeout(() => upload(last), 8000); } };
     window.addEventListener('message', onMsg);
-    const prevClose = win.onClose; win.onClose = () => { window.removeEventListener('message', onMsg); if (prevClose) prevClose(); };
+    const prevClose = win.onClose; win.onClose = () => { window.removeEventListener('message', onMsg); clearTimeout(upT); if (last) upload(last); if (prevClose) prevClose(); };
     fr.addEventListener('load', () => { try { fr.focus(); } catch {} });
     win.body.addEventListener('click', e => { const a = e.target.closest('[data-g]')?.dataset.g; if (a === 'reload') start(); if (a === 'full') (fr.requestFullscreen || fr.webkitRequestFullscreen).call(fr); if (a === 'tab') window.open(this.url(g), '_blank', 'noopener'); });
     win.onFocus = () => { try { fr.focus(); } catch {} };
@@ -23884,7 +23912,7 @@ const GameStash = {
     const sig = this.local() + '|' + this.list.length; if (sig === this._sig) return; this._sig = sig;
     for (const g of this.list) {
       const id = this.idOf(g), t = this.thumb(g); this._ids.add(id);
-      Apps.register({ id, name: g.name, icon: t || 'emoji:🎮', color: `linear-gradient(135deg,hsl(${this.hue(g.name)} 70% 55%),hsl(${(this.hue(g.name) + 50) % 360} 70% 38%))`, width: 1000, height: 680, minWidth: 320, minHeight: 260,
+      Apps.register({ id, name: g.name, icon: t ? 'art:' + t : 'emoji:🎮', color: `linear-gradient(135deg,hsl(${this.hue(g.name)} 70% 55%),hsl(${(this.hue(g.name) + 50) % 360} 70% 38%))`, width: 1000, height: 680, minWidth: 320, minHeight: 260,
         keywords: `game games stash ugs ${g.genre} ${g.name}`.toLowerCase(), aliases: [g.name.toLowerCase()], stash: true,
         findExisting() { return WM.windowsOf(id)[0] || null; },
         launch: win => { Store.set('stash.recent', [g.f].concat(this.recent().filter(x => x !== g.f)).slice(0, 40)); this.mount(win, g); } });
@@ -23937,8 +23965,9 @@ Apps.register({   // older windows/links: { f, name } → the game
 });
 BUILTIN_META.gamestash = { cat: 'Games', desc: '2,050 more HTML games (the Ultimate Game Stash and your html games list), the ones SanjivramOS didn’t have yet, with pictures. Search, filter by genre, keep favorites, or roll a random one.', featured: true };
 GameStash.init();
+setTimeout(() => GameSaves.kitSync(), 9000); setInterval(() => GameSaves.kitSync(), 90000);
 
-/* ---------- Retro Station: an ES-DE-style front end. Every game on the computer grouped into systems
+/* ---------- Thanish Station: an ES-DE-style front end. Every game on the computer grouped into systems
    (consoles + collections), big box art, keyboard / gamepad control, and your own ROM files (IndexedDB "sj-roms",
    played by ~/games/sj-emu with EmulatorJS). One app per console opens it on that console. ---------- */
 const RETRO_SYSTEMS = [
@@ -23980,10 +24009,10 @@ const RetroStation = {
     const out = [], seen = new Set(), add = g => { if (!seen.has(g.key)) { seen.add(g.key); out.push(g); } };
     const meta = new Map(AppStore.entries().map(e => [e.id, e]));
     let scores = {}; try { scores = (await fetch('vendor/ugs/seraph-cores.json').then(r => r.json())) || {}; } catch {}
-    (SeraphGames.data.games || []).forEach(g => { const id = SeraphGames.idOf(g), a = Apps.get(id); if (!a) return; const s = scores[g.dir] && this.sysOfCore(scores[g.dir]); add({ key: id, name: a.name, sys: s ? s[0] : '', src: 'Seraph', genre: g.genre || '', art: /^https?:/.test(a.icon) ? a.icon : '', play: () => WM.open(id) }); });
+    (SeraphGames.data.games || []).forEach(g => { const id = SeraphGames.idOf(g), a = Apps.get(id); if (!a) return; const s = scores[g.dir] && this.sysOfCore(scores[g.dir]); add({ key: id, name: a.name, sys: s ? s[0] : '', src: 'Seraph', genre: g.genre || '', art: iconUrlOf(a.icon), play: () => WM.open(id) }); });
     (GameStash.list || []).forEach(g => { const s = g.core && this.sysOfCore(g.core); add({ key: GameStash.idOf(g), name: g.name, sys: s ? s[0] : '', src: 'Game Stash', genre: g.genre, art: GameStash.thumb(g), stash: g, play: () => GameStash.play(g) }); });
     SJ_HTML_APPS.forEach(r => { const id = 'html-' + r[0].slice(3), a = Apps.get(id); if (a && r[4] === 'Games') add({ key: id, name: a.name, sys: '', src: 'SanjivramOS', genre: r[7] || '', art: '', app: a, play: () => WM.open(id) }); });
-    Apps.list().forEach(a => { const c = (meta.get(a.id) || {}).cat || (BUILTIN_META[a.id] || {}).cat; if (c === 'Games' && !/^(gamehub|gamestash|retrostation)$/.test(a.id)) add({ key: a.id, name: a.name, sys: '', src: 'SanjivramOS', genre: (BUILTIN_META[a.id] || {}).desc || '', art: /^https?:/.test(a.icon) ? a.icon : '', app: a, play: () => WM.open(a.id) }); });
+    Apps.list().forEach(a => { const c = (meta.get(a.id) || {}).cat || (BUILTIN_META[a.id] || {}).cat; if (c === 'Games' && !/^(gamehub|gamestash|retrostation)$/.test(a.id)) add({ key: a.id, name: a.name, sys: '', src: 'SanjivramOS', genre: (BUILTIN_META[a.id] || {}).desc || '', art: iconUrlOf(a.icon), app: a, play: () => WM.open(a.id) }); });
     (await this.roms()).forEach(r => add({ key: r.id, name: r.name.replace(/\.[^.]+$/, ''), sys: r.sys, src: 'My ROMs', genre: `${(r.size / 1048576).toFixed(1)} MB file`, art: '', rom: r, play: () => this.playRom(r) }));
     out.forEach(g => { if (SGDB.art[g.key]) g.art = SGDB.art[g.key]; });
     return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -24039,11 +24068,15 @@ const RetroIcons = {
     const u = 'rg' + id + Math.random().toString(36).slice(2, 6);
     return `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#${u})"/><rect width="64" height="32" rx="15" fill="#fff" opacity=".12"/><g transform="translate(9 9) scale(.72)">${this.shapes(id)}</g></svg>`;
   },
+  /** line drawing for the built-in icon set (24×24, coloured by each icon style) */
+  line(id) { return '<g transform="scale(.375)" stroke-width="4.2" stroke-linejoin="round" stroke-linecap="round">' + this.shapes(id).replace(/ fill="[^"]*"/g, ' fill="none"').replace(/ (stroke|stroke-width|opacity)="[^"]*"/g, '') + '</g>'; },
+  /** full-colour artwork (64×64) for Pop-style icon packs */
+  art(id, a, b) { return `<defs><linearGradient id="con-${id}-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect x="5" y="5" width="54" height="54" rx="15" fill="url(#con-${id}-g)"/><path d="M5 20A15 15 0 0 1 20 5h24a15 15 0 0 1 15 15z" fill="#fff" opacity=".13"/><g transform="translate(12.5 12.5) scale(.61)">${this.shapes(id)}</g>`; },
   url(id, a, b) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(this.svg(id, a, b).replace(/\brg\w+/g, 'g').replace('<svg class=""', '<svg xmlns="http://www.w3.org/2000/svg"')); },
 };
 Apps.register({
-  id: 'retrostation', name: 'Retro Station', icon: RetroIcons.url('all', '#f43f5e', '#7c3aed'), color: 'linear-gradient(135deg,#f43f5e,#7c3aed)', width: 1180, height: 740, minWidth: 360, minHeight: 420,
-  keywords: 'retro station es-de esde iisu emulationstation frontend consoles emulator roms systems ps1 playstation game boy nintendo sega arcade', aliases: ['retro station', 'es-de', 'esde', 'iisu', 'emulationstation', 'emulators', 'consoles'],
+  id: 'retrostation', name: 'Thanish Station', icon: RetroIcons.url('all', '#f43f5e', '#7c3aed'), color: 'linear-gradient(135deg,#f43f5e,#7c3aed)', width: 1180, height: 740, minWidth: 360, minHeight: 420,
+  keywords: 'thanish station retro station es-de esde iisu emulationstation frontend consoles emulator roms systems ps1 playstation game boy nintendo sega arcade', aliases: ['thanish station', 'thanish', 'retro station', 'es-de', 'esde', 'iisu', 'emulationstation', 'emulators', 'consoles'],
   launch(win, args = {}) {
     const q = s => $(s, win.body);
     let all = [], view = 'systems', cur = 0, sel = 0, sysId = '', list = [], search = '', pad = 0, padPrev = {}, ac = null;
@@ -24052,7 +24085,7 @@ Apps.register({
     const sMove = () => beep(1250, 1250, 18, .03), sOpen = () => { beep(660, 990, 60); }, sBack = () => beep(700, 420, 60);
     const me = (typeof Social !== 'undefined' && Social.me && Social.me.username) || Settings.get('userName') || 'Player';
     win.body.innerHTML = `<div class="rs2${Store.get('retro.dark', false) ? ' dark' : ''}" tabindex="0">
-      <header class="rs2-top"><div class="rs2-me"><span class="rs2-av">${esc(me.slice(0, 1).toUpperCase())}</span><b>${esc(me)}</b></div><div class="rs2-brand">Retro Station</div>
+      <header class="rs2-top"><div class="rs2-me"><span class="rs2-av">${esc(me.slice(0, 1).toUpperCase())}</span><b>${esc(me)}</b></div><div class="rs2-brand">Thanish Station</div>
         <div class="rs2-st"><button class="rs2-ib" data-rs="sgdb" title="SteamGridDB art">${svg('image')}</button><button class="rs2-ib" data-rs="sound" title="Sounds">${svg(sound() ? 'volume' : 'mute')}</button><button class="rs2-ib" data-rs="theme" title="Light / dark">${svg('moon')}</button><button class="rs2-ib" data-rs="full" title="Full screen">${svg('max')}</button><span class="rs2-clock"></span><span class="rs2-bat"></span></div></header>
       <main class="rs2-main"><div class="rs2-load">Loading your games…</div></main>
       <footer class="rs2-foot"></footer><input type="file" multiple hidden class="rs-file"></div>`;
@@ -24150,7 +24183,7 @@ Apps.register({
         if (!st.owner) { box.innerHTML = '<p class="rs2-sub">Only the owner of this SanjivramOS can set up SteamGridDB. You still see the art they picked.</p>'; return; }
         const todo = all.filter(needsArt);
         box.innerHTML = st.key ? `<div class="rs2-ok">${svg('check')} Connected</div><button class="rs2-pill" data-sg="forget">Remove API key</button>
-            <h3>Get art automatically</h3><p class="rs2-sub">${todo.length.toLocaleString()} game${todo.length === 1 ? '' : 's'} only have a title card or letters. Retro Station looks each one up by name and uses its best picture. Games with a different name on SteamGridDB are skipped.</p>
+            <h3>Get art automatically</h3><p class="rs2-sub">${todo.length.toLocaleString()} game${todo.length === 1 ? '' : 's'} only have a title card or letters. Thanish Station looks each one up by name and uses its best picture. Games with a different name on SteamGridDB are skipped.</p>
             <div class="rs2-prog" hidden><i></i></div><p class="rs2-pst"></p><button class="rs2-play" data-sg="auto" ${todo.length ? '' : 'disabled'}>${svg('sparkle')} Get art for ${todo.length.toLocaleString()} games</button>`
           : `<ol class="rs2-steps"><li>Sign in at <b>steamgriddb.com</b> (free, with a Steam account).</li><li>Open <b>Preferences → API</b> and copy your API key.</li><li>Paste it here. It stays on this phone and is never shown to anyone.</li></ol>
             <div class="rs2-keyrow"><input class="rs2-key" type="password" placeholder="SteamGridDB API key" autocomplete="off"><button class="rs2-play" data-sg="save">Save</button></div><button class="rs2-pill" data-sg="site">${svg('external')} Open steamgriddb.com</button>`;
@@ -24208,11 +24241,15 @@ Apps.register({
   }
 });
 BUILTIN_META.retrostation = { cat: 'Games', desc: 'A console-style game menu: every game on SanjivramOS grouped by console and collection, with console icons, box art, sounds, keyboard and gamepad control, and your own ROM files (PS1, Game Boy, GBA, NES, SNES, N64, DS, Genesis and more).', featured: true };
-// one app per console → Retro Station on that console
+// console icons join the built-in icon set, so every icon style draws them like any other app
+for (const s of RETRO_SYSTEMS) { ICONS['con-' + s[0]] = RetroIcons.line(s[0]); ART['con-' + s[0]] = RetroIcons.art(s[0], s[5][0], s[5][1]); }
+ICONS['con-all'] = RetroIcons.line('all'); ART['con-all'] = RetroIcons.art('all', '#f43f5e', '#7c3aed');
+Apps.get('retrostation').icon = 'con-all';
+// one app per console → Thanish Station on that console
 for (const s of RETRO_SYSTEMS) {
-  Apps.register({ id: 'console-' + s[0], name: s[1], icon: RetroIcons.url(s[0], s[5][0], s[5][1]), color: `linear-gradient(135deg,${s[5][0]},${s[5][1]})`, keywords: `${s[1]} ${s[2]} console emulator roms retro ${s[0]}`.toLowerCase(), aliases: [s[1].toLowerCase(), s[0]],
+  Apps.register({ id: 'console-' + s[0], name: s[1], icon: 'con-' + s[0], color: `linear-gradient(135deg,${s[5][0]},${s[5][1]})`, keywords: `${s[1]} ${s[2]} console emulator roms retro ${s[0]}`.toLowerCase(), aliases: [s[1].toLowerCase(), s[0]],
     direct: () => { const w = WM.windowsOf('retrostation')[0]; if (w) { WM.focus ? WM.focus(w) : 0; w.receive && w.receive({ sys: s[0] }); } else WM.open('retrostation', { sys: s[0] }); } });
-  BUILTIN_META['console-' + s[0]] = { cat: 'Consoles', desc: s[0] === 'ps2' ? 'PlayStation 2 in Retro Station. No web emulator can play PS2 games inside SanjivramOS yet; it opens the Play! web emulator for your own disc images.' : `${s[2]} ${s[1]} (${s[3]}) games in Retro Station: every ${s[1]} game on SanjivramOS plus your own game files.` };
+  BUILTIN_META['console-' + s[0]] = { cat: 'Consoles', desc: s[0] === 'ps2' ? 'PlayStation 2 in Thanish Station. No web emulator can play PS2 games inside SanjivramOS yet; it opens the Play! web emulator for your own disc images.' : `${s[2]} ${s[1]} (${s[3]}) games in Thanish Station: every ${s[1]} game on SanjivramOS plus your own game files.` };
 }
 Apps.register({
   id: 'gamehub', name: 'Games', icon: 'gamepad', color: 'linear-gradient(135deg,#f472b6,#7c3aed)', width: 1000, height: 680, minWidth: 360, minHeight: 360,
@@ -24950,7 +24987,9 @@ const GameSaves = {
   sig(v) { if (v == null) return ''; let h = v.length; for (let i = 0; i < v.length; i += Math.max(1, v.length >> 9)) h = (h * 31 + v.charCodeAt(i)) | 0; return h + ':' + v.length; },
   reg(id, v) { const k = 'sgsave.reg.' + id; if (v === undefined) { try { return JSON.parse(localStorage.getItem(k)) || { keys: [], dbs: {} }; } catch { return { keys: [], dbs: {} }; } } try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   meta(id, v) { const k = 'sgsave.meta.' + id; if (v === undefined) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } } try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-  lsSnap() { const m = new Map(); for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!this.SKIP_LS.test(k)) m.set(k, this.sig(localStorage.getItem(k))); } return m; },
+  SKIP_SJ: /^(webos\.|sgsave\.|sjg\.|kush|debug|loglevel)/i, sjIds: new Set(),
+  skip(id) { return this.sjIds.has(id) ? this.SKIP_SJ : this.SKIP_LS; },
+  lsSnap(id) { const re = this.skip(id), m = new Map(); for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!re.test(k)) m.set(k, this.sig(localStorage.getItem(k))); } return m; },
   async dbNames() { try { return (await indexedDB.databases()).map(d => d.name).filter(n => n && !this.SKIP_DB.test(n)); } catch { return []; } },
   /* ----- IndexedDB <-> JSON ----- */
   b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
@@ -25006,10 +25045,10 @@ const GameSaves = {
     } finally { db.close(); }
   },
   /* ----- tracking ----- */
-  async begin(id) { this.open.set(id, { ls: this.lsSnap(), dbs: new Set(await this.dbNames()), t0: Date.now() }); },
+  async begin(id) { this.open.set(id, { ls: this.lsSnap(id), dbs: new Set(await this.dbNames()), t0: Date.now() }); },
   async learn(id) {
     const o = this.open.get(id); if (!o) return;
-    const r = this.reg(id), keys = new Set(r.keys), now = this.lsSnap();
+    const r = this.reg(id), keys = new Set(r.keys), now = this.lsSnap(id);
     for (const [k, s] of now) if (o.ls.get(k) !== s) keys.add(k);
     for (const k of o.ls.keys()) if (!now.has(k) && keys.has(k)) keys.add(k);
     r.keys = [...keys];
@@ -25034,15 +25073,34 @@ const GameSaves = {
       const r = this.reg(id); if (!r.keys.length && !Object.keys(r.dbs).length) return;
       const data = await this.pack(id), json = JSON.stringify(data), h = this.sig(json), m = this.meta(id);
       if (!force && m.hash === h) return;
-      const res = await fetch(new URL('social/api/gamesave', SanjServer.base), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: id, data }) });
-      const j = await res.json().catch(() => ({}));
-      if (res.ok) { this.meta(id, { updated: j.updated, hash: h }); this.status(id, '☁ Saved to your account'); } else this.status(id, '⚠ ' + (j.error || 'Couldn’t save'));
+      const j = await this.send(id, data, m.updated || 0);
+      if (j.ok) { this.meta(id, { updated: j.updated, hash: h }); this.status(id, '☁ Saved to your account'); }
     } catch (e) { this.status(id, '⚠ Couldn’t save: ' + e.message); }
+  },
+  /** send a save; the server refuses it if this browser never loaded the account's newest save (base = what we last synced) */
+  async send(id, data, base, force) {
+    const res = await fetch(new URL('social/api/gamesave', SanjServer.base), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: id, data, base, force: !!force }) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok) return { ok: true, updated: j.updated };
+    if (res.status === 409) { this.status(id, '⚠ Not saved: your account has newer progress'); if (!this._warned) this._warned = new Set(); if (id !== 'sj-gamekit' && !this._warned.has(id)) { this._warned.add(id); const a = Apps.get(id); Toast.show('Newer progress in your account', `${a ? a.name : 'This game'} has a newer save on your account, so this one wasn’t uploaded. Reopen the game to load it.`, 'cloud', 8000, { actions: [{ label: 'Reopen', fn: () => { WM.windowsOf(id).forEach(w => WM.close(w)); setTimeout(() => WM.open(id), 400); } }] }); } return { conflict: true, updated: j.updated }; }
+    this.status(id, '⚠ ' + (j.error || 'Couldn’t save')); return { error: j.error || 'Couldn’t save' };
+  },
+  /** the older versions the server keeps (5 per game) — pick one to put back */
+  async history(win, id) {
+    try {
+      const r = await fetch(new URL('social/api/gamesave?versions=1&g=' + encodeURIComponent(id), SanjServer.base), { credentials: 'same-origin', cache: 'no-store' }); const { versions = [] } = await r.json();
+      if (!versions.length) return Toast.show('No older saves yet', 'Older versions appear here after the game has saved a few times.', 'cloud', 3500);
+      Toast.show('Put an older save back?', 'The game reopens with it. Your current save is kept as a version too.', 'cloud', 12000, { actions: versions.slice(0, 4).map(v => ({ label: new Date(v.updated).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), fn: async () => {
+        const rr = await fetch(new URL('social/api/gamesave/revert', SanjServer.base), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game: id, updated: v.updated }) }); const j = await rr.json().catch(() => ({}));
+        if (!rr.ok) return Toast.show('Couldn’t put it back', j.error || '', 'info', 3000);
+        this.meta(id, { updated: 0, hash: '' }); WM.windowsOf(id).forEach(w => WM.close(w)); setTimeout(() => WM.open(id), 500);
+      } })) });
+    } catch (e) { Toast.show('Couldn’t load older saves', e.message, 'info', 3000); }
   },
   async restore(id) {
     if (!this.on()) return;
     const res = await fetch(new URL('social/api/gamesave?g=' + encodeURIComponent(id), SanjServer.base), { credentials: 'same-origin', cache: 'no-store' });
-    if (!res.ok) return; const j = await res.json(); if (!j.data) return;
+    if (!res.ok) throw new Error('save server ' + res.status); const j = await res.json(); if (!j.data) return;
     const m = this.meta(id); if ((m.updated || 0) >= j.updated) return;
     const r = this.reg(id), keys = new Set(r.keys);
     for (const [k, v] of Object.entries(j.data.ls || {})) { try { localStorage.setItem(k, v); } catch {} keys.add(k); }
@@ -25051,16 +25109,24 @@ const GameSaves = {
     this.meta(id, { updated: j.updated, hash: '' });
     return true;
   },
+  /** the sj- games' shared trophies/scores (localStorage sjg.data) follow the account too */
+  async kitSync() {
+    if (!this.on() || this._kitBusy) return; this._kitBusy = true;
+    try { const id = 'sj-gamekit'; this.reg(id, { keys: ['sjg.data'], dbs: {} }); await this.restore(id).catch(() => {}); await this.upload(id); } finally { this._kitBusy = false; }
+  },
+  /** Game Stash games keep their saves in IndexedDB on this address; these move them to and from the account */
+  async pull(id) { const r = await fetch(new URL('social/api/gamesave?g=' + encodeURIComponent(id), SanjServer.base), { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) throw new Error('save server ' + r.status); return r.json(); },
   status(id, text) { for (const w of WM.windowsOf(id)) { const b = w.body && w.body.querySelector('[data-act="gsave"]'); if (b) b.title = text + ' — click to save now'; } },
   /** wrap a Seraph game's launch: restore first, then watch it */
-  wrap(win, id, launch) {
+  wrap(win, id, launch, opt = {}) {
+    if (opt.sj) this.sjIds.add(id);
     const qs = { act: 'qsave', icon: 'save', title: 'Quicksave — save any time, many slots (F6 save · F9 load)', run: frame => QuickSave.panel(win, frame, id) };
-    if (!this.on()) { launch([qs]); QuickSave.attach(win, id, { button: false }); return; }
-    const extra = [qs, { act: 'gsave', icon: 'cloud', title: 'Your progress is saved to your SanjivramOS account — click to save now', run: () => { this.upload(id, true); Toast.show('Saving to your account…'); } }];
+    if (!this.on()) { launch([qs]); QuickSave.attach(win, id, { button: !!opt.sj }); return; }
+    const extra = [qs, { act: 'gsave', icon: 'cloud', title: 'Your progress is saved to your SanjivramOS account — click to save now', run: () => { this.upload(id, true); Toast.show('Saving to your account…', '', 'cloud', 4000, { actions: [{ label: 'Older saves…', fn: () => this.history(win, id) }] }); } }];
     const go = async () => {
-      let restored = false; try { restored = await Promise.race([this.restore(id), new Promise(r => setTimeout(r, 5000))]); } catch {}
+      let restored = false; try { restored = await Promise.race([this.restore(id), new Promise(r => setTimeout(r, 20000))]); } catch {}   // a slow server: the upload's base check still protects the account's save
       await this.begin(id);
-      launch(extra); QuickSave.attach(win, id, { button: false });
+      launch(extra); QuickSave.attach(win, id, { button: !!opt.sj });
       if (restored) Toast.show('☁ Loaded your saved progress');
       const iv = setInterval(() => this.upload(id), 45000);
       const prev = win.onClose; win.onClose = () => { clearInterval(iv); try { prev && prev(); } catch {} this.upload(id).finally(() => this.open.delete(id)); };
@@ -25207,7 +25273,7 @@ const SeraphGames = {
       const id = this.idOf(g); if (keep.has(id)) continue; keep.add(id);
       const name = this.nice(g.name), url = new URL(`games/${g.dir}/index.html`, base).href;
       Apps.register({
-        id, name, icon: g.thumb ? new URL(g.thumb, base).href : 'emoji:🎮', color: 'linear-gradient(135deg,#d8b4fe,#7c3aed)',
+        id, name, icon: g.thumb ? 'art:' + new URL(g.thumb, base).href : 'emoji:🎮', color: 'linear-gradient(135deg,#d8b4fe,#7c3aed)',
         width: 1100, height: 700, minWidth: 320, keywords: `seraph game games ${g.name} ${g.genre}`.toLowerCase(), aliases: [g.name.toLowerCase()],
         findExisting() { return WM.windowsOf(id)[0] || null; },
         launch(win, args) { GameSaves.wrap(win, id, extra => launchWebApp(win, args, { home: url, label: `${name} — Seraph`, local: SeraphGames.local(), extra })); }
