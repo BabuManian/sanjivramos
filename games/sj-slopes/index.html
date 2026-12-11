@@ -1,0 +1,1483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sanji Slopes</title>
+<style>
+:root { --ice: #7dd3fc; --ice2: #38bdf8; --pink: #f472b6; --gold: #fbbf24; --ok: #4ade80; --bad: #f87171; --glass: rgba(10, 18, 34, .62); --line: rgba(255,255,255,.12); --txt: #eef6ff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1324; color: var(--txt); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+.hidden { display: none !important; }
+.scr { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(120% 90% at 50% 0%, rgba(56,189,248,.18), rgba(5,10,22,.78) 60%); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fadein .25s ease; }
+@keyframes fadein { from { opacity: 0; } }
+.card { width: min(980px, 100%); max-height: 100%; overflow: auto; background: var(--glass); border: 1px solid var(--line); border-radius: 22px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+.card h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: .5px; } .card .sub { opacity: .7; margin: 0 0 16px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn { padding: 11px 18px; border-radius: 14px; background: rgba(255,255,255,.08); border: 1px solid var(--line); font-weight: 700; transition: transform .12s, background .15s; }
+.btn:hover { background: rgba(255,255,255,.16); } .btn:active { transform: scale(.97); }
+.btn.pri { background: linear-gradient(135deg, var(--ice2), #6366f1); border-color: transparent; box-shadow: 0 8px 24px rgba(56,189,248,.35); }
+.btn.pink { background: linear-gradient(135deg, var(--pink), #a855f7); border-color: transparent; }
+.btn.sm { padding: 7px 12px; font-size: 13px; border-radius: 11px; }
+.btn:disabled { opacity: .45; cursor: default; }
+/* title */
+#title .wrap { text-align: center; width: min(760px, 100%); }
+.logo { font-weight: 900; font-size: clamp(44px, 9vw, 92px); line-height: .92; letter-spacing: -2px; margin: 0; background: linear-gradient(170deg, #ffffff 20%, var(--ice) 55%, #818cf8); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 8px 30px rgba(56,189,248,.45)); }
+.logo small { display: block; font-size: .2em; letter-spacing: 9px; font-weight: 800; color: var(--ice); -webkit-text-fill-color: var(--ice); margin-top: 10px; }
+.menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 26px auto 0; max-width: 520px; }
+.menu .btn { padding: 16px; font-size: 16px; } .menu .wide { grid-column: 1 / -1; font-size: 19px; padding: 18px; }
+.prof { display: flex; gap: 14px; justify-content: center; margin-top: 18px; font-size: 13px; opacity: .9; flex-wrap: wrap; }
+.chip { display: inline-flex; gap: 6px; align-items: center; padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid var(--line); font-weight: 700; }
+/* park map */
+.parks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.park { position: relative; text-align: left; padding: 16px; border-radius: 18px; min-height: 190px; border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; gap: 6px; transition: transform .15s; }
+.park:hover { transform: translateY(-3px); } .park b { font-size: 20px; font-weight: 900; letter-spacing: .3px; } .park .v { opacity: .85; font-size: 13px; }
+.park .st { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; font-size: 11.5px; } .park .st span { padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.28); }
+.park .best { font-size: 12px; opacity: .9; } .park .diff { position: absolute; top: 12px; right: 12px; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+/* HUD */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.h-tl { position: absolute; top: 12px; left: 14px; display: flex; flex-direction: column; gap: 4px; }
+.h-park { font-weight: 900; letter-spacing: 1px; font-size: 14px; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.h-time { font: 700 13px ui-monospace, Menlo, monospace; opacity: .85; }
+.h-tr { position: absolute; top: 10px; right: 14px; text-align: right; }
+.h-total { font-weight: 900; font-size: 30px; line-height: 1; text-shadow: 0 3px 14px rgba(0,0,0,.5); }
+.h-total small { display: block; font-size: 11px; letter-spacing: 2px; opacity: .7; font-weight: 800; }
+.h-best { font-size: 12px; opacity: .75; margin-top: 2px; }
+.h-mid { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; width: min(90vw, 760px); }
+.h-trick { font-weight: 900; font-size: clamp(20px, 3.4vw, 34px); letter-spacing: .3px; text-shadow: 0 4px 18px rgba(0,0,0,.55); min-height: 1.2em; transition: opacity .3s; }
+.h-line { font-weight: 800; font-size: 18px; color: var(--gold); text-shadow: 0 2px 10px rgba(0,0,0,.5); min-height: 1.3em; }
+.h-land { font-weight: 900; font-size: 22px; min-height: 1.3em; letter-spacing: 2px; }
+.h-land.ok { color: var(--ok); } .h-land.bad { color: var(--bad); } .h-land.meh { color: var(--gold); }
+.h-bot { position: absolute; bottom: 14px; left: 14px; display: flex; gap: 10px; align-items: flex-end; }
+.h-speed { font-weight: 900; font-size: 34px; line-height: 1; text-shadow: 0 3px 12px rgba(0,0,0,.5); }
+.h-speed small { font-size: 12px; opacity: .7; margin-left: 4px; }
+.h-pop { width: 120px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; margin-bottom: 6px; } .h-pop i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ice), var(--pink)); }
+.h-feed { position: absolute; left: 14px; top: 64px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; max-width: 46vw; }
+.h-feed div { background: rgba(0,0,0,.35); padding: 3px 9px; border-radius: 999px; animation: fadein .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h-hint { position: absolute; bottom: 16px; right: 16px; font-size: 12px; opacity: .7; text-align: right; line-height: 1.6; }
+.h-hint kbd { font: 700 11px ui-monospace, monospace; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.14); }
+.h-jam { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(244,114,182,.25); border: 1px solid rgba(244,114,182,.5); font-weight: 800; font-size: 13px; }
+.h-lift { position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); text-align: center; font-weight: 800; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+.h-lift b { display: block; font-size: 26px; letter-spacing: 1px; } .h-lift span { opacity: .8; font-size: 13px; }
+#tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+/* results */
+.res-top { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+.res-total { font-size: 54px; font-weight: 900; line-height: 1; background: linear-gradient(170deg, #fff, var(--ice)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.res-new { color: var(--gold); font-weight: 900; letter-spacing: 2px; }
+.tlist { display: flex; flex-direction: column; gap: 5px; max-height: 34vh; overflow: auto; margin: 10px 0; }
+.tlist div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 11px; border-radius: 10px; background: rgba(255,255,255,.05); font-size: 14px; }
+.tlist div b { font-weight: 800; } .tlist .x { color: var(--bad); }
+.xpbar { height: 12px; border-radius: 6px; background: rgba(255,255,255,.1); overflow: hidden; margin: 6px 0 14px; } .xpbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ice), var(--pink)); transition: width 1s ease; }
+/* locker / pass / calendar */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.tab { padding: 7px 13px; border-radius: 999px; background: rgba(255,255,255,.06); font-weight: 700; font-size: 13px; } .tab.on { background: linear-gradient(135deg, var(--ice2), #6366f1); }
+.lk { display: grid; grid-template-columns: 300px 1fr; gap: 16px; } @media (max-width: 720px) { .lk { grid-template-columns: 1fr; } }
+#prev { width: 100%; aspect-ratio: 3 / 4; border-radius: 18px; background: radial-gradient(circle at 50% 30%, #1e3a5f, #0b1324); display: block; }
+.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; align-content: start; }
+.it { position: relative; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.05); border: 2px solid transparent; text-align: center; font-size: 12px; font-weight: 700; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.it .sw { width: 46px; height: 46px; border-radius: 12px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.18); }
+.it.on { border-color: var(--ice); background: rgba(56,189,248,.12); } .it.lock { opacity: .55; }
+.it .pr { font-size: 11px; opacity: .85; } .it .lock-i { position: absolute; top: 6px; right: 8px; }
+.pass { display: flex; gap: 10px; overflow-x: auto; padding: 6px 2px 12px; }
+.tier { flex: 0 0 120px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.05); border: 2px solid transparent; text-align: center; display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: 12px; }
+.tier b { font-size: 20px; } .tier.got { border-color: var(--ok); } .tier.now { border-color: var(--gold); box-shadow: 0 0 24px rgba(251,191,36,.25); }
+.tier .rw { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; background: rgba(0,0,0,.25); }
+.cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.door { aspect-ratio: 1; border-radius: 16px; display: grid; place-items: center; font-weight: 900; font-size: 24px; background: linear-gradient(160deg, #1e40af, #312e81); border: 1px solid var(--line); position: relative; }
+.door.open { background: rgba(255,255,255,.06); font-size: 30px; } .door.today { box-shadow: 0 0 0 3px var(--gold), 0 0 26px rgba(251,191,36,.4); animation: pulse 1.4s infinite; } .door.later { opacity: .4; }
+.door small { position: absolute; bottom: 6px; font-size: 10px; font-weight: 700; opacity: .8; }
+@keyframes pulse { 50% { transform: scale(1.04); } }
+.set { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: center; max-width: 560px; }
+.set input[type=range] { width: 200px; } .set select { font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; } .keys kbd { font: 700 12px ui-monospace, monospace; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,.12); white-space: nowrap; }
+.howto h3 { margin: 16px 0 6px; color: var(--ice); }
+/* multiplayer */
+#chat { position: fixed; left: 14px; bottom: 70px; z-index: 6; width: min(380px, 70vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+#chat .ln { background: rgba(0,0,0,.42); padding: 4px 10px; border-radius: 10px; font-size: 13px; animation: fadein .2s; } #chat .ln b { color: var(--ice); }
+#chatIn { pointer-events: auto; font: inherit; color: inherit; background: rgba(0,0,0,.6); border: 1px solid var(--ice2); border-radius: 10px; padding: 8px 10px; outline: none; }
+#plist { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 7; min-width: min(480px, 92vw); background: var(--glass); border: 1px solid var(--line); border-radius: 16px; padding: 12px; backdrop-filter: blur(10px); }
+#plist .p { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 6px 8px; border-radius: 9px; font-size: 14px; } #plist .p:nth-child(odd) { background: rgba(255,255,255,.04); }
+/* touch */
+#touch { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+#touch .tb { position: absolute; pointer-events: auto; width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.3); font-weight: 900; font-size: 12px; display: grid; place-items: center; backdrop-filter: blur(4px); }
+#touch .tb.on { background: rgba(56,189,248,.45); }
+#touch .stickzone { position: absolute; left: 0; bottom: 0; width: 45%; height: 60%; pointer-events: none; }
+#toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 50; background: rgba(15,23,42,.92); padding: 9px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.replay-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px); flex-wrap: wrap; justify-content: center; }
+.replay-bar input { width: 220px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="tags"></div>
+
+<div id="hud" class="hidden">
+  <div class="h-tl"><div class="h-park" id="hPark"></div><div class="h-time" id="hTime">0:00.0</div></div>
+  <div class="h-feed" id="hFeed"></div>
+  <div class="h-tr"><div class="h-total" id="hTotal">0<small>RUN SCORE</small></div><div class="h-best" id="hBest"></div></div>
+  <div class="h-jam hidden" id="hJam"></div>
+  <div class="h-mid"><div class="h-trick" id="hTrick"></div><div class="h-line" id="hLine"></div><div class="h-land" id="hLand"></div></div>
+  <div class="h-lift hidden" id="hLift"><b>Riding the gondola</b><span>Press F (or tap) to skip to the top</span></div>
+  <div class="h-bot"><div><div class="h-pop"><i id="hPop"></i></div><div class="h-speed"><span id="hSpd">0</span><small>km/h</small></div></div></div>
+  <div class="h-hint" id="hHint"><kbd>A</kbd><kbd>D</kbd> carve · spin &nbsp; <kbd>W</kbd><kbd>S</kbd> tuck · flip &nbsp; <kbd>←</kbd><kbd>→</kbd> roll<br><kbd>Space</kbd> hold to pop &nbsp; <kbd>Shift</kbd><kbd>Q</kbd><kbd>E</kbd> grabs &nbsp; <kbd>R</kbd> restart &nbsp; <kbd>Esc</kbd> menu</div>
+</div>
+
+<div id="chat" class="hidden"></div>
+<div id="plist" class="hidden"></div>
+<div id="touch" class="hidden">
+  <button class="tb" data-btn="pop" style="right:22px;bottom:96px;width:88px;height:88px;font-size:15px">POP</button>
+  <button class="tb" data-btn="g1" style="right:122px;bottom:40px">GRAB</button>
+  <button class="tb" data-btn="g2" style="right:22px;bottom:200px">GRAB 2</button>
+  <button class="tb" data-btn="rl" style="right:208px;bottom:130px;width:56px;height:56px">⟲</button>
+  <button class="tb" data-btn="rr" style="right:122px;bottom:176px;width:56px;height:56px">⟳</button>
+  <button class="tb" data-btn="menu" style="right:14px;top:56px;width:46px;height:46px">II</button>
+</div>
+<div id="toast" class="hidden"></div>
+
+<div id="title" class="scr">
+  <div class="wrap">
+    <h1 class="logo">SANJI<br>SLOPES<small>FREESKI · TRICKS · FRIENDS</small></h1>
+    <div class="menu">
+      <button class="btn pri wide" data-go="solo">⛷️ Ride solo</button>
+      <button class="btn pink wide" data-go="multi">👥 Ride together</button>
+      <button class="btn" data-go="locker">🎽 Locker</button>
+      <button class="btn" data-go="pass">🏔️ Summit Pass</button>
+      <button class="btn" data-go="cal">🎁 Snow Calendar</button>
+      <button class="btn" data-go="howto">📖 How to ride</button>
+      <button class="btn" data-go="settings">⚙️ Settings</button>
+      <button class="btn" data-go="records">🏆 Records</button>
+    </div>
+    <div class="prof" id="prof"></div>
+  </div>
+</div>
+<div id="map" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Pick a park</h2><p class="sub" id="mapSub">Take the gondola up and drop in.</p></div><button class="btn sm" data-go="back">✕</button></div><div class="parks" id="parks"></div></div></div>
+<div id="results" class="scr hidden"><div class="card" id="resCard"></div></div>
+<div id="pause" class="scr hidden"><div class="card" style="width:min(460px,100%)"><h2>Paused</h2><p class="sub" id="pauseSub"></p><div class="menu" style="grid-template-columns:1fr;margin-top:8px" id="pauseMenu"></div></div></div>
+<div id="locker" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Locker</h2><p class="sub">Your rider looks like this on every mountain and to every friend. <span class="chip" id="lkFlakes"></span></p></div><button class="btn sm" data-go="back">✕</button></div><div class="tabs" id="lkTabs"></div><div class="lk"><canvas id="prev" width="300" height="400"></canvas><div class="items" id="lkItems"></div></div></div></div>
+<div id="passScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Summit Pass</h2><p class="sub" id="passSub"></p></div><button class="btn sm" data-go="back">✕</button></div><div class="xpbar"><i id="passBar"></i></div><div class="pass" id="passList"></div><h3 style="margin:10px 0 6px">Challenges</h3><div class="tlist" id="chal"></div></div></div>
+<div id="calScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Snow Calendar</h2><p class="sub" id="calSub"></p></div><button class="btn sm" data-go="back">✕</button></div><div class="cal" id="calGrid"></div></div></div>
+<div id="setScr" class="scr hidden"><div class="card" style="width:min(640px,100%)"><div class="row" style="justify-content:space-between"><h2>Settings</h2><button class="btn sm" data-go="back">✕</button></div><div class="set" id="setList" style="margin-top:12px"></div></div></div>
+<div id="howScr" class="scr hidden"><div class="card howto"><div class="row" style="justify-content:space-between"><h2>How to ride</h2><button class="btn sm" data-go="back">✕</button></div><div id="howBody"></div></div></div>
+<div id="recScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><h2>Records</h2><button class="btn sm" data-go="back">✕</button></div><div id="recBody"></div></div></div>
+<div class="replay-bar hidden" id="rbar"><b>Replay</b><button class="btn sm" data-rc="follow">Follow</button><button class="btn sm" data-rc="orbit">Orbit</button><button class="btn sm" data-rc="side">Side</button><button class="btn sm" data-rc="drone">Drone</button><button class="btn sm" data-rc="slow">½×</button><input type="range" id="rpos" min="0" max="1000" value="0"><button class="btn sm pri" data-rc="exit">Done</button></div>
+
+<script src="../sj-gamekit/kit.js"></script>
+<script src="../sj-gamekit/look.js"></script>
+<script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/friends3d.js"></script>
+<script>
+/* Sanji Slopes — an original freeski game for SanjivramOS: five parks, spins/flips/corks/grabs/rails/butters,
+   lines and landings, a Summit Pass, a Snow Calendar, a Locker, replays + ghosts, and live rooms with friends
+   (SanjivramOS /play rooms: everyone rides the same park, chat, jams and duels). Uses the shared sj-gamekit
+   (gl3d.js renderer, friends3d.js rooms, kit.js scores/trophies). */
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const DEG = Math.PI / 180, TAU = Math.PI * 2;
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------------- vectors + quaternions ---------------- */
+const V = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  len: a => Math.hypot(a[0], a[1], a[2]), norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+};
+const Q = {
+  id: () => [0, 0, 0, 1],
+  mul: (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]],
+  axis: (ax, ang) => { const s = Math.sin(ang / 2); return [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(ang / 2)]; },
+  norm: q => { const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]; },
+  rot: (q, v) => { const [x, y, z, w] = q, ix = w * v[0] + y * v[2] - z * v[1], iy = w * v[1] + z * v[0] - x * v[2], iz = w * v[2] + x * v[1] - y * v[0], iw = -x * v[0] - y * v[1] - z * v[2]; return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x]; },
+  /** from an orthonormal basis: right (+X), up (+Y), back (+Z) */
+  basis(r, u, b) {
+    const m00 = r[0], m10 = r[1], m20 = r[2], m01 = u[0], m11 = u[1], m21 = u[2], m02 = b[0], m12 = b[1], m22 = b[2], tr = m00 + m11 + m22;
+    let q;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25 * s]; }
+    else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; q = [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s]; }
+    else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; q = [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s]; }
+    else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q = [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s]; }
+    return Q.norm(q);
+  },
+  slerp(a, b, t) {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], bb = b;
+    if (d < 0) { d = -d; bb = [-b[0], -b[1], -b[2], -b[3]]; }
+    if (d > 0.9995) return Q.norm([lerp(a[0], bb[0], t), lerp(a[1], bb[1], t), lerp(a[2], bb[2], t), lerp(a[3], bb[3], t)]);
+    const th = Math.acos(d), s = Math.sin(th), wa = Math.sin((1 - t) * th) / s, wb = Math.sin(t * th) / s;
+    return [a[0] * wa + bb[0] * wb, a[1] * wa + bb[1] * wb, a[2] * wa + bb[2] * wb, a[3] * wa + bb[3] * wb];
+  },
+  /** column-major 4×4 with translation */
+  mat(q, p) {
+    const [x, y, z, w] = q, xx = x * x, yy = y * y, zz = z * z, xy = x * y, xz = x * z, yz = y * z, wx = w * x, wy = w * y, wz = w * z;
+    return new Float32Array([1 - 2 * (yy + zz), 2 * (xy + wz), 2 * (xz - wy), 0, 2 * (xy - wz), 1 - 2 * (xx + zz), 2 * (yz + wx), 0, 2 * (xz + wy), 2 * (yz - wx), 1 - 2 * (xx + yy), 0, p[0], p[1], p[2], 1]);
+  },
+};
+/** heading (yaw: 0 = downhill, −Z) → unit forward on the ground plane */
+const fwdOf = hd => [-Math.sin(hd), 0, -Math.cos(hd)];
+const hdOf = v => Math.atan2(-v[0], -v[2]);
+
+/* ---------------- save ---------------- */
+const SKEY = 'sjslopes.v1';
+const DEF = { v: 1, xp: 0, flakes: 150, owned: {}, gear: { jacket: 'j-ice', pants: 'p-night', helmet: 'h-white', goggles: 'g-gold', skis: 's-classic', trail: 't-none', grab1: 'Mute', grab2: 'Safety', grab3: 'Japan' },
+  best: {}, bestLine: {}, runs: 0, stats: { landed: 0, crashes: 0, bestLine: 0, maxSpin: 0, maxFlips: 0, railM: 0, parks: {}, jams: 0 }, cal: {}, chal: {}, tutorial: 0,
+  set: { q: 'auto', music: 0.45, sfx: 0.7, cam: 1, ghost: true, tags: true, shake: true, assist: true } };
+let SV = load();
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(SKEY)); if (s && s.v === 1) return Object.assign(clone(DEF), s, { gear: Object.assign({}, DEF.gear, s.gear), stats: Object.assign({}, DEF.stats, s.stats), set: Object.assign({}, DEF.set, s.set) }); } catch {}
+  return clone(DEF);
+}
+function save() { try { localStorage.setItem(SKEY, JSON.stringify(SV)); } catch {} }
+
+/* ---------------- cosmetics (Locker) ---------------- */
+const ITEMS = [
+  { id: 'j-ice', cat: 'jacket', name: 'Glacier', c: ['#38bdf8', '#e0f2fe'], free: 1 },
+  { id: 'j-ember', cat: 'jacket', name: 'Ember', c: ['#f97316', '#fde68a'], price: 200 },
+  { id: 'j-mint', cat: 'jacket', name: 'Mint', c: ['#34d399', '#ecfdf5'], price: 200 },
+  { id: 'j-grape', cat: 'jacket', name: 'Grape', c: ['#8b5cf6', '#f5f3ff'], price: 250 },
+  { id: 'j-rose', cat: 'jacket', name: 'Rose', c: ['#f472b6', '#fdf2f8'], price: 250 },
+  { id: 'j-night', cat: 'jacket', name: 'Midnight', c: ['#1e293b', '#38bdf8'], price: 320 },
+  { id: 'j-forest', cat: 'jacket', name: 'Forest', c: ['#166534', '#facc15'], price: 320 },
+  { id: 'j-sun', cat: 'jacket', name: 'Sunburst', c: ['#facc15', '#ef4444'], pass: 4 },
+  { id: 'j-aurora', cat: 'jacket', name: 'Aurora', c: ['#22d3ee', '#a855f7'], pass: 12 },
+  { id: 'j-lava', cat: 'jacket', name: 'Magma', c: ['#dc2626', '#111827'], pass: 20 },
+  { id: 'j-gold', cat: 'jacket', name: 'Summit Gold', c: ['#fbbf24', '#fffbeb'], pass: 30 },
+  { id: 'j-snowman', cat: 'jacket', name: 'Snowman', c: ['#f8fafc', '#ef4444'], cal: 1 },
+  { id: 'j-elf', cat: 'jacket', name: 'Elf', c: ['#16a34a', '#dc2626'], cal: 1 },
+  { id: 'p-night', cat: 'pants', name: 'Night', c: ['#1e293b'], free: 1 },
+  { id: 'p-powder', cat: 'pants', name: 'Powder', c: ['#e2e8f0'], price: 150 },
+  { id: 'p-olive', cat: 'pants', name: 'Olive', c: ['#4d7c0f'], price: 150 },
+  { id: 'p-cherry', cat: 'pants', name: 'Cherry', c: ['#be123c'], price: 180 },
+  { id: 'p-sky', cat: 'pants', name: 'Sky', c: ['#0ea5e9'], price: 180 },
+  { id: 'p-sand', cat: 'pants', name: 'Sand', c: ['#d6b47c'], pass: 7 },
+  { id: 'p-violet', cat: 'pants', name: 'Violet', c: ['#6d28d9'], pass: 16 },
+  { id: 'p-candy', cat: 'pants', name: 'Candy Cane', c: ['#f8fafc', '#dc2626'], cal: 1 },
+  { id: 'h-white', cat: 'helmet', name: 'White', c: ['#f8fafc'], free: 1 },
+  { id: 'h-black', cat: 'helmet', name: 'Matte Black', c: ['#111827'], price: 120 },
+  { id: 'h-red', cat: 'helmet', name: 'Race Red', c: ['#dc2626'], price: 140 },
+  { id: 'h-teal', cat: 'helmet', name: 'Teal', c: ['#14b8a6'], price: 140 },
+  { id: 'h-chrome', cat: 'helmet', name: 'Chrome', c: ['#cbd5e1'], pass: 9 },
+  { id: 'h-galaxy', cat: 'helmet', name: 'Galaxy', c: ['#312e81'], pass: 24 },
+  { id: 'h-santa', cat: 'helmet', name: 'Holiday Hat', c: ['#dc2626', '#f8fafc'], cal: 1 },
+  { id: 'g-gold', cat: 'goggles', name: 'Gold lens', c: ['#fbbf24'], free: 1 },
+  { id: 'g-blue', cat: 'goggles', name: 'Ice lens', c: ['#38bdf8'], price: 100 },
+  { id: 'g-pink', cat: 'goggles', name: 'Rose lens', c: ['#f472b6'], price: 100 },
+  { id: 'g-green', cat: 'goggles', name: 'Emerald lens', c: ['#22c55e'], price: 120 },
+  { id: 'g-mirror', cat: 'goggles', name: 'Mirror', c: ['#e2e8f0'], pass: 14 },
+  { id: 's-classic', cat: 'skis', name: 'Classic', c: ['#e2e8f0', '#0ea5e9'], free: 1 },
+  { id: 's-fire', cat: 'skis', name: 'Fire', c: ['#f97316', '#111827'], price: 260 },
+  { id: 's-neon', cat: 'skis', name: 'Neon', c: ['#a3e635', '#111827'], price: 260 },
+  { id: 's-wood', cat: 'skis', name: 'Woodgrain', c: ['#a16207', '#fde68a'], price: 300 },
+  { id: 's-zebra', cat: 'skis', name: 'Zebra', c: ['#f8fafc', '#111827'], pass: 6 },
+  { id: 's-galaxy', cat: 'skis', name: 'Galaxy', c: ['#4c1d95', '#22d3ee'], pass: 18 },
+  { id: 's-gold', cat: 'skis', name: 'Gold', c: ['#fbbf24', '#78350f'], pass: 28 },
+  { id: 's-holly', cat: 'skis', name: 'Holly', c: ['#15803d', '#dc2626'], cal: 1 },
+  { id: 't-none', cat: 'trail', name: 'None', c: ['#64748b'], free: 1 },
+  { id: 't-snow', cat: 'trail', name: 'Snow puffs', c: ['#f8fafc'], price: 200 },
+  { id: 't-spark', cat: 'trail', name: 'Sparks', c: ['#fbbf24'], pass: 10 },
+  { id: 't-rainbow', cat: 'trail', name: 'Rainbow', c: ['#ef4444', '#22c55e', '#3b82f6'], pass: 22 },
+  { id: 't-hearts', cat: 'trail', name: 'Hearts', c: ['#f472b6'], cal: 1 },
+  { id: 't-stars', cat: 'trail', name: 'Stars', c: ['#fde68a'], cal: 1 },
+];
+const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+/* grabs: which hand goes to which point of the skis (rider space: −Z forward, +X right) */
+const GRABS = {
+  'Mute': { hand: 'L', t: [0.16, 0.12, -0.22], tw: 0.25 }, 'Safety': { hand: 'R', t: [0.24, 0.12, 0.02], tw: -0.15 }, 'Japan': { hand: 'L', t: [0.18, 0.18, 0.28], tw: 0.5, cross: 1 },
+  'Tail': { hand: 'R', t: [0.2, 0.14, 0.62], tw: -0.2 }, 'Nose': { hand: 'L', t: [-0.18, 0.2, -0.66], tw: 0.1, legs: 1 }, 'Critical': { hand: 'R', t: [-0.12, 0.12, -0.18], tw: 0.35 },
+  'Truck Driver': { hand: 'B', t: [0.17, 0.2, -0.45], tw: 0 }, 'Blunt': { hand: 'R', t: [0.18, 0.16, 0.85], tw: -0.3 }, 'Octo': { hand: 'L', t: [0.2, 0.1, 0.5], tw: 0.7, cross: 1 },
+};
+const GRAB_UNLOCK = { 'Mute': 0, 'Safety': 0, 'Japan': 0, 'Tail': 2, 'Nose': 5, 'Critical': 8, 'Truck Driver': 11, 'Blunt': 15, 'Octo': 26 };
+/* Summit Pass: 30 tiers */
+const TIERS = Array.from({ length: 30 }, (_, i) => i + 1);
+const tierXP = t => 900 + t * 160;
+function passInfo(xp = SV.xp) { let t = 0, rest = xp; while (t < 30 && rest >= tierXP(t + 1)) { rest -= tierXP(t + 1); t++; } return { tier: t, rest, need: t < 30 ? tierXP(t + 1) : 1 }; }
+const tierReward = t => ITEMS.find(i => i.pass === t) || (Object.entries(GRAB_UNLOCK).find(([, v]) => v === t) ? { grab: Object.entries(GRAB_UNLOCK).find(([, v]) => v === t)[0] } : { flakes: 100 + t * 15 });
+const owns = id => { const it = ITEM[id]; return !!(it && (it.free || SV.owned[id] || (it.pass && passInfo().tier >= it.pass))); };
+const grabOwned = g => passInfo().tier >= (GRAB_UNLOCK[g] || 0) || g === 'Mute' || g === 'Safety' || g === 'Japan';
+
+/* ---------------- parks ---------------- */
+const PARKS = [
+  { id: 'fresh', name: 'Fresh Tracks', vibe: 'A wide groomer with friendly kickers and boxes. The place to land your first 360.', diff: 'EASY', dc: '#4ade80', col: ['#0ea5e9', '#1e3a8a'], seed: 11, W: 30, wind: 10,
+    env: { skyTop: '#2563eb', skyHorizon: '#bfdbfe', sun: [0.5, 0.9, 0.35], sunCol: [1, 0.96, 0.88], amb: [0.55, 0.62, 0.75], fog: [140, 520], fogCol: '#cfe3fb', clouds: 0.45 } },
+  { id: 'steel', name: 'Steel Garden', vibe: 'Rail lines, kinked boxes and medium jumps in a row. Keep the line going.', diff: 'MEDIUM', dc: '#fbbf24', col: ['#64748b', '#0f172a'], seed: 23, W: 28, wind: 0,
+    env: { skyTop: '#1d4ed8', skyHorizon: '#fcd9b6', sun: [-0.6, 0.55, 0.3], sunCol: [1, 0.86, 0.7], amb: [0.5, 0.54, 0.68], fog: [120, 480], fogCol: '#e7d6c7', clouds: 0.35, sunGlow: [1, 0.75, 0.5] } },
+  { id: 'thunder', name: 'Thunder Air', vibe: 'Three huge kickers on a steep face. Go big — doubles and triples live here.', diff: 'HARD', dc: '#f87171', col: ['#f97316', '#7c2d12'], seed: 37, W: 24, wind: 0,
+    env: { skyTop: '#312e81', skyHorizon: '#fb923c', sun: [0.2, 0.18, -1], sunCol: [1, 0.68, 0.45], amb: [0.5, 0.45, 0.6], fog: [160, 620], fogCol: '#f4b183', clouds: 0.55, sunGlow: [1, 0.55, 0.3] } },
+  { id: 'moon', name: 'Moon Pipe', vibe: 'A floodlit superpipe under the stars. Air out of the walls, land back in.', diff: 'MEDIUM', dc: '#fbbf24', col: ['#6366f1', '#0f172a'], seed: 41, W: 26, wind: 0, night: 1,
+    env: { skyTop: '#020617', skyHorizon: '#1e1b4b', sun: [0.3, 0.8, 0.4], sunCol: [0.35, 0.4, 0.6], amb: [0.42, 0.46, 0.66], fog: [90, 380], fogCol: '#1e1b4b', stars: 1, clouds: 0.05, cloudCol: [0.4, 0.4, 0.6] } },
+  { id: 'wilds', name: 'Pine Wilds', vibe: 'Backcountry: natural drops, rocks, tight trees and soft powder in falling snow.', diff: 'HARD', dc: '#f87171', col: ['#15803d', '#052e16'], seed: 59, W: 34, wind: 0, snow: 1, powder: 1,
+    env: { skyTop: '#64748b', skyHorizon: '#cbd5e1', sun: [0.3, 0.7, 0.5], sunCol: [0.75, 0.78, 0.82], amb: [0.62, 0.66, 0.74], fog: [60, 300], fogCol: '#cbd5e1', clouds: 0.9 } },
+];
+PARKS.push({ id: 'ultimate', name: 'The Ultimate', vibe: 'All five parks in one 2.5 km descent: morning groomer, golden-hour rails, sunset big air, a night superpipe and a snowstorm in the woods. Three crashes and you’re out — every line pays ×1.25.', diff: 'ULTIMATE', dc: '#fde68a', col: ['#f59e0b', '#6d28d9'], seed: 97, W: 30, ultimate: 1, env: PARKS[0].env });
+PARKS.push({ id: 'unlimited', name: 'Unlimited', vibe: 'A mountain that never ends: random kickers, rails, boxes and cliff drops keep coming, while the sky turns from morning to sunset to night and snow. Ride as far as you dare, then bank your run.', diff: '∞ ENDLESS', dc: '#a5f3fc', col: ['#06b6d4', '#1e1b4b'], seed: 131, W: 30, endless: 1, env: PARKS[0].env });
+const PARK = Object.fromEntries(PARKS.map(p => [p.id, p]));
+
+/** Builds a park: the base profile (height per metre downhill), its features and the height function. d = −z. */
+function buildPark(def) {
+  const rnd = GL3D.rng(def.seed * 7919), nz = GL3D.noise2(def.seed);
+  const prof = [0], kick = [], rails = [], rocks = [], marks = [], trees = [];
+  let d = 0, s = 0.25, pipe = null;
+  const amp = def.ultimate ? 9 : def.id === 'wilds' ? 9 : def.id === 'moon' || def.id === 'thunder' ? 0 : 14, ph = rnd() * 6;
+  const cx = dd => amp * Math.sin(dd * 0.0045 + ph) * sstep(dd / 60);
+  const seg = (len, slope) => { for (let i = 0; i < len; i++) { prof.push(prof[prof.length - 1] - slope); d++; } s = slope; };
+  const P = {
+    run: (len, slope) => seg(len, slope),
+    kicker(o) { // ramp + table + landing, centred at x
+      const H = o.H, Lr = o.Lr || 4 + H * 1.8, T = o.T == null ? H * 2.2 : o.T, Ll = o.Ll || 12 + H * 5.5;
+      seg(18, 0.16);   // approach: a calm run-in
+      kick.push({ d0: d, x: o.x || 0, w: o.w || 7, H, Lr, T, Ll, lip: o.lip || '#0ea5e9' });
+      seg(Math.ceil(Lr + T + Ll), 0.2); seg(16, 0.18);
+    },
+    rail(o) { // rail/box on a straight or kinked section
+      const x = o.x || 0, h = o.h || (o.box ? 0.45 : 0.75), parts = o.parts || [[o.len || 12, o.slope == null ? 0.25 : o.slope]];
+      seg(10, 0.2);
+      if (o.box) kick.push({ d0: d - 3.2, x, w: (o.w || 0.6) * 2 + 0.6, H: h - 0.05, Lr: 3, T: 0.01, Ll: 0.01, ramp: 1, lip: '#94a3b8' });
+      let y = prof[d] + h, dd = d; const grp = rails.length + 1;
+      for (const [len, sl] of parts) { const a = [cx(dd) + x, y, -dd]; seg(len, sl); dd = d; y -= len * sl; rails.push({ a, b: [cx(dd) + x, prof[d] + h, -dd], w: o.box ? (o.w || 0.6) : 0.06, box: !!o.box, grp, col: o.col || (o.box ? '#f59e0b' : '#cbd5e1'), name: o.name || (o.box ? 'Box' : 'Rail') }); y = prof[d] + h; }
+      seg(10, 0.2);
+    },
+    pipe(o) { const len = o.len || 200; seg(14, 0.24); pipe = { d0: d, d1: d + len, wb: o.wb || 7, R: o.R || 6.2 }; seg(len, 0.22); seg(30, 0.18); },
+    drop(h, len = 8) { seg(10, 0.24); marks.push({ d, kind: 'drop' }); seg(len, h / len); seg(18, 0.32); },
+    rock(x, size) { rocks.push({ x, d: d + 4, r: size }); },
+  };
+  // ---- layouts ----
+  seg(30, 0.08);   // start deck
+  const LAY = {
+    fresh() {
+    P.run(60, 0.28); P.kicker({ H: 1.4, x: -6 }); P.rail({ box: 1, x: 7, len: 10, slope: 0.18, name: 'Flat box', w: 0.7 }); P.kicker({ H: 1.8, x: 4 });
+    P.run(40, 0.3); P.rail({ x: -5, len: 12, slope: 0.25, name: 'Down rail' }); P.kicker({ H: 2.2, x: 0, w: 8 }); P.rail({ box: 1, x: 5, parts: [[6, 0.05], [8, 0.3]], name: 'Flat-down box', w: 0.7 });
+    P.kicker({ H: 2.6, x: -3, w: 8 }); P.run(50, 0.3);
+    },
+    steel() {
+    P.run(50, 0.3); P.rail({ x: -6, len: 14, slope: 0.25, name: 'Down rail' }); P.rail({ box: 1, x: 6, parts: [[5, 0.05], [9, 0.32]], name: 'Flat-down box' });
+    P.kicker({ H: 2.0, x: 0 }); P.rail({ x: 0, parts: [[6, 0.02], [8, 0.35], [6, 0.02]], name: 'Kinked rail' }); P.rail({ x: -7, box: 1, len: 16, slope: 0.22, name: 'Long box', w: 0.8 });
+    P.rail({ x: 7, len: 18, slope: 0.28, name: 'Long rail' }); P.kicker({ H: 2.5, x: -4 }); P.rail({ x: 3, parts: [[8, 0.35], [6, 0.02], [8, 0.35]], name: 'Down-flat-down' }); P.kicker({ H: 2.8, x: 2 }); P.run(40, 0.3);
+    },
+    thunder() {
+    P.run(70, 0.38); P.kicker({ H: 3.6, x: 0, w: 10, lip: '#f97316' }); P.run(30, 0.36); P.kicker({ H: 4.4, x: 0, w: 10, lip: '#f97316' }); P.run(30, 0.36); P.kicker({ H: 5.2, x: 0, w: 11, lip: '#ef4444' }); P.run(70, 0.3);
+    },
+    moon() {
+    P.run(40, 0.3); P.pipe({ len: 230, wb: 7, R: 6.4 }); P.kicker({ H: 2.6, x: 0, w: 9, lip: '#a855f7' }); P.run(40, 0.28);
+    },
+    wilds() {
+    P.run(50, 0.34); P.drop(5, 7); for (let i = 0; i < 6; i++) P.rock((rnd() - 0.5) * 40, 1 + rnd() * 1.6); P.run(40, 0.36); P.drop(7, 8);
+    P.kicker({ H: 2.4, x: 8, w: 7, lip: '#78350f' }); P.run(60, 0.4); for (let i = 0; i < 8; i++) P.rock((rnd() - 0.5) * 44, 1 + rnd() * 2); P.drop(9, 9); P.run(60, 0.33); P.kicker({ H: 3, x: -6, w: 8, lip: '#78350f' }); P.run(40, 0.3);
+      },
+  };
+  /* sections: which park each stretch of the run belongs to (the Ultimate strings all five together) */
+  const sections = [];
+  if (def.ultimate) for (const id of ['fresh', 'steel', 'thunder', 'moon', 'wilds']) { const d0 = d; LAY[id](); sections.push(Object.assign({}, PARK[id], { d0, d1: d })); seg(34, 0.3); }
+  /* Unlimited: random features, one themed stretch after another, generated as you go */
+  const THEMES = ['fresh', 'steel', 'thunder', 'moon', 'wilds'], LIPS = ['#0ea5e9', '#f97316', '#a855f7', '#22c55e', '#ef4444'];
+  let theme = 0;
+  function genChunk(len) {
+    const d0 = d, th = THEMES[theme++ % THEMES.length];
+    while (d - d0 < len) {
+      const r = rnd();
+      if (r < 0.34) P.kicker({ H: 1.4 + rnd() * (th === 'thunder' ? 3.8 : 2.6), x: (rnd() - 0.5) * 14, w: 7 + rnd() * 3, lip: LIPS[Math.floor(rnd() * LIPS.length)] });
+      else if (r < 0.62) { const box = rnd() < 0.45, k = rnd(); P.rail({ box, x: (rnd() - 0.5) * 14, w: 0.6 + rnd() * 0.3, parts: k < 0.4 ? [[10 + Math.floor(rnd() * 10), 0.2 + rnd() * 0.12]] : k < 0.75 ? [[6, 0.03], [8 + Math.floor(rnd() * 6), 0.3]] : [[7, 0.32], [6, 0.02], [7, 0.32]], name: box ? (k < 0.4 ? 'Box' : 'Kinked box') : (k < 0.4 ? 'Down rail' : 'Kinked rail') }); }
+      else if (r < 0.74) { P.drop(3 + rnd() * 5, 7 + Math.floor(rnd() * 3)); for (let i = 0; i < 3; i++) P.rock((rnd() - 0.5) * 40, 0.8 + rnd() * 1.5); }
+      else P.run(30 + Math.floor(rnd() * 40), 0.26 + rnd() * 0.12);
+    }
+    sections.push(Object.assign({}, PARK[th], { d0, d1: d, unl: 1 }));
+  }
+  if (def.endless) { genChunk(600); genChunk(600); }
+  else if (!def.ultimate) { LAY[def.id](); sections.push(Object.assign({}, def, { d0: 0, d1: d })); }
+  let L = d;              // the finish line (Unlimited: the end of what's built so far)
+  if (!def.endless) seg(90, 0.04);          // run-out at the bottom
+  const base = dd => { if (dd <= 0) return -dd * 0.02; const i = Math.min(prof.length - 2, Math.floor(dd)), f = dd - i; return lerp(prof[i], prof[i + 1], f); };
+  const W = def.W, rough = def.id === 'wilds' ? 1 : 0.18;
+  /* ---- height ---- */
+  function hBase(x, z) {
+    const dd = -z, ax = x - cx(dd);
+    let h = base(dd);
+    const e = Math.abs(ax) - W; if (e > 0) h += Math.min(e * e * 0.022, 60) + e * 0.12;
+    h += (nz(x * 0.045, dd * 0.045) - 0.5) * 1.6 * rough + (nz(x * 0.17 + 40, dd * 0.17) - 0.5) * 0.45 * rough;
+    if (e > 0) h += (nz(x * 0.03 + 9, dd * 0.03) - 0.5) * Math.min(e, 30) * 0.35;
+    if (pipe && dd > pipe.d0 - 12 && dd < pipe.d1 + 12) {
+      const k = sstep((dd - pipe.d0 + 12) / 12) * sstep((pipe.d1 + 12 - dd) / 12), r = Math.abs(ax) - pipe.wb, R = pipe.R;
+      if (r > 0) { const u = Math.min(r, R * 0.985); let ph2 = R - Math.sqrt(R * R - u * u); if (r > R * 0.985) ph2 += (r - R * 0.985) * 0.08; h += ph2 * k; }
+    }
+    return h;
+  }
+  function kickH(k, x, dd) {
+    const t = dd - k.d0; if (t < 0 || t > k.Lr + k.T + k.Ll) return 0;
+    const lat = Math.abs(x - cx(dd) - k.x) - k.w / 2, lf = lat <= 0 ? 1 : lat >= 2.5 ? 0 : 1 - sstep(lat / 2.5);
+    if (!lf) return 0;
+    let y;
+    if (t <= k.Lr) y = k.H * Math.pow(t / k.Lr, k.ramp ? 1 : 1.7);
+    else if (t <= k.Lr + k.T) y = k.H * (k.ramp ? 1 : 0.8);
+    else y = k.H * (k.ramp ? 1 : 0.8) * (1 - sstep((t - k.Lr - k.T) / k.Ll));
+    return y * lf;
+  }
+  const kbin = new Map(), binKick = k => { const b = Math.floor(k.d0 / 40); if (!kbin.has(b)) kbin.set(b, []); kbin.get(b).push(k); };
+  for (const k of kick) binKick(k);
+  function h(x, z) { let y = hBase(x, z); const dd = -z, b = Math.floor(dd / 40); for (let i = b - 2; i <= b; i++) for (const k of kbin.get(i) || []) if (dd >= k.d0 && dd <= k.d0 + k.Lr + k.T + k.Ll) y += kickH(k, x, dd); return y; }
+  const normal = (x, z) => { const e = 0.12; return V.norm([h(x - e, z) - h(x + e, z), 2 * e, h(x, z - e) - h(x, z + e)]); };
+  // trees beside the course (and among it in the Wilds), never on a feature
+  const featureNear = (x, dd) => kick.some(k => dd > k.d0 - 8 && dd < k.d0 + k.Lr + k.T + k.Ll + 6 && Math.abs(x - cx(dd) - k.x) < k.w / 2 + 6) || rails.some(r => dd > -r.a[2] - 6 && dd < -r.b[2] + 6 && Math.abs(x - r.a[0]) < 6) || (pipe && dd > pipe.d0 - 6 && dd < pipe.d1 + 6 && Math.abs(x - cx(dd)) < pipe.wb + pipe.R + 6);
+  function addTrees(A, B) {
+  for (let dd = A; dd < B; dd += 3.2) for (const side of [-1, 1]) {
+    for (let k = 0; k < 3; k++) { const off = W + 5 + rnd() * 55; if (rnd() < 0.62) { const x = cx(dd) + side * off, z = -(dd + rnd() * 3); trees.push({ x, z, y: hBase(x, z), s: 0.8 + rnd() * 0.9 }); } }
+  }
+  for (const sc of sections) if (sc.id === 'wilds' && sc.d0 >= A - 1 && sc.d0 < B) for (let i = 0; i < 230; i++) { const dd = sc.d0 + 40 + rnd() * (sc.d1 - sc.d0 - 60), x = cx(dd) + (rnd() - 0.5) * 2 * (W - 3); if (!featureNear(x, dd)) trees.push({ x, z: -dd, y: hBase(x, -dd), s: 0.7 + rnd() * 0.8, hit: 1 }); }
+  for (const r of rocks) if (r.wx == null) { const x = cx(r.d) + r.x; r.wx = x; r.z = -r.d; r.y = hBase(x, -r.d); }
+  }
+  addTrees(-20, def.endless ? L : L + 80);
+  const tbin = new Map(), binTree = t => { const k = Math.floor(-t.z / 10); if (!tbin.has(k)) tbin.set(k, []); tbin.get(k).push(t); };
+  for (const t of trees) binTree(t);
+  const secAt = dd => { for (const sc of sections) if (dd < sc.d1 + 17) return sc; return sections[sections.length - 1]; };
+  const toArr = v => typeof v === 'string' ? GL3D.hex(v) : v, toHex = c => '#' + c.map(x => Math.round(clamp(x, 0, 1) * 255).toString(16).padStart(2, '0')).join('');
+  const mixEnv = (A, B, t) => { const o = {}; for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) { const a = A[k], b = B[k]; if (a == null || b == null) { o[k] = t < 0.5 ? (a != null ? a : b) : (b != null ? b : a); continue; } if (typeof a === 'number') o[k] = lerp(a, b, t); else { const x = toArr(a), y = toArr(b); o[k] = x.map((v, i) => lerp(v, y[i], t)); } } o.sky = toHex(toArr(o.skyHorizon || '#bfdbfe')); return o; };
+  const envAt = dd => { const i = sections.indexOf(secAt(dd)), sc = sections[i], nx = sections[i + 1]; if (!nx) return sc.env; const t = sstep((dd - (sc.d1 - 40)) / 80); return t <= 0 ? sc.env : mixEnv(sc.env, nx.env, t); };
+  const PKo = { def, L, W, prof, kick, rails, rocks, trees, tbin, pipe, sections, secAt, envAt, cx, base, hBase, h, normal, kickH, start: [cx(12), 0, -12] };
+  /** Unlimited: build `len` more metres; returns what's new (for the meshes) */
+  PKo.extend = len => {
+    const d0 = d, nk = kick.length, nr = rails.length, nt = trees.length, nro = rocks.length;
+    genChunk(len); L = d; PKo.L = d;
+    for (const k of kick.slice(nk)) binKick(k);
+    addTrees(d0, d);
+    for (const t of trees.slice(nt)) binTree(t);
+    return { d0, d1: d, kick: kick.slice(nk), rails: rails.slice(nr), trees: trees.slice(nt), rocks: rocks.slice(nro) };
+  };
+  return PKo;
+}
+
+/* ---------------- tricks + scoring ---------------- */
+const SPIN_PTS = [0, 350, 1000, 1900, 3200, 4800, 6800, 9200, 12000, 15500, 19500, 24000];
+const FLIP_PTS = [0, 2400, 6200, 11000, 17000, 24000];
+const ROLL_PTS = [0, 2000, 5200, 9500, 15000];
+const LINE_STEP = 0.3, VARIETY = [1, 0.7, 0.45, 0.3];
+const MULT_NAME = ['', '', 'Double ', 'Triple ', 'Quad ', 'Quint '];
+/** names and scores one air from its rotations (degrees, signed), grabs ({name: seconds}) and air time */
+function scoreAir(a) {
+  const n180 = Math.round(Math.abs(a.spin) / 180), sp = n180 * 180, fl = Math.round(Math.abs(a.flip) / 360), ro = Math.round(Math.abs(a.roll) / 360);
+  const dir = a.spin > 0 ? 'Left' : 'Right', sw = a.sw ? 'Switch ' : '';
+  let name = '', off = false;
+  if (fl >= 1 && ro >= 1 && n180 >= 2) { name = `${dir} ${MULT_NAME[Math.max(fl, ro)]}Bio ${sp}`; off = true; }
+  else if (ro >= 1 && n180 >= 2) { name = `${dir} ${MULT_NAME[ro]}Cork ${sp}`; off = true; }
+  else if (fl >= 1 && n180 >= 2) { name = `${dir} ${MULT_NAME[fl]}${a.flip > 0 ? 'Rodeo' : 'Misty'} ${sp}`; off = true; }
+  else if (fl >= 1) name = `${MULT_NAME[fl]}${a.flip > 0 ? 'Backflip' : 'Frontflip'}${n180 === 1 ? ' 180' : ''}`;
+  else if (ro >= 1) name = n180 >= 1 ? `${dir} ${MULT_NAME[ro]}Flat ${sp}` : `${MULT_NAME[ro]}Sideflip`;
+  else if (n180 >= 1) name = `${dir} ${sp}`;
+  const grabs = Object.entries(a.grabs || {}).filter(([, t]) => t >= 0.25).sort((x, y) => y[1] - x[1]);
+  let pts = SPIN_PTS[Math.min(n180, SPIN_PTS.length - 1)] + FLIP_PTS[Math.min(fl, FLIP_PTS.length - 1)] * (n180 >= 2 ? 0.8 : 1) + ROLL_PTS[Math.min(ro, ROLL_PTS.length - 1)] * (n180 >= 2 ? 0.8 : 1);
+  if (off) pts *= 1.15;
+  if (!name) { if (grabs.length) name = 'Straight air'; else if (a.air >= 1.1) name = 'Straight air'; else return null; pts = Math.max(pts, 220 * a.air); }
+  name = sw + name;
+  if (grabs.length) { const best = grabs[0][1]; pts *= best >= 0.9 ? 1.35 : 1.2; pts *= 1 + 0.1 * (Math.min(3, grabs.length) - 1); name += ' ' + grabs.slice(0, 3).map(g => g[0]).join(' '); }
+  if (a.sw) pts *= 1.1;
+  if (a.air > 1.6) pts *= 1.1;
+  return { name, base: name.replace(/ (Mute|Safety|Japan|Tail|Nose|Critical|Truck Driver|Blunt|Octo)/g, ''), pts: Math.round(pts), n180, fl, ro };
+}
+
+/* the run + the line in progress */
+const RUN = { t: 0, total: 0, tricks: [], line: null, recent: [], bestLine: 0, done: false };
+function newLine() { return { items: [], sum: 0, idle: 0 }; }
+function lineValue(l) { return l ? Math.round(l.sum * (1 + LINE_STEP * (l.items.length - 1))) : 0; }
+function addToLine(name, base, pts, kind) {
+  const rep = RUN.recent.filter(x => x === base).length, f = VARIETY[Math.min(rep, VARIETY.length - 1)];
+  RUN.recent.push(base); if (RUN.recent.length > 4) RUN.recent.shift();
+  const v = Math.round(pts * f);
+  if (!RUN.line) RUN.line = newLine();
+  RUN.line.items.push({ name, pts: v, kind, rep: f < 1 }); RUN.line.sum += v; RUN.line.idle = 0;
+  return v;
+}
+function bankLine() {
+  const l = RUN.line; if (!l || !l.items.length) { RUN.line = null; return 0; }
+  const v = Math.round(lineValue(l) * (RUN.mult || 1)); RUN.total += v; RUN.tricks.push(...l.items.map(i => ({ ...i, line: l.items.length }))); RUN.bestLine = Math.max(RUN.bestLine, v);
+  RUN.line = null; return v;
+}
+function loseLine() { const l = RUN.line; RUN.line = null; if (l && l.items.length) RUN.tricks.push({ name: 'Crash — line lost', pts: -lineValue(l), lost: 1 }); }
+
+window.SLOPES_CORE = { $, clamp, lerp, sstep, fmt, DEG, TAU, wrapA, esc, clone, V, Q, fwdOf, hdOf, get SV() { return SV; }, set SV(v) { SV = v; }, save, ITEMS, ITEM, GRABS, GRAB_UNLOCK, TIERS, tierXP, passInfo, tierReward, owns, grabOwned, PARKS, PARK, buildPark, scoreAir, RUN, newLine, lineValue, addToLine, bankLine, loseLine };
+/* ================= renderer + world meshes ================= */
+const canvas = $('gl');
+let R = null;
+try { R = GL3D.create(canvas, { maxDpr: 1.5 }); } catch (e) { console.warn('3D unavailable', e); }
+const M = GL3D.M;
+const I = GL3D.Input(canvas, { lock: false });
+let PK = null, MESH = null, parkId = 'fresh';
+const hexc = GL3D.hex;
+/** a vertex: position, normal, colour */
+const pv = (arr, p, n, c) => arr.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2]);
+/** a triangle with per-vertex normals, wound to face up (ground) */
+function triN(arr, a, b, c, na, nb, nc, ca, cb, cc) {
+  const cr = V.cross(V.sub(b, a), V.sub(c, a));
+  if (cr[1] < 0) { pv(arr, a, na, ca); pv(arr, c, nc, cc); pv(arr, b, nb, cb); } else { pv(arr, a, na, ca); pv(arr, b, nb, cb); pv(arr, c, nc, cc); }
+}
+/** an oriented box: centre, three half-axis vectors */
+function obox(arr, c, ex, ey, ez, col) {
+  col = typeof col === 'string' ? hexc(col) : col;
+  const P = (sx, sy, sz) => [c[0] + ex[0] * sx + ey[0] * sy + ez[0] * sz, c[1] + ex[1] * sx + ey[1] * sy + ez[1] * sz, c[2] + ex[2] * sx + ey[2] * sy + ez[2] * sz];
+  const F = [[ex, [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]], [V.mul(ex, -1), [[-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, -1, -1]]], [ey, [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]], [V.mul(ey, -1), [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]]], [ez, [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]], [V.mul(ez, -1), [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]]];
+  for (const [n0, q] of F) { const n = V.norm(n0), v = q.map(s => P(...s)); GL3D.tri(arr, v[0], v[1], v[2], n, col); GL3D.tri(arr, v[0], v[2], v[3], n, col); }
+}
+function snowCol(rel, d, row) {
+  const def = PK.secAt(d), inC = Math.abs(rel) < PK.W;
+  let c = inC ? (row & 1 ? [0.925, 0.948, 0.975] : [0.955, 0.972, 0.99]) : [0.97, 0.982, 1];
+  if (def.night) c = [c[0] * 0.92, c[1] * 0.94, c[2]];
+  if (def.powder && !inC) c = [1, 1, 1];
+  if (Math.abs(d - PK.L) < 1.2 && inC) c = [0.86, 0.2, 0.25];   // the finish line
+  return c;
+}
+function xOffsets(dense) {
+  const W = PK.W, xs = [];
+  if (dense) { for (let x = -W - 64; x < -(PK.pipe.wb + PK.pipe.R + 4); x += 6) xs.push(x); for (let x = -(PK.pipe.wb + PK.pipe.R + 4); x <= PK.pipe.wb + PK.pipe.R + 4; x += 0.8) xs.push(x); for (let x = PK.pipe.wb + PK.pipe.R + 10; x <= W + 64; x += 6) xs.push(x); }
+  else { for (let x = -W - 64; x < -W; x += 6) xs.push(x); for (let x = -W; x <= W; x += 3) xs.push(x); for (let x = W + 6; x <= W + 64; x += 6) xs.push(x); }
+  return xs;
+}
+function terrainChunk(d0, d1) {
+  const arr = [], pz = PK.pipe && d0 < PK.pipe.d1 + 20 && d1 > PK.pipe.d0 - 20, step = pz ? 1.4 : 3.5, xs = xOffsets(pz);
+  let row = 0;
+  for (let d = d0; d < d1 - 0.01; d += step, row++) {
+    const d2 = Math.min(d + step, d1), c0 = PK.cx(d), c1 = PK.cx(d2);
+    const pts0 = xs.map(x => { const X = c0 + x; return [X, PK.hBase(X, -d), -d]; }), pts1 = xs.map(x => { const X = c1 + x; return [X, PK.hBase(X, -d2), -d2]; });
+    const n0 = pts0.map(p => nrmBase(p[0], p[2])), n1 = pts1.map(p => nrmBase(p[0], p[2]));
+    for (let i = 0; i < xs.length - 1; i++) {
+      const ca = snowCol(xs[i], d, row), cb = snowCol(xs[i + 1], d, row), cc = snowCol(xs[i + 1], d2, row), cd = snowCol(xs[i], d2, row);
+      triN(arr, pts0[i], pts0[i + 1], pts1[i + 1], n0[i], n0[i + 1], n1[i + 1], ca, cb, cc);
+      triN(arr, pts0[i], pts1[i + 1], pts1[i], n0[i], n1[i + 1], n1[i], ca, cc, cd);
+    }
+  }
+  return R.mesh(arr);
+}
+const nrmBase = (x, z) => { const e = 0.6; return V.norm([PK.hBase(x - e, z) - PK.hBase(x + e, z), 2 * e, PK.hBase(x, z - e) - PK.hBase(x, z + e)]); };
+function kickerMesh(k) {
+  const arr = [], len = k.Lr + k.T + k.Ll, lip = hexc(k.lip), half = k.w / 2 + 2.5;
+  for (let t = 0; t < len - 0.01; t += 0.4) {
+    const t2 = Math.min(t + 0.4, len), d = k.d0 + t, d2 = k.d0 + t2;
+    for (let x = -half; x < half - 0.01; x += 0.5) {
+      const P = (tt, xx) => { const dd = k.d0 + tt, X = PK.cx(dd) + k.x + xx; return [X, PK.h(X, -dd) + 0.04, -dd]; };
+      const N = p => PK.normal(p[0], p[2]);
+      const col = tt => tt > k.Lr - 0.6 && tt <= k.Lr ? lip : tt < k.Lr ? (k.ramp ? [0.82, 0.86, 0.92] : [1, 1, 1]) : tt < k.Lr + k.T ? [0.94, 0.96, 0.99] : [0.965, 0.978, 0.995];
+      const a = P(t, x), b = P(t, x + 0.5), c = P(t2, x + 0.5), e = P(t2, x);
+      triN(arr, a, b, c, N(a), N(b), N(c), col(t), col(t), col(t2)); triN(arr, a, c, e, N(a), N(c), N(e), col(t), col(t2), col(t2));
+    }
+  }
+  return R.mesh(arr);
+}
+function railGeo(arr, r) {
+  const u = V.norm(V.sub(r.b, r.a)), len = V.len(V.sub(r.b, r.a)), c = V.mul(V.add(r.a, r.b), 0.5);
+  const s = V.norm(V.cross(u, [0, 1, 0])), w = V.cross(s, u);
+  if (r.box) { obox(arr, V.add(c, V.mul(w, -0.06)), V.mul(u, len / 2), V.mul(w, 0.06), V.mul(s, r.w), r.col); obox(arr, V.add(c, V.mul(w, -0.3)), V.mul(u, len / 2), V.mul(w, 0.2), V.mul(s, r.w * 0.92), '#475569'); }
+  else obox(arr, V.add(c, V.mul(w, -0.04)), V.mul(u, len / 2 + 0.03), V.mul(w, 0.045), V.mul(s, 0.045), r.col);
+  for (let t = 0.08; t < 1; t += Math.max(0.12, 2.6 / len)) {   // supports down into the snow
+    const p = V.add(r.a, V.mul(V.sub(r.b, r.a), t)), g = PK.hBase(p[0], p[2]), top = p[1] - (r.box ? 0.45 : 0.08);
+    if (top > g) obox(arr, [p[0], (top + g) / 2 - 0.1, p[2]], [0.05, 0, 0], [0, (top - g) / 2 + 0.1, 0], [0, 0, 0.05], '#64748b');
+  }
+}
+function treeGeo(arr, t) {
+  const s = t.s, x = t.x, y = t.y, z = t.z, g = PK.secAt(-t.z).id === 'wilds' ? ['#14532d', '#166534', '#15803d'] : ['#1f5135', '#256b43', '#2f7d50'];
+  GL3D.pushBox(arr, x - 0.18 * s, y - 0.5, z - 0.18 * s, x + 0.18 * s, y + 1.1 * s, z + 0.18 * s, '#5b3a22');
+  GL3D.pushCone(arr, x, y + 0.7 * s, z, 1.7 * s, 2.5 * s, g[0], 6); GL3D.pushCone(arr, x, y + 2.1 * s, z, 1.3 * s, 2.2 * s, g[1], 6);
+  GL3D.pushCone(arr, x, y + 3.4 * s, z, 0.9 * s, 1.9 * s, g[2], 6); GL3D.pushCone(arr, x, y + 4.5 * s, z, 0.42 * s, 0.85 * s, '#f1f5f9', 6);
+}
+function buildMeshes() {
+  if (!R) return;
+  if (MESH) { for (const m of [...MESH.ground.map(c => c.m), ...MESH.trees.map(c => c.m), ...MESH.kick.map(c => c.m), ...MESH.decor.map(c => c.m)]) R.free(m); }
+  MESH = { ground: [], trees: [], kick: [], decor: [] }; PK.lift = []; PK.lights = [];
+  MESH.job = null; for (const _ of meshRange(-40, PK.def.endless ? PK.L : PK.L + 90, { kick: PK.kick, rails: PK.rails, trees: PK.trees, rocks: PK.rocks }, true));
+}
+/** build the meshes for metres D0..D1 (Unlimited calls this again for each new stretch of mountain) */
+function* meshRange(D0, D1, part, first) {
+  const ground = MESH.ground, trees = MESH.trees, endless = PK.def.endless;
+  for (let d = D0; d < D1; d += 120) { ground.push({ d0: d, d1: Math.min(d + 120, D1), m: terrainChunk(d, Math.min(d + 120, D1)) }); yield; }
+  for (const k of part.kick) MESH.kick.push({ d0: k.d0, d1: k.d0 + k.Lr + k.T + k.Ll, m: kickerMesh(k) });
+  yield;
+  const byChunk = new Map();
+  for (const t of part.trees) { const ci = Math.floor(-t.z / 150); if (!byChunk.has(ci)) byChunk.set(ci, []); treeGeo(byChunk.get(ci), t); }
+  for (const r of part.rocks) { const arr = byChunk.get(Math.floor(r.d / 150)) || []; byChunk.set(Math.floor(r.d / 150), arr); GL3D.pushCone(arr, r.wx, r.y - 0.3, r.z, r.r * 1.3, r.r * 1.4, '#64748b', 5); GL3D.pushCone(arr, r.wx + 0.3, r.y - 0.3, r.z + 0.2, r.r, r.r * 0.9, '#475569', 5); }
+  for (const [ci, arr] of byChunk) trees.push({ d0: ci * 150, d1: ci * 150 + 150, m: R.mesh(arr) });
+  yield;
+  // decor: rails, start gate, finish arch, flags, the lift line, floodlights
+  const a = [], cx = PK.cx, h = PK.hBase, col = PK.def.col;
+  for (const r of part.rails) railGeo(a, r);
+  const arch = (d, c1, c2, label) => { const x = cx(d), y = h(x, -d), w = PK.W * 0.55; for (const s of [-1, 1]) obox(a, [x + s * w, y + 2.6, -d], [0.25, 0, 0], [0, 2.6, 0], [0, 0, 0.25], c1); obox(a, [x, y + 5.3, -d], [w + 0.4, 0, 0], [0, 0.55, 0], [0, 0, 0.18], c2); for (let i = -3; i <= 3; i++) obox(a, [x + i * w / 3.6, y + 5.3, -d + 0.2], [0.5, 0, 0], [0, 0.35, 0], [0, 0, 0.02], i & 1 ? '#ffffff' : c1); };
+  if (first) arch(8, col[1], col[0]);
+  if (!endless) arch(PK.L, '#991b1b', '#ef4444');
+  else for (let d = Math.ceil(Math.max(D0, 1) / 500) * 500; d < D1; d += 500) arch(d, '#0e7490', '#22d3ee');   // a gate every 500 m
+  for (let d = Math.max(30, Math.ceil((D0 - 30) / 45) * 45 + 30); d < Math.min(D1, PK.L); d += 45) for (const s of [-1, 1]) { const x = cx(d) + s * (PK.W + 1.5), y = h(x, -d); obox(a, [x, y + 1.1, -d], [0.04, 0, 0], [0, 1.1, 0], [0, 0, 0.04], '#e5e7eb'); obox(a, [x + s * 0.32, y + 1.9, -d], [0.3, 0, 0], [0, 0.2, 0], [0, 0, 0.02], s < 0 ? col[0] : '#f97316'); }
+  if (first) {
+    for (let d = -30; d < (endless ? 700 : PK.L + 60); d += 80) { const x = cx(d) + PK.W + 24, y = h(x, -d); obox(a, [x, y + 8, -d], [0.35, 0, 0], [0, 8, 0], [0, 0, 0.35], '#94a3b8'); obox(a, [x, y + 16, -d], [2.6, 0, 0], [0, 0.25, 0], [0, 0, 0.3], '#64748b'); PK.lift.push([x, y + 15.6, -d]); }
+    for (let i = 0; i < PK.lift.length - 1; i++) for (const s of [-1.9, 1.9]) { const p = V.add(PK.lift[i], [s, 0, 0]), q = V.add(PK.lift[i + 1], [s, 0, 0]), u = V.sub(q, p), L = V.len(u), un = V.mul(u, 1 / L); obox(a, V.mul(V.add(p, q), 0.5), V.mul(un, L / 2), V.norm(V.cross(un, [1, 0, 0])).map(v => v * 0.03), [0.03, 0, 0], '#1f2937'); }
+  }
+  for (let d = Math.max(20, Math.ceil((D0 - 20) / 34) * 34 + 20); d < Math.min(D1, PK.L); d += 34) if (PK.secAt(d).night) for (const s of [-1, 1]) {
+    const x = cx(d) + s * (PK.pipe && d > PK.pipe.d0 - 10 && d < PK.pipe.d1 + 10 ? PK.pipe.wb + PK.pipe.R + 3 : PK.W - 2), y = h(x, -d);
+    obox(a, [x, y + 4.5, -d], [0.1, 0, 0], [0, 4.5, 0], [0, 0, 0.1], '#334155'); obox(a, [x - s * 0.4, y + 9, -d], [0.5, 0, 0], [0, 0.15, 0], [0, 0, 0.3], '#e2e8f0');
+    PK.lights.push({ p: [x - s * 0.8, y + 8.6, -d], c: [1, 0.92, 0.75], r: 30 });
+  }
+  MESH.decor.push({ d0: D0 - 10, d1: D1 + 10, all: first, m: R.mesh(a) });
+}
+/** Unlimited: keep the mountain going ahead of the rider, and drop what's far behind */
+function growMountain(riderD) {
+  if (!PK || !PK.def.endless) return;
+  if (R && MESH && MESH.job) { if (MESH.job.next().done) MESH.job = null; return; }   // one piece of mesh per frame: no stutter
+  if (riderD > PK.L - 900) { const D0 = PK.L, part = PK.extend(600); if (R && MESH) MESH.job = meshRange(D0, PK.L, part, false); return; }
+  if (!R || !MESH) return;
+  const gone = c => c.d1 < riderD - 260 && !c.all;
+  for (const key of ['ground', 'trees', 'kick', 'decor']) { const keep = []; for (const c of MESH[key]) { if (gone(c)) R.free(c.m); else keep.push(c); } MESH[key] = keep; }
+  if (PK.lights.length > 80) PK.lights = PK.lights.filter(l => -l.p[2] > riderD - 260);
+}
+
+/* ================= rider ================= */
+const G = 13, SUB = 1 / 120;
+const RD = { p: [0, 0, 0], v: [0, 0, 0], hd: 0, sw: false, st: 'ground', q: Q.id(), w: [0, 0, 0], crouch: 0, load: 0, popBoost: 0, lean: 0,
+  air: null, rail: null, crashT: 0, butter: null, grab: null, landT: 0, spray: 0, onT: 0, lastLand: '' };
+const groundQ = (hd, sw, n, lean = 0) => {
+  let f = fwdOf(hd + (sw ? Math.PI : 0)); f = V.norm(V.sub(f, V.mul(n, V.dot(f, n))));
+  const back = V.mul(f, -1), right = V.cross(n, back);
+  let q = Q.basis(right, n, back); if (lean) q = Q.mul(q, Q.axis([0, 0, 1], lean)); return q;
+};
+function placeAtStart() {
+  const s = PK.start; RD.p = [s[0], PK.h(s[0], s[2]), s[2]]; RD.v = [0, 0, -0.5]; RD.hd = 0; RD.sw = false; RD.st = 'ground'; RD.w = [0, 0, 0];
+  RD.q = groundQ(0, false, PK.normal(RD.p[0], RD.p[2])); RD.air = RD.rail = RD.butter = null; RD.crouch = RD.load = 0; RD.crashT = 0;
+}
+/* input snapshot */
+const IN = { l: 0, r: 0, up: 0, dn: 0, rl: 0, rr: 0, pop: 0, g: [0, 0, 0], butter: 0, chill: 0 };
+let popRelAt = -9;
+function readInput() {
+  const k = I.keys, f = I.frame(), pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], gp = pads[0];
+  const ax = gp ? gp.axes : [0, 0], bt = gp ? gp.buttons.map(b => b.pressed || b.value > 0.5) : [];
+  const sx = Math.abs(f.mx) > 0.25 ? f.mx : Math.abs(ax[0]) > 0.25 ? ax[0] : 0, sy = Math.abs(f.mz) > 0.3 ? f.mz : Math.abs(ax[1]) > 0.3 ? ax[1] : 0;
+  const prevPop = IN.pop;
+  IN.l = Math.max(k.KeyA ? 1 : 0, sx < 0 ? -sx : 0, bt[14] ? 1 : 0); IN.r = Math.max(k.KeyD ? 1 : 0, sx > 0 ? sx : 0, bt[15] ? 1 : 0);
+  IN.up = Math.max(k.KeyW ? 1 : 0, sy < 0 ? -sy : 0, bt[12] ? 1 : 0); IN.dn = Math.max(k.KeyS ? 1 : 0, sy > 0 ? sy : 0, bt[13] ? 1 : 0);
+  IN.rl = k.ArrowLeft || I.btn.rl || bt[4] ? 1 : 0; IN.rr = k.ArrowRight || I.btn.rr || bt[5] ? 1 : 0;
+  IN.pop = k.Space || I.btn.pop || bt[0] ? 1 : 0; IN.chill = k.ArrowDown ? 1 : 0;
+  IN.g = [k.ShiftLeft || k.ShiftRight || I.btn.g1 || bt[2] ? 1 : 0, k.KeyQ || I.btn.g2 || bt[3] ? 1 : 0, k.KeyE || bt[1] ? 1 : 0];
+  IN.butter = k.KeyB || bt[6] ? 1 : 0;
+  if (prevPop && !IN.pop) popRelAt = performance.now();
+  if (bt[9] && !IN._start) { IN._start = 1; if (window.SLOPES_UI) SLOPES_UI.togglePause(); } if (!bt[9]) IN._start = 0;
+}
+const grabName = i => SV.gear['grab' + (i + 1)] || 'Mute';
+
+function startAir(fromRail, manual) {
+  const boost = manual != null ? manual : IN.pop || performance.now() - popRelAt < 260 ? Math.max(RD.load, 0.35) : 0;
+  RD.popBoost = boost;
+  if (boost && !fromRail && manual == null) { const n = PK.normal(RD.p[0], RD.p[2]); RD.v = V.add(RD.v, V.mul(n, 2.6 * boost)); }
+  RD.st = 'air'; RD.w = [0, 0, 0]; RD.load = 0;
+  RD.air = { t: 0, spin: 0, flip: 0, roll: 0, grabs: {}, sw: RD.sw, y0: RD.p[1], maxH: 0, fromRail: !!fromRail, railName: fromRail || '' };
+  // in the pipe the wall throws you straight up, so you come back down into it
+  if (PK.pipe) { const dd = -RD.p[2], ax = RD.p[0] - PK.cx(dd); if (dd > PK.pipe.d0 && dd < PK.pipe.d1 && Math.abs(ax) > PK.pipe.wb + PK.pipe.R * 0.55) { RD.v[0] = -Math.sign(ax) * 0.7; } }
+}
+function land(n) {
+  const a = RD.air, up = Q.rot(RD.q, [0, 1, 0]), upDot = V.dot(up, n);
+  let vt = V.sub(RD.v, V.mul(n, V.dot(RD.v, n))); const sp = V.len(vt) || 1, vdir = V.mul(vt, 1 / sp);
+  let f = Q.rot(RD.q, [0, 0, -1]); f = V.norm(V.sub(f, V.mul(n, V.dot(f, n))));
+  const ang = Math.acos(clamp(V.dot(f, vdir), -1, 1)) / DEG;
+  const fwd = ang < 90, off = fwd ? ang : 180 - ang;
+  let res;
+  if (upDot < Math.cos(58 * DEG) || off > 62) res = 'crash';
+  else if (upDot > Math.cos(24 * DEG) && off < 20) res = 'clean';
+  else res = 'sketchy';
+  RD.v = vt;   // the snow takes the hit
+  if (res === 'crash') { crash(); return; }
+  RD.st = 'ground'; RD.sw = !fwd; RD.hd = hdOf(vdir); RD.w = [0, 0, 0]; RD.landT = 0.35;
+  if (res === 'sketchy') RD.v = V.mul(RD.v, 0.82);
+  const tr = a && !a.counted ? scoreAir(a) : null;
+  if (tr) {
+    let v = tr.pts;
+    if (res === 'clean') v = v * 1.12 + 400; else v *= 0.55;
+    const got = addToLine(tr.name, tr.base, v, 'air');
+    hudTrick(tr.name, got, res);
+    SV.stats.landed++; SV.stats.maxSpin = Math.max(SV.stats.maxSpin, tr.n180 * 180); SV.stats.maxFlips = Math.max(SV.stats.maxFlips, tr.fl, tr.ro);
+    trophyCheck(tr);
+    if (window.SLOPES_MP) SLOPES_MP.trick(tr.name, got);
+  } else hudLand(res);
+  sfx.land(res === 'clean' ? 1 : 0.6); shake(res === 'clean' ? 0.15 : 0.35);
+  spray(RD.p, 26, 3);
+  RD.air = null;
+}
+function crash() {
+  RD.st = 'crash'; RD.crashT = 1.5; RD.w = [(Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9];
+  loseLine(); RD.air = RD.rail = RD.butter = null; SV.stats.crashes++; hudLand('crash'); sfx.crash(); shake(0.6); spray(RD.p, 40, 5);
+  if (window.SLOPES_MP) SLOPES_MP.trick('💥 Crash', 0);
+}
+function treeHit() {
+  if (RD.st === 'crash' || RD.st === 'rail') return false;
+  const p = RD.p, b = Math.floor(-p[2] / 10);
+  for (let k = b - 1; k <= b + 1; k++) for (const t of PK.tbin.get(k) || []) { const dx = p[0] - t.x, dz = p[2] - t.z; if (dx * dx + dz * dz < 0.55 * t.s && p[1] < t.y + 5 * t.s) return true; }
+  for (const r of PK.rocks) { const dx = p[0] - r.wx, dz = p[2] - r.z; if (dx * dx + dz * dz < r.r * r.r * 0.9 && p[1] < r.y + r.r * 0.9) return true; }
+  return false;
+}
+function tryRail() {
+  if (RD.st === 'rail' || RD.st === 'crash' || (RD.air && RD.air.t < 0.12 && RD.air.fromRail)) return;
+  for (const r of PK.rails) {
+    if (Math.abs(RD.p[2] - (r.a[2] + r.b[2]) / 2) > Math.abs(r.a[2] - r.b[2]) / 2 + 2) continue;
+    const ab = V.sub(r.b, r.a), L = V.len(ab), u = V.mul(ab, 1 / L), t = V.dot(V.sub(RD.p, r.a), u) / L;
+    if (t < 0 || t > 1) continue;
+    const c = V.add(r.a, V.mul(ab, t)), dx = RD.p[0] - c[0], dz = RD.p[2] - c[2], hd2 = Math.hypot(dx, dz), dy = RD.p[1] - c[1];
+    if (hd2 > r.w + 0.42 || dy < -0.5 || dy > 0.7) continue;
+    if (RD.st === 'air' && RD.v[1] > 1.2) continue;
+    const along = V.dot(RD.v, u); if (Math.abs(along) < 2.5) continue;
+    const vh = Math.hypot(RD.v[0], RD.v[2]) || 1, cosA = (RD.v[0] * u[0] + RD.v[2] * u[2]) / vh; if (Math.abs(cosA) < 0.55) continue;
+    // on!
+    const bodyF = Q.rot(RD.q, [0, 0, -1]), rel = Math.abs(bodyF[0] * u[0] + bodyF[2] * u[2]) / (Math.hypot(bodyF[0], bodyF[2]) || 1);
+    const spinOn = RD.air ? Math.round(Math.abs(RD.air.spin) / 90) * 90 : 0;
+    RD.rail = { r, t, s: along, slide: rel < 0.6, dist: 0, spinOn: spinOn >= 180 ? spinOn : 0, sw: RD.air ? RD.air.sw : RD.sw, yaw: rel < 0.6 ? Math.PI / 2 : 0 };
+    RD.st = 'rail'; RD.air = null; RD.w = [0, 0, 0]; RD.p = c; sfx.rail(true); spray(c, 10, 2);
+    return;
+  }
+}
+function leaveRail(pop) {
+  const rl = RD.rail; if (!rl) return;
+  const u = V.norm(V.sub(rl.r.b, rl.r.a));
+  RD.v = V.add(V.mul(u, rl.s), [0, pop ? 4.2 : 0.8, 0]);
+  const name = `${rl.sw ? 'Switch ' : ''}${rl.spinOn ? rl.spinOn + ' on ' : ''}${rl.slide ? 'Slide' : '50-50'} · ${rl.r.name}`;
+  const pts = rl.dist * (rl.slide ? 210 : 140) * (rl.sw ? 1.2 : 1) * (1 + 0.4 * rl.spinOn / 180) + 150;
+  const got = addToLine(name, (rl.slide ? 'Slide ' : '50-50 ') + rl.r.grp, pts, 'rail');
+  hudTrick(name, got, 'rail'); SV.stats.railM += rl.dist; if (window.SLOPES_MP) SLOPES_MP.trick(name, got);
+  if (rl.dist > 12) trophy('rail');
+  RD.sw = rl.sw; RD.hd = hdOf([u[0] * Math.sign(rl.s || 1), 0, u[2] * Math.sign(rl.s || 1)]); RD.rail = null; sfx.rail(false);
+  startAir(rl.r.name); RD.air.sw = RD.sw;
+}
+function physics(dt) {
+  if (RD.st === 'lift' || RD.st === 'done') return;
+  const pk = PK;
+  if (RD.st === 'crash') {
+    RD.crashT -= dt; RD.v = V.mul(RD.v, Math.exp(-dt * 2.2)); RD.v[1] -= G * dt;
+    RD.q = Q.norm(Q.mul(RD.q, Q.axis(V.norm(RD.w), V.len(RD.w) * dt * Math.max(0, RD.crashT) / 1.5)));
+    RD.p = V.add(RD.p, V.mul(RD.v, dt)); const g = pk.h(RD.p[0], RD.p[2]); if (RD.p[1] < g) { RD.p[1] = g; RD.v[1] = 0; }
+    if (RD.crashT <= 0) { RD.st = 'ground'; RD.sw = false; const sp = Math.hypot(RD.v[0], RD.v[2]); RD.hd = sp > 1 ? hdOf(RD.v) : 0; RD.q = groundQ(RD.hd, false, pk.normal(RD.p[0], RD.p[2])); }
+    return;
+  }
+  if (RD.st === 'rail') {
+    const rl = RD.rail, r = rl.r, ab = V.sub(r.b, r.a), L = V.len(ab), u = V.mul(ab, 1 / L);
+    rl.s += -G * u[1] * dt;                                   // gravity along the rail
+    rl.s -= Math.sign(rl.s) * (r.box ? 1.1 : 0.7) * dt;       // friction against the motion
+    if (Math.abs(rl.s) < 0.8) { RD.p = V.add(r.a, V.mul(ab, clamp(rl.t, 0, 1))); leaveRail(false); return; }
+    rl.t += rl.s * dt / L; rl.dist += Math.abs(rl.s) * dt;
+    if (IN.l || IN.r) { const want = IN.l ? Math.PI / 2 : -Math.PI / 2; rl.yaw += clamp(wrapA(want - rl.yaw), -dt * 7, dt * 7); rl.slide = Math.abs(Math.sin(rl.yaw)) > 0.6; }
+    if (rl.t >= 1 || rl.t <= 0) {
+      const next = pk.rails.find(x => x !== r && x.grp === r.grp && V.len(V.sub(x.a, rl.t >= 1 ? r.b : r.a)) < 0.6);
+      if (next && rl.t >= 1) { rl.r = next; rl.t = 0; } else { RD.p = V.add(r.a, V.mul(ab, clamp(rl.t, 0, 1))); leaveRail(false); return; }
+    }
+    RD.p = V.add(rl.r.a, V.mul(V.sub(rl.r.b, rl.r.a), rl.t)); RD.v = V.mul(V.norm(V.sub(rl.r.b, rl.r.a)), rl.s);
+    const uu = V.norm(V.sub(rl.r.b, rl.r.a)), hdR = hdOf([uu[0], 0, uu[2]]) + (rl.s < 0 ? Math.PI : 0);
+    RD.q = Q.mul(groundQ(hdR, rl.sw, [0, 1, 0]), Q.axis([0, 1, 0], rl.yaw));
+    if (IN.pop) { RD.load = Math.min(1, RD.load + dt * 2); } else if (RD.load > 0.15) { leaveRail(true); RD.load = 0; }
+    return;
+  }
+  if (RD.st === 'ground') {
+    const n = pk.normal(RD.p[0], RD.p[2]), powder = pk.secAt(-RD.p[2]).powder && Math.abs(RD.p[0] - pk.cx(-RD.p[2])) > pk.W - 4;
+    // gravity along the slope, friction, air drag
+    const gt = V.sub([0, -G, 0], V.mul(n, -G * n[1]));
+    RD.v = V.add(RD.v, V.mul(gt, dt));
+    const sp = V.len(RD.v), tuck = IN.up > 0.5 && !IN.dn, brake = IN.dn > 0.5;
+    const mu = (powder ? 0.11 : 0.045) + (brake ? 0.42 : 0) + (RD.butter ? 0.12 : 0), drag = tuck ? 0.0034 : 0.006;
+    if (sp > 0.01) { const dec = Math.min(sp, (mu * G * n[1] + drag * sp * sp) * dt); RD.v = V.sub(RD.v, V.mul(RD.v, dec / sp)); }
+    // steering: carve toward the heading
+    const turn = (IN.l - IN.r) * (brake ? 2.6 : 1.9) * (RD.butter ? 0 : 1);
+    RD.hd += turn * dt; RD.lean = lerp(RD.lean, turn * 0.22 * (RD.sw ? -1 : 1), 1 - Math.exp(-dt * 6));
+    if (sp > 0.6) {
+      const vd = hdOf(RD.v), diff = wrapA(RD.hd - vd), grip = (brake ? 7 : 4.5) * dt, rot = clamp(diff, -grip, grip);
+      const c = Math.cos(rot), s = Math.sin(rot), vx = RD.v[0], vz = RD.v[2];
+      RD.v[0] = vx * c + vz * s; RD.v[2] = -vx * s + vz * c;
+      RD.v = V.mul(RD.v, 1 - Math.min(0.5, Math.abs(diff) * 0.9 * dt));
+      if (Math.abs(diff) > 0.12 && sp > 4) RD.spray += Math.abs(diff) * sp * dt * 3;
+    } else if (sp < 0.3 && !turn) RD.hd = lerp(RD.hd, 0, dt * 0.5);
+    // butter: hold B and turn on the spot
+    if (IN.butter && sp > 2) {
+      if (!RD.butter) RD.butter = { yaw: 0 };
+      const bt = (IN.l - IN.r) * 6.2; RD.butter.yaw += bt * dt;
+    } else if (RD.butter) {
+      const deg = Math.round(Math.abs(RD.butter.yaw) / DEG / 180) * 180;
+      if (deg >= 180) { const pts = [0, 420, 1000, 1800, 2700][Math.min(4, deg / 180)]; const name = `${RD.sw ? 'Switch ' : ''}Butter ${deg}`; const got = addToLine(name, 'Butter ' + deg, pts, 'butter'); hudTrick(name, got, 'butter'); if ((deg / 180) % 2) RD.sw = !RD.sw; }
+      RD.butter = null;
+    }
+    // load + pop
+    if (IN.pop) { RD.load = Math.min(1, RD.load + dt * 1.6); RD.crouch = lerp(RD.crouch, 0.45 + RD.load * 0.5, 1 - Math.exp(-dt * 10)); }
+    else { if (RD.load > 0.08) { const ld = RD.load; RD.v = V.add(RD.v, V.mul(n, 3.6 + 3.4 * ld)); RD.p = V.add(RD.p, V.mul(n, 0.06)); startAir(null, ld); RD.air.manual = 1; return; } RD.crouch = lerp(RD.crouch, tuck ? 0.75 : brake ? 0.35 : 0.18, 1 - Math.exp(-dt * 8)); }
+    // move along the snow
+    RD.p = V.add(RD.p, V.mul(RD.v, dt));
+    const g2 = pk.h(RD.p[0], RD.p[2]), n2 = pk.normal(RD.p[0], RD.p[2]);
+    if (RD.p[1] > g2 + 0.12) { startAir(); return; }
+    RD.p[1] = g2; const vn = V.dot(RD.v, n2); if (vn < 0) RD.v = V.sub(RD.v, V.mul(n2, vn));
+    RD.q = groundQ(RD.hd + (RD.butter ? RD.butter.yaw : 0), RD.sw, n2, RD.lean);
+    tryRail();
+    return;
+  }
+  if (RD.st === 'air') {
+    const a = RD.air; a.t += dt;
+    RD.v[1] -= G * dt; const sp = V.len(RD.v); if (sp > 0.01) RD.v = V.mul(RD.v, 1 - 0.0016 * sp * dt);
+    const boost = 1 + 0.45 * RD.popBoost, grabbing = IN.g.some(Boolean), slow = IN.chill ? 0.5 : 1;
+    const tw = [(IN.dn - IN.up) * 6.4, (IN.l - IN.r) * 7.6, (IN.rl - IN.rr) * 6.0].map(v => v * boost * slow * (grabbing ? 0.92 : 1));
+    for (let i = 0; i < 3; i++) { const pressed = Math.abs(tw[i]) > 0.01; RD.w[i] = pressed ? lerp(RD.w[i], tw[i], 1 - Math.exp(-dt * 9)) : RD.w[i] * Math.exp(-dt * 4.8); }
+    RD.q = Q.norm(Q.mul(RD.q, Q.axis(V.norm(RD.w.some(Boolean) ? RD.w : [0, 1, 0]), V.len(RD.w) * dt)));
+    a.flip += RD.w[0] * dt / DEG; a.spin += RD.w[1] * dt / DEG; a.roll += RD.w[2] * dt / DEG;
+    IN.g.forEach((on, i) => { if (on) { const g = grabName(i); a.grabs[g] = (a.grabs[g] || 0) + dt; RD.grab = g; } });
+    if (!grabbing) RD.grab = null;
+    RD.crouch = lerp(RD.crouch, grabbing ? 1 : 0.35, 1 - Math.exp(-dt * 8));
+    RD.p = V.add(RD.p, V.mul(RD.v, dt));
+    const g = pk.h(RD.p[0], RD.p[2]); a.maxH = Math.max(a.maxH, RD.p[1] - g);
+    // landing assist: when you let go near the snow, the rider settles toward a landable stance
+    if (SV.set.assist && !RD.w.some(w => Math.abs(w) > 0.6) && RD.v[1] < 0) {
+      const tImp = (RD.p[1] - g) / Math.max(1, -RD.v[1]);
+      if (tImp < 0.45) { const n = pk.normal(RD.p[0], RD.p[2]), vh = [RD.v[0], 0, RD.v[2]], bf = Q.rot(RD.q, [0, 0, -1]), sw = V.dot(bf, vh) < 0; if (V.dot(Q.rot(RD.q, [0, 1, 0]), n) > 0.35) RD.q = Q.slerp(RD.q, groundQ(hdOf(vh), sw, n), 1 - Math.exp(-dt * 4)); }
+    }
+    if (RD.p[1] <= g) { RD.p[1] = g; land(pk.normal(RD.p[0], RD.p[2])); return; }
+    tryRail();
+  }
+}
+function trophyCheck(tr) {
+  trophy('land'); if (tr.n180 >= 4) trophy('720'); if (tr.n180 >= 6) trophy('1080'); if (tr.fl >= 1) trophy('flip'); if (tr.fl >= 2 || tr.ro >= 2) trophy('double'); if (/Cork/.test(tr.name)) trophy('cork');
+}
+const kit = window.SJG ? SJG.init('slopes', { title: 'Sanji Slopes', vs: false, trophies: [
+  { id: 'land', name: 'First landing', desc: 'Land any trick', icon: '🎿' }, { id: '720', name: 'Seven-twenty', desc: 'Land a 720', icon: '🌀' }, { id: '1080', name: 'Ten-eighty', desc: 'Land a 1080', icon: '🌪️' },
+  { id: 'flip', name: 'Head over heels', desc: 'Land a flip', icon: '🤸' }, { id: 'double', name: 'Double up', desc: 'Land a double flip or roll', icon: '✌️' }, { id: 'cork', name: 'Corked', desc: 'Land a cork', icon: '🍾' },
+  { id: 'line', name: 'Flow state', desc: 'Bank a 25,000 line', icon: '🔥' }, { id: 'rail', name: 'Steel nerves', desc: 'Slide 12 m on one rail or box', icon: '🛤️' }, { id: 'parks', name: 'Tour guide', desc: 'Finish a run in every park', icon: '🗺️' },
+  { id: 'tier10', name: 'Halfway up', desc: 'Reach Summit Pass tier 10', icon: '🏔️' }, { id: 'jam', name: 'Jam champ', desc: 'Win a jam with friends', icon: '🏆' },
+  { id: 'unlimited', name: 'No Bottom', desc: 'Ride 3,000 m in one Unlimited run', icon: '♾️' },
+  { id: 'ultimate', name: 'The Ultimate', desc: 'Finish all five parks in one run without running out of lives', icon: '👑' },
+] }) : null;
+function trophy(id) { if (kit && kit.unlock) kit.unlock(id); else if (window.SJG && SJG.unlock) SJG.unlock(id); }
+
+/* ================= particles, camera, sound ================= */
+const PARTS = [];
+function spray(p, n, sp) { for (let i = 0; i < n && PARTS.length < 500; i++) PARTS.push({ p: [p[0] + (Math.random() - 0.5) * 0.6, p[1] + 0.15, p[2] + (Math.random() - 0.5) * 0.6], v: [(Math.random() - 0.5) * sp + RD.v[0] * 0.3, Math.random() * sp * 0.8, (Math.random() - 0.5) * sp + RD.v[2] * 0.3], life: 0.5 + Math.random() * 0.6, s: 0.25 + Math.random() * 0.3, c: [0.95, 0.97, 1] }); }
+function trailFx(dt) {
+  const t = SV.gear.trail; if (t === 't-none' || RD.st === 'lift') return;
+  const it = ITEM[t], rate = RD.st === 'air' ? 40 : 14; let n = rate * dt + Math.random();
+  while (n-- > 1 && PARTS.length < 500) { const c = hexc(it.c[Math.floor(Math.random() * it.c.length)]); PARTS.push({ p: V.add(RD.p, [(Math.random() - 0.5) * 0.4, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4]), v: [(Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5)], life: 0.7, s: t === 't-snow' ? 0.3 : 0.18, c, add: 1 }); }
+}
+const FLAKES = [];
+const CAM = { eye: [0, 30, 40], look: [0, 0, 0], dir: [0, 0, -1], shake: 0, fov: 1.1, yaw: 0, pitch: 0 };
+function shake(a) { if (SV.set.shake) CAM.shake = Math.max(CAM.shake, a); }
+function chaseCam(dt, o, distK = 1) {
+  const p = o.p, v = o.v || [0, 0, -1], vh = [v[0], 0, v[2]], sp = Math.hypot(vh[0], vh[2]);
+  const want = sp > 1.5 ? V.mul(vh, 1 / sp) : fwdOf(o.hd || 0);
+  CAM.dir = V.norm(V.add(CAM.dir, V.mul(V.sub(want, CAM.dir), 1 - Math.exp(-dt * 3.2))));
+  const air = o.st === 'air', dist = (5.4 + clamp(sp * 0.07, 0, 2.6) + (air ? 1.4 : 0)) * SV.set.cam * distK, hgt = 2.2 + (air ? 1.1 : 0) + SV.set.cam * 0.4;
+  const tgt = V.add(p, [0, 1.2, 0]);
+  let eye = V.add(V.sub(tgt, V.mul(CAM.dir, dist)), [0, hgt, 0]);
+  const gy = PK.h(eye[0], eye[2]) + 1.3; if (eye[1] < gy) eye[1] = gy;
+  CAM.eye = V.add(CAM.eye, V.mul(V.sub(eye, CAM.eye), 1 - Math.exp(-dt * 7)));
+  CAM.look = V.add(tgt, V.mul(CAM.dir, 5));
+  CAM.fov = lerp(CAM.fov, 1.08 + clamp(sp * 0.006, 0, 0.18), dt * 2);
+}
+function aimCam() {
+  const d = V.sub(CAM.look, CAM.eye); CAM.yaw = Math.atan2(-d[0], -d[2]); CAM.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2]));
+  if (CAM.shake > 0.001) { CAM.yaw += (Math.random() - 0.5) * CAM.shake * 0.05; CAM.pitch += (Math.random() - 0.5) * CAM.shake * 0.05; }
+}
+/* sound: wind by speed, rail grind, landings; a soft procedural music loop */
+let AC = null, WIND = null, GRIND = null, MUS = null;
+function audio() {
+  if (AC) return AC;
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const n = AC.sampleRate * 2, buf = AC.createBuffer(1, n, AC.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1;
+    const src = AC.createBufferSource(); src.buffer = buf; src.loop = true; const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.6; const g = AC.createGain(); g.gain.value = 0;
+    src.connect(bp).connect(g).connect(AC.destination); src.start(); WIND = { g, bp };
+    const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 95; const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; const gg = AC.createGain(); gg.gain.value = 0; o.connect(lp).connect(gg).connect(AC.destination); o.start(); GRIND = { g: gg, o };
+    MUS = { g: AC.createGain(), next: 0, step: 0 }; MUS.g.gain.value = SV.set.music * 0.5; MUS.g.connect(AC.destination);
+  } catch { AC = null; }
+  return AC;
+}
+const CHORDS = [[53, 57, 60, 64], [57, 60, 64, 67], [50, 53, 57, 60, 64], [48, 52, 55, 59]];
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function music() {
+  if (!AC || !MUS || SV.set.music <= 0) return; MUS.g.gain.value = SV.set.music * 0.5;
+  const beat = 60 / 92 / 2;
+  while (MUS.next < AC.currentTime + 0.4) {
+    if (MUS.next < AC.currentTime) MUS.next = AC.currentTime + 0.05;
+    const t = MUS.next, st = MUS.step % 64, ch = CHORDS[Math.floor(st / 16) % 4];
+    if (st % 16 === 0) for (const m of ch) { const o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(); o.type = 'triangle'; o.frequency.value = mtof(m); f.type = 'lowpass'; f.frequency.value = 1400; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.6); g.gain.linearRampToValueAtTime(0.0001, t + beat * 16); o.connect(f).connect(g).connect(MUS.g); o.start(t); o.stop(t + beat * 16 + 0.1); }
+    if (st % 4 === 0) { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.18); g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g).connect(MUS.g); o.start(t); o.stop(t + 0.25); }
+    if (st % 2 === 1) { const n = AC.sampleRate * 0.05, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n); const s = AC.createBufferSource(), hp = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; hp.type = 'highpass'; hp.frequency.value = 7000; g.gain.value = 0.05; s.connect(hp).connect(g).connect(MUS.g); s.start(t); }
+    if (st % 8 === 6) { const arp = ch[(st / 8 | 0) % ch.length] + 12, o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = mtof(arp); g.gain.setValueAtTime(0.035, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(g).connect(MUS.g); o.start(t); o.stop(t + 0.55); }
+    MUS.next += beat; MUS.step++;
+  }
+}
+const sfx = {
+  v: () => SV.set.sfx,
+  land(k) { if (!SV.set.sfx) return; GL3D.tone(90, 0.16, 'sine', 0.12 * k * SV.set.sfx, 50); GL3D.noise(0.18, 0.06 * SV.set.sfx, 500); },
+  crash() { if (!SV.set.sfx) return; GL3D.noise(0.5, 0.1 * SV.set.sfx, 300); GL3D.tone(70, 0.3, 'square', 0.04 * SV.set.sfx, 40); },
+  trick() { if (!SV.set.sfx) return; GL3D.tone(880, 0.09, 'triangle', 0.05 * SV.set.sfx, 1320); },
+  bank() { if (!SV.set.sfx) return; GL3D.tone(660, 0.12, 'triangle', 0.06 * SV.set.sfx); setTimeout(() => GL3D.tone(990, 0.2, 'triangle', 0.06 * SV.set.sfx), 110); },
+  rail(on) { if (GRIND) GRIND.on = on; },
+};
+function soundFrame() {
+  if (!AC) return;
+  const sp = V.len(RD.v), live = state === 'ride';
+  if (WIND) { WIND.g.gain.value = live ? clamp(sp / 30, 0, 1) * 0.12 * SV.set.sfx : 0; WIND.bp.frequency.value = 400 + sp * 40; }
+  if (GRIND) GRIND.g.gain.value = live && RD.st === 'rail' ? 0.035 * SV.set.sfx : 0;
+  music();
+}
+
+/* ================= drawing ================= */
+const SKIN = '#f8c9a0';
+function beam(base, a, b, th, col, tw) {
+  const d = V.sub(b, a), L = V.len(d) || 0.001, y = V.mul(d, 1 / L); let x = V.cross(y, [0, 0, 1]); if (V.len(x) < 0.2) x = V.cross(y, [1, 0, 0]); x = V.norm(x); const z = V.cross(x, y);
+  const c = V.mul(V.add(a, b), 0.5), tz = tw || th;
+  R.cube(M.mul(base, new Float32Array([x[0] * th, x[1] * th, x[2] * th, 0, y[0] * L, y[1] * L, y[2] * L, 0, z[0] * tz, z[1] * tz, z[2] * tz, 0, c[0], c[1], c[2], 1])), col);
+}
+function gearCols(g) {
+  const it = id => ITEM[id] || ITEMS[0];
+  return { j: it(g.jacket).c, p: it(g.pants).c, h: it(g.helmet).c, gg: it(g.goggles).c[0], s: it(g.skis).c };
+}
+/** a skier. o: {p, q, crouch, grab, gear, alpha, crash} — rider space: −Z forward, +Y up, feet at the origin */
+function drawRider(o) {
+  if (!R) return;
+  const base = Q.mat(o.q, o.p), gc = o.cols || gearCols(o.gear || SV.gear), c = o.crouch || 0, gp = o.grab ? GRABS[o.grab] : null;
+  const fy = gp ? 0.28 : 0, hipY = 0.98 - 0.38 * c + fy * 0.4, kneeY = 0.52 - 0.12 * c + fy, kz = -0.14 - 0.12 * c;
+  const lean = 0.08 + 0.2 * c, chest = [0, hipY + 0.52, -lean], head = [0, hipY + 0.78, -lean - 0.05];
+  // skis + boots
+  for (const s of [-1, 1]) {
+    const tw = gp ? gp.tw * (gp.cross ? s : 1) : 0, cs = Math.cos(tw), sn = Math.sin(tw);
+    const fx = s * 0.13, sk = (z, y) => [fx + sn * z, fy + y, z * cs];
+    beam(base, sk(0.84, 0.03), sk(-0.8, 0.03), 0.1, gc.s[0], 0.03); beam(base, sk(-0.8, 0.05), sk(-0.95, 0.14), 0.1, gc.s[1], 0.03);
+    beam(base, sk(0.2, 0.04), sk(-0.2, 0.04), 0.1, gc.s[1], 0.035);
+    R.cube(M.mul(base, M.chain(M.T(fx, fy + 0.13, -0.02), M.S(0.14, 0.2, 0.3))), '#1f2937');
+    const foot = [fx, fy + 0.2, 0], knee = [s * 0.14, kneeY, kz], hip = [s * 0.12, hipY, 0.04];
+    beam(base, foot, knee, 0.15, gc.p[0]); beam(base, knee, hip, 0.17, gc.p[gc.p.length > 1 && s > 0 ? 1 : 0]);
+  }
+  // torso + head
+  beam(base, [0, hipY - 0.05, 0.03], chest, 0.42, gc.j[0], 0.26); beam(base, [0, hipY + 0.2, 0.02 - lean * 0.5], [0, hipY + 0.32, -lean * 0.6], 0.43, gc.j[1], 0.27);
+  R.cube(M.mul(base, M.chain(M.T(...head), M.S(0.27, 0.28, 0.3))), gc.h[0]);
+  if (gc.h[1]) R.cube(M.mul(base, M.chain(M.T(head[0], head[1] + 0.17, head[2]), M.S(0.1, 0.1, 0.1))), gc.h[1]);
+  R.cube(M.mul(base, M.chain(M.T(head[0], head[1] - 0.01, head[2] - 0.15), M.S(0.24, 0.09, 0.04))), gc.gg, 1, 0.35);
+  R.cube(M.mul(base, M.chain(M.T(head[0], head[1] - 0.13, head[2] - 0.11), M.S(0.16, 0.08, 0.08))), SKIN);
+  // arms: holding the poles, or reaching for the grab
+  for (const s of [-1, 1]) {
+    const sh = [s * 0.25, chest[1] - 0.04, chest[2]], hand = (k => gp && (gp.hand === 'B' || (gp.hand === 'L') === (s < 0)) ? [gp.t[0] * (gp.hand === 'B' ? s : 1) * (gp.cross ? 1 : 1), fy + gp.t[1], gp.t[2]] : null)();
+    const h = hand || [s * 0.34, hipY + 0.12 - c * 0.1, -0.38 - c * 0.12];
+    const el = V.add(V.mul(V.add(sh, h), 0.5), [s * 0.12, 0.05, 0.05]);
+    beam(base, sh, el, 0.12, gc.j[0]); beam(base, el, h, 0.11, gc.j[1] || gc.j[0]);
+    R.cube(M.mul(base, M.chain(M.T(...h), M.S(0.09, 0.09, 0.09))), '#111827');
+    if (!hand) beam(base, h, V.add(h, [s * 0.05, -0.95 + c * 0.25, 0.55]), 0.028, '#94a3b8');
+  }
+}
+function drawWorld(env) {
+  if (!R || !MESH) return;
+  const camD = -CAM.eye[2], ahead = 420, back = 140;
+  for (const c of MESH.ground) if (c.d1 > camD - back && c.d0 < camD + ahead) R.draw(c.m);
+  for (const c of MESH.kick) if (c.d1 > camD - back && c.d0 < camD + ahead) R.draw(c.m);
+  for (const c of MESH.decor) if (c.all || (c.d1 > camD - back && c.d0 < camD + ahead)) R.draw(c.m);
+  for (const c of MESH.trees) if (c.d1 > camD - back && c.d0 < camD + ahead) R.draw(c.m);
+  // gondolas on the line
+  const tt = performance.now() / 1000;
+  if (PK.lift.length > 1) for (let i = 0; i < 10; i++) for (const s of [-1, 1]) {
+    let f = ((tt * 0.012 * s + i / 10) % 1 + 1) % 1; const seg = f * (PK.lift.length - 1), a = PK.lift[Math.floor(seg)], b = PK.lift[Math.min(PK.lift.length - 1, Math.floor(seg) + 1)], u = seg % 1;
+    const p = V.add(V.add(a, V.mul(V.sub(b, a), u)), [s * 1.9, -1.6, 0]);
+    R.box(p[0] - 0.9, p[1] - 1.1, p[2] - 0.8, p[0] + 0.9, p[1] + 0.4, p[2] + 0.8, PK.def.col[0]); R.box(p[0] - 0.06, p[1] + 0.4, p[2] - 0.06, p[0] + 0.06, p[1] + 1.6, p[2] + 0.06, '#334155');
+  }
+  for (const l of PK.lights || []) R.glow(l.p, 1.6, [1, 0.9, 0.7], 0.9);
+}
+/* ================= game flow ================= */
+let state = 'menu', paused = false, liftT = 0, finishT = 0, lastResult = null;
+let REC = [], recAcc = 0, GHOST = null, REPLAY = null;
+const TEST = { input: null };
+function loadPark(id) {
+  parkId = id; PK = buildPark(PARK[id]);
+  buildMeshes(); FLAKES.length = 0; PARTS.length = 0;
+  PK.start[1] = PK.h(PK.start[0], PK.start[2]);
+  try { GHOST = SV.set.ghost ? JSON.parse(localStorage.getItem('sjslopes.ghost.' + id) || 'null') : null; } catch { GHOST = null; }
+}
+function resetRun() { const big = PK && (PK.def.ultimate || PK.def.endless); RUN.lives = big ? 3 : 0; RUN.mult = PK && PK.def.ultimate ? 1.25 : 1; RUN.far = 0; RUN.lastSt = 'ground'; RUN.out = false; RUN.t = 0; RUN.total = 0; RUN.tricks = []; RUN.line = null; RUN.recent = []; RUN.bestLine = 0; RUN.done = false; REC = []; recAcc = 0; }
+function startSession(id) {
+  showScreen(null); toast('Loading ' + PARK[id].name + '…');
+  setTimeout(() => { loadPark(id); startLift(); if (window.SLOPES_MP) SLOPES_MP.parkChanged(); }, 30);
+}
+function startLift() { state = 'lift'; liftT = 0; RD.st = 'lift'; $('hud').classList.remove('hidden'); $('hLift').classList.remove('hidden'); $('hPark').textContent = PK.def.name.toUpperCase(); hudBest(); audio(); }
+function dropIn() {
+  if (PK && PK.def.endless && PK.L > 1300) loadPark(parkId);
+  $('hLift').classList.add('hidden'); placeAtStart(); resetRun(); state = 'ride'; paused = false; finishT = 0;
+  CAM.dir = [0, 0, -1]; CAM.eye = V.add(RD.p, [0, 3.2, 6.5]);
+  hudTrickText(SV.tutorial < 2 ? 'Drop in! Hold SPACE before a kicker, spin with A / D' : 'Drop in!', ''); SV.tutorial++; save();
+}
+function finishRun() {
+  if (state !== 'ride') return;
+  const v = bankLine(); if (v) hudBank(v);
+  state = 'finish'; finishT = 0; RUN.done = true;
+  if (PK.def.endless) { RUN.far = Math.max(RUN.far, -RD.p[2]); const bonus = Math.round(RUN.far) * 5; RUN.total += bonus; RUN.tricks.push({ name: `Distance ${Math.round(RUN.far)} m`, pts: bonus }); SV.stats.farthest = Math.max(SV.stats.farthest || 0, Math.round(RUN.far)); if (RUN.far >= 3000) trophy('unlimited'); }
+  const total = Math.round(RUN.total), prev = SV.best[parkId] || 0, isBest = total > prev;
+  const xp = Math.round(total / 45 + RUN.tricks.filter(t => !t.lost).length * 35 + 80), flakes = Math.round(total / 450 + 15);
+  const before = passInfo().tier;
+  SV.xp += xp; SV.flakes += flakes; SV.runs++; SV.stats.parks[parkId] = (SV.stats.parks[parkId] || 0) + 1; SV.stats.bestLine = Math.max(SV.stats.bestLine, RUN.bestLine);
+  if (isBest) { SV.best[parkId] = total; try { localStorage.setItem('sjslopes.ghost.' + parkId, JSON.stringify(REC)); } catch {} }
+  SV.bestLine[parkId] = Math.max(SV.bestLine[parkId] || 0, RUN.bestLine);
+  const after = passInfo().tier, unlocked = [];
+  for (let t = before + 1; t <= after; t++) { const r = tierReward(t); if (r.flakes) { SV.flakes += r.flakes; unlocked.push(`Tier ${t}: ${r.flakes} ❄`); } else if (r.grab) unlocked.push(`Tier ${t}: ${r.grab} grab`); else unlocked.push(`Tier ${t}: ${r.name} (${r.cat})`); }
+  const chal = checkChallenges();
+  if (RUN.bestLine >= 25000) trophy('line'); if (PARKS.every(p => SV.stats.parks[p.id])) trophy('parks'); if (after >= 10) trophy('tier10');
+  if (window.SJG && SJG.score) try { SJG.score(total, parkId); } catch {}
+  save();
+  lastResult = { total, prev, isBest, xp, flakes, unlocked, chal, tricks: RUN.tricks.slice(), t: RUN.t, line: RUN.bestLine, rec: REC.slice(), out: RUN.out && !PK.def.endless ? PK.secAt(-RD.p[2]).name : null, far: PK.def.endless ? Math.round(RUN.far) : 0 };
+  if (PK.def.ultimate && !RUN.out) { trophy('ultimate'); SV.stats.ultimateDone = 1; }
+  if (window.SLOPES_MP) SLOPES_MP.runEnd(total);
+}
+const CHAL = [
+  { id: 'c1', name: 'Land 10 tricks', ok: () => SV.stats.landed >= 10, xp: 300 }, { id: 'c2', name: 'Land a 720', ok: () => SV.stats.maxSpin >= 720, xp: 400 },
+  { id: 'c3', name: 'Land a flip', ok: () => SV.stats.maxFlips >= 1, xp: 400 }, { id: 'c4', name: 'Slide 50 m of rails and boxes', ok: () => SV.stats.railM >= 50, xp: 400 },
+  { id: 'c5', name: 'Bank a 15,000 line', ok: () => SV.stats.bestLine >= 15000, xp: 500 }, { id: 'c6', name: 'Score 30,000 in one run', ok: () => Object.values(SV.best).some(v => v >= 30000), xp: 600 },
+  { id: 'c7', name: 'Finish a run in every park', ok: () => PARKS.every(p => SV.stats.parks[p.id]), xp: 800 }, { id: 'c8', name: 'Land a 1080', ok: () => SV.stats.maxSpin >= 1080, xp: 700 },
+  { id: 'c9', name: 'Land a double flip or roll', ok: () => SV.stats.maxFlips >= 2, xp: 800 }, { id: 'c10', name: 'Ride with friends', ok: () => (SV.stats.mp || 0) >= 1, xp: 300 },
+  { id: 'c11', name: 'Win a jam', ok: () => SV.stats.jams >= 1, xp: 800 }, { id: 'c12', name: 'Score 80,000 in one run', ok: () => Object.values(SV.best).some(v => v >= 80000), xp: 1200 },
+  { id: 'c13', name: 'Finish The Ultimate', ok: () => !!SV.stats.ultimateDone, xp: 1500 },
+  { id: 'c14', name: 'Ride 2,000 m in Unlimited', ok: () => (SV.stats.farthest || 0) >= 2000, xp: 1200 },
+];
+function checkChallenges() { const got = []; for (const c of CHAL) if (!SV.chal[c.id] && c.ok()) { SV.chal[c.id] = 1; SV.xp += c.xp; got.push(c); } if (got.length) save(); return got; }
+
+/* ================= HUD ================= */
+let trickT = 0, bankT = 0, landT = 0, hudAcc = 0;
+function hudTrickText(t, line) { $('hTrick').textContent = t; trickT = 2.6; if (line != null) $('hLine').textContent = line; }
+function hudTrick(name, pts, res) {
+  const l = RUN.line, mult = l ? (1 + LINE_STEP * (l.items.length - 1)) : 1;
+  hudTrickText(`${name}  +${fmt(pts)}`, l && l.items.length > 1 ? `LINE ×${mult.toFixed(1)} · ${fmt(lineValue(l))}` : '');
+  if (res === 'clean' || res === 'sketchy') hudLand(res);
+  sfx.trick();
+}
+function hudLand(res) { const el = $('hLand'); el.textContent = { clean: 'CLEAN', sketchy: 'SKETCHY', crash: 'CRASH' }[res] || ''; el.className = 'h-land ' + (res === 'clean' ? 'ok' : res === 'crash' ? 'bad' : 'meh'); landT = 1.6; }
+function hudBank(v) { $('hLine').textContent = `LINE BANKED +${fmt(v)}`; bankT = 2.2; sfx.bank(); }
+function hudBest() { const b = SV.best[parkId]; $('hBest').textContent = b ? 'BEST ' + fmt(b) : ''; }
+function hudFrame(dt) {
+  if (trickT > 0 && (trickT -= dt) <= 0) $('hTrick').textContent = '';
+  if (landT > 0 && (landT -= dt) <= 0) $('hLand').textContent = '';
+  if (bankT > 0 && (bankT -= dt) <= 0) $('hLine').textContent = '';
+  if ((hudAcc += dt) < 0.08) return; hudAcc = 0;
+  if (PK && PK.def.endless && (state === 'ride' || state === 'finish')) $('hPark').textContent = `UNLIMITED · ${fmt(Math.round(Math.max(0, -RD.p[2])))} m · ${PK.secAt(-RD.p[2]).name.toUpperCase()}  ${'❤️'.repeat(Math.max(0, RUN.lives))}`;
+  else if (PK && PK.def.ultimate && (state === 'ride' || state === 'finish')) $('hPark').textContent = `THE ULTIMATE · ${PK.secAt(-RD.p[2]).name.toUpperCase()}  ${'❤️'.repeat(Math.max(0, RUN.lives))}`;
+  const l = RUN.line; if (l && l.items.length && bankT <= 0) $('hLine').textContent = `LINE ×${(1 + LINE_STEP * (l.items.length - 1)).toFixed(1)} · ${fmt(lineValue(l))}`;
+  else if (!l && bankT <= 0 && trickT <= 0) $('hLine').textContent = '';
+  $('hTotal').firstChild.nodeValue = fmt(RUN.total);
+  $('hSpd').textContent = Math.round(V.len(RD.v) * 3.6);
+  const t = RUN.t; $('hTime').textContent = `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+  $('hPop').style.width = (RD.load * 100) + '%';
+  if (window.SLOPES_MP) SLOPES_MP.hud();
+}
+function toast(t, ms = 2600) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), ms); }
+function feed(t) { const el = $('hFeed'), d = document.createElement('div'); d.textContent = t; el.prepend(d); while (el.children.length > 5) el.lastChild.remove(); setTimeout(() => d.remove(), 7000); }
+
+/* ================= screens ================= */
+const SCREENS = ['title', 'map', 'results', 'pause', 'locker', 'passScr', 'calScr', 'setScr', 'howScr', 'recScr'];
+let backTo = 'title';
+function showScreen(id) {
+  for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id);
+  if (id === 'title') renderProfile(); if (id === 'map') renderMap(); if (id === 'locker') renderLocker(); if (id === 'passScr') renderPass(); if (id === 'calScr') renderCal(); if (id === 'setScr') renderSettings(); if (id === 'howScr') renderHow(); if (id === 'recScr') renderRecords();
+  $('touch').classList.toggle('hidden', !(I.touch && !id && (state === 'ride' || state === 'lift')));
+}
+function renderProfile() {
+  const pi = passInfo();
+  $('prof').innerHTML = `<span class="chip">🏔️ Summit Pass tier ${pi.tier}/30</span><span class="chip">❄ ${fmt(SV.flakes)} flakes</span><span class="chip">🎿 ${fmt(SV.runs)} runs</span>${(() => { const c = calToday(); return c && !c.claimed ? '<span class="chip" style="border-color:#fbbf24">🎁 A gift is waiting</span>' : ''; })()}`;
+}
+let mapMode = 'solo';
+function renderMap() {
+  const mp = window.SLOPES_MP && SLOPES_MP.on;
+  $('mapSub').textContent = mp ? (SLOPES_MP.isHost() ? 'You host this room: everyone rides the park you pick.' : 'The host picks the park. You can look around meanwhile.') : 'Take the gondola up and drop in.';
+  $('parks').innerHTML = PARKS.map(p => {
+    const pk = p, kick = { fresh: 4, steel: 3, thunder: 3, moon: 1, wilds: 2, ultimate: 13, unlimited: 0 }[p.id], rails = { fresh: 4, steel: 8, thunder: 0, moon: 0, wilds: 0, ultimate: 12, unlimited: 0 }[p.id];
+    return `<button class="park" data-park="${p.id}" style="background:linear-gradient(160deg,${pk.col[0]},${pk.col[1]})${p.ultimate ? ';grid-column:1/-1;min-height:150px;box-shadow:0 0 0 2px #fde68a,0 0 34px rgba(251,191,36,.35)' : p.endless ? ';grid-column:1/-1;min-height:150px;box-shadow:0 0 0 2px #67e8f9,0 0 34px rgba(34,211,238,.35)' : ''}"><span class="diff" style="color:${p.dc}">${p.diff}</span><b>${esc(p.name)}</b><span class="v">${esc(p.vibe)}</span>
+      <span class="st">${kick ? `<span>${kick} kicker${kick > 1 ? 's' : ''}</span>` : ''}${rails ? `<span>${rails} rails & boxes</span>` : ''}${p.id === 'moon' ? '<span>superpipe</span><span>night</span>' : ''}${p.id === 'wilds' ? '<span>cliff drops</span><span>trees</span><span>powder</span>' : ''}${p.ultimate ? '<span>superpipe</span><span>3 lives</span><span>×1.25</span>' : ''}${p.endless ? '<span>never ends</span><span>random features</span><span>3 lives</span><span>+5 / metre</span>' : ''}</span>
+      <span class="best">${SV.best[p.id] ? '🏆 Best ' + fmt(SV.best[p.id]) : 'No run yet'}${p.endless && SV.stats.farthest ? ' · farthest ' + fmt(SV.stats.farthest) + ' m' : ''}</span></button>`;
+  }).join('');
+}
+function renderResults() {
+  const r = lastResult; if (!r) return;
+  const pi = passInfo(), tr = r.tricks.filter(t => !t.lost), lost = r.tricks.filter(t => t.lost);
+  $('resCard').innerHTML = `<div class="res-top"><div><div class="sub" style="margin:0">${esc(PK.def.name)}${r.far ? ' · ' + fmt(r.far) + ' m' : ''}${r.out ? ' · out of lives in ' + esc(r.out) : PK.def.ultimate ? ' · all five parks!' : ''} · ${Math.floor(r.t / 60)}:${(r.t % 60).toFixed(1).padStart(4, '0')}</div><div class="res-total">${fmt(r.total)}</div></div>
+      <div>${r.isBest ? '<div class="res-new">★ NEW PERSONAL BEST</div>' : `<div class="sub" style="margin:0">Best ${fmt(Math.max(r.prev, r.total))}</div>`}<div class="sub" style="margin:0">Best line ${fmt(r.line)} · ${tr.length} trick${tr.length === 1 ? '' : 's'}${lost.length ? ` · ${lost.length} crash${lost.length > 1 ? 'es' : ''}` : ''}</div></div></div>
+    <div class="tlist">${tr.length || lost.length ? r.tricks.map(t => `<div><span${t.lost ? ' class="x"' : ''}>${esc(t.name)}${t.rep ? ' <small style="opacity:.6">(repeat)</small>' : ''}</span><b${t.lost ? ' class="x"' : ''}>${t.lost ? fmt(t.pts) : '+' + fmt(t.pts)}</b></div>`).join('') : '<div><span>No tricks this run — hold SPACE before a kicker and spin with A/D!</span></div>'}</div>
+    <div class="row" style="justify-content:space-between"><b>Summit Pass tier ${pi.tier}</b><span>+${fmt(r.xp)} XP · +${fmt(r.flakes)} ❄</span></div>
+    <div class="xpbar"><i style="width:${pi.tier >= 30 ? 100 : Math.round(pi.rest / pi.need * 100)}%"></i></div>
+    ${r.unlocked.length ? `<div class="sub">🎉 Unlocked: ${r.unlocked.map(esc).join(' · ')}</div>` : ''}${r.chal.length ? `<div class="sub">✅ Challenge done: ${r.chal.map(c => esc(c.name) + ' (+' + c.xp + ' XP)').join(' · ')}</div>` : ''}
+    <div class="row"><button class="btn pri" data-go="again">🚡 Take the gondola</button><button class="btn" data-go="restart">⟲ Ride again from the top</button><button class="btn" data-go="replay">🎥 Watch replay</button><button class="btn" data-go="map">🗺️ Change park</button><button class="btn" data-go="title">Menu</button></div>`;
+}
+function renderPause() {
+  const mp = window.SLOPES_MP && SLOPES_MP.on, host = mp && SLOPES_MP.isHost();
+  $('pauseSub').textContent = mp ? 'The mountain keeps going for your friends.' : PK ? PK.def.name : '';
+  $('pauseMenu').innerHTML = [['resume', '▶ Resume'], ...(PK && PK.def.endless && state === 'ride' ? [['bank', `🏁 End run here & bank it (${fmt(Math.round(Math.max(0, -RD.p[2])))} m)`]] : []), ['restart', '⟲ Restart run (R)'], ['map', '🗺️ Change park'], ...(host ? [['jam', '🏁 Start a 3-minute jam'], ['duel', '⚔️ Start a duel: one run each']] : []), ...(mp ? [['players', '👥 Riders (hold Tab)'], ['leave', '🚪 Leave the room']] : []), ['locker', '🎽 Locker'], ['settings', '⚙️ Settings'], ['howto', '📖 How to ride'], ['title', '🏠 Quit to menu']]
+    .map(([g, t]) => `<button class="btn${g === 'resume' ? ' pri' : ''}" data-go="${g}">${t}</button>`).join('');
+}
+function togglePause(force) {
+  if (state !== 'ride' && state !== 'lift' && state !== 'finish') return;
+  paused = force == null ? !paused : force;
+  if (paused) { renderPause(); showScreen('pause'); backTo = 'pause'; } else showScreen(null);
+}
+window.SLOPES_UI = { togglePause };
+/* Locker */
+let lkCat = 'jacket', PR = null;
+const CATS = [['jacket', 'Jackets'], ['pants', 'Pants'], ['helmet', 'Helmets'], ['goggles', 'Goggles'], ['skis', 'Skis'], ['trail', 'Trails'], ['grabs', 'Grabs']];
+function renderLocker() {
+  $('lkFlakes').textContent = '❄ ' + fmt(SV.flakes);
+  $('lkTabs').innerHTML = CATS.map(([c, n]) => `<button class="tab${c === lkCat ? ' on' : ''}" data-lk="${c}">${n}</button>`).join('');
+  if (lkCat === 'grabs') {
+    $('lkItems').innerHTML = [0, 1, 2].map(i => `<div class="it" style="grid-column:1/-1;flex-direction:row;justify-content:space-between"><span>${['Shift', 'Q', 'E'][i]} grab</span><select data-gslot="${i}" style="font:inherit;color:inherit;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;padding:6px">${Object.keys(GRABS).map(g => `<option value="${g}"${SV.gear['grab' + (i + 1)] === g ? ' selected' : ''}${grabOwned(g) ? '' : ' disabled'}>${g}${grabOwned(g) ? '' : ' — tier ' + GRAB_UNLOCK[g]}</option>`).join('')}</select></div>`).join('');
+  } else {
+    $('lkItems').innerHTML = ITEMS.filter(i => i.cat === lkCat).map(i => {
+      const own = owns(i.id), on = SV.gear[lkCat] === i.id, bg = i.c.length > 1 ? `linear-gradient(135deg,${i.c.join(',')})` : i.c[0];
+      const how = own ? (on ? 'Equipped' : 'Equip') : i.price ? `❄ ${i.price}` : i.pass ? `Pass tier ${i.pass}` : 'Snow Calendar';
+      return `<button class="it${on ? ' on' : ''}${own ? '' : ' lock'}" data-item="${i.id}">${own ? '' : '<span class="lock-i">🔒</span>'}<span class="sw" style="background:${bg}"></span>${esc(i.name)}<span class="pr">${how}</span></button>`;
+    }).join('');
+  }
+  if (!PR && window.GL3D) try { PR = GL3D.create($('prev'), { maxDpr: 2 }); } catch {}
+}
+function drawPreview(t) {
+  if (!PR || $('locker').classList.contains('hidden')) return;
+  const main = R; R = PR;
+  try {
+    R.begin({ eye: [0, 1.05, 3.1], yaw: 0, pitch: -0.08, fov: 0.75 }, { sky: '#0f1d33', amb: [0.75, 0.8, 0.9], sunCol: [0.85, 0.82, 0.78], sun: [0.6, 0.9, 0.7], fog: [40, 90], spec: 0.25 });
+    R.shadow(0, 0, 0, 0.7, 0.45);
+    drawRider({ p: [0, 0, 0], q: Q.axis([0, 1, 0], t * 0.5 + 0.6), crouch: 0.2, grab: lkCat === 'grabs' ? SV.gear.grab1 : null });
+    R.end();
+  } finally { R = main; }
+}
+/* Summit Pass */
+function renderPass() {
+  const pi = passInfo();
+  $('passSub').textContent = `Tier ${pi.tier} of 30 · ${pi.tier >= 30 ? 'complete!' : fmt(pi.rest) + ' / ' + fmt(pi.need) + ' XP to the next tier'} · earn XP from runs and challenges.`;
+  $('passBar').style.width = (pi.tier >= 30 ? 100 : pi.rest / pi.need * 100) + '%';
+  $('passList').innerHTML = TIERS.map(t => { const r = tierReward(t), got = pi.tier >= t; const ic = r.flakes ? '❄' : r.grab ? '🤙' : { jacket: '🧥', pants: '👖', helmet: '⛑️', goggles: '🥽', skis: '🎿', trail: '✨' }[r.cat] || '🎁';
+    return `<div class="tier${got ? ' got' : ''}${pi.tier + 1 === t ? ' now' : ''}"><b>${t}</b><span class="rw" style="${r.c ? `background:linear-gradient(135deg,${r.c.join(',')}${r.c.length < 2 ? ',' + r.c[0] : ''})` : ''}">${ic}</span>${esc(r.flakes ? r.flakes + ' flakes' : r.grab ? r.grab + ' grab' : r.name)}${got ? '<small>✓</small>' : ''}</div>`; }).join('');
+  $('chal').innerHTML = CHAL.map(c => `<div><span>${SV.chal[c.id] ? '✅' : '⬜'} ${esc(c.name)}</span><b>${c.xp} XP</b></div>`).join('');
+  setTimeout(() => { const el = $('passList').querySelector('.now') || $('passList').querySelector('.got:last-of-type'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }, 50);
+}
+/* Snow Calendar: December = 24 doors (one a day); other months = a 7-day streak */
+const CAL_ITEMS = ITEMS.filter(i => i.cal);
+const dayKey = d => d.toISOString().slice(0, 10);
+function calToday() {
+  const d = new Date();
+  if (d.getMonth() === 11) { const y = 'dec' + d.getFullYear(), day = d.getDate(), got = (SV.cal[y] || []); return day <= 24 ? { claimed: got.includes(day) } : null; }
+  return { claimed: (SV.cal.daily || {}).last === dayKey(d) };
+}
+function calReward(day) { const idx = [6, 10, 14, 18, 22, 24].indexOf(day); return idx >= 0 && CAL_ITEMS[idx] ? { item: CAL_ITEMS[idx] } : { flakes: 40 + day * 12 }; }
+function renderCal() {
+  const d = new Date();
+  if (d.getMonth() === 11) {
+    const y = 'dec' + d.getFullYear(), got = SV.cal[y] || [], today = d.getDate();
+    $('calSub').textContent = 'One door a day until the 24th. Missed one? Open it any time this month.';
+    $('calGrid').innerHTML = Array.from({ length: 24 }, (_, i) => i + 1).map(n => { const open = got.includes(n), r = calReward(n);
+      return `<button class="door${open ? ' open' : ''}${n === today && !open ? ' today' : ''}${n > today ? ' later' : ''}" data-door="${n}" ${n > today ? 'disabled' : ''}>${open ? (r.item ? '🎁' : '❄') : n}${open ? `<small>${r.item ? esc(r.item.name) : r.flakes + ' ❄'}</small>` : ''}</button>`; }).join('');
+  } else {
+    const st = SV.cal.daily || { last: '', streak: 0 }, claimedToday = st.last === dayKey(d);
+    $('calSub').textContent = `Come back every day: day 7 of a streak gives a rare item. Streak: ${st.streak || 0}.`;
+    $('calGrid').innerHTML = Array.from({ length: 7 }, (_, i) => i + 1).map(n => { const done = n <= (st.streak || 0) % 7 || (claimedToday && n === ((st.streak - 1) % 7) + 1);
+      return `<button class="door${done ? ' open' : ''}${!claimedToday && n === ((st.streak || 0) % 7) + 1 ? ' today' : ''}" data-door="d${n}">${done ? '❄' : n}<small>${n === 7 ? 'rare item' : (30 + n * 15) + ' ❄'}</small></button>`; }).join('');
+  }
+}
+function openDoor(v) {
+  const d = new Date();
+  if (String(v).startsWith('d')) {
+    const st = SV.cal.daily || { last: '', streak: 0 }; if (st.last === dayKey(d)) return toast('Already opened today — come back tomorrow!');
+    const y = new Date(d); y.setDate(d.getDate() - 1); st.streak = st.last === dayKey(y) ? (st.streak || 0) + 1 : 1; st.last = dayKey(d); SV.cal.daily = st;
+    const n = ((st.streak - 1) % 7) + 1; if (n === 7) { const it = CAL_ITEMS.find(i => !SV.owned[i.id]); if (it) { SV.owned[it.id] = 1; toast('🎁 ' + it.name + ' is in your Locker!'); } else { SV.flakes += 300; toast('🎁 +300 flakes'); } } else { SV.flakes += 30 + n * 15; toast(`❄ +${30 + n * 15} flakes`); }
+  } else {
+    const n = +v, y = 'dec' + d.getFullYear(), got = SV.cal[y] || (SV.cal[y] = []); if (got.includes(n) || n > d.getDate()) return;
+    got.push(n); const r = calReward(n); if (r.item) { SV.owned[r.item.id] = 1; toast('🎁 ' + r.item.name + ' is in your Locker!'); } else { SV.flakes += r.flakes; toast(`❄ +${r.flakes} flakes`); }
+  }
+  save(); renderCal();
+}
+/* Settings / how-to / records */
+function renderSettings() {
+  const s = SV.set, rng = (k, a, b, st) => `<input type="range" min="${a}" max="${b}" step="${st}" value="${s[k]}" data-set="${k}">`, chk = k => `<input type="checkbox" data-set="${k}"${s[k] ? ' checked' : ''}>`;
+  $('setList').innerHTML = `<span>Graphics</span><select data-set="q">${[['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low (fast)']].map(([v, n]) => `<option value="${v}"${s.q === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
+    <span>Music</span>${rng('music', 0, 1, 0.05)}<span>Sound effects</span>${rng('sfx', 0, 1, 0.05)}<span>Camera distance</span>${rng('cam', 0.7, 1.6, 0.05)}
+    <span>Show your best-run ghost</span>${chk('ghost')}<span>Name tags over friends</span>${chk('tags')}<span>Camera shake</span>${chk('shake')}<span>Landing assist (straightens you out near the snow)</span>${chk('assist')}
+    <span>Your progress</span><button class="btn sm" data-go="wipe" style="background:rgba(248,113,113,.2)">Reset everything</button>`;
+}
+function applyQuality() { if (!R) return; const q = SV.set.q; R.scale = q === 'low' ? 0.55 : q === 'medium' ? 0.75 : q === 'high' ? 1 : (matchMedia('(pointer:coarse)').matches ? 0.7 : 0.9); R.quality = q === 'low' ? 'low' : 'high'; }
+function renderHow() {
+  $('howBody').innerHTML = `<p class="sub">Ride the park top to bottom. Hit kickers and rails, spin and flip, grab, and land clean. Tricks in a row make a <b>line</b>, which pays more the longer it gets. Ride on the snow for two seconds to bank it; crash and the line is gone.</p>
+  <h3>Controls</h3><div class="keys"><kbd>A</kbd><kbd>D</kbd><span>Carve on the snow · spin left / right in the air</span>
+  <kbd>W</kbd><span>Tuck for speed · frontflip in the air</span><kbd>S</kbd><span>Brake · backflip in the air</span><kbd>←</kbd><kbd>→</kbd><span>Roll in the air: with a spin it makes a cork</span>
+  <kbd>Space</kbd><span>Hold to load, release to pop. Hold it into a kicker's lip for a bigger, faster-spinning jump</span><kbd>Shift</kbd><kbd>Q</kbd><kbd>E</kbd><span>Grabs (pick them in the Locker) — hold at least ¼ s</span>
+  <kbd>↓</kbd><span>Chill: rotate at half speed</span><kbd>B</kbd><span>Butter: hold and turn with A/D on the snow</span><kbd>R</kbd><span>Restart from the top</span><kbd>F</kbd><span>Skip the gondola ride</span><kbd>Esc</kbd><span>Pause</span><kbd>T</kbd><span>Chat (with friends)</span><kbd>Tab</kbd><span>Riders in the room</span></div>
+  <p class="sub" style="margin-top:8px">Gamepad: left stick carve/spin/flip · A pop · X/Y/B grabs · LB/RB roll · Start pause. Touch: left side of the screen is the stick; buttons for pop, grabs and rolls.</p>
+  <h3>Points</h3><div class="keys"><span>Spins</span><span>180: 350 · 360: 1,000 · 540: 1,900 · 720: 3,200 · 1080: 6,800 · 1440: 12,000 — every extra half turn is worth more</span>
+  <span>Flips & rolls</span><span>A flip adds 2,400, a double 6,200, a triple 11,000. Flips or rolls with a spin (corks, rodeos, mistys) pay +15%</span>
+  <span>Grabs</span><span>Held ¼ s: ×1.2 · held 1 s: ×1.35 · each different grab in the same air: +10%</span>
+  <span>Landing</span><span>Clean (skis straight, switch counts): +400 and +12% · sketchy: half · crash: the whole line is lost</span>
+  <span>Lines</span><span>Each trick after the first adds ×0.3 to the line. Repeating a trick pays less (70%, 45%, 30%) — mix it up</span>
+  <span>Rails</span><span>Points per metre: 50-50 140, slide 210 (turn with A/D on the rail), switch +20%, spin onto it +40% per 180</span></div>
+  <h3>Big modes</h3><p class="sub"><b>The Ultimate</b>: all five parks in one descent, 3 lives, every line pays ×1.25. <b>Unlimited</b>: the mountain never ends — random features keep coming and the sky keeps changing; 3 lives, +5 points a metre, and you can end the run from the pause menu to bank it.</p>
+  <h3>With friends</h3><p class="sub">“Ride together” opens a SanjivramOS room (up to 16 riders). The host picks the park and can start a 3-minute <b>jam</b> (best run counts) or a <b>duel</b> (one run each). Chat with T, see everyone with Tab.</p>`;
+}
+function renderRecords() {
+  const st = SV.stats;
+  $('recBody').innerHTML = `<div class="tlist">${PARKS.map(p => `<div><span>${esc(p.name)}</span><b>${SV.best[p.id] ? fmt(SV.best[p.id]) : '—'}${SV.bestLine[p.id] ? ` <small style="opacity:.7">· line ${fmt(SV.bestLine[p.id])}</small>` : ''}</b></div>`).join('')}</div>
+  <div class="tlist"><div><span>Runs</span><b>${fmt(SV.runs)}</b></div><div><span>Tricks landed</span><b>${fmt(st.landed)}</b></div><div><span>Biggest spin</span><b>${st.maxSpin}°</b></div><div><span>Most flips / rolls in one air</span><b>${st.maxFlips}</b></div><div><span>Rail and box metres</span><b>${fmt(st.railM)} m</b></div><div><span>Best line ever</span><b>${fmt(st.bestLine)}</b></div><div><span>Crashes</span><b>${fmt(st.crashes)}</b></div><div><span>Jams won</span><b>${st.jams || 0}</b></div></div>`;
+}
+
+/* ================= clicks ================= */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-go],[data-park],[data-lk],[data-item],[data-door],[data-rc]'); if (!b) return;
+  audio();
+  if (b.dataset.park) {
+    const mp = window.SLOPES_MP && SLOPES_MP.on;
+    if (mp && !SLOPES_MP.isHost()) return toast('The host picks the park.');
+    startSession(b.dataset.park); if (mp) SLOPES_MP.shoutPark(b.dataset.park); return;
+  }
+  if (b.dataset.lk) { lkCat = b.dataset.lk; renderLocker(); return; }
+  if (b.dataset.item) {
+    const it = ITEM[b.dataset.item];
+    if (owns(it.id)) { SV.gear[it.cat] = it.id; save(); renderLocker(); if (window.SLOPES_MP) SLOPES_MP.gearChanged(); return; }
+    if (it.price) { if (SV.flakes < it.price) return toast(`You need ${fmt(it.price - SV.flakes)} more flakes.`); if (!confirm(`Buy ${it.name} for ${it.price} flakes?`)) return; SV.flakes -= it.price; SV.owned[it.id] = 1; SV.gear[it.cat] = it.id; save(); renderLocker(); toast('🎉 ' + it.name + ' is yours'); return; }
+    return toast(it.pass ? `Reach Summit Pass tier ${it.pass} to unlock ${it.name}.` : `${it.name} hides behind a Snow Calendar door.`);
+  }
+  if (b.dataset.door) { openDoor(b.dataset.door); return; }
+  if (b.dataset.rc) { replayCtl(b.dataset.rc); return; }
+  const g = b.dataset.go;
+  if (g === 'solo') { mapMode = 'solo'; backTo = 'title'; showScreen('map'); }
+  else if (g === 'multi') { if (window.SLOPES_MP) SLOPES_MP.join(); }
+  else if (g === 'back') showScreen(state === 'menu' || backTo === 'title' ? 'title' : backTo);
+  else if (['locker', 'pass', 'cal', 'howto', 'settings', 'records'].includes(g)) { backTo = $('pause').classList.contains('hidden') ? (state === 'finish' ? 'results' : 'title') : 'pause'; showScreen({ locker: 'locker', pass: 'passScr', cal: 'calScr', howto: 'howScr', settings: 'setScr', records: 'recScr' }[g]); }
+  else if (g === 'resume') togglePause(false);
+  else if (g === 'bank') { togglePause(false); finishRun(); }
+  else if (g === 'restart') { showScreen(null); paused = false; dropIn(); }
+  else if (g === 'again') { showScreen(null); startLift(); }
+  else if (g === 'map') { paused = false; backTo = state === 'menu' ? 'title' : 'pause'; showScreen('map'); }
+  else if (g === 'replay') startReplay();
+  else if (g === 'title') { paused = false; toMenu(); }
+  else if (g === 'jam' || g === 'duel') { togglePause(false); SLOPES_MP.startJam(g); }
+  else if (g === 'players') { togglePause(false); SLOPES_MP.showPlayers(true); setTimeout(() => SLOPES_MP.showPlayers(false), 5000); }
+  else if (g === 'leave') { SLOPES_MP.leave(); toMenu(); }
+  else if (g === 'wipe') { if (confirm('Reset all your Sanji Slopes progress, items and records?')) { SV = clone(DEF); save(); for (const p of PARKS) localStorage.removeItem('sjslopes.ghost.' + p.id); renderSettings(); toast('Fresh start!'); } }
+});
+document.addEventListener('change', e => {
+  const s = e.target.closest('[data-set]'); if (s) { const k = s.dataset.set; SV.set[k] = s.type === 'checkbox' ? s.checked : s.type === 'range' ? +s.value : s.value; save(); if (k === 'q') applyQuality(); if (k === 'ghost' && PK) loadGhost(); return; }
+  const g = e.target.closest('[data-gslot]'); if (g) { SV.gear['grab' + (+g.dataset.gslot + 1)] = g.value; save(); if (window.SLOPES_MP) SLOPES_MP.gearChanged(); }
+});
+document.addEventListener('input', e => { const s = e.target.closest('input[type=range][data-set]'); if (s) { SV.set[s.dataset.set] = +s.value; if (MUS) MUS.g.gain.value = SV.set.music * 0.5; } if (e.target.id === 'rpos' && REPLAY) REPLAY.t = +e.target.value / 1000 * REPLAY.dur; });
+function loadGhost() { try { GHOST = SV.set.ghost ? JSON.parse(localStorage.getItem('sjslopes.ghost.' + parkId) || 'null') : null; } catch { GHOST = null; } }
+function toMenu() { state = 'menu'; RD.st = 'lift'; $('hud').classList.add('hidden'); $('rbar').classList.add('hidden'); REPLAY = null; showScreen('title'); }
+
+/* ================= replay + ghost ================= */
+const GRAB_LIST = Object.keys(GRABS);
+function recFrame(dt) {
+  if ((recAcc += dt) < 1 / 15) return; recAcc = 0;
+  const r2 = v => Math.round(v * 100) / 100;
+  REC.push([r2(RD.p[0]), r2(RD.p[1]), r2(RD.p[2]), r2(RD.q[0]), r2(RD.q[1]), r2(RD.q[2]), r2(RD.q[3]), r2(RD.crouch), RD.grab ? GRAB_LIST.indexOf(RD.grab) : -1]);
+  if (REC.length > 15 * 60 * 6) REC.shift();
+}
+function frameAt(rec, t) {
+  if (!rec || !rec.length) return null;
+  const f = clamp(t * 15, 0, rec.length - 1), i = Math.floor(f), u = f - i, a = rec[i], b = rec[Math.min(rec.length - 1, i + 1)];
+  return { p: [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)], q: Q.slerp([a[3], a[4], a[5], a[6]], [b[3], b[4], b[5], b[6]], u), crouch: lerp(a[7], b[7], u), grab: a[8] >= 0 ? GRAB_LIST[a[8]] : null, v: V.mul(V.sub([b[0], b[1], b[2]], [a[0], a[1], a[2]]), 15) };
+}
+function startReplay() {
+  if (!lastResult || !lastResult.rec.length) return toast('Nothing to replay yet.');
+  REPLAY = { rec: lastResult.rec, t: 0, dur: lastResult.rec.length / 15, cam: 'follow', speed: 1, orbit: 0 };
+  state = 'replay'; showScreen(null); $('hud').classList.add('hidden'); $('rbar').classList.remove('hidden');
+}
+function replayCtl(c) {
+  if (!REPLAY) return;
+  if (c === 'exit') { REPLAY = null; $('rbar').classList.add('hidden'); state = 'finish'; renderResults(); showScreen('results'); return; }
+  if (c === 'slow') { REPLAY.speed = REPLAY.speed === 1 ? 0.5 : REPLAY.speed === 0.5 ? 0.25 : 1; toast('Speed ' + REPLAY.speed + '×', 900); return; }
+  REPLAY.cam = c;
+}
+function replayFrame(dt) {
+  const R2 = REPLAY; R2.t = (R2.t + dt * R2.speed) % R2.dur; $('rpos').value = Math.round(R2.t / R2.dur * 1000);
+  const f = frameAt(R2.rec, R2.t); if (!f) return;
+  const o = { p: f.p, v: f.v, st: 'air', hd: hdOf(f.v) };
+  if (R2.cam === 'follow') chaseCam(dt, o);
+  else { R2.orbit += dt * 0.5; const off = R2.cam === 'orbit' ? [Math.sin(R2.orbit) * 7, 2.5, Math.cos(R2.orbit) * 7] : R2.cam === 'side' ? [9, 2, 0] : [0, 14, 12]; CAM.eye = V.add(CAM.eye, V.mul(V.sub(V.add(f.p, off), CAM.eye), 1 - Math.exp(-dt * 4))); CAM.look = V.add(f.p, [0, 1, 0]); }
+  REPLAY.f = f;
+}
+
+/* ================= main loop ================= */
+let last = performance.now(), menuT = 0;
+function hotkeys() {
+  if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox') return;
+  if (I.hit('Escape') || I.hit('KeyP') || I.hit('Btnmenu')) { if (state === 'replay') replayCtl('exit'); else if (!$('pause').classList.contains('hidden') || state === 'ride' || state === 'lift' || state === 'finish') { if (SCREENS.some(s => s !== 'pause' && s !== 'results' && !$(s).classList.contains('hidden'))) showScreen(paused ? 'pause' : state === 'finish' ? 'results' : null); else if (state !== 'finish') togglePause(); } }
+  if (paused) return;
+  if (state === 'lift' && (I.hit('KeyF') || I.hit('Tap') || I.hit('Btnpop') || I.hit('Space') || I.hit('Enter'))) dropIn();
+  if (state === 'ride' && I.hit('KeyR')) dropIn();
+  if (window.SLOPES_MP) SLOPES_MP.keys();
+}
+function update(dt) {
+  if (state === 'menu') {
+    menuT += dt * 0.08; const d = 70 + Math.sin(menuT * 0.7) * 40, c = PK.cx(d), tgt = [c, PK.h(c, -d), -d];
+    CAM.eye = V.add(tgt, [Math.sin(menuT) * 46, 20 + Math.sin(menuT * 1.3) * 5, Math.cos(menuT) * 46]); CAM.look = V.add(tgt, [0, 2, 0]); CAM.fov = 1.05;
+  } else if (state === 'lift') {
+    if (!paused) liftT += dt / 9;
+    const L = PK.lift, n = L.length - 1, f = clamp(1 - liftT, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i, p = V.add(V.add(L[i], V.mul(V.sub(L[i + 1], L[i]), u)), [-1.9, -2.2, 0]);
+    CAM.eye = p; const dd = -p[2] + 25; CAM.look = [PK.cx(dd), PK.h(PK.cx(dd), -dd) + 2, -dd]; CAM.fov = 1.15;
+    if (liftT >= 1) dropIn();
+  } else if (state === 'ride' || state === 'finish') {
+    if (!paused) {
+      let acc = Math.min(dt, 0.05);
+      while (acc > 1e-6) { const h = Math.min(SUB, acc); physics(h); acc -= h; if (state === 'ride' && RD.st !== 'crash' && treeHit()) crash(); }
+      if (state === 'ride') {
+        RUN.t += dt; recFrame(dt);
+        if (RD.st === 'crash' && RUN.lastSt !== 'crash' && RUN.lives) { RUN.lives--; if (RUN.lives <= 0) { RUN.out = true; toast(PK.def.endless ? `Out of lives after ${fmt(Math.round(-RD.p[2]))} m.` : 'Out of lives — the Ultimate ends here.', 3200); finishRun(); } else toast(`💔 ${RUN.lives} crash${RUN.lives > 1 ? 'es' : ''} left`, 1800); }
+        RUN.lastSt = RD.st;
+        if (RUN.line && RD.st === 'ground') { RUN.line.idle += dt; if (RUN.line.idle > 2.0) { const v = bankLine(); if (v) hudBank(v); } }
+        if (PK.def.endless) { RUN.far = Math.max(RUN.far, -RD.p[2]); growMountain(-RD.p[2]); } else if (-RD.p[2] > PK.L + 3) finishRun();
+        if (Math.abs(RD.p[0] - PK.cx(-RD.p[2])) > PK.W + 58 || RD.p[1] < PK.h(RD.p[0], RD.p[2]) - 3) { toast('Back on the course!'); const z = Math.min(-12, RD.p[2]); placeAtStart(); RD.p = [PK.cx(-z), 0, z]; RD.p[1] = PK.h(RD.p[0], z); RD.v = [0, 0, -2]; }
+      } else { finishT += dt; RD.v = V.mul(RD.v, Math.exp(-dt * 1.2)); if (finishT > 1.6 && $('results').classList.contains('hidden') && !REPLAY) { renderResults(); showScreen('results'); } }
+      if (RD.spray > 1) { spray(V.add(RD.p, [0, 0, 0]), Math.floor(RD.spray), 2.5); RD.spray = 0; }
+      trailFx(dt);
+    }
+    chaseCam(dt, RD);
+  } else if (state === 'replay') replayFrame(dt);
+  CAM.shake *= Math.exp(-dt * 6);
+  for (let i = PARTS.length - 1; i >= 0; i--) { const p = PARTS[i]; p.life -= dt; if (p.life <= 0) { PARTS.splice(i, 1); continue; } p.v[1] -= (p.add ? 0.5 : 6) * dt; p.p = V.add(p.p, V.mul(p.v, dt)); }
+  if (!PK.secAt(-CAM.eye[2]).snow) FLAKES.length = 0; else { while (FLAKES.length < 220) FLAKES.push([CAM.eye[0] + (Math.random() - 0.5) * 50, CAM.eye[1] + Math.random() * 25 - 5, CAM.eye[2] + (Math.random() - 0.5) * 50, Math.random()]); for (const f of FLAKES) { f[1] -= dt * (1.2 + f[3]); f[0] += Math.sin(performance.now() / 900 + f[3] * 9) * dt * 0.6; if (f[1] < CAM.eye[1] - 14 || Math.abs(f[0] - CAM.eye[0]) > 26 || Math.abs(f[2] - CAM.eye[2]) > 26) { f[0] = CAM.eye[0] + (Math.random() - 0.5) * 50; f[1] = CAM.eye[1] + 12 + Math.random() * 8; f[2] = CAM.eye[2] + (Math.random() - 0.5) * 50; } } }
+}
+function render() {
+  if (!R || !PK) return;
+  aimCam();
+  const env = Object.assign({}, PK.envAt(-CAM.eye[2]), { lights: PK.lights || [] });
+  R.begin({ eye: CAM.eye, yaw: CAM.yaw, pitch: CAM.pitch, fov: CAM.fov }, env);
+  drawWorld(env);
+  if (state === 'ride' || state === 'finish') {
+    const g = PK.h(RD.p[0], RD.p[2]); R.shadow(RD.p[0], g, RD.p[2], 0.75, clamp(0.4 - (RD.p[1] - g) * 0.03, 0.1, 0.4));
+    drawRider({ p: RD.p, q: RD.q, crouch: RD.crouch, grab: RD.grab });
+    if (GHOST && SV.set.ghost && state === 'ride') { const f = frameAt(GHOST, RUN.t); if (f) drawRider({ p: f.p, q: f.q, crouch: f.crouch, grab: f.grab, cols: { j: ['#e0f2fe', '#bae6fd'], p: ['#cbd5e1'], h: ['#f8fafc'], gg: '#7dd3fc', s: ['#e0f2fe', '#7dd3fc'] }, alpha: 0.35 }); }
+  }
+  if (state === 'replay' && REPLAY && REPLAY.f) { const f = REPLAY.f, g = PK.h(f.p[0], f.p[2]); R.shadow(f.p[0], g, f.p[2], 0.75, 0.35); drawRider({ p: f.p, q: f.q, crouch: f.crouch, grab: f.grab }); }
+  if (window.SLOPES_MP) SLOPES_MP.draw();
+  for (const p of PARTS) R.glow(p.p, p.s * clamp(p.life * 2, 0.2, 1), p.c, (p.add ? 0.9 : 0.55) * clamp(p.life * 2, 0, 1));
+  for (const f of FLAKES) R.glow([f[0], f[1], f[2]], 0.07, [1, 1, 1], 0.8);
+  R.end();
+}
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (TEST.input) Object.assign(IN, TEST.input); else readInput();
+  hotkeys();
+  update(dt);
+  hudFrame(dt); soundFrame();
+  try { render(); } catch (e) { if (!loop.err) { loop.err = 1; console.error(e); } }
+  drawPreview(now / 1000);
+  if (window.SLOPES_MP) SLOPES_MP.frame(dt);
+  I.endFrame();
+}
+/* ================= riding together (SanjivramOS rooms) ================= */
+const MP = {
+  F: null, on: false, gear: new Map(), board: new Map(), jam: null, chat: [], chatOpen: false, lastGear: 0, lastTrick: 0, sm: new Map(),
+  isHost() { return !!(MP.F && MP.F.isHost); },
+  async join() {
+    if (MP.on) { backTo = 'title'; showScreen('map'); return; }
+    if (!window.SJFriends || !(await SJFriends.available())) { toast('Riding together needs SanjivramOS — open Sanji Slopes from the SanjivramOS desktop.', 4200); return; }
+    try { MP.F = await SJFriends.join({ game: 'slopes', gameName: 'Sanji Slopes', max: 16, min: 1 }); } catch { return; }
+    MP.on = true; SV.stats.mp = (SV.stats.mp || 0) + 1; save();
+    const F = MP.F;
+    F.on('shout', (d, from, who) => MP.onShout(d, from, who || {}));
+    F.on('join', o => { feed(`👋 ${o.name} joined`); if (MP.isHost() && PK && state !== 'menu') setTimeout(() => MP.shoutPark(parkId), 400); MP.gearChanged(); });
+    F.on('left', uid => { MP.board.delete(uid); MP.gear.delete(uid); });
+    $('chat').classList.remove('hidden');
+    if (MP.isHost()) { toast('You host this room — pick the park.'); backTo = 'title'; showScreen('map'); }
+    else { toast('Joined! Waiting for the host to pick a park…', 4000); MP.say({ sl: 'need' }); }
+  },
+  say(d) { if (MP.F) try { MP.F.shout(d); } catch {} },
+  shoutPark(id) { MP.say({ sl: 'park', id }); },
+  parkChanged() { MP.gearChanged(); },
+  gearChanged() { if (MP.on) MP.say({ sl: 'gear', g: SV.gear }); },
+  trick(name, pts) { if (!MP.on) return; const now = performance.now(); if (now - MP.lastTrick < 300) return; MP.lastTrick = now; MP.say({ sl: 'trick', n: name, p: Math.round(pts) }); },
+  runEnd(total) {
+    if (!MP.on) return;
+    MP.say({ sl: 'run', s: total, pk: parkId });
+    MP.noteRun(MP.F.me.id, total);
+  },
+  noteRun(uid, s) {
+    const b = MP.board.get(uid) || { best: 0, last: 0, jam: 0, runs: 0 }; b.last = s; b.best = Math.max(b.best, s); b.runs++;
+    if (MP.jam && performance.now() < MP.jam.end + 3000 && (MP.jam.mode === 'jam' || b.runs - (b.jamStartRuns || 0) <= 1)) b.jam = Math.max(b.jam || 0, s);
+    MP.board.set(uid, b);
+  },
+  nameOf(uid) { if (MP.F && uid === MP.F.me.id) return 'You'; const p = (MP.F && MP.F.players ? MP.F.players() : []).find(m => m.id === uid); return p ? (p.display || p.username || 'Rider') : (MP.F && MP.F.list().find(o => o.id === uid) || {}).name || 'Rider'; },
+  onShout(d, from, who) {
+    if (!d || !d.sl) return;
+    const name = who.display || MP.nameOf(from);
+    if (d.sl === 'park') { if (!MP.isHost() && PARK[d.id] && (state === 'menu' || parkId !== d.id || !PK)) { toast(`${name} picked ${PARK[d.id].name}`); startSession(d.id); } }
+    else if (d.sl === 'need') { if (MP.isHost() && PK && state !== 'menu') MP.shoutPark(parkId); MP.gearChanged(); }
+    else if (d.sl === 'gear') { if (d.g && typeof d.g === 'object') MP.gear.set(from, d.g); }
+    else if (d.sl === 'trick') feed(`${name}: ${String(d.n).slice(0, 60)}${d.p ? ' +' + fmt(d.p) : ''}`);
+    else if (d.sl === 'run') { MP.noteRun(from, +d.s || 0); feed(`🏁 ${name} finished: ${fmt(d.s)}`); }
+    else if (d.sl === 'chat') MP.addChat(name, d.t);
+    else if (d.sl === 'jam') MP.beginJam(d.mode, d.left);
+    else if (d.sl === 'jamEnd') MP.endJam(d.board);
+  },
+  startJam(mode) { if (!MP.isHost()) return; const left = mode === 'duel' ? 240 : 180; MP.say({ sl: 'jam', mode, left }); MP.beginJam(mode, left); },
+  beginJam(mode, left) {
+    MP.jam = { mode, end: performance.now() + left * 1000, host: MP.isHost() };
+    for (const [, b] of MP.board) { b.jam = 0; b.jamStartRuns = b.runs; }
+    toast(mode === 'duel' ? '⚔️ Duel! One run each — your first finish counts.' : '🏁 Jam on! Best run in 3 minutes wins.', 4000);
+    if (state === 'ride' || state === 'finish' || state === 'lift') { showScreen(null); dropIn(); }
+    $('hJam').classList.remove('hidden');
+  },
+  ranking() {
+    const ids = new Set([...MP.board.keys(), MP.F.me.id, ...MP.F.list().map(o => o.id)]);
+    return [...ids].map(id => ({ id, name: MP.nameOf(id), s: (MP.board.get(id) || {}).jam || 0 })).sort((a, b) => b.s - a.s);
+  },
+  endJam(board) {
+    if (!MP.jam) return; const mode = MP.jam.mode; MP.jam = null; $('hJam').classList.add('hidden');
+    const list = board || MP.ranking();
+    if (list[0] && list[0].id === MP.F.me.id && list[0].s > 0) { SV.stats.jams = (SV.stats.jams || 0) + 1; save(); trophy('jam'); }
+    const medal = ['🥇', '🥈', '🥉'];
+    toast(`${mode === 'duel' ? 'Duel' : 'Jam'} over: ` + list.slice(0, 3).map((r, i) => `${medal[i]} ${r.id === MP.F.me.id ? 'You' : r.name} ${fmt(r.s)}`).join('  '), 7000);
+    for (const r of list.slice(0, 3)) feed(`${medal[list.indexOf(r)]} ${r.id === MP.F.me.id ? 'You' : r.name} — ${fmt(r.s)}`);
+  },
+  hud() {
+    if (!MP.jam) return; const left = Math.max(0, (MP.jam.end - performance.now()) / 1000);
+    const top = MP.ranking()[0];
+    $('hJam').textContent = `${MP.jam.mode === 'duel' ? '⚔️ DUEL' : '🏁 JAM'} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}${top && top.s ? ` · lead: ${top.id === MP.F.me.id ? 'You' : top.name} ${fmt(top.s)}` : ''}`;
+    if (left <= 0 && MP.isHost()) { const b = MP.ranking(); MP.say({ sl: 'jamEnd', board: b }); MP.endJam(b); }
+  },
+  addChat(name, t) {
+    const box = $('chat'), d = document.createElement('div'); d.className = 'ln'; d.innerHTML = `<b>${esc(name)}</b> ${esc(String(t).slice(0, 200))}`;
+    box.insertBefore(d, $('chatIn') || null); while (box.querySelectorAll('.ln').length > 6) box.querySelector('.ln').remove(); setTimeout(() => d.remove(), 14000);
+  },
+  openChat() {
+    if (MP.chatOpen) return; MP.chatOpen = true;
+    const inp = document.createElement('input'); inp.id = 'chatIn'; inp.maxLength = 200; inp.placeholder = 'Say something… (Enter sends, Esc closes)'; $('chat').appendChild(inp); inp.focus();
+    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { const t = inp.value.trim(); if (t) { MP.say({ sl: 'chat', t }); MP.addChat('You', t); } MP.closeChat(); } else if (e.key === 'Escape') MP.closeChat(); });
+  },
+  closeChat() { MP.chatOpen = false; const i = $('chatIn'); if (i) i.remove(); canvas.focus && canvas.focus(); },
+  showPlayers(on) {
+    const el = $('plist'); el.classList.toggle('hidden', !on); if (!on) return;
+    const me = MP.F.me.id, rows = [{ id: me, name: 'You', pk: parkId }, ...MP.F.list().map(o => ({ id: o.id, name: o.name, pk: o.t.pk }))];
+    el.innerHTML = `<b style="display:block;margin-bottom:6px">Riders on the mountain (${rows.length})</b>` + rows.map(r => { const b = MP.board.get(r.id) || {}; return `<div class="p"><span>${esc(r.name)}${r.id === me ? '' : ''}</span><span style="opacity:.7">${esc((PARK[r.pk] || {}).name || '—')}</span><b>${b.best ? fmt(b.best) : '—'}${MP.jam ? ` · jam ${fmt(b.jam || 0)}` : ''}</b></div>`; }).join('');
+  },
+  keys() {
+    if (!MP.on || MP.chatOpen) return;
+    if (I.hit('KeyT') && state !== 'menu') { setTimeout(() => MP.openChat(), 0); I.keys.KeyT = false; }
+    const tab = !!I.keys.Tab; if (tab !== MP.tabOn) { MP.tabOn = tab; MP.showPlayers(tab); }
+  },
+  frame(dt) {
+    if (!MP.on || !MP.F) return;
+    const F = MP.F; F.update(dt);
+    if (PK && (state === 'ride' || state === 'finish' || state === 'lift')) {
+      const q = RD.q, st = { x: RD.p[0], y: RD.p[1], z: RD.p[2], yaw: RD.hd, gy: PK.h(RD.p[0], RD.p[2]), spd: 0, qa: q[0], qb: q[1], qc: q[2], qd: q[3], c: RD.crouch, g: RD.grab ? GRAB_LIST.indexOf(RD.grab) : -1, pk: parkId, lift: state === 'lift' ? 1 : 0 };
+      F.send(st);
+      const now = performance.now(); if (now - MP.lastGear > 15000) { MP.lastGear = now; MP.gearChanged(); }
+    }
+  },
+  draw() {
+    if (!MP.on || !MP.F || !R || !PK) return;
+    for (const o of MP.F.list()) {
+      const t = o.t; if (t.pk !== parkId || t.lift || t.qa == null) continue;
+      const tq = Q.norm([t.qa, t.qb, t.qc, t.qd]); let sq = MP.sm.get(o.id) || tq; sq = Q.slerp(sq, tq, 0.35); MP.sm.set(o.id, sq);
+      const p = [o.x, o.y, o.z], g = PK.h(p[0], p[2]);
+      R.shadow(p[0], g, p[2], 0.7, 0.3);
+      drawRider({ p, q: sq, crouch: t.c || 0, grab: t.g >= 0 ? GRAB_LIST[t.g] : null, gear: Object.assign({}, DEF.gear, MP.gear.get(o.id) || {}) });
+    }
+    if (SV.set.tags) MP.F.tags(R, $('tags'), o => o.t.pk === parkId && !o.t.lift); else $('tags').innerHTML = '';
+  },
+  leave() { try { MP.F.leave(); } catch {} MP.on = false; MP.F = null; MP.jam = null; $('chat').classList.add('hidden'); $('tags').innerHTML = ''; $('hJam').classList.add('hidden'); toast('You left the room.'); },
+};
+window.SLOPES_MP = MP;
+
+/* ================= boot ================= */
+applyQuality();
+loadPark('fresh');
+showScreen('title');
+I.bindButtons($('touch'));
+canvas.tabIndex = 0;
+addEventListener('keydown', e => { if (e.code === 'Tab' && MP.on) e.preventDefault(); });
+addEventListener('pointerdown', () => audio(), { once: true });
+addEventListener('keydown', () => audio(), { once: true });
+requestAnimationFrame(loop);
+/* test hooks (used by SanjivramOS's automated checks) */
+window.__slopes = { RD, RUN, IN, TEST, get PK() { return PK; }, get state() { return state; }, loadPark, dropIn, startSession, physics, finishRun, scoreAir, buildPark, PARKS, get SV() { return SV; }, MP, update, CAM, sim(sec, fn, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) { if (fn && fn(t) === false) break; if (TEST.input) Object.assign(IN, TEST.input); update(dt); } }, step(dt) { let acc = dt; while (acc > 1e-6) { const h = Math.min(SUB, acc); physics(h); acc -= h; } } };
+})();
+</script>
+</body>
+</html>

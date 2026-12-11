@@ -23604,6 +23604,7 @@ const SJ_HTML_APPS = [
   ['sj-clash', 'Stick Clash 3D', 'sword', 'linear-gradient(135deg,#7c3aed,#dc2626)', 'Games', 1100, 700, '3D stick-figure fighting: 9 fighters with specials, combos, blocking and ring-outs. vs CPU, 2 players or survival.', 'stickman fight 3d fighting versus'],
   ['sj-obby', 'Sky Obby', 'flag', 'linear-gradient(135deg,#38bdf8,#f0abfc)', 'Games', 1100, 700, '3D obstacle course: 40 stages in 4 worlds — spinners, lasers, movers, trampolines. Play with friends online and see their characters.', 'obby parkour 3d platformer obstacle course online'],
   ['sj-deepcut', 'Deep Cut', 'sparkle', 'linear-gradient(135deg,#2dd4bf,#0c4a6e)', 'Games', 720, 780, 'Dive as deep as you can: one answer per prompt, and the rarer it is the deeper you go. A shared daily dive written by Claude or ChatGPT, hidden pearls, Unlimited, 16 themed dives (250+ built-in prompts, no AI needed) or any theme with AI, an archive and the Hot Kelp party game.', 'trivia quiz ai claude chatgpt daily rare answers krillion deep cut'],
+  ['sj-slopes', 'Sanji Slopes', 'emoji:⛷️', 'linear-gradient(135deg,#38bdf8,#1e1b4b)', 'Games', 1100, 700, '3D freeski: spins, flips, grabs and rails across five parks, The Ultimate (all five in one run) and Unlimited (a mountain that never ends). Ride with up to 16 friends.', 'ski freeski snow slopes tricks 3d online multiplayer unlimited ultimate'],
   ['sj-lava', 'Lava Rise', 'rocket', 'linear-gradient(135deg,#f97316,#7f1d1d)', 'Games', 1100, 700, '3D climber: race up a spiral tower before the lava catches you. Power-ups, gems and online races.', 'lava rising tower climb 3d online race'],
   ['sj-lantern', 'Lantern Woods', 'fire', 'linear-gradient(135deg,#f59e0b,#14532d)', 'Games', 1100, 700, '3D story survival: keep the campfire burning, explore the woods by day, hold off the Gloam at night and bring the Sunstones home.', 'forest nights survival 3d story campfire'],
   ['sj-storm', 'Stormhouse', 'home', 'linear-gradient(135deg,#0ea5e9,#1e1b4b)', 'Games', 1100, 700, '3D story game in two chapters: board up the farmhouse and protect Pip from the Grinners, then sneak across the valley.', 'break in house defend 3d story chapter'],
@@ -23939,6 +23940,25 @@ Apps.register({
   }
 });
 BUILTIN_META.cork7 = { cat: 'Games', desc: 'A free 3D freeski game: tricks, parks, solo and online multiplayer, season pass. Opens in its own tab.', featured: true };
+
+/* ---------- Poki: free browser games site (poki.com). Launcher card like Cork7: opens poki.com in its own tab,
+   with quick links to its game categories. ---------- */
+Apps.register({
+  id: 'poki', name: 'Poki', icon: 'emoji:🎮', color: 'linear-gradient(135deg,#5fe0ff,#2563eb)', width: 560, height: 600, minWidth: 340, minHeight: 420,
+  keywords: 'poki games free online browser play sakthula io puzzle racing', aliases: ['poki', 'poki games', 'pokie', 'pokie games'],
+  launch(win) {
+    const cats = [['🔥', 'Popular', 'popular'], ['🆕', 'New', 'new'], ['🌐', '.io', 'io'], ['🏎️', 'Car', 'car'], ['🧩', 'Puzzle', 'puzzle'], ['👫', '2 Player', '2-player'], ['🔫', 'Shooting', 'shooting'], ['⚽', 'Sports', 'sports'], ['🧱', 'Minecraft-like', 'minecraft']];
+    const url = (slug) => 'https://poki.com/en' + (slug ? '/' + slug : '');
+    const open = (u) => { if (!window.open(u, '_blank', 'noopener')) Toast.show('Pop-up blocked', 'Allow pop-ups for SanjivramOS, or open poki.com yourself.', 'info', 4000); };
+    win.body.innerHTML = `<div class="wd"><div class="wd-hero" style="--wd:#3b82f6"><span>🎮</span><div><h2>Poki</h2><p>Thousands of free browser games: puzzle, racing, .io, two-player and more. No downloads, no account needed.</p></div></div>
+      <button class="btn pri wd-go">🎮 Open Poki</button>
+      <div class="poki-cats" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">${cats.map(([e, n, s]) => `<button class="btn" data-s="${s}">${e} ${n}</button>`).join('')}</div>
+      <p class="wd-note">Poki opens in its own tab. Its site doesn’t run inside other pages. Want games inside SanjivramOS instead? Try Game Stash.</p></div>`;
+    $('.wd-go', win.body).onclick = () => open(url(''));
+    win.body.querySelectorAll('.poki-cats [data-s]').forEach(b => b.onclick = () => open(url(b.dataset.s)));
+  }
+});
+BUILTIN_META.poki = { cat: 'Games', desc: 'Thousands of free browser games from poki.com, with quick links to categories. Opens in its own tab.', featured: true };
 
 /* ---------- SteamGridDB art (server/sgdb.js keeps the API key): chosen pictures override a game's own art everywhere ---------- */
 const SGDB = {

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sanji Slopes</title>
+<style>
+:root { --ice: #7dd3fc; --ice2: #38bdf8; --pink: #f472b6; --gold: #fbbf24; --ok: #4ade80; --bad: #f87171; --glass: rgba(10, 18, 34, .62); --line: rgba(255,255,255,.12); --txt: #eef6ff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1324; color: var(--txt); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+.hidden { display: none !important; }
+.scr { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(120% 90% at 50% 0%, rgba(56,189,248,.18), rgba(5,10,22,.78) 60%); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fadein .25s ease; }
+@keyframes fadein { from { opacity: 0; } }
+.card { width: min(980px, 100%); max-height: 100%; overflow: auto; background: var(--glass); border: 1px solid var(--line); border-radius: 22px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+.card h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: .5px; } .card .sub { opacity: .7; margin: 0 0 16px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn { padding: 11px 18px; border-radius: 14px; background: rgba(255,255,255,.08); border: 1px solid var(--line); font-weight: 700; transition: transform .12s, background .15s; }
+.btn:hover { background: rgba(255,255,255,.16); } .btn:active { transform: scale(.97); }
+.btn.pri { background: linear-gradient(135deg, var(--ice2), #6366f1); border-color: transparent; box-shadow: 0 8px 24px rgba(56,189,248,.35); }
+.btn.pink { background: linear-gradient(135deg, var(--pink), #a855f7); border-color: transparent; }
+.btn.sm { padding: 7px 12px; font-size: 13px; border-radius: 11px; }
+.btn:disabled { opacity: .45; cursor: default; }
+/* title */
+#title .wrap { text-align: center; width: min(760px, 100%); }
+.logo { font-weight: 900; font-size: clamp(44px, 9vw, 92px); line-height: .92; letter-spacing: -2px; margin: 0; background: linear-gradient(170deg, #ffffff 20%, var(--ice) 55%, #818cf8); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 8px 30px rgba(56,189,248,.45)); }
+.logo small { display: block; font-size: .2em; letter-spacing: 9px; font-weight: 800; color: var(--ice); -webkit-text-fill-color: var(--ice); margin-top: 10px; }
+.menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 26px auto 0; max-width: 520px; }
+.menu .btn { padding: 16px; font-size: 16px; } .menu .wide { grid-column: 1 / -1; font-size: 19px; padding: 18px; }
+.prof { display: flex; gap: 14px; justify-content: center; margin-top: 18px; font-size: 13px; opacity: .9; flex-wrap: wrap; }
+.chip { display: inline-flex; gap: 6px; align-items: center; padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid var(--line); font-weight: 700; }
+/* park map */
+.parks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.park { position: relative; text-align: left; padding: 16px; border-radius: 18px; min-height: 190px; border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; gap: 6px; transition: transform .15s; }
+.park:hover { transform: translateY(-3px); } .park b { font-size: 20px; font-weight: 900; letter-spacing: .3px; } .park .v { opacity: .85; font-size: 13px; }
+.park .st { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; font-size: 11.5px; } .park .st span { padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,.28); }
+.park .best { font-size: 12px; opacity: .9; } .park .diff { position: absolute; top: 12px; right: 12px; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+/* HUD */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.h-tl { position: absolute; top: 12px; left: 14px; display: flex; flex-direction: column; gap: 4px; }
+.h-park { font-weight: 900; letter-spacing: 1px; font-size: 14px; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.h-time { font: 700 13px ui-monospace, Menlo, monospace; opacity: .85; }
+.h-tr { position: absolute; top: 10px; right: 14px; text-align: right; }
+.h-total { font-weight: 900; font-size: 30px; line-height: 1; text-shadow: 0 3px 14px rgba(0,0,0,.5); }
+.h-total small { display: block; font-size: 11px; letter-spacing: 2px; opacity: .7; font-weight: 800; }
+.h-best { font-size: 12px; opacity: .75; margin-top: 2px; }
+.h-mid { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; width: min(90vw, 760px); }
+.h-trick { font-weight: 900; font-size: clamp(20px, 3.4vw, 34px); letter-spacing: .3px; text-shadow: 0 4px 18px rgba(0,0,0,.55); min-height: 1.2em; transition: opacity .3s; }
+.h-line { font-weight: 800; font-size: 18px; color: var(--gold); text-shadow: 0 2px 10px rgba(0,0,0,.5); min-height: 1.3em; }
+.h-land { font-weight: 900; font-size: 22px; min-height: 1.3em; letter-spacing: 2px; }
+.h-land.ok { color: var(--ok); } .h-land.bad { color: var(--bad); } .h-land.meh { color: var(--gold); }
+.h-bot { position: absolute; bottom: 14px; left: 14px; display: flex; gap: 10px; align-items: flex-end; }
+.h-speed { font-weight: 900; font-size: 34px; line-height: 1; text-shadow: 0 3px 12px rgba(0,0,0,.5); }
+.h-speed small { font-size: 12px; opacity: .7; margin-left: 4px; }
+.h-pop { width: 120px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.15); overflow: hidden; margin-bottom: 6px; } .h-pop i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ice), var(--pink)); }
+.h-feed { position: absolute; left: 14px; top: 64px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; max-width: 46vw; }
+.h-feed div { background: rgba(0,0,0,.35); padding: 3px 9px; border-radius: 999px; animation: fadein .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h-hint { position: absolute; bottom: 16px; right: 16px; font-size: 12px; opacity: .7; text-align: right; line-height: 1.6; }
+.h-hint kbd { font: 700 11px ui-monospace, monospace; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.14); }
+.h-jam { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(244,114,182,.25); border: 1px solid rgba(244,114,182,.5); font-weight: 800; font-size: 13px; }
+.h-lift { position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); text-align: center; font-weight: 800; text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+.h-lift b { display: block; font-size: 26px; letter-spacing: 1px; } .h-lift span { opacity: .8; font-size: 13px; }
+#tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+/* results */
+.res-top { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+.res-total { font-size: 54px; font-weight: 900; line-height: 1; background: linear-gradient(170deg, #fff, var(--ice)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.res-new { color: var(--gold); font-weight: 900; letter-spacing: 2px; }
+.tlist { display: flex; flex-direction: column; gap: 5px; max-height: 34vh; overflow: auto; margin: 10px 0; }
+.tlist div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 11px; border-radius: 10px; background: rgba(255,255,255,.05); font-size: 14px; }
+.tlist div b { font-weight: 800; } .tlist .x { color: var(--bad); }
+.xpbar { height: 12px; border-radius: 6px; background: rgba(255,255,255,.1); overflow: hidden; margin: 6px 0 14px; } .xpbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ice), var(--pink)); transition: width 1s ease; }
+/* locker / pass / calendar */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.tab { padding: 7px 13px; border-radius: 999px; background: rgba(255,255,255,.06); font-weight: 700; font-size: 13px; } .tab.on { background: linear-gradient(135deg, var(--ice2), #6366f1); }
+.lk { display: grid; grid-template-columns: 300px 1fr; gap: 16px; } @media (max-width: 720px) { .lk { grid-template-columns: 1fr; } }
+#prev { width: 100%; aspect-ratio: 3 / 4; border-radius: 18px; background: radial-gradient(circle at 50% 30%, #1e3a5f, #0b1324); display: block; }
+.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; align-content: start; }
+.it { position: relative; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.05); border: 2px solid transparent; text-align: center; font-size: 12px; font-weight: 700; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.it .sw { width: 46px; height: 46px; border-radius: 12px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.18); }
+.it.on { border-color: var(--ice); background: rgba(56,189,248,.12); } .it.lock { opacity: .55; }
+.it .pr { font-size: 11px; opacity: .85; } .it .lock-i { position: absolute; top: 6px; right: 8px; }
+.pass { display: flex; gap: 10px; overflow-x: auto; padding: 6px 2px 12px; }
+.tier { flex: 0 0 120px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.05); border: 2px solid transparent; text-align: center; display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: 12px; }
+.tier b { font-size: 20px; } .tier.got { border-color: var(--ok); } .tier.now { border-color: var(--gold); box-shadow: 0 0 24px rgba(251,191,36,.25); }
+.tier .rw { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; background: rgba(0,0,0,.25); }
+.cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.door { aspect-ratio: 1; border-radius: 16px; display: grid; place-items: center; font-weight: 900; font-size: 24px; background: linear-gradient(160deg, #1e40af, #312e81); border: 1px solid var(--line); position: relative; }
+.door.open { background: rgba(255,255,255,.06); font-size: 30px; } .door.today { box-shadow: 0 0 0 3px var(--gold), 0 0 26px rgba(251,191,36,.4); animation: pulse 1.4s infinite; } .door.later { opacity: .4; }
+.door small { position: absolute; bottom: 6px; font-size: 10px; font-weight: 700; opacity: .8; }
+@keyframes pulse { 50% { transform: scale(1.04); } }
+.set { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: center; max-width: 560px; }
+.set input[type=range] { width: 200px; } .set select { font: inherit; color: inherit; background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; } .keys kbd { font: 700 12px ui-monospace, monospace; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,.12); white-space: nowrap; }
+.howto h3 { margin: 16px 0 6px; color: var(--ice); }
+/* multiplayer */
+#chat { position: fixed; left: 14px; bottom: 70px; z-index: 6; width: min(380px, 70vw); display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+#chat .ln { background: rgba(0,0,0,.42); padding: 4px 10px; border-radius: 10px; font-size: 13px; animation: fadein .2s; } #chat .ln b { color: var(--ice); }
+#chatIn { pointer-events: auto; font: inherit; color: inherit; background: rgba(0,0,0,.6); border: 1px solid var(--ice2); border-radius: 10px; padding: 8px 10px; outline: none; }
+#plist { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 7; min-width: min(480px, 92vw); background: var(--glass); border: 1px solid var(--line); border-radius: 16px; padding: 12px; backdrop-filter: blur(10px); }
+#plist .p { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 6px 8px; border-radius: 9px; font-size: 14px; } #plist .p:nth-child(odd) { background: rgba(255,255,255,.04); }
+/* touch */
+#touch { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+#touch .tb { position: absolute; pointer-events: auto; width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.3); font-weight: 900; font-size: 12px; display: grid; place-items: center; backdrop-filter: blur(4px); }
+#touch .tb.on { background: rgba(56,189,248,.45); }
+#touch .stickzone { position: absolute; left: 0; bottom: 0; width: 45%; height: 60%; pointer-events: none; }
+#toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 50; background: rgba(15,23,42,.92); padding: 9px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.replay-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px); flex-wrap: wrap; justify-content: center; }
+.replay-bar input { width: 220px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="tags"></div>
+
+<div id="hud" class="hidden">
+  <div class="h-tl"><div class="h-park" id="hPark"></div><div class="h-time" id="hTime">0:00.0</div></div>
+  <div class="h-feed" id="hFeed"></div>
+  <div class="h-tr"><div class="h-total" id="hTotal">0<small>RUN SCORE</small></div><div class="h-best" id="hBest"></div></div>
+  <div class="h-jam hidden" id="hJam"></div>
+  <div class="h-mid"><div class="h-trick" id="hTrick"></div><div class="h-line" id="hLine"></div><div class="h-land" id="hLand"></div></div>
+  <div class="h-lift hidden" id="hLift"><b>Riding the gondola</b><span>Press F (or tap) to skip to the top</span></div>
+  <div class="h-bot"><div><div class="h-pop"><i id="hPop"></i></div><div class="h-speed"><span id="hSpd">0</span><small>km/h</small></div></div></div>
+  <div class="h-hint" id="hHint"><kbd>A</kbd><kbd>D</kbd> carve · spin &nbsp; <kbd>W</kbd><kbd>S</kbd> tuck · flip &nbsp; <kbd>←</kbd><kbd>→</kbd> roll<br><kbd>Space</kbd> hold to pop &nbsp; <kbd>Shift</kbd><kbd>Q</kbd><kbd>E</kbd> grabs &nbsp; <kbd>R</kbd> restart &nbsp; <kbd>Esc</kbd> menu</div>
+</div>
+
+<div id="chat" class="hidden"></div>
+<div id="plist" class="hidden"></div>
+<div id="touch" class="hidden">
+  <button class="tb" data-btn="pop" style="right:22px;bottom:96px;width:88px;height:88px;font-size:15px">POP</button>
+  <button class="tb" data-btn="g1" style="right:122px;bottom:40px">GRAB</button>
+  <button class="tb" data-btn="g2" style="right:22px;bottom:200px">GRAB 2</button>
+  <button class="tb" data-btn="rl" style="right:208px;bottom:130px;width:56px;height:56px">⟲</button>
+  <button class="tb" data-btn="rr" style="right:122px;bottom:176px;width:56px;height:56px">⟳</button>
+  <button class="tb" data-btn="menu" style="right:14px;top:56px;width:46px;height:46px">II</button>
+</div>
+<div id="toast" class="hidden"></div>
+
+<div id="title" class="scr">
+  <div class="wrap">
+    <h1 class="logo">SANJI<br>SLOPES<small>FREESKI · TRICKS · FRIENDS</small></h1>
+    <div class="menu">
+      <button class="btn pri wide" data-go="solo">⛷️ Ride solo</button>
+      <button class="btn pink wide" data-go="multi">👥 Ride together</button>
+      <button class="btn" data-go="locker">🎽 Locker</button>
+      <button class="btn" data-go="pass">🏔️ Summit Pass</button>
+      <button class="btn" data-go="cal">🎁 Snow Calendar</button>
+      <button class="btn" data-go="howto">📖 How to ride</button>
+      <button class="btn" data-go="settings">⚙️ Settings</button>
+      <button class="btn" data-go="records">🏆 Records</button>
+    </div>
+    <div class="prof" id="prof"></div>
+  </div>
+</div>
+<div id="map" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Pick a park</h2><p class="sub" id="mapSub">Take the gondola up and drop in.</p></div><button class="btn sm" data-go="back">✕</button></div><div class="parks" id="parks"></div></div></div>
+<div id="results" class="scr hidden"><div class="card" id="resCard"></div></div>
+<div id="pause" class="scr hidden"><div class="card" style="width:min(460px,100%)"><h2>Paused</h2><p class="sub" id="pauseSub"></p><div class="menu" style="grid-template-columns:1fr;margin-top:8px" id="pauseMenu"></div></div></div>
+<div id="locker" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Locker</h2><p class="sub">Your rider looks like this on every mountain and to every friend. <span class="chip" id="lkFlakes"></span></p></div><button class="btn sm" data-go="back">✕</button></div><div class="tabs" id="lkTabs"></div><div class="lk"><canvas id="prev" width="300" height="400"></canvas><div class="items" id="lkItems"></div></div></div></div>
+<div id="passScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Summit Pass</h2><p class="sub" id="passSub"></p></div><button class="btn sm" data-go="back">✕</button></div><div class="xpbar"><i id="passBar"></i></div><div class="pass" id="passList"></div><h3 style="margin:10px 0 6px">Challenges</h3><div class="tlist" id="chal"></div></div></div>
+<div id="calScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><div><h2>Snow Calendar</h2><p class="sub" id="calSub"></p></div><button class="btn sm" data-go="back">✕</button></div><div class="cal" id="calGrid"></div></div></div>
+<div id="setScr" class="scr hidden"><div class="card" style="width:min(640px,100%)"><div class="row" style="justify-content:space-between"><h2>Settings</h2><button class="btn sm" data-go="back">✕</button></div><div class="set" id="setList" style="margin-top:12px"></div></div></div>
+<div id="howScr" class="scr hidden"><div class="card howto"><div class="row" style="justify-content:space-between"><h2>How to ride</h2><button class="btn sm" data-go="back">✕</button></div><div id="howBody"></div></div></div>
+<div id="recScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><h2>Records</h2><button class="btn sm" data-go="back">✕</button></div><div id="recBody"></div></div></div>
+<div class="replay-bar hidden" id="rbar"><b>Replay</b><button class="btn sm" data-rc="follow">Follow</button><button class="btn sm" data-rc="orbit">Orbit</button><button class="btn sm" data-rc="side">Side</button><button class="btn sm" data-rc="drone">Drone</button><button class="btn sm" data-rc="slow">½×</button><input type="range" id="rpos" min="0" max="1000" value="0"><button class="btn sm pri" data-rc="exit">Done</button></div>
+
+<script src="../sj-gamekit/kit.js"></script>
+<script src="../sj-gamekit/look.js"></script>
+<script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/friends3d.js"></script>
