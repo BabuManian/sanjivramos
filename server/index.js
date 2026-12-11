@@ -30,6 +30,7 @@ import { ytApi } from './yt.js';
 import { initAi, aiApi } from './ai.js';
 import { initGemini, geminiApi } from './gemini.js';
 import { initSgdb, sgdbApi } from './sgdb.js';
+import { initSanjiDroid, sanjiDroidApi } from './sanjidroid.js';
 import { initDeepcut, deepcutApi } from './deepcut.js';
 import { initBigword, bigwordApi } from './bigword.js';
 import https from 'node:https';
@@ -52,6 +53,7 @@ try { initMaker(DATA); } catch (e) { console.error('[maker] off:', e.message); }
 try { initAi(DATA); } catch (e) { console.error('[ai] off:', e.message); }
 try { initGemini(DATA); } catch (e) { console.error('[gemini] off:', e.message); }
 try { initSgdb(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sgdb] off:', e.message); }
+try { initSanjiDroid(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sanjidroid] off:', e.message); }
 try { initDeepcut(DATA); } catch (e) { console.error('[deepcut] off:', e.message); }
 try { initBigword(DATA); } catch (e) { console.error('[bigword] off:', e.message); }
 // A shell runs any command on this machine, so it's only offered behind a password.
@@ -169,6 +171,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/maker/api/')) { makerApi(req, res, url); return; }
   if (url.pathname.startsWith('/bigword/api/')) { bigwordApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/deepcut/api/')) { deepcutApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
+  if (url.pathname.startsWith('/sanjidroid/api/')) { sanjiDroidApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/sgdb/api/')) { sgdbApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/gemini/api/')) { geminiApi(req, res, url, shellOk).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/ai/api/')) { aiApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
@@ -362,6 +365,16 @@ function osTransfer(req, res, url) {
   transfers.delete(url.searchParams.get('t'));
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(t.data);
 }
+// After a restart the old server can hold the port for a moment — retry instead of dying.
+let listenTries = 0;
+server.on('error', (e) => {
+  if (e && e.code === 'EADDRINUSE' && !server.listening && ++listenTries <= 20) {
+    if (listenTries === 1) console.log(`Port ${PORT} is busy — waiting for it to free up…`);
+    setTimeout(() => server.listen(PORT, '0.0.0.0'), 500);
+    return;
+  }
+  console.error('error:', e && e.message || e); process.exit(1);
+});
 server.listen(PORT, '0.0.0.0', () => {
   startLan(PORT);
   if (HTTPS_PORT) {

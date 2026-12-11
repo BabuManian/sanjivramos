@@ -5443,6 +5443,8 @@ body { letter-spacing: var(--tw-letter, normal); }
 .wd-chk li { display: flex; gap: 8px; align-items: center; } .wd-chk b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: #fff; flex: none; }
 .wd-chk .ok b { background: #22c55e; } .wd-chk .bad b { background: #ef4444; }
 .wd-go { align-self: flex-start; } .wd-note { margin: 0; font-size: 12.5px; opacity: .7; line-height: 1.5; } .wd-note a { color: var(--accent); }
+.sd-st { padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--fg) 5%, transparent); line-height: 1.5; } .sd-st small { opacity: .7; }
+.sd-acts { display: flex; gap: 8px; flex-wrap: wrap; } .sd-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; } .sd-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,#faa41a,#3ddc84); transition: width .4s; }
 </style>
 </head>
 <body>
@@ -23885,6 +23887,41 @@ androidWebApp({ id: 'twoyiweb', name: 'Twoyi Web', emoji: '📱', icon: 'emoji:�
   desc: 'Android 13 (AOSP) running in a browser tab, by weishu (KernelSU, VirtualXposed). The same engine as Twoyi for iPhone. Desktop Chrome or Edge; opens in its own tab.',
   notes: ['It opens in its own tab because it needs shared memory (cross-origin isolation), which a window inside SanjivramOS can’t give it. Desktop Chrome or Edge; the first start downloads about 500 MB.',
     'The web engine isn’t open source (only the original Android container is: <a href="https://github.com/twoyi/twoyi" target="_blank" rel="noopener">github.com/twoyi/twoyi</a>, archived), so it runs from <a href="https://run.twoyi.app/" target="_blank" rel="noopener">run.twoyi.app</a>. Native apps for iPhone and iPad: <a href="https://twoyi.app/" target="_blank" rel="noopener">twoyi.app</a>.'] });
+
+/* ---------- SanjiDroid: our own build of wasmdroid (Android 17 / LineageOS 24 on Linux compiled to WebAssembly), built
+   from source in the private repo BabuManian/sanjidroid and run on this computer by server/sanjidroid.js. ---------- */
+Apps.register({
+  id: 'sanjidroid', name: 'SanjiDroid', icon: 'emoji:🤖', color: 'linear-gradient(135deg,#faa41a,#3ddc84)', width: 580, height: 640, minWidth: 340, minHeight: 440,
+  keywords: 'sanjidroid android 17 our own emulator wasm webassembly lineageos self hosted offline phone apk', aliases: ['sanjidroid', 'our android', 'android'],
+  launch(win) {
+    const q = s => $(s, win.body);
+    win.body.innerHTML = `<div class="wd"><div class="wd-hero" style="--wd:#faa41a"><span>🤖</span><div><h2>SanjiDroid</h2><p>Our own Android 17 (LineageOS 24), built from source and running on this computer: Linux compiled to WebAssembly boots a real Android phone in a browser tab. Install APKs, use apps — no cloud phone, no daily limit.</p></div></div>
+      <div class="sd-st"></div><div class="rs2-prog sd-bar" hidden><i></i></div><div class="sd-acts"></div>
+      <p class="wd-note">The first boot takes about a minute. Then use <b>Save my phone</b> on its page so later starts take seconds. It opens in its own tab (it needs shared memory that a SanjivramOS window can’t give it). Needs Chrome or Edge with about 3 GB of free memory. On another device, accept the security warning for the phone’s own certificate once.</p>
+      <p class="wd-note">Built from <a href="https://github.com/Aditya1404Sal/wasmdroid" target="_blank" rel="noopener">wasmdroid</a> (MIT) and <a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener">unkernel</a> (GPL-2.0), with <a href="https://github.com/jqssun/android-lineage-qemu" target="_blank" rel="noopener">jqssun’s LineageOS 24</a>. No internet inside Android yet.</p></div>`;
+    const api = (a, post) => fetch(new URL('sanjidroid/api/' + a, SanjServer.base), post ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' } : { cache: 'no-store' }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Restart the SanjivramOS server (sanjivramos restart) to turn on SanjiDroid.' : 'Error ' + r.status)); return j; });
+    const urlOf = (j, fresh) => { const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname); return (local ? `http://127.0.0.1:${j.port}/` : `https://${location.hostname}:${j.httpsPort}/`) + (fresh ? '?fresh=1' : ''); };
+    let last = null;
+    const draw = j => {
+      last = j; const busy = /downloading|assembling/.test(j.phase);
+      q('.sd-st').innerHTML = `<b>${j.running ? '● Running' : j.installed ? 'Installed' : busy ? 'Getting SanjiDroid…' : 'Not downloaded yet'}</b>${j.release ? ` · ${esc(j.release)}` : ''}<br><small>${esc(j.msg || (j.installed ? 'Ready to start.' : 'About 1 GB to download from your private GitHub build.'))}</small>`;
+      const bar = q('.sd-bar'); bar.hidden = !busy; bar.firstChild.style.width = (j.pct || 0) + '%';
+      q('.sd-acts').innerHTML = !j.owner && !j.running ? '<p class="wd-note">Only the owner of this SanjivramOS can download and start SanjiDroid.</p>'
+        : busy ? '' : !j.installed ? '<button class="btn pri" data-sd="install">Download SanjiDroid (≈1 GB)</button>'
+        : `${j.running ? '<button class="btn pri" data-sd="open">Open Android</button><button class="btn" data-sd="fresh">Fresh boot</button><button class="btn" data-sd="stop">Stop</button>' : '<button class="btn pri" data-sd="start">Start SanjiDroid</button>'}<button class="btn" data-sd="install" title="Download the newest build again">Update</button>`;
+    };
+    const poll = async () => { try { draw(await api('status')); } catch (e) { q('.sd-st').innerHTML = `<b>Not available</b><br><small>${esc(e.message)}</small>`; } };
+    win.body.addEventListener('click', async e => {
+      const a = e.target.closest('[data-sd]')?.dataset.sd; if (!a) return;
+      try {
+        if (a === 'open' || a === 'fresh') { if (!window.open(urlOf(last, a === 'fresh'), '_blank', 'noopener')) Toast.show('Pop-up blocked', urlOf(last, a === 'fresh'), 'info', 5000); return; }
+        await api(a, true); if (a === 'start') setTimeout(() => last && window.open(urlOf(last), '_blank', 'noopener'), 1500); poll();
+      } catch (err) { Toast.show('SanjiDroid', err.message, 'info', 4000); }
+    });
+    poll(); const iv = setInterval(poll, 2000); win.onClose = () => clearInterval(iv);
+  }
+});
+BUILTIN_META.sanjidroid = { cat: 'Internet', desc: 'Our own Android 17 (LineageOS 24) built from source and running on this computer in a browser tab: Linux compiled to WebAssembly. No daily limit; opens in its own tab.', featured: true };
 
 /* ---------- SteamGridDB art (server/sgdb.js keeps the API key): chosen pictures override a game's own art everywhere ---------- */
 const SGDB = {
