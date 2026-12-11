@@ -23923,6 +23923,23 @@ Apps.register({
 });
 BUILTIN_META.sanjidroid = { cat: 'Internet', desc: 'Our own Android 17 (LineageOS 24) built from source and running on this computer in a browser tab: Linux compiled to WebAssembly. No daily limit; opens in its own tab.', featured: true };
 
+/* ---------- Cork7: a free 3D freeski game, solo and multiplayer (cork7.com, by an independent developer). The site
+   can't be framed (X-Frame-Options), so it opens in its own tab; the desktop apps are Mac/Windows only. ---------- */
+Apps.register({
+  id: 'cork7', name: 'Cork7', icon: 'emoji:⛷️', color: 'linear-gradient(135deg,#7dd3fc,#1d4ed8)', width: 560, height: 560, minWidth: 340, minHeight: 400,
+  keywords: 'cork7 ski skiing freeski snow game multiplayer tricks 3d sakthula', aliases: ['cork7', 'cork 7', 'ski game', 'skiing'],
+  launch(win) {
+    const gl2 = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+    win.body.innerHTML = `<div class="wd"><div class="wd-hero" style="--wd:#38bdf8"><span>⛷️</span><div><h2>Cork7</h2><p>A free 3D freeski game: carve the park, land corks and spins, ride solo or with other players online, and climb the season pass.</p></div></div>
+      <ul class="wd-chk"><li class="${gl2 ? 'ok' : 'bad'}"><b>${gl2 ? '✓' : '✕'}</b>WebGL2 graphics</li><li class="ok"><b>✓</b>Free, no account needed</li></ul>
+      <button class="btn pri wd-go">⛷️ Play Cork7</button>
+      <p class="wd-note">It opens in its own tab — Cork7’s site doesn’t allow being shown inside other pages. On a Mac or Windows PC you can also get the full game as an app: <a href="https://cork7.com/download" target="_blank" rel="noopener">cork7.com/download</a>.</p>
+      <p class="wd-note">Cork7 is an independent game in active development (<a href="https://cork7.com/about" target="_blank" rel="noopener">about</a> · <a href="https://cork7.com/how-to-play" target="_blank" rel="noopener">how to play</a>).</p></div>`;
+    $('.wd-go', win.body).onclick = () => { if (!window.open('https://cork7.com/', '_blank', 'noopener')) Toast.show('Pop-up blocked', 'Allow pop-ups for SanjivramOS, or open cork7.com yourself.', 'info', 4000); };
+  }
+});
+BUILTIN_META.cork7 = { cat: 'Games', desc: 'A free 3D freeski game: tricks, parks, solo and online multiplayer, season pass. Opens in its own tab.', featured: true };
+
 /* ---------- SteamGridDB art (server/sgdb.js keeps the API key): chosen pictures override a game's own art everywhere ---------- */
 const SGDB = {
   art: {}, st: null,
