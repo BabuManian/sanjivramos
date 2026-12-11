@@ -25556,7 +25556,9 @@ const Account = {
   hash(o) { let h = 0; const str = JSON.stringify(o); for (let i = 0; i < str.length; i += 7) h = (h * 31 + str.charCodeAt(i)) | 0; return h + ':' + str.length; },
   last: '', pushing: false,
   async push(force) {
-    if (!Social.me || Settings.get('acctSync') === false || this.pushing) return false;
+    // leaving: the page is reloading to load the account's desktop. Firefox still delivers a save sent while the page
+    // unloads, which made the server copy look newer than this one and reloaded again, forever.
+    if (!Social.me || Settings.get('acctSync') === false || this.pushing || this.leaving) return false;
     const snap = this.snapshot(), h = this.hash(snap);
     if (!force && h === this.last) return true;
     this.pushing = true;
@@ -25574,12 +25576,18 @@ const Account = {
     const m = this.meta();
     if (!j.data) { await this.push(true); return 'empty'; }
     if (m.user === Social.me.id && (m.updated || 0) >= j.updated) return 'same';
+    // already have exactly this desktop (only the timestamp moved): nothing to load
+    const same = Object.entries(j.data).every(([k, v]) => !this.synced(k) || localStorage.getItem(k) === v) && Object.keys(localStorage).every(k => !this.synced(k) || k in j.data);
+    // never reload in a loop: loading the account's desktop twice in a minute means something keeps changing it
+    let recent = 0; try { recent = +sessionStorage.getItem('sj.pulled') || 0; } catch {}
+    if (same || (m.user === Social.me.id && Date.now() - recent < 60000)) { this.setMeta({ user: Social.me.id, updated: j.updated }); return 'same'; }
+    try { sessionStorage.setItem('sj.pulled', String(Date.now())); } catch {}
     for (const k of Object.keys(localStorage)) if (this.synced(k)) localStorage.removeItem(k);
     for (const [k, v] of Object.entries(j.data)) try { localStorage.setItem(k, v); } catch {}
     this.setMeta({ user: Social.me.id, updated: j.updated });
     return 'applied';
   },
-  reloadIn() { try { sessionStorage.setItem('sj.autologin', '1'); } catch {} Store.gen = (Store.gen || 0) + 1; location.reload(); },
+  reloadIn() { this.leaving = true; try { sessionStorage.setItem('sj.autologin', '1'); } catch {} Store.gen = (Store.gen || 0) + 1; location.reload(); },
   /** after a successful sign-in anywhere (lock screen, setup): load the saved desktop or save this one */
   async afterSignIn() {
     Settings.set('localOnly', false);
