@@ -365,16 +365,6 @@ function osTransfer(req, res, url) {
   transfers.delete(url.searchParams.get('t'));
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(t.data);
 }
-// After a restart the old server can hold the port for a moment — retry instead of dying.
-let listenTries = 0;
-server.on('error', (e) => {
-  if (e && e.code === 'EADDRINUSE' && !server.listening && ++listenTries <= 20) {
-    if (listenTries === 1) console.log(`Port ${PORT} is busy — waiting for it to free up…`);
-    setTimeout(() => server.listen(PORT, '0.0.0.0'), 500);
-    return;
-  }
-  console.error('error:', e && e.message || e); process.exit(1);
-});
 server.listen(PORT, '0.0.0.0', () => {
   startLan(PORT);
   if (HTTPS_PORT) {
