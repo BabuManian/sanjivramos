@@ -4,6 +4,7 @@
 // then a random session token kept in an HttpOnly cookie (only its SHA-256 is stored). The OS lock-screen PIN stays
 // local to each browser, so a server identity is needed for people on different devices to talk to each other.
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { ghSave, ghDelete, ghRead, ghExportAll, ghSavesOn } from './ghsaves.js';
 import { initGhFiles, ghFileAdded, ghFileDeleted } from './ghfiles.js';
 import fs from 'node:fs';
@@ -18,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { claudeText } from './claude.js';
 import { codexText } from './codex.js';
 import { geminiText, geminiKey, saveGeminiKey } from './gemini.js';
+import { nemotronText, nemotronKey } from './nvidia.js';
 
 let db, DIR, FILES;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -802,6 +804,7 @@ function iceServers() {
 const BOTS = {
   claude: { username: 'claude', display: 'Claude', bio: 'AI assistant. Text me anything.', avatar: '/vendor/sj-social/bots/claude.svg' },
   codex: { username: 'codex', display: 'ChatGPT Codex', bio: 'OpenAI’s Codex (ChatGPT). Text me anything.', avatar: '/vendor/sj-social/bots/codex.svg' },
+  nemotron: { username: 'nemotron', display: 'Nemotron', bio: 'NVIDIA’s Nemotron AI. Text me anything, send me files and pictures.', avatar: '/vendor/sj-social/bots/nemotron.svg' },
   antigravity: { username: 'antigravity', display: 'Antigravity', bio: 'Google Gemini, the AI inside Antigravity. Text me anything.', avatar: '/vendor/sj-social/bots/antigravity.svg' },
   sanjivramos: { username: 'sanjivramos', display: 'SanjivramOS', bio: 'What’s new in SanjivramOS. Ask me about any update.', avatar: '/build/icon.png' },
 };
@@ -856,6 +859,7 @@ function botsHello(me) {
   const fresh = k => !q1('SELECT 1 FROM convos WHERE dm_key=?', `${Math.min(me.id, botIds[k])}:${Math.max(me.id, botIds[k])}`);
   if (fresh('claude')) addMessage(dmFor(me.id, botIds.claude).id, botIds.claude, 'text', `Hi ${me.display}! I’m Claude. Text me anything: questions, ideas, homework help, writing, code… I’ll text you back.`);
   if (botIds.codex && fresh('codex')) addMessage(dmFor(me.id, botIds.codex).id, botIds.codex, 'text', `Hi ${me.display}! I’m ChatGPT Codex from OpenAI. Text me anything (questions, code, writing) and I’ll text you back.`);
+  if (botIds.nemotron && fresh('nemotron')) addMessage(dmFor(me.id, botIds.nemotron).id, botIds.nemotron, 'text', `Hi ${me.display}! I’m Nemotron, NVIDIA’s AI. Text me anything, or send me a picture or a file (PDF, document, code) and ask about it. I can send files back too.`);
   if (botIds.antigravity && fresh('antigravity')) addMessage(dmFor(me.id, botIds.antigravity).id, botIds.antigravity, 'text', `Hi ${me.display}! I’m Antigravity, running on Google Gemini. Text me anything and I’ll text you back. (Want the full Antigravity code editor? Open the Antigravity app.)`);
   const newSj = fresh('sanjivramos'), cid = dmFor(me.id, botIds.sanjivramos).id;
   const key = 'bot.seen.' + me.id, list = updates();
@@ -868,11 +872,135 @@ function botsHello(me) {
   }
   run('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)', key, JSON.stringify(list.map(u => u.id)));
 }
+/* ---------------- files in the AI chats ----------------
+   In:  files people send a bot (in the last messages) go with the question. Text, code, PDFs and Office documents as
+        text; pictures as pictures (Claude opens them with a Read tool locked to a scratch folder, Codex gets them as
+        images, Gemini inline).
+   Out: a bot sends a file back by writing [[file name="x.ext"]]…[[/file]] in its reply; it becomes a real file message. */
+const BOT_TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|html?|css|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bash|ps1|bat|sql|ya?ml|toml|ini|cfg|conf|log|srt|vtt|tex|svg|lua|swift|dart|r|vue|scss|less|gradle|env)$/i;
+const BOT_IMG = /^image\/(png|jpe?g|gif|webp)$/i;
+const OFFICE = /\.(docx|pptx|xlsx|odt|odp|ods)$/i;
+const BOT_MIME = { txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', tsv: 'text/tab-separated-values', json: 'application/json', xml: 'application/xml', html: 'text/html', htm: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', ts: 'text/plain', py: 'text/x-python', svg: 'image/svg+xml', sh: 'text/x-shellscript', sql: 'text/plain', yaml: 'text/yaml', yml: 'text/yaml', ics: 'text/calendar', vcf: 'text/vcard', tex: 'text/plain' };
+function officeText(file) {
+  const py = `import sys,zipfile,re
+z=zipfile.ZipFile(sys.argv[1]);out=[]
+names=sorted(n for n in z.namelist() if re.match(r'(word/document|word/footnotes|ppt/slides/slide\\d+|xl/sharedStrings|xl/worksheets/sheet\\d+|content)\\.xml$',n))
+names.sort(key=lambda n:[int(x) if x.isdigit() else x for x in re.split(r'(\\d+)',n)])
+for n in names:
+  t=z.read(n).decode('utf8','ignore');t=re.sub(r'</(w:p|a:p|text:p|row)>','\\n',t);t=re.sub(r'<[^>]+>',' ',t);t=re.sub(r'[ \\t]+',' ',t);out.append(t.strip())
+print('\\n\\n'.join(out)[:200000])`;
+  try { return execFileSync('python3', ['-I', '-c', py, file], { timeout: 20000, maxBuffer: 4e6 }).toString(); } catch { return ''; }
+}
+/** a picture as a small JPEG data URL (NVIDIA only takes small inline images) */
+function smallJpeg(file) {
+  const py = `import sys,io,base64
+from PIL import Image
+im=Image.open(sys.argv[1]);im.seek(0);im=im.convert('RGB');q=82
+for side in (1024,800,640,480):
+  im.thumbnail((side,side));b=io.BytesIO();im.save(b,'JPEG',quality=q);
+  if b.tell()<170000: break
+  q=70
+print(base64.b64encode(b.getvalue()).decode())`;
+  try { return 'data:image/jpeg;base64,' + execFileSync('python3', ['-I', '-c', py, file], { timeout: 20000, maxBuffer: 4e6 }).toString().trim(); } catch { return ''; }
+}
+function pdfText(file) { try { return execFileSync('pdftotext', ['-l', '60', '-layout', file, '-'], { timeout: 30000, maxBuffer: 8e6 }).toString().slice(0, 200000); } catch { return ''; } }
+/** the files in a chat's recent messages from this person: [{ msgId, name, mime, size, path, text?, image? }] */
+function botAttachments(hist, uid) {
+  const out = []; let budget = 150000;
+  const recent = hist.filter(m => m.user_id === uid).slice(-8);
+  for (const m of recent) {
+    let meta; try { meta = m.meta ? JSON.parse(m.meta) : null; } catch { meta = null; }
+    for (const f of [...((meta && meta.files) || []), meta && meta.screenshot].filter(Boolean).slice(0, 10)) {
+      const rec = q1('SELECT * FROM files WHERE id=?', String(f.id)); if (!rec) continue;
+      const fp = path.join(FILES, rec.id); if (!fs.existsSync(fp)) continue;
+      const a = { msgId: m.id, name: rec.name, mime: rec.mime || '', size: rec.size, path: fp };
+      if (BOT_IMG.test(a.mime) && a.size <= 15e6) a.image = true;
+      else if (/^audio\/|^video\//.test(a.mime)) a.media = true;
+      else {
+        let t = '';
+        if (/pdf$/i.test(a.mime) || /\.pdf$/i.test(a.name)) t = pdfText(fp), a.pdf = true;
+        else if (OFFICE.test(a.name)) t = officeText(fp);
+        else if (a.size <= 2e6 && (/^text\/|json|xml|javascript|yaml|csv|x-sh|sql/.test(a.mime) || BOT_TEXT_EXT.test(a.name))) { const b = fs.readFileSync(fp); if (!b.subarray(0, 4000).includes(0)) t = b.toString('utf8'); }
+        if (t) { t = t.slice(0, Math.max(0, budget)); budget -= t.length; a.text = t; }
+      }
+      out.push(a);
+    }
+  }
+  return out.slice(-12);
+}
+const sizeTxt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+/** how a message reads in the chat transcript the bot sees */
+function botLine(m, files) {
+  let meta; try { meta = m.meta ? JSON.parse(m.meta) : null; } catch { meta = null; }
+  const fl = [...((meta && meta.files) || []), meta && meta.screenshot].filter(Boolean);
+  const caption = m.kind === 'text' ? m.body : (m.body || '');
+  if (!fl.length) return m.kind === 'text' ? m.body : `[sent a ${m.kind}]`;
+  return `${caption ? caption + '\n' : ''}[sent ${fl.length > 1 ? fl.length + ' files' : 'a file'}: ${fl.map(f => `${f.name} (${sizeTxt(f.size || 0)})`).join(', ')}]`;
+}
+/** the "attached files" part of the prompt: file contents as text, and where the pictures are */
+function botFilesPrompt(atts, imgNote) {
+  if (!atts.length) return '';
+  const parts = [];
+  for (const a of atts) {
+    if (a.text) parts.push(`--- file “${a.name}” (${a.pdf ? 'PDF, text extracted' : sizeTxt(a.size)}) ---\n${a.text}\n--- end of “${a.name}” ---`);
+    else if (a.image) parts.push(imgNote(a));
+    else parts.push(`(“${a.name}” is a ${a.media ? 'sound/video file' : (a.mime || 'binary') + ' file'} you can't open here.)`);
+  }
+  return `\n\nFiles they sent (newest last):\n\n${parts.join('\n\n')}`;
+}
+const FILE_HOWTO = `People can send you files (photos, PDFs, Word/PowerPoint/Excel documents, code, text). Their contents are given to you with the chat. You can also SEND files back: put each file in your reply exactly like this, on its own lines:
+[[file name="example.py"]]
+(the whole file content)
+[[/file]]
+They get it as a real file they can download and open. Use this whenever they ask for a file, a fixed or edited version of their file, code, a CSV/spreadsheet, a web page (.html), a drawing (.svg), notes (.md/.txt) and so on. Only text-based files can be made this way (not .docx/.pdf/.png; offer .md, .html, .csv or .svg instead). Keep your message text short when you send a file.`;
+const FILE_BLOCK = /\[\[file\s+name\s*=\s*["“]?([^"”\]\n]{1,100})["”]?\s*\]\]\r?\n?([\s\S]*?)(?:\r?\n?\[\[\/file\]\]|$)/gi;
+/** pull [[file]] blocks out of a bot reply: { text, files: [{ name, body }] } */
+function botSplitFiles(reply) {
+  const files = [];
+  const text = String(reply || '').replace(FILE_BLOCK, (_, name, body) => {
+    let n = name.trim().replace(/[\\/\0<>:"|?*]/g, '_').slice(0, 100) || 'file.txt';
+    if (!/\.\w{1,8}$/.test(n)) n += '.txt';
+    body = body.replace(/^```[\w-]*\r?\n/, '').replace(/\r?\n```\s*$/, '');
+    if (files.length < 8 && body.length <= 5e6) files.push({ name: n, body });
+    return `\n`;
+  }).replace(/\n{3,}/g, '\n\n').trim();
+  return { text, files };
+}
+/** save files a bot made and post them in the chat */
+function botPostFiles(cid, bot, files) {
+  if (!files.length) return;
+  const bu = userById(bot), out = [];
+  for (const f of files) {
+    const id = crypto.randomBytes(16).toString('hex'), buf = Buffer.from(f.body, 'utf8'), ext = (f.name.match(/\.(\w+)$/) || [])[1] || 'txt';
+    const mime = BOT_MIME[ext.toLowerCase()] || 'text/plain';
+    fs.writeFileSync(path.join(FILES, id), buf, { mode: 0o600 });
+    run('INSERT INTO files(id,owner,name,mime,size,kind,created) VALUES(?,?,?,?,?,?,?)', id, bot, f.name, mime, buf.length, 'attachment', Date.now());
+    run('INSERT OR IGNORE INTO file_access VALUES(?,?)', id, cid);
+    try { ghFileAdded({ id, name: f.name, created: Date.now(), username: bu ? bu.username : 'bot' }); } catch {}
+    out.push({ id, name: f.name, mime, size: buf.length, url: `/social/file/${id}` });
+  }
+  addMessage(cid, bot, 'file', '', { files: out });
+}
+/** scratch folder with copies of the pictures (with real extensions, so the AI tools know what they are) */
+function botWorkdir(atts) {
+  const imgs = atts.filter(a => a.image); if (!imgs.length) return null;
+  const dir = path.join(DIR, 'botwork', crypto.randomBytes(8).toString('hex')); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const used = new Set();
+  for (const a of imgs) {
+    const ext = (a.mime.split('/')[1] || 'png').replace('jpeg', 'jpg');
+    let base = a.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_').slice(0, 60) || 'picture', n = `${base}.${ext}`;
+    for (let i = 2; used.has(n); i++) n = `${base}-${i}.${ext}`;
+    used.add(n); fs.copyFileSync(a.path, path.join(dir, n)); a.local = path.join(dir, n); a.localName = n;
+  }
+  return dir;
+}
+
 const botBusy = new Map();   // cid → { again } while a reply is being written
 /* which model each AI chat answers with — chosen per person in Messages (prefs.botModels); first = default */
 export const BOT_MODELS = {
   claude: [['claude-haiku-5-5', 'Claude Haiku 5.5 · fast'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-opus-5-5', 'Claude Opus 5.5 · smartest'], ['claude-fable-5-1', 'Claude Fable 5.1']],
   codex: [['gpt-5.6-luna', 'GPT-5.6 Luna · fast'], ['gpt-5.6-terra', 'GPT-5.6 Terra'], ['gpt-6-luna', 'GPT-6 Luna']],
+  nemotron: [['nvidia/nemotron-3.5-lightning-30b-a3b', 'Nemotron 3.5 Lightning · fast'], ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'Nemotron 3.5 Super VL · sees pictures'], ['nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra · smartest']],
   antigravity: [['gemini-flash-lite-latest', 'Gemini Flash-Lite · fast'], ['gemini-flash-latest', 'Gemini Flash'], ['gemini-pro-latest', 'Gemini Pro · smartest'], ['gemini-4-carbon', 'Gemini 4 Carbon']],
 };
 const botModel = (me, k) => { const want = (prefsOf(me).botModels || {})[k], list = BOT_MODELS[k] || []; return (list.find(x => x[0] === want) || list[0] || [])[0]; };
@@ -882,20 +1010,21 @@ function botReply(cid, uid) {
   const st = botBusy.get(cid); if (st) { st.again = true; return; }
   const s = { again: false }, bot = botIds[k]; botBusy.set(cid, s);
   const typing = () => emitConvo(cid, { t: 'typing', cid, uid: bot, thread: null }, bot);
-  const post = t => { t = String(t || '').trim() || '…'; while (t) { let cut = t.length <= 3900 ? t.length : t.lastIndexOf('\n', 3900); if (cut < 1000) cut = 3900; addMessage(cid, bot, 'text', t.slice(0, cut).trim()); t = t.slice(cut).trim(); } };
+  const post = reply => { const { text, files } = botSplitFiles(reply); let t = text || (files.length ? '' : '…'); botPostFiles(cid, bot, files); while (t) { let cut = t.length <= 3900 ? t.length : t.lastIndexOf('\n', 3900); if (cut < 1000) cut = 3900; addMessage(cid, bot, 'text', t.slice(0, cut).trim()); t = t.slice(cut).trim(); } };
   typing(); const ti = setInterval(typing, 3000);
   (async () => {
     do {
       s.again = false;
       const me = userById(uid); if (!me) break;
-      const hist = q('SELECT user_id, kind, body FROM messages WHERE convo_id=? AND thread_root IS NULL AND deleted=0 AND kind<>? ORDER BY id DESC LIMIT 30', cid, 'system').reverse();
+      const hist = q('SELECT id, user_id, kind, body, meta FROM messages WHERE convo_id=? AND thread_root IS NULL AND deleted=0 AND kind<>? ORDER BY id DESC LIMIT 30', cid, 'system').reverse();
+      const atts = k === 'sanjivramos' ? [] : botAttachments(hist, uid);
       const lastMine = [...hist].reverse().find(m => m.user_id === uid);
       const list = updates();
       if (k === 'sanjivramos' && lastMine && lastMine.kind === 'text' && /^\s*(updates?|what'?s new|news|changelog|latest)\s*[?!.]*\s*$/i.test(lastMine.body)) {
         post('Here’s what’s new:\n\n' + list.slice(0, 5).map(u => `${u.date} · ${updText(u)}`).join('\n\n')); continue;
       }
       if (!can(me, 'claude')) { post(k !== 'sanjivramos' ? `An admin has turned off “${PERMS.claude}” for your account, so I can’t answer.` : 'Text “updates” to see what’s new.'); continue; }
-      const convo = hist.map(m => `${m.user_id === bot ? 'You' : me.display}: ${m.kind === 'text' ? m.body : `[sent a ${m.kind}]`}`).join('\n\n');
+      const convo = hist.map(m => `${m.user_id === bot ? 'You' : me.display}: ${botLine(m)}`).join('\n\n');
       if (k === 'antigravity') {
         const keyMsg = lastMine && lastMine.kind === 'text' && /^\s*((?:AIza|AQ\.)[\w.-]{30,})\s*$/.exec(lastMine.body);
         if (keyMsg) {
@@ -906,22 +1035,43 @@ function botReply(cid, uid) {
         }
         const key = geminiKey(DIR);
         if (!key) { post(me.role === 'owner' ? 'I need a Gemini API key first. Get a free one with your Google account at aistudio.google.com/apikey, then paste it here as a message on its own (it starts with “AIza” or “AQ.”). I’ll save it and delete the message.' : 'The SanjivramOS owner hasn’t connected me to Gemini yet, so I can’t answer.'); continue; }
-        const sys = `You are Antigravity, the AI assistant from Google Antigravity (powered by Gemini), texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat; for coding on the computer, suggest the Antigravity app in SanjivramOS. Don't prefix your reply with your name.`;
-        try { post(await geminiText(key, sys, hist.map(m => ({ role: m.user_id === bot ? 'model' : 'user', text: m.kind === 'text' ? m.body : `[sent a ${m.kind}]` })), { model: botModel(me, 'antigravity'), kind: 'chat' })); }
+        const sys = `You are Antigravity, the AI assistant from Google Antigravity (powered by Gemini), texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't browse or run commands in this chat; for coding on the computer, suggest the Antigravity app in SanjivramOS. ${FILE_HOWTO} Don't prefix your reply with your name.`;
+        const turns = hist.map(m => {
+          const mine = atts.filter(a => a.msgId === m.id);
+          return { role: m.user_id === bot ? 'model' : 'user', text: botLine(m) + botFilesPrompt(mine.filter(a => !a.image), () => ''),
+            files: mine.filter(a => a.image || (a.pdf && a.size <= 15e6)).map(a => ({ name: a.name, type: a.pdf ? 'application/pdf' : a.mime.replace('jpg', 'jpeg'), data: fs.readFileSync(a.path).toString('base64') })) };
+        });
+        try { post(await geminiText(key, sys, turns, { model: botModel(me, 'antigravity'), kind: 'chat', timeout: atts.length ? 120000 : 60000 })); }
+        catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
+        continue;
+      }
+      if (k === 'nemotron') {
+        if (!nemotronKey()) { post('The SanjivramOS owner hasn’t connected me to NVIDIA yet (open the Nemotron app to add a key), so I can’t answer.'); continue; }
+        const sys = `You are Nemotron, an AI model made by NVIDIA, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't browse or run commands in this chat. ${FILE_HOWTO} Don't prefix your reply with your name.`;
+        const turns = hist.map(m => {
+          const mine = atts.filter(a => a.msgId === m.id);
+          return { role: m.user_id === bot ? 'assistant' : 'user', text: botLine(m) + botFilesPrompt(mine.filter(a => !a.image), () => ''), images: mine.filter(a => a.image).map(a => smallJpeg(a.path)).filter(Boolean) };
+        });
+        try { post(await nemotronText(turns, { system: sys, model: botModel(me, 'nemotron'), timeout: 240000 })); }
         catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
         continue;
       }
       if (k === 'codex') {
-        const sys = `You are ChatGPT Codex, made by OpenAI, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat. Don't prefix your reply with your name.`;
-        try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: 120000, model: botModel(me, 'codex') })); }
+        const sys = `You are ChatGPT Codex, made by OpenAI, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't browse or run commands in this chat. ${FILE_HOWTO} Don't prefix your reply with your name.`;
+        const wd = botWorkdir(atts);
+        try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}${botFilesPrompt(atts, a => `(picture “${a.name}” is attached to this message as an image)`)}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: atts.length ? 240000 : 120000, model: botModel(me, 'codex'), images: atts.filter(a => a.local).map(a => a.local) })); }
         catch (e) { post(/usage limit/i.test(e.message) ? `Sorry, the ChatGPT account I run on has hit its Codex usage limit, so I can’t answer right now. (${e.message})` : `Sorry, I couldn’t answer right now (${e.message}).`); break; }
+        finally { if (wd) fs.rmSync(wd, { recursive: true, force: true }); }
         continue;
       }
       const system = k === 'claude'
-        ? `You are Claude, made by Anthropic, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't see files, browse or run commands in this chat; for jobs on the computer, suggest the Claude app in SanjivramOS. Don't prefix your reply with your name.`
+        ? `You are Claude, made by Anthropic, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't browse or run commands in this chat; for jobs on the computer, suggest the Claude app in SanjivramOS. ${FILE_HOWTO} Don't prefix your reply with your name.`
         : `You are the “SanjivramOS” updates chat inside the Messages app of SanjivramOS (a web desktop OS made by its owner). Answer questions about SanjivramOS updates and how to use the new features, using these release notes (newest first):\n\n${list.map(u => `${u.date} — ${u.title}: ${plain(u.text)}`).join('\n')}\n\nIf the notes don't cover something, say you don't know yet. Plain text only (no markdown), short and friendly, like a text message. Don't prefix your reply with your name.`;
-      try { post(await claudeText(`The chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, { system, model: k === 'claude' ? botModel(me, 'claude') : 'haiku' })); }
+      const wd = k === 'claude' ? botWorkdir(atts) : null;
+      const fileNote = k === 'claude' ? botFilesPrompt(atts, a => `(picture “${a.name}”: open it with your Read tool at ${a.local})`) : '';
+      try { post(await claudeText(`The chat so far (oldest first):\n\n${convo}${fileNote}\n\nWrite your next reply to ${me.display}.`, { system, model: k === 'claude' ? botModel(me, 'claude') : 'haiku', timeout: atts.length ? 300000 : 180000, ...(wd ? { tools: 'Read', allow: [`Read(//${wd.replace(/^\/+/, '')}/**)`], cwd: wd } : {}) })); }
       catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
+      finally { if (wd) fs.rmSync(wd, { recursive: true, force: true }); }
     } while (s.again);
   })().finally(() => { clearInterval(ti); botBusy.delete(cid); });
 }

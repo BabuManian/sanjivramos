@@ -29,6 +29,7 @@ import { initMaker, makerApi } from './maker.js';
 import { ytApi } from './yt.js';
 import { initAi, aiApi } from './ai.js';
 import { initGemini, geminiApi } from './gemini.js';
+import { initNemotron, nemotronApi } from './nvidia.js';
 import { initSgdb, sgdbApi } from './sgdb.js';
 import { initSanjiDroid, sanjiDroidApi } from './sanjidroid.js';
 import { initDeepcut, deepcutApi } from './deepcut.js';
@@ -52,6 +53,7 @@ try { initSocial(DATA); } catch (e) { console.error('[social] off:', e.message);
 try { initMaker(DATA); } catch (e) { console.error('[maker] off:', e.message); }
 try { initAi(DATA); } catch (e) { console.error('[ai] off:', e.message); }
 try { initGemini(DATA); } catch (e) { console.error('[gemini] off:', e.message); }
+try { initNemotron(DATA); } catch (e) { console.error('[nemotron] off:', e.message); }
 try { initSgdb(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sgdb] off:', e.message); }
 try { initSanjiDroid(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sanjidroid] off:', e.message); }
 try { initDeepcut(DATA); } catch (e) { console.error('[deepcut] off:', e.message); }
@@ -173,6 +175,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/deepcut/api/')) { deepcutApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/sanjidroid/api/')) { sanjiDroidApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/sgdb/api/')) { sgdbApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
+  if (url.pathname.startsWith('/nemotron/api/')) { nemotronApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/gemini/api/')) { geminiApi(req, res, url, shellOk).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/ai/api/')) { aiApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   // Kushtok (TikTok client): this machine's headless Chromium, own network only.

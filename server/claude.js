@@ -160,13 +160,15 @@ export function claudeAsk(body, res) {
 
 /** Promise version of claudeAsk for server code (the Messages bots): no tools, nothing saved.
  *  Resolves to the reply text; rejects with a readable Error. */
-export function claudeText(prompt, { system = '', model = 'sonnet', timeout = 180000, signal = null } = {}) {
+export function claudeText(prompt, { system = '', model = 'sonnet', timeout = 180000, signal = null, tools = '', allow = [], cwd = '' } = {}) {
   return new Promise((resolve, reject) => {
-    const args = ['-p', '--output-format', 'json', '--tools', '', '--no-session-persistence', '--strict-mcp-config',
+    // tools/allow: e.g. tools 'Read' + allow ['Read(//abs/folder/**)'] lets it open only the files in that folder
+    const args = ['-p', '--output-format', 'json', '--tools', tools, '--no-session-persistence', '--strict-mcp-config',
       '--model', /^[\w.\-\[\]]{1,64}$/.test(model) ? model : 'sonnet'];
+    if (allow.length) args.push('--allowedTools', ...allow);
     if (system) args.push('--append-system-prompt', String(system).slice(0, 20000));
     let out = '', err = '', child;
-    try { child = spawn(CLAUDE, args, { cwd: os.homedir(), env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] }); }
+    try { child = spawn(CLAUDE, args, { cwd: cwd || os.homedir(), env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return reject(e); }
     const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, timeout);
     if (signal) signal.addEventListener('abort', () => { try { child.kill('SIGKILL'); } catch {} }, { once: true });

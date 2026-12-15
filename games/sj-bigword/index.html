@@ -180,6 +180,8 @@ body.shake main{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
 <script src="../sj-gamekit/net.js"></script>
 <script src="bank.js"></script>
 <script src="bank2.js"></script>
+<script src="bank3.js"></script>
+<script src="autocorrect.js"></script>
 <script>
 (() => {
 'use strict';
@@ -246,30 +248,13 @@ let DICT = null, dictP = null;
 function loadDict() { if (!dictP) dictP = fetch('dict.txt').then(r => r.ok ? r.text() : '').then(t => { DICT = new Set(t.split('\n')); return DICT; }).catch(() => (DICT = new Set())); return dictP; }
 const inDict = w => { if (!DICT || !DICT.size) return null; const ws = norm(w).split(' ').filter(Boolean); return ws.length > 0 && ws.every(x => DICT.has(x) || DICT.has(x.replace(/s$/, ''))); };
 
-/* ---------- autocorrect: fix typos to the closest answer on the list, else the closest dictionary word ---------- */
-let BUCKETS = null;
-function buckets() {   // first letter + length → words (built once, lazily)
-  if (BUCKETS || !DICT || !DICT.size) return BUCKETS;
-  BUCKETS = new Map(); for (const w of DICT) { if (w.length < 3 || w.length > 22) continue; const k = w[0] + w.length; let a = BUCKETS.get(k); if (!a) BUCKETS.set(k, a = []); a.push(w); }
-  return BUCKETS;
-}
-const maxD = n => n >= 8 ? 2 : n >= 4 ? 1 : 0;
+/* ---------- autocorrect (autocorrect.js): typo-aware, sound-alike, the prompt's list first, then common words, then the dictionary ---------- */
+let AC = null, acDict = null;
 function autocorrect(q, w) {
-  const raw = String(w || '').trim(), f = flat(raw); if (f.length < 3 || bankOf(q).set.has(f) || bankOf(q).set.has(f.replace(/s$/, ''))) return null;
-  // 1) the prompt's own answer list (multi-word answers compared without spaces)
-  const { list } = bankOf(q), md = f.length >= 6 ? 2 : maxD(f.length); let best = null, bd = md + 1;
-  for (let i = 0; i < list.length; i++) { const a = list[i]; if (Math.abs(a.length - f.length) > md) continue; const d = lev(a, f, md); if (d < bd || (d === bd && best && a.length > best.length)) { bd = d; best = a; } }
-  if (best) { const x = QLIST[QIDX.get(q)]; return (x ? x.answers.find(a => flat(a) === best) : null) || best; }
-  // 2) word by word against the dictionary (only words it doesn't know)
-  const B = buckets(); if (!B) return null;
-  let changed = false;
-  const out = norm(raw).split(' ').map(t => {
-    if (t.length < 4 || DICT.has(t) || DICT.has(t.replace(/s$/, ''))) return t;
-    const m = t.length >= 9 ? 2 : 1; let bw = null, bdd = m + 1;
-    for (let L = t.length - m; L <= t.length + m; L++) { const arr = B.get(t[0] + L); if (!arr) continue; for (const c of arr) { const d = lev(c, t, Math.min(m, bdd)); if (d < bdd || (d === bdd && bw && Math.abs(c.length - t.length) < Math.abs(bw.length - t.length))) { bdd = d; bw = c; } } }
-    if (bw) { changed = true; return bw; } return t;
-  });
-  return changed ? out.join(' ') : null;
+  if (!window.BWAuto) return null;
+  if (!AC || (DICT && DICT.size && acDict !== DICT)) { acDict = DICT && DICT.size ? DICT : null; AC = BWAuto.make({ dict: acDict, vocab: QLIST.flatMap(x => x.answers) }); }
+  const x = QLIST[QIDX.get(q)];
+  return AC.fix(w, x ? x.answers : []);
 }
 
 /* ---------- AI judge (Claude + Codex on the server) ---------- */
