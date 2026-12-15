@@ -25658,19 +25658,44 @@ const QuickSave = {
     try { w.location.reload(); } catch { frame.src = frame.src; }
     return 'reload';
   },
+  /** a save as a .json file (emulator states are raw bytes, so those can't be) */
+  exportJson(s) {
+    if (s.kind === 'emu') throw new Error('Emulator saves can’t be downloaded as JSON');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ sjsave: 1, game: s.game, kind: s.kind, name: s.name, data: s.data })], { type: 'application/json' }));
+    a.download = (s.game + '-' + s.name).replace(/[^\w.-]+/g, '_') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  },
+  /** a slot from an uploaded .json: our own export, or a plain { ls, idb } / { key: value } progress file */
+  fromJson(game, text, fname) {
+    let j; try { j = JSON.parse(text); } catch { throw new Error('That file isn’t valid JSON'); }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('That JSON isn’t a game save');
+    let kind = 'progress', data;
+    if (j.sjsave && j.data && typeof j.data === 'object') {
+      if (j.game && j.game !== game) throw new Error('That save is for a different game');
+      if (j.kind === 'emu') throw new Error('Emulator saves can’t be loaded from JSON');
+      kind = j.kind === 'hook' ? 'hook' : 'progress'; data = j.data;
+    } else data = j.ls || j.idb ? j : { ls: j };
+    if (kind === 'progress') {
+      const ls = {}; for (const [k, v] of Object.entries(data.ls || {})) if (!/^(webos\.|sgsave\.)/i.test(k)) ls[k] = typeof v === 'string' ? v : JSON.stringify(v);
+      const idb = data.idb && typeof data.idb === 'object' ? data.idb : {};
+      if (!Object.keys(ls).length && !Object.keys(idb).length) throw new Error('That file has no game progress in it');
+      data = { ls, idb };
+    }
+    const name = String(j.name || fname || 'Uploaded save').replace(/\.json$/i, '').slice(0, 40);
+    return { id: game + ':' + Date.now().toString(36), game, at: Date.now(), kind, name, named: true, thumb: '', data };
+  },
   KIND: { emu: 'Exact moment', hook: 'Exact moment', progress: 'Game progress' },
   /** the panel inside a game window */
   async panel(win, frame, game) {
     let p = win.body.querySelector('.qs-panel');
     if (p) { p.remove(); return; }
     p = h(`<div class="qs-panel"><div class="qs-head"><b>${svg('save')} Quicksave</b><span class="tb-spacer"></span><button class="icon-btn" data-qs="x" title="Close">${svg('close')}</button></div>
-      <div class="qs-kind"></div><div class="qs-acts"><button class="btn pri" data-qs="save">Save now <kbd>F6</kbd></button><button class="btn" data-qs="named">Save as…</button></div><div class="qs-list"></div></div>`);
+      <div class="qs-kind"></div><div class="qs-acts"><button class="btn pri" data-qs="save">Save now <kbd>F6</kbd></button><button class="btn" data-qs="named">Save as…</button><button class="btn" data-qs="import" title="Load a save from a .json file">Upload JSON…</button></div><div class="qs-list"></div></div>`);
     win.body.appendChild(p);
     const draw = async () => {
       const k = this.kind(frame);
       $('.qs-kind', p).textContent = k === 'progress' ? 'This game saves its progress (levels, unlocks, coins…). Loading a save puts that progress back and restarts the game.' : 'Saves the exact moment — load it any time to jump straight back.';
       const l = await this.list(game);
-      $('.qs-list', p).innerHTML = l.length ? l.map(s => `<div class="qs-slot"><div class="qs-th">${s.thumb ? `<img src="${s.thumb}" alt="">` : svg('save')}</div><div class="qs-n"><b>${esc(s.name)}</b><small>${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${this.KIND[s.kind]}</small></div><button class="btn sm pri" data-qs="load" data-id="${esc(s.id)}">Load</button><button class="icon-btn" data-qs="ren" data-id="${esc(s.id)}" title="Rename">${svg('edit')}</button><button class="icon-btn" data-qs="del" data-id="${esc(s.id)}" title="Delete">${svg('trash')}</button></div>`).join('') : '<p class="qs-empty">No saves yet. Press <b>F6</b> (or Save now) whenever you want — make as many as you like.</p>';
+      $('.qs-list', p).innerHTML = l.length ? l.map(s => `<div class="qs-slot"><div class="qs-th">${s.thumb ? `<img src="${s.thumb}" alt="">` : svg('save')}</div><div class="qs-n"><b>${esc(s.name)}</b><small>${new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${this.KIND[s.kind]}</small></div><button class="btn sm pri" data-qs="load" data-id="${esc(s.id)}">Load</button><button class="icon-btn" data-qs="exp" data-id="${esc(s.id)}" title="Download as JSON">${svg('download')}</button><button class="icon-btn" data-qs="ren" data-id="${esc(s.id)}" title="Rename">${svg('edit')}</button><button class="icon-btn" data-qs="del" data-id="${esc(s.id)}" title="Delete">${svg('trash')}</button></div>`).join('') : '<p class="qs-empty">No saves yet. Press <b>F6</b> (or Save now) whenever you want — make as many as you like.</p>';
     };
     p.addEventListener('click', async e => {
       const b = e.target.closest('[data-qs]'); if (!b) return; const a = b.dataset.qs, id = b.dataset.id;
@@ -25681,6 +25706,11 @@ const QuickSave = {
         if (a === 'load') { const s = (await this.list(game)).find(x => x.id === id); if (s) { const how = await this.load(s, frame); Toast.show('Loaded', s.name + (how === 'reload' ? ' — restarting the game' : ''), 'save', 1800); if (how === 'reload') p.remove(); } }
         if (a === 'ren') { const l = await this.list(game), s = l.find(x => x.id === id), n = ((await Dialog.prompt('Rename save', 'New name:', s ? s.name : '', { okText: 'Rename' })) || '').trim(); if (s && n) { s.name = n.slice(0, 40); s.named = true; await this.put(s); } }
         if (a === 'del') { await this.del(id); }
+        if (a === 'exp') { const s = (await this.list(game)).find(x => x.id === id); if (s) this.exportJson(s); }
+        if (a === 'import') {
+          const f = await new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => ok(i.files[0]); i.click(); });
+          if (f) { const s = this.fromJson(game, await f.text(), f.name); await this.put(s); const how = await this.load(s, frame); Toast.show('Loaded', s.name + (how === 'reload' ? ' — restarting the game' : ''), 'save', 2000); if (how === 'reload') p.remove(); }
+        }
         if (p.isConnected) draw();
       } catch (err) { Toast.show('Quicksave', err.message, 'info', 3500); }
     });
