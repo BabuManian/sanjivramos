@@ -45,11 +45,11 @@ const pickModel = (want, hasImages) => { const ok = NEMO_MODELS.some(m => m[0] =
 const strip = t => String(t || '').replace(/<think>[\s\S]*?<\/think>\s*/g, '').trim();
 
 /** one reply as text (the Messages bot) */
-export async function nemotronText(turns, { system = '', model = '', think = false, timeout = 120000 } = {}) {
+export async function nemotronText(turns, { system = '', model = '', think = false, timeout = 120000, maxTokens = 8192 } = {}) {
   const key = nemotronKey(); if (!key) throw new Error('no NVIDIA key');
   const hasImg = turns.some(t => (t.images || []).length), m = pickModel(model, hasImg);
   const r = await fetch(API, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: m, messages: nemoMessages(turns, system, VISION.has(m)), max_tokens: 8192, temperature: 0.6, chat_template_kwargs: { enable_thinking: !!think } }) });
+    body: JSON.stringify({ model: m, messages: nemoMessages(turns, system, VISION.has(m)), max_tokens: maxTokens, temperature: 0.6, chat_template_kwargs: { enable_thinking: !!think } }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.detail || j.error?.message || j.error || `NVIDIA error ${r.status}`);
   const text = strip(j.choices?.[0]?.message?.content);

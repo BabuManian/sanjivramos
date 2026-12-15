@@ -833,6 +833,9 @@ function initBots() {
 const isBot = uid => Object.values(botIds).includes(uid);
 /** who can approve "forgot password" requests: the owner (op) */
 const approvers = () => q(`SELECT * FROM users WHERE role='owner' AND banned=0`);
+/** a message from the SanjivramOS account to one person (Requests app notices) */
+export function sjNotify(uid, text) { if (!botIds.sanjivramos || !userById(uid)) return; try { addMessage(dmFor(uid, botIds.sanjivramos).id, botIds.sanjivramos, 'text', text); } catch (e) { log('notify:', e.message); } }
+export function notifyOwner(text) { notifyApprovers(text); }
 function notifyApprovers(text) { if (!botIds.sanjivramos) return; for (const a of approvers()) try { addMessage(dmFor(a.id, botIds.sanjivramos).id, botIds.sanjivramos, 'text', text); } catch (e) { log('notify:', e.message); } }
 /** nobody can text the SanjivramOS account: it only posts updates */
 function noTextBot(me, cid) { if (botIds.sanjivramos && me.id !== botIds.sanjivramos && isMember(cid, botIds.sanjivramos)) throw new Error('You can’t text SanjivramOS'); }

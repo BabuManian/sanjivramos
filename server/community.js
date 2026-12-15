@@ -75,3 +75,13 @@ export async function communityApi(req, res, url) {
   console.log(`[community] ${old ? 'updated' : 'new'} app “${a.name}” (${a.place}) by @${u.username}`);
   return send(res, 200, { app: out(a, u) });
 }
+
+/** add an app from server code (the Requests app's AI builds); returns the public record */
+export function communityAdd({ name, desc = '', cat = 'Fun', place = 'store', emoji = '🧩', html, by = 0, byName = 'SanjivramOS AI' }) {
+  const a = { id: crypto.randomBytes(6).toString('hex'), by, byName: clean(byName, 60), created: Date.now(), updated: Date.now(),
+    name: clean(name, 40) || 'New app', desc: clean(desc, 300), place: place === 'game' ? 'game' : 'store', cat: place === 'game' ? 'Games' : CATS.includes(cat) ? cat : 'Fun',
+    emoji: [...clean(emoji, 16)].slice(0, 4).join('') || '🧩', color: `linear-gradient(135deg,hsl(${crypto.randomInt(360)} 70% 55%),hsl(${crypto.randomInt(360)} 70% 38%))` };
+  fs.writeFileSync(path.join(FILES, a.id + '.html'), html, { mode: 0o600 }); a.size = Buffer.byteLength(html);
+  apps.unshift(a); save(); return a;
+}
+export const communityCats = CATS;
