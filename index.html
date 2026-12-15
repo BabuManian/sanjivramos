@@ -5308,7 +5308,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 /* ---- Nano Banana ---- */
 .nm { height: 100%; display: flex; background: var(--surface); color: var(--fg); }
 .nm-side { width: 210px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 10px; gap: 6px; overflow: auto; box-sizing: border-box; }
-.nm-side .nm-chat { text-align: left; padding: 7px 9px; border-radius: 8px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.nm-side .nm-chat { width: 100%; min-width: 0; box-sizing: border-box; text-align: left; padding: 7px 9px; border-radius: 8px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
 .nm-side .nm-chat span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nm-side .nm-chat:hover, .nm-side .nm-chat.on { background: var(--hover); }
 .nm-side .nm-chat i { opacity: 0; font-style: normal; } .nm-side .nm-chat:hover i { opacity: .6; }
 .nm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -25072,7 +25072,7 @@ Apps.register({
       catch { q('.nm-log').innerHTML = '<div class="nm-key"><h2>Nemotron needs a server restart</h2><p>Run <b>sanjivramos restart</b> in Termux to turn it on.</p></div>'; return; }
       const sel = q('.nm-model'); sel.innerHTML = status.models.map(m => `<option value="${esc(m.id)}" title="${esc(m.desc)}">${esc(m.name)}${m.vision ? ' 👁' : ''}</option>`).join('');
       sel.value = Store.get('nemotron.model', status.models[0].id); if (!sel.value) sel.value = status.models[0].id; sel.onchange = () => Store.set('nemotron.model', sel.value);
-      q('[data-nm=keyset]').hidden = !status.owner;
+      q('[data-nm=keyset]').style.display = status.owner ? '' : 'none';
       show(); ta.focus();
     })();
   }

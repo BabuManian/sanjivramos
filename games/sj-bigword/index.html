@@ -245,7 +245,7 @@ function onList(q, w) {
 
 /* ---------- built-in dictionary (370k English words, loaded on first game) ---------- */
 let DICT = null, dictP = null;
-function loadDict() { if (!dictP) dictP = fetch('dict.txt').then(r => r.ok ? r.text() : '').then(t => { DICT = new Set(t.split('\n')); return DICT; }).catch(() => (DICT = new Set())); return dictP; }
+function loadDict() { if (!dictP) dictP = fetch('dict.txt').then(r => r.ok ? r.text() : '').then(t => { DICT = new Set(t.split('\n')); setTimeout(() => { try { autocorrect('', 'qzxwv'); } catch {} }, 300); return DICT; }).catch(() => (DICT = new Set())); return dictP; }   // warm the autocorrect index right away, not on the first typo
 const inDict = w => { if (!DICT || !DICT.size) return null; const ws = norm(w).split(' ').filter(Boolean); return ws.length > 0 && ws.every(x => DICT.has(x) || DICT.has(x.replace(/s$/, ''))); };
 
 /* ---------- autocorrect (autocorrect.js): typo-aware, sound-alike, the prompt's list first, then common words, then the dictionary ---------- */

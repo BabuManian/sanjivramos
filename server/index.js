@@ -30,6 +30,7 @@ import { ytApi } from './yt.js';
 import { initAi, aiApi } from './ai.js';
 import { initGemini, geminiApi } from './gemini.js';
 import { initNemotron, nemotronApi } from './nvidia.js';
+import { startAutosync } from './autosync.js';
 import { initSgdb, sgdbApi } from './sgdb.js';
 import { initSanjiDroid, sanjiDroidApi } from './sanjidroid.js';
 import { initDeepcut, deepcutApi } from './deepcut.js';
@@ -54,6 +55,7 @@ try { initMaker(DATA); } catch (e) { console.error('[maker] off:', e.message); }
 try { initAi(DATA); } catch (e) { console.error('[ai] off:', e.message); }
 try { initGemini(DATA); } catch (e) { console.error('[gemini] off:', e.message); }
 try { initNemotron(DATA); } catch (e) { console.error('[nemotron] off:', e.message); }
+if (!process.env.SJ_TEST && process.env.PORT !== '18080') try { startAutosync(ROOT); } catch (e) { console.error('[autosync] off:', e.message); }
 try { initSgdb(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sgdb] off:', e.message); }
 try { initSanjiDroid(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sanjidroid] off:', e.message); }
 try { initDeepcut(DATA); } catch (e) { console.error('[deepcut] off:', e.message); }
