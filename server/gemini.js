@@ -15,6 +15,7 @@ import { permGate, claudeGate } from './social.js';
 import { claudeText } from './claude.js';
 import { codexText } from './codex.js';
 import { providerKey } from './ai.js';
+import { nemotronKey, nemotronStream, nemotronText, nemoTurns, NEMO_MODELS } from './nvidia.js';
 
 export const GEMINI_MODEL = process.env.SJ_GEMINI_MODEL || 'gemini-flash-latest';
 const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
@@ -243,7 +244,8 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
   if (p === '/gemini/api/models' && req.method === 'GET') {
     const key = geminiKey(), cli = !cliWhy();
     const more = cli ? { claude: CLAUDE_CHOICES.map(([id, name, desc]) => ({ id, name, desc })), codex: codexChoices().map(([id, name, desc]) => ({ id, name, desc })) } : { claude: [], codex: [], cliWhy: cliWhy() };
-    if (!key) return send(res, 200, { models: [], error: NO_KEY, ...more });
+    more.nemotron = nemotronKey() ? NEMO_MODELS.map(([id, name, desc]) => ({ id: 'nemotron:' + id, name, desc: desc + ' · NVIDIA' })) : [];
+    if (!key) return send(res, 200, { models: [], error: more.nemotron.length ? '' : NO_KEY, ...more });
     try { return send(res, 200, { models: await listModels(key), ...more }); } catch (e) { return send(res, 200, { models: [], error: e.message, ...more }); }
   }
   if (req.method !== 'POST') return send(res, 404, { error: 'Not found' });
@@ -251,7 +253,8 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
   let b; try { b = await readBody(req, p === '/gemini/api/ask' ? 32e6 : p === '/gemini/api/transcribe' || p === '/gemini/api/image' ? 16e6 : 1e6); } catch (e) { return send(res, 400, { error: e.message }); }
   const cliModel = p === '/gemini/api/ask' && /^(claude|codex):/.test(String(b.model || '')) ? String(b.model) : '';
   if (cliModel) { const w = cliWhy(); if (w) return send(res, 403, { error: w }); }
-  const key = geminiKey(); if (!key && !cliModel && p !== '/gemini/api/image') return send(res, 503, { error: NO_KEY });
+  const nemoModel = p === '/gemini/api/ask' && /^nemotron:/.test(String(b.model || '')) ? String(b.model).slice(9) : '';
+  const key = geminiKey(); if (!key && !cliModel && !nemotronKey() && p !== '/gemini/api/image') return send(res, 503, { error: NO_KEY });
 
   if (p === '/gemini/api/image') {
     // Nano Banana (Gemini image models) on the Gemini key → the same via OpenRouter → a free generator (Pollinations, no key)
@@ -309,13 +312,17 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
       const text = await geminiText(key, String(b.system || '').slice(0, 40000), [{ role: 'user', text: prompt }],
         { kind: b.fast ? 'quick' : b.big ? 'big' : 'chat', json: !!b.json, timeout: Math.min(+b.timeout || (b.fast ? 15000 : 120000), 180000), info, model: okModel(b.model) ? b.model : '' });
       return send(res, 200, { text, model: info.model });
-    } catch (e) { return send(res, 502, { error: e.message }); }
+    } catch (e) {   // Gemini missing or failing → Nemotron → Claude last (it runs out quickest)
+      try { if (nemotronKey()) return send(res, 200, { text: await nemotronText([{ role: 'user', text: prompt }], { system: String(b.system || '').slice(0, 40000), model: b.big ? 'nvidia/nemotron-3-ultra-550b-a55b' : '', timeout: Math.min(+b.timeout || 120000, 180000) }), model: 'nemotron' }); } catch (e2) { console.warn('[gemini] nemotron fallback:', e2.message); }
+      if (!cliWhy()) { try { return send(res, 200, { text: await claudeText(prompt, { system: String(b.system || '').slice(0, 40000), model: 'haiku', timeout: 120000 }), model: 'claude' }); } catch {} }
+      return send(res, 502, { error: e.message });
+    }
   }
   if (p === '/gemini/api/ask') {
     const turns = (Array.isArray(b.messages) ? b.messages : []).slice(-24).filter(m => m && typeof m.text === 'string').map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: m.text.slice(0, 20000),
       ...(m.role !== 'model' && Array.isArray(m.files) ? { files: m.files.filter(f => f && typeof f.data === 'string' && /^[A-Za-z0-9+/=]*$/.test(f.data.slice(0, 200))).slice(0, 10) } : {}) }));
     if (!turns.some(t => t.role === 'user')) return send(res, 400, { error: 'Empty question' });
-    const sys = typeof b.system === 'string' && b.system.trim() ? b.system.slice(0, 20000) : ASK_SYSTEM.replace('You are Gemini,', cliModel.startsWith('claude') ? 'You are Claude (made by Anthropic), answering in the Gemini panel,' : cliModel ? 'You are ChatGPT (Codex, made by OpenAI), answering in the Gemini panel,' : 'You are Gemini,')
+    const sys = typeof b.system === 'string' && b.system.trim() ? b.system.slice(0, 20000) : ASK_SYSTEM.replace('You are Gemini,', nemoModel ? 'You are Nemotron (made by NVIDIA), answering in the Gemini panel,' : cliModel.startsWith('claude') ? 'You are Claude (made by Anthropic), answering in the Gemini panel,' : cliModel ? 'You are ChatGPT (Codex, made by OpenAI), answering in the Gemini panel,' : 'You are Gemini,')
       + (b.workspace && shellOk(req) ? WORKSPACE_SYSTEM : '') + (b.desktop && shellOk(req) ? DESKTOP_SYSTEM : '') + (b.ctx ? '\n\nRight now on this computer:\n' + String(b.ctx).slice(0, 6000) : '');
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
     const ac = new AbortController(); res.on('close', () => ac.abort());
@@ -332,9 +339,18 @@ export async function geminiApi(req, res, url, shellOk = () => false) {
       } catch (e) { ev({ error: e.message }); }
       return res.end();
     }
+    // Gemini → Nemotron → Claude: Claude (and Codex) run out of uses quickest, so they're the last resort
+    let sent = false; const out = t => { sent = true; ev({ t }); };
+    const nemo = async () => { const m = await nemotronStream(nemoTurns(turns), sys, { model: nemoModel, signal: ac.signal, onText: out }); ev({ done: true, model: (NEMO_MODELS.find(x => x[0] === m) || [m, m])[1] }); };
+    if (nemoModel) { try { await nemo(); } catch (e) { ev({ error: e.message }); } return res.end(); }
     const want = okModel(b.model) ? b.model : '';
-    try { const model = await geminiStream(key, sys, turns, t => ev({ t }), { signal: ac.signal, model: want }); ev({ done: true, model }); }
-    catch (e) { ev({ error: e.message }); }
+    let err = null;
+    if (key) { try { const model = await geminiStream(key, sys, turns, out, { signal: ac.signal, model: want }); ev({ done: true, model }); return res.end(); } catch (e) { err = e; } }
+    if (!sent && !ac.signal.aborted && nemotronKey()) { try { await nemo(); return res.end(); } catch (e) { err = err || e; console.warn('[gemini] nemotron fallback:', e.message); } }
+    if (!sent && !ac.signal.aborted && !cliWhy()) {
+      try { const last = withFiles(turns.at(-1)), before = turns.slice(0, -1); ev({ t: await claudeText(before.length ? `The conversation so far:\n\n${convoText(before)}\n\nAnswer the latest user message:\n${last}` : last, { system: sys, model: 'haiku', timeout: 150000, signal: ac.signal }) }); ev({ done: true, model: 'Claude Haiku (fallback)' }); return res.end(); } catch (e) { err = err || e; }
+    }
+    ev({ error: (err && err.message) || NO_KEY });
     return res.end();
   }
   send(res, 404, { error: 'Not found' });

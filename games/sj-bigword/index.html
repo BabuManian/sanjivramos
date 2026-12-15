@@ -146,7 +146,7 @@ body.shake main{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
       <label><input type="checkbox" id="optAuto"> ✏️ Autocorrect typos</label>
     </div>
     <div class="play"><button class="btn hot" id="bOnline">🌐 Play online with friends</button><button class="btn" id="bPractice">🤖 Practice vs bots</button></div>
-    <p class="help" style="text-align:center;margin-bottom:0">Answers on the built-in lists count instantly. Anything else is judged by <b>Claude</b> and <b>Codex</b> together on the SanjivramOS server, with a built-in 370,000-word dictionary as backup.</p>
+    <p class="help" style="text-align:center;margin-bottom:0">Answers on the built-in lists count instantly. Anything else is judged by two AIs together on the SanjivramOS server (<b>Gemini</b> and <b>Nemotron</b>; Claude and Codex step in if those are down), with a built-in 370,000-word dictionary as backup.</p>
   </div>
 </section>
 
@@ -257,7 +257,7 @@ function autocorrect(q, w) {
   return AC.fix(w, x ? x.answers : []);
 }
 
-/* ---------- AI judge (Claude + Codex on the server) ---------- */
+/* ---------- AI judge (Gemini + Nemotron on the server; Claude + Codex as the backup) ---------- */
 async function aiJudge(items) {
   const r = await fetch('../../bigword/api/judge', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }) });
   const j = await r.json().catch(() => ({}));
@@ -341,7 +341,7 @@ async function judgeRound() {
     await loadDict();
     ask.forEach((x, i) => {
       const r = out && out[i];
-      if (r) res[x.id] = { ok: !!r.valid, why: r.why || (r.valid ? 'Fits the question' : 'Doesn’t fit the question'), by: 'ai', claude: r.claude, codex: r.codex };
+      if (r) res[x.id] = { ok: !!r.valid, why: r.why || (r.valid ? 'Fits the question' : 'Doesn’t fit the question'), by: 'ai', judges: r.judges || [['Claude', r.claude], ['Codex', r.codex]].filter(j => j[1] != null) };
       else { const d = inDict(x.a); res[x.id] = d ? { ok: !S.strict, why: S.strict ? 'Couldn’t be checked (strict mode)' : 'Real word (dictionary) — fit not checked', by: 'dict' } : { ok: false, why: 'Not in the dictionary', by: 'dict' }; }
     });
   }
@@ -403,7 +403,7 @@ function render() {
   $('msg').textContent = S.msg || '';
   // results
   const rb = $('resultBox');
-  if (S.phase === 'judge') { rb.classList.remove('hide'); rb.innerHTML = `<div class="judging"><span class="spin"></span>Judging… list → Claude + Codex → dictionary</div>`; }
+  if (S.phase === 'judge') { rb.classList.remove('hide'); rb.innerHTML = `<div class="judging"><span class="spin"></span>Judging… list → AI judges → dictionary</div>`; }
   else if (S.phase === 'result' || S.phase === 'over') { rb.classList.remove('hide'); rb.innerHTML = resultsHtml(); }
   else rb.classList.add('hide');
   // burn / survive feedback, once per round
@@ -426,7 +426,7 @@ function resultsHtml() {
   const order = S.players.filter(p => R[p.id]).sort((a, b) => (R[b.id].ok - R[a.id].ok) || (letters((S.answers[b.id] || {}).w || '') - letters((S.answers[a.id] || {}).w || '')));
   order.forEach((p, i) => {
     const r = R[p.id], a = S.answers[p.id];
-    const by = r.by === 'list' ? '📖 list' : r.by === 'dict' ? '📚 dictionary' : r.by === 'ai' ? `${r.claude == null ? '' : (r.claude ? '✅' : '❌') + ' Claude'} ${r.codex == null ? '' : (r.codex ? '✅' : '❌') + ' Codex'}` : '';
+    const by = r.by === 'list' ? '📖 list' : r.by === 'dict' ? '📚 dictionary' : r.by === 'ai' ? (r.judges || []).map(([n, v]) => `${v ? '✅' : '❌'} ${esc(n)}`).join(' ') : '';
     rows.push(`<div class="r ${r.ok ? 'ok' : 'bad'}" style="animation-delay:${i * 70}ms"><span style="font-size:20px">${r.ok ? (S.top === p.id ? '⭐' : '🟢') : '🔥'}</span><div><div class="w"><span style="color:${p.color}">${esc(p.name)}</span> · ${a ? esc(a.w) + ` <span class="help">${letters(a.w)}</span>` : '—'}</div><div class="why">${a ? esc(S.qs[a.qi].q) + ' — ' : ''}${esc(r.why)}</div></div><span class="by">${by}</span></div>`);
   });
   let head;

@@ -11,6 +11,7 @@ import { claudeText } from './claude.js';
 import { userFromReq, socialDb } from './social.js';
 import { anyProviderText } from './ai.js';
 import { geminiAny } from './gemini.js';
+import { nemotronKey, nemotronText } from './nvidia.js';
 
 let DIR = '';
 const making = new Map(), failedAt = new Map();
@@ -76,17 +77,20 @@ export function mergeMore(round, text) {
 }
 async function makeRound(date) {
   let round = null, source = '';
-  try { round = cleanRound(await claudeText(divePrompt('', 7, date), { system: SYSTEM, model: 'sonnet', timeout: 240000 }), 5, 7); source = 'Claude'; } catch (e) { console.warn('[deepcut] claude:', e.message); }
-  if (!round) { try { const r = await anyProviderText(divePrompt('', 7, date), SYSTEM); if (r) { round = cleanRound(r.text, 5, 7); source = r.name; } } catch (e) { console.warn('[deepcut] provider:', e.message); } }
+  // Gemini → Nemotron → API keys first; Claude (the best writer, but it runs out quickest) only if they all fail
+  try { const r = await anyProviderText(divePrompt('', 7, date), SYSTEM); if (r) { round = cleanRound(r.text, 5, 7); source = r.name; } } catch (e) { console.warn('[deepcut] provider:', e.message); }
+  if (!round) { try { round = cleanRound(await claudeText(divePrompt('', 7, date), { system: SYSTEM, model: 'sonnet', timeout: 240000 }), 5, 7); source = 'Claude'; } catch (e) { console.warn('[deepcut] claude:', e.message); } }
   if (!round) throw new Error('No AI could write today’s dive');
   // second pass: fill in answers the first list left out
-  // second pass by BOTH Claude and Gemini at once: two different models remember different answers
-  const [cl, ge] = await Promise.allSettled([
-    claudeText(morePrompt(round.cats), { system: MORE_SYS, model: 'sonnet', timeout: 240000 }),
+  // second pass by Nemotron and Gemini at once (two different models remember different answers); Claude only if both fail
+  const [nm, ge] = await Promise.allSettled([
+    nemotronKey() ? nemotronText([{ role: 'user', text: morePrompt(round.cats) }], { system: MORE_SYS, model: 'nvidia/nemotron-3-ultra-550b-a55b', timeout: 240000 }) : Promise.reject(new Error('no NVIDIA key')),
     geminiAny(morePrompt(round.cats), MORE_SYS, { json: true, timeout: 150000 }).then(r => r ? r.text : Promise.reject(new Error('no Gemini key'))),
   ]);
+  const passes = [['Nemotron', nm], ['Gemini', ge]];
+  if (nm.status !== 'fulfilled' && ge.status !== 'fulfilled') passes.push(['Claude', await claudeText(morePrompt(round.cats), { system: MORE_SYS, model: 'sonnet', timeout: 240000 }).then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason }))]);
   const helpers = [];
-  for (const [who, r] of [['Claude', cl], ['Gemini', ge]]) {
+  for (const [who, r] of passes) {
     if (r.status !== 'fulfilled') { console.warn(`[deepcut] ${who} second pass:`, r.reason?.message); continue; }
     const n = mergeMore(round, r.value); console.log(`[deepcut] ${date}: +${n} answers from ${who}`); if (n && who !== source) helpers.push(who);
   }
@@ -98,7 +102,7 @@ export function judgePrompt(cat, guess) {
   return `Prompt: "${cat.q}"\nPlayer's answer: "${guess}"\nKnown answers: ${cat.answers.map(x => x.a).join(', ')}\nIs the player's answer a correct, real answer to the prompt (allow small typos)? If it's the same thing as a known answer, say which. Reply JSON only: {"valid":true|false,"same":"known answer or empty","canonical":"proper spelling","p":people out of 100 who'd say it,"why":"one short sentence"}`;
 }
 const parseV = t => { const s = String(t || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); try { const j = JSON.parse(s.slice(a, b + 1)); return j && typeof j.valid === 'boolean' ? j : null; } catch { return null; } };
-/** Gemini Flash-Lite first, then a fast model (OpenRouter / Groq / OpenAI key); if that fails or there is none, Claude Haiku */
+/** Gemini Flash-Lite first, then Nemotron Lightning, then a fast API model; if all fail, Claude Haiku (last: it runs out quickest) */
 async function judgeText(cat, guess) {
   let v = null, by = '';
   try { const r = await anyProviderText(judgePrompt(cat, guess), JUDGE_SYS, { fast: true, max_tokens: 1000, timeout: 15000 }); if (r) { v = parseV(r.text); by = r.model; } } catch (e) { console.warn('[deepcut] fast judge:', e.message); }

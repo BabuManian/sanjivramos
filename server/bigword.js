@@ -1,7 +1,7 @@
 /* Big Word — answer judge. The host's game sends the answers it doesn't already know (the built-in answer bank
-   is checked in the browser); Claude (Haiku) and Codex judge them in parallel and both verdicts are returned.
+   is checked in the browser); Gemini and Nemotron judge them in parallel (Claude + Codex only if both are down) and both verdicts are returned.
    Verdicts are cached in <DATA>/.bigword/judged.json, so the same answer to the same question is instant next time.
-   POST /bigword/api/judge { items: [{ q, a }] } → { results: [{ valid, claude, codex, why }] } */
+   POST /bigword/api/judge { items: [{ q, a }] } → { results: [{ valid, judges: [[name, valid]], why }] } */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -9,6 +9,8 @@ import { claudeText } from './claude.js';
 import { codexText } from './codex.js';
 import { userFromReq } from './social.js';
 import { anyProviderText } from './ai.js';
+import { geminiAny } from './gemini.js';
+import { nemotronKey, nemotronText } from './nvidia.js';
 
 let FILE = '', cache = {}, saveT = null;
 export function initBigword(DATA) {
@@ -28,22 +30,34 @@ Reply with JSON only: {"valid":[${items.map(() => 'true|false').join(',')}],"why
 const parse = (t, n) => { const s = String(t || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); try { const j = JSON.parse(s.slice(a, b + 1)); if (Array.isArray(j.valid) && j.valid.length === n) return { valid: j.valid.map(v => v === true || v === 'true'), why: Array.isArray(j.why) ? j.why.map(w => String(w || '').slice(0, 80)) : [] }; } catch {} return null; };
 const withT = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 
+/** two judges in parallel; once one has answered the other gets at most 6 more seconds. → [verdictA, verdictB] */
+async function pair(fa, fb, ac) {
+  const A = fa().catch(e => { console.warn('[bigword]', e.message); return null; }), B = fb().catch(e => { console.warn('[bigword]', e.message); return null; });
+  const first = await Promise.race([A.then(r => r && 'a'), B.then(r => r && 'b'), Promise.all([A, B]).then(() => 'both')]);
+  const res = await (first === 'both' ? Promise.all([A, B]) : Promise.all([withT(A, 6000).catch(() => null), withT(B, 6000).catch(() => null)]));
+  ac.abort(); return res;
+}
 async function judge(items) {
-  const ac = new AbortController(), P = prompt(items), n = items.length;
-  const cl = withT(claudeText(P, { system: SYS, model: 'haiku', timeout: 30000, signal: ac.signal }), 30000).then(t => parse(t, n)).catch(e => { console.warn('[bigword] claude:', e.message); return null; });
-  const cx = withT(codexText(SYS + '\n\n' + P, { timeout: 30000, signal: ac.signal }), 30000).then(t => parse(t, n)).catch(e => { console.warn('[bigword] codex:', e.message); return null; });
-  // wait for both, but once one has answered give the other at most 6 more seconds
-  const first = await Promise.race([cl.then(r => r && 'cl'), cx.then(r => r && 'cx'), Promise.all([cl, cx]).then(() => 'both')]);
-  let [a, b] = await (first === 'both' ? Promise.all([cl, cx]) : Promise.all([withT(cl, 6000).catch(() => null), withT(cx, 6000).catch(() => null)]));
-  ac.abort();
-  if (!a && !b) {   // neither CLI worked: any configured API provider
-    try { const r = await anyProviderText(P, SYS, { fast: true, max_tokens: 800, timeout: 15000 }); a = r && parse(r.text, n); } catch {}
-    if (!a) throw new Error('Claude and Codex could not judge right now');
+  const P = prompt(items), n = items.length;
+  // Gemini + Nemotron first (plenty of free use); Claude + Codex only when both are down (they run out quickest)
+  let names = ['Gemini', 'Nemotron'], ac = new AbortController();
+  let [a, b] = await pair(
+    async () => { const r = await geminiAny(P, SYS, { fast: true, json: true, timeout: 15000 }); return r && parse(r.text, n); },
+    async () => nemotronKey() ? parse(await nemotronText([{ role: 'user', text: P }], { system: SYS, model: 'nvidia/nemotron-3.5-lightning-30b-a3b', timeout: 20000 }), n) : null, ac);
+  if (!a && !b) {
+    names = ['Claude', 'Codex']; ac = new AbortController();
+    [a, b] = await pair(
+      () => withT(claudeText(P, { system: SYS, model: 'haiku', timeout: 30000, signal: ac.signal }), 30000).then(t => parse(t, n)),
+      () => withT(codexText(SYS + '\n\n' + P, { timeout: 30000, signal: ac.signal }), 30000).then(t => parse(t, n)), ac);
+  }
+  if (!a && !b) {   // any other configured API provider
+    try { const r = await anyProviderText(P, SYS, { fast: true, max_tokens: 800, timeout: 15000, gemini: false, nemotron: false }); a = r && parse(r.text, n); if (a) names = [r.name, '']; } catch {}
+    if (!a) throw new Error('The AI judges could not judge right now');
   }
   return items.map((_, i) => {
     const c = a ? a.valid[i] : null, x = b ? b.valid[i] : null;
     const valid = c == null ? x : x == null ? c : (c || x);   // they disagree → benefit of the doubt
-    return { valid: !!valid, claude: c, codex: x, why: (a && a.why[i]) || (b && b.why[i]) || '' };
+    return { valid: !!valid, judges: [[names[0], c], [names[1], x]].filter(j => j[0] && j[1] != null), why: (a && a.why[i]) || (b && b.why[i]) || '' };
   });
 }
 

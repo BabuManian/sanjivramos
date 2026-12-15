@@ -5,6 +5,9 @@
 //   POST /ai/api/providers {id, key, name?, base?}   (admins; key '' removes it, custom ids need name + base)
 //   GET  /ai/api/models?provider=          → [{id, name, free, ctx}]   (cached 10 min)
 //   POST /ai/api/chat {provider, model, messages, system?, stream?, max_tokens?, temperature?}
+import { nemotronKey, nemotronText } from './nvidia.js';
+import { claudeText } from './claude.js';
+import { codexText } from './codex.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { userFromReq, permGate } from './social.js';
@@ -150,9 +153,19 @@ export async function fastModel(pv) {
 }
 /** For server code (Deep Cut): one answer from the first configured provider, or null if none is set up.
  *  fast: true → Groq / OpenRouter first with a quick model (for judging); otherwise OpenAI first. */
-export async function anyProviderText(prompt, system, { max_tokens = 9000, fast = false, timeout = 180000, gemini = true } = {}) {
-  // Gemini (the Antigravity key) goes first: Flash-Lite is the quickest judge we have, Flash a good writer.
+export async function anyProviderText(prompt, system, { max_tokens = 9000, fast = false, timeout = 180000, gemini = true, nemotron = true, cli = false } = {}) {
+  // Order: Gemini (Flash-Lite is the quickest judge, Flash a good writer) → NVIDIA Nemotron → API keys (OpenAI, OpenRouter, Groq…)
+  // → Claude → Codex last (with cli: true): they're the best but run out of uses quickest.
   if (gemini) { try { const r = await geminiAny(prompt, system, { fast, timeout: fast ? Math.min(timeout, 12000) : timeout }); if (r && r.text) return r; } catch (e) { console.warn('[ai] gemini:', e.message); } }
+  if (nemotron && nemotronKey()) { try { const text = await nemotronText([{ role: 'user', text: prompt }], { system, model: fast ? 'nvidia/nemotron-3.5-lightning-30b-a3b' : '', timeout: fast ? Math.min(timeout, 20000) : timeout }); if (text) return { text, name: 'Nemotron', model: 'nemotron' }; } catch (e) { console.warn('[ai] nemotron:', e.message); } }
+  try { const r = await apiProviderText(prompt, system, { max_tokens, fast, timeout }); if (r && r.text) return r; } catch (e) { if (!cli) throw e; console.warn('[ai] providers:', e.message); }
+  if (cli) {
+    try { return { text: await claudeText(prompt, { system, model: fast ? 'haiku' : 'sonnet', timeout: Math.max(timeout, 60000) }), name: 'Claude', model: 'claude' }; } catch (e) { console.warn('[ai] claude:', e.message); }
+    try { return { text: await codexText(`${system}\n\n${prompt}`, { timeout: Math.max(timeout, 60000) }), name: 'Codex', model: 'codex' }; } catch (e) { console.warn('[ai] codex:', e.message); }
+  }
+  return null;
+}
+async function apiProviderText(prompt, system, { max_tokens, fast, timeout }) {
   const order = fast ? ['openrouter', 'groq', 'openai', ...Object.keys(conf.providers)] : ['openai', 'openrouter', 'groq', ...Object.keys(conf.providers)];
   const pv = [...new Set(order)].map(provider).find(Boolean); if (!pv) return null;
   const model = fast ? await fastModel(pv) : pv.id === 'openai' ? 'gpt-4o-mini' : ((await models(pv)).find(m => m.free) || {}).id;

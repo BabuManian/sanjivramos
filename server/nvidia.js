@@ -84,12 +84,22 @@ export async function nemotronApi(req, res, url) {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
   const ev = o => { try { res.write('data: ' + JSON.stringify(o) + '\n\n'); } catch {} };
   const ac = new AbortController(); req.on('close', () => { if (!res.writableEnded) ac.abort(); });
-  const timer = setTimeout(() => ac.abort(), 300000);
+  try { const m = await nemotronStream(turns, system, { model, think: !!b.think, signal: ac.signal, onText: t => ev({ t }), onThink: r => ev({ r }) }); ev({ done: true, model: m }); }
+  catch (e) { ev({ error: e.message }); }
+  res.end();
+}
+
+/** stream one reply: onText(answer chunk), onThink(thinking chunk); resolves to the model used */
+export async function nemotronStream(turns, system, { model = '', think = false, signal = null, onText = () => {}, onThink = () => {}, timeout = 300000 } = {}) {
+  const key = nemotronKey(); if (!key) throw new Error('no NVIDIA key');
+  const m = pickModel(model, turns.some(t => (t.images || []).length));
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), timeout);
+  if (signal) signal.addEventListener('abort', () => ac.abort(), { once: true });
   try {
     const r = await fetch(API, { method: 'POST', signal: ac.signal, headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json', accept: 'text/event-stream' },
-      body: JSON.stringify({ model, messages: nemoMessages(turns, system, VISION.has(model)), max_tokens: 16384, temperature: 0.6, stream: true, chat_template_kwargs: { enable_thinking: !!b.think } }) });
+      body: JSON.stringify({ model: m, messages: nemoMessages(turns, system, VISION.has(m)), max_tokens: 16384, temperature: 0.6, stream: true, chat_template_kwargs: { enable_thinking: !!think } }) });
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || j.error?.message || (typeof j.error === 'string' ? j.error : '') || `NVIDIA error ${r.status}`); }
-    let buf = '', inThink = false;
+    let buf = '', inThink = false, got = false;
     for await (const chunk of r.body) {
       buf += Buffer.from(chunk).toString('utf8');
       let i; while ((i = buf.indexOf('\n')) >= 0) {
@@ -97,15 +107,30 @@ export async function nemotronApi(req, res, url) {
         if (!line.startsWith('data:')) continue; const d = line.slice(5).trim(); if (d === '[DONE]') continue;
         let j; try { j = JSON.parse(d); } catch { continue; }
         const dl = j.choices?.[0]?.delta || {};
-        if (dl.reasoning_content) ev({ r: dl.reasoning_content });
+        if (dl.reasoning_content) onThink(dl.reasoning_content);
         let c = dl.content || '';
         while (c) {   // some models put their thinking in <think>…</think> inside the answer
-          if (inThink) { const e = c.indexOf('</think>'); if (e < 0) { ev({ r: c }); c = ''; } else { if (e) ev({ r: c.slice(0, e) }); c = c.slice(e + 8); inThink = false; } }
-          else { const s = c.indexOf('<think>'); if (s < 0) { ev({ t: c }); c = ''; } else { if (s) ev({ t: c.slice(0, s) }); c = c.slice(s + 7); inThink = true; } }
+          if (inThink) { const e = c.indexOf('</think>'); if (e < 0) { onThink(c); c = ''; } else { if (e) onThink(c.slice(0, e)); c = c.slice(e + 8); inThink = false; } }
+          else { const s2 = c.indexOf('<think>'); if (s2 < 0) { onText(c); got = got || !!c.trim(); c = ''; } else { if (s2) onText(c.slice(0, s2)); c = c.slice(s2 + 7); inThink = true; } }
         }
       }
     }
-    ev({ done: true, model });
-  } catch (e) { ev({ error: e.name === 'AbortError' ? 'It took too long — try again, or pick a faster model.' : e.message }); }
-  clearTimeout(timer); res.end();
+    if (!got) throw new Error('empty reply');
+    return m;
+  } catch (e) { throw e.name === 'AbortError' && !(signal && signal.aborted) ? new Error('Nemotron took too long') : e; }
+  finally { clearTimeout(timer); }
 }
+
+/** Gemini-style turns ({role:'user'|'model', text, files:[{name,type,data(base64)}]}) → Nemotron turns */
+export function nemoTurns(turns) {
+  return turns.map(t => {
+    const files = [], images = [];
+    for (const f of t.files || []) {
+      const type = String(f.type || ''), buf = Buffer.from(String(f.data || ''), 'base64');
+      if (/^image\/(png|jpeg|webp|gif)$/.test(type) && buf.length <= 220000) images.push(`data:${type};base64,${f.data}`);
+      else if (!/^image\/|^audio\/|^video\/|pdf/.test(type) && !buf.subarray(0, 4000).includes(0)) files.push({ name: f.name, text: buf.toString('utf8') });
+    }
+    return { role: t.role === 'model' ? 'assistant' : 'user', text: t.text, files, images };
+  });
+}
+

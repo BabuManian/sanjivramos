@@ -9455,18 +9455,18 @@ Apps.register({
       };
     });
     const isGem = v => v === 'gemini' || /^gemini:/.test(v || '');
-    const runGemini = async prompt => {
-      const pick = modelSel.value, model = pick === 'gemini' ? '' : pick.slice(7);
-      status('Gemini is answering…', 'busy');
+    const runGemini = async (prompt, force = '') => {
+      const pick = modelSel.value, model = force || (pick === 'gemini' ? '' : pick.slice(7)), who = force ? 'Nemotron' : 'Gemini';
+      status(`${who} is answering…`, 'busy');
       const turns = chat.msgs.filter(m => (m.role === 'user' || m.role === 'bot') && m.text).map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text }));
       if (turns.length && turns.at(-1).role === 'user') turns.at(-1).text = prompt; else turns.push({ role: 'user', text: prompt });
       const ac = gemAc = new AbortController();
       const fail = msg => Object.assign(new Error(msg), { noBackup: true });
       const r = await fetch('/gemini/api/ask', { method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: turns.slice(-40), model,
-        system: 'You are Gemini, Google\'s AI, answering inside the Claude app of SanjivramOS (a web desktop OS) because the user picked a Gemini model. Replies are rendered as Markdown in a chat window: be helpful and concise, use code blocks for code. You cannot run commands or see files here. Do not pretend to be Claude.' }) })
+        system: force ? 'You are Nemotron, NVIDIA\'s AI, standing in inside the Claude app of SanjivramOS (a web desktop OS) because Claude couldn\'t answer (it may be out of uses). Replies are rendered as Markdown in a chat window: be helpful and concise, use code blocks for code. You cannot run commands or see files here.' : 'You are Gemini, Google\'s AI, answering inside the Claude app of SanjivramOS (a web desktop OS) because the user picked a Gemini model. Replies are rendered as Markdown in a chat window: be helpful and concise, use code blocks for code. You cannot run commands or see files here. Do not pretend to be Claude.' }) })
         .catch(e => { throw fail(e.name === 'AbortError' ? 'Stopped.' : 'Couldn’t reach Gemini: ' + e.message); });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw fail(j.error || (r.status === 404 ? 'Restart the SanjivramOS server (sanjivramos restart) to turn Gemini on.' : `Gemini failed (${r.status})`)); }
-      startBot(); cur.m.model = 'Gemini';
+      startBot(); cur.m.model = who;
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', used = model || 'gemini';
       try {
         for (;;) {
@@ -9477,26 +9477,29 @@ Apps.register({
             const line = buf.slice(0, i); buf = buf.slice(i + 2); if (!line.startsWith('data:')) continue;
             const j = JSON.parse(line.slice(5));
             if (j.error) throw fail(j.error);
-            if (j.t) { cur.m.text += j.t; paintSoon(); status('Gemini is writing…', 'busy'); }
+            if (j.t) { cur.m.text += j.t; paintSoon(); status(`${who} is writing…`, 'busy'); }
             if (j.done) used = j.model || used;
           }
         }
       } catch (e) { if (e.name === 'AbortError') return; throw e.noBackup ? e : fail(e.message); }
       finally { gemAc = null; }
-      runModel = 'Gemini'; chat.model = 'Gemini'; cur.m.model = 'Gemini'; chip(used);
+      runModel = who; chat.model = who; cur.m.model = who; chip(force ? 'Nemotron · backup' : used);
     };
     const fallbackToChatGPT = async reason => {
       if (usedBackup) return false;
       usedBackup = true; backupRunning = true;   // one-off: the next message tries Claude again
       if (cur) { chat.msgs = chat.msgs.filter(m => m !== cur.m); cur.el.remove(); cur = null; }
+      // NVIDIA Nemotron first (lots of free use), ChatGPT Codex last (it runs out as quickly as Claude)
+      try { await runGemini(lastPrompt, 'nemotron:nvidia/nemotron-3.5-super-vl-120b-a12b'); backupRunning = false; finish(null); return true; }
+      catch (e) { if (cur) { chat.msgs = chat.msgs.filter(m => m !== cur.m); cur.el.remove(); cur = null; } }
       try { await runChatGPT(lastPrompt, reason); backupRunning = false; finish(null); return true; }
-      catch (err) { backupRunning = false; finish(`${reason} ChatGPT backup also failed: ${err.message}`); return true; }
+      catch (err) { backupRunning = false; finish(`${reason} The Nemotron and ChatGPT backups also failed: ${err.message}`); return true; }
     };
     let lastPrompt = '';
     const onMsg = d => {
       if (d.type === 'start') status('Thinking…', 'busy');
       else if (d.type === 'stderr') { if (/error|invalid|not logged|login/i.test(d.text)) status(d.text.trim().slice(0, 140), 'bad'); }
-      else if (d.type === 'error') { status(`Claude error · trying ChatGPT backup…`, 'busy'); }
+      else if (d.type === 'error') { status(`Claude error · trying the Nemotron backup…`, 'busy'); }
       else if (d.type === 'done') { if (backupRunning) return; if (d.code && !usedBackup && modelSel.value !== 'chatgpt') fallbackToChatGPT(d.stderr ? d.stderr.trim().split('\n').slice(-3).join(' ') : `Claude exited with code ${d.code}`); else finish(d.code ? (d.stderr ? d.stderr.trim().split('\n').slice(-3).join(' ') : `Claude exited with code ${d.code}`) : null); }
       else if (d.type === 'event' && chat === runChat) onEvent(d.event);
       else if (d.type === 'desktop') runDesktop(ws, d);
@@ -10174,15 +10177,21 @@ const ClaudeDesktop = {
   idle() { const el = $('#cd-pill'); if (el) el.classList.remove('on'); document.documentElement.classList.remove('cd-active'); }
 };
 
-/** One-shot questions to Claude on the server (no tools, nothing saved): Spotlight answers and Settings "what did you mean?". */
+/** One-shot questions to the AIs on the server (no tools, nothing saved): Spotlight answers and Settings "what did you mean?".
+ *  Gemini → NVIDIA Nemotron first (/gemini/api/text falls back by itself); Claude last, because it runs out of uses quickest. */
 const ClaudeQuick = {
-  ready() { return !!SanjServer.claude && !!(typeof Social !== 'undefined' && Social.me); },
+  ready() { return !!SanjServer.server && !!(typeof Social !== 'undefined' && Social.me); },
   async ask(prompt, system = '', model = 'claude-haiku-5-5') {
-    if (!SanjServer.server) throw new Error('Claude needs the SanjivramOS server running on your phone.');
-    if (!SanjServer.claude) throw new Error('Claude is off. In Termux run: sanjivramos shell on, then sanjivramos restart.');
+    if (!SanjServer.server) throw new Error('The AI needs the SanjivramOS server running on your phone.');
+    let err = null;
+    try {
+      const r = await fetch('/gemini/api/text', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, fast: true, timeout: 30000 }) });
+      const j = await r.json().catch(() => ({})); if (r.ok && j.text) return j; err = new Error(j.error || `AI failed (${r.status})`);
+    } catch (e) { err = e; }
+    if (!SanjServer.claude) throw err;
     const r = await fetch(new URL('linux-app/claude-ask', SanjServer.base), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, model }) });
     let j = {}; try { j = await r.json(); } catch {}
-    if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Run sanjivramos restart in Termux to finish updating.' : `Claude failed (${r.status})`));
+    if (!r.ok) throw new Error(j.error || err.message || `Claude failed (${r.status})`);
     return j;
   },
   /** The first JSON object in a reply (models sometimes wrap it in ```json fences). */
@@ -17027,7 +17036,7 @@ const Spotlight = {
       if (df) items.unshift({ group: 'Answer', icon: 'dict', title: `Define “${df[1].trim()}”`, sub: 'Dictionary', run: () => WM.open('dictionary', { word: df[1].trim() }) });
       if (/^ws\s*\d$|^workspace\s*\d$/i.test(raw)) { const n = +raw.match(/\d/)[0]; items.unshift({ group: 'Answer', icon: 'workspaces', title: `Go to workspace ${n}`, sub: 'Workspaces', run: () => WM.switchWs(n) }); }
       { const ask = raw.replace(/^[?!]\s*/, ''), it = { group: 'Gemini', icon: 'sparkle', title: `Ask Gemini “${ask.length > 70 ? ask.slice(0, 70) + '…' : ask}”`, sub: raw.startsWith('!') ? 'Press Enter' : 'Quick answers from Google Gemini · tip: start with ! or hold Alt', run: () => Gemini.show({ ask }) }; if (raw.startsWith('!')) items.unshift(it); else items.push(it); }
-      if (Apps.get('claude')) { const ask = raw.replace(/^\?\s*/, ''), it = { group: 'Claude', icon: 'claude', title: `Ask Claude “${ask.length > 70 ? ask.slice(0, 70) + '…' : ask}”`, sub: raw.startsWith('?') ? 'Press Enter' : 'Answers here and works out what you want to do · tip: start with ?', keep: true, run: () => this.askClaude(ask) }; if (raw.startsWith('?')) items.unshift(it); else items.push(it); }
+      if (ClaudeQuick.ready()) { const ask = raw.replace(/^\?\s*/, ''), it = { group: 'AI', icon: 'sparkle', title: `Ask AI “${ask.length > 70 ? ask.slice(0, 70) + '…' : ask}”`, sub: raw.startsWith('?') ? 'Press Enter · Gemini, then Nemotron, then Claude' : 'Answers here and works out what you want to do · tip: start with ?', keep: true, run: () => this.askClaude(ask) }; if (raw.startsWith('?')) items.unshift(it); else items.push(it); }
       if (Apps.get('browser') && /^(https?:\/\/|www\.)\S+$|^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i.test(raw)) items.push({ group: 'More', icon: 'globe', title: `Open ${raw} in VIP Browser`, sub: 'Real Chromium on your phone', run: () => WM.open('vip', { url: raw }) });
       items.push({ group: 'More', icon: 'search', title: `Search the web for “${raw}”`, sub: 'Web Browser', run: () => WM.open('browser', { url: raw, newWindow: true }) });
       items.push({ group: 'More', icon: 'terminal', title: `Run “${raw}” in Terminal`, sub: 'Terminal', run: () => WM.open('terminal', { run: raw }) });
@@ -19564,8 +19573,9 @@ const Gemini = {
     if (!this._models) { try { const r = await fetch('/gemini/api/models'); const j = await r.json(); if (!r.ok) throw new Error(j.error); this._models = j; } catch (e) { box.innerHTML = `<div class="gm-mload">${esc(e.message || 'Couldn’t list models')}</div>`; return; } }
     const j = this._models, cur = Store.get('gemini.model', ''), row = (id, name, desc) => `<button class="gm-mi${id === cur ? ' on' : ''}" data-g="pick" data-m="${esc(id)}" data-n="${esc(id ? name : '')}"><span><b>${esc(name)}</b><small>${esc(desc)}</small></span>${id === cur ? svg('check') : ''}</button>`;
     const head = (t, note = '') => `<div class="gm-mh">${t}${note ? `<small>${esc(note)}</small>` : ''}</div>`;
-    box.innerHTML = head('Gemini', j.error || '') + row('', 'Automatic', 'Quickest Gemini that’s free right now (Flash-Lite first, then Flash)') + (j.models || []).map(m => row(m.id, m.name, m.id + (m.desc ? ' · ' + m.desc : ''))).join('')
-      + head('Claude', j.cliWhy || 'Claude Code on this computer · a few seconds slower, no live typing') + (j.claude || []).map(m => row(m.id, m.name, m.id.slice(7) + ' · ' + m.desc)).join('')
+    box.innerHTML = head('Gemini', j.error || '') + row('', 'Automatic', 'Gemini first, then NVIDIA Nemotron; Claude only as a last resort') + (j.models || []).map(m => row(m.id, m.name, m.id + (m.desc ? ' · ' + m.desc : ''))).join('')
+      + ((j.nemotron || []).length ? head('NVIDIA Nemotron', 'Live typing · lots of free use') + j.nemotron.map(m => row(m.id, m.name, m.desc)).join('') : '')
+      + head('Claude', j.cliWhy || 'Claude Code on this computer · the best, but runs out quickest') + (j.claude || []).map(m => row(m.id, m.name, m.id.slice(7) + ' · ' + m.desc)).join('')
       + head('ChatGPT Codex', j.cliWhy ? '' : 'Codex CLI on this computer (your ChatGPT account’s limits apply)') + (j.codex || []).map(m => row(m.id, m.name, (m.id.slice(6) || 'default') + ' · ' + m.desc)).join('');
   },
   /* ---- chat ---- */

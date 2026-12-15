@@ -20,6 +20,7 @@ import { claudeText } from './claude.js';
 import { codexText } from './codex.js';
 import { geminiText, geminiKey, saveGeminiKey } from './gemini.js';
 import { nemotronText, nemotronKey } from './nvidia.js';
+import { anyProviderText } from './ai.js';
 
 let db, DIR, FILES;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -981,6 +982,13 @@ function botPostFiles(cid, bot, files) {
   }
   addMessage(cid, bot, 'file', '', { files: out });
 }
+/** the chat as Nemotron turns (files as text, pictures as small JPEGs) */
+function botTurnsFor(hist, atts, bot) {
+  return hist.map(m => {
+    const mine = atts.filter(a => a.msgId === m.id);
+    return { role: m.user_id === bot ? 'assistant' : 'user', text: botLine(m) + botFilesPrompt(mine.filter(a => !a.image), () => ''), images: mine.filter(a => a.image).map(a => smallJpeg(a.path)).filter(Boolean) };
+  });
+}
 /** scratch folder with copies of the pictures (with real extensions, so the AI tools know what they are) */
 function botWorkdir(atts) {
   const imgs = atts.filter(a => a.image); if (!imgs.length) return null;
@@ -1048,11 +1056,7 @@ function botReply(cid, uid) {
       if (k === 'nemotron') {
         if (!nemotronKey()) { post('The SanjivramOS owner hasn’t connected me to NVIDIA yet (open the Nemotron app to add a key), so I can’t answer.'); continue; }
         const sys = `You are Nemotron, an AI model made by NVIDIA, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't browse or run commands in this chat. ${FILE_HOWTO} Don't prefix your reply with your name.`;
-        const turns = hist.map(m => {
-          const mine = atts.filter(a => a.msgId === m.id);
-          return { role: m.user_id === bot ? 'assistant' : 'user', text: botLine(m) + botFilesPrompt(mine.filter(a => !a.image), () => ''), images: mine.filter(a => a.image).map(a => smallJpeg(a.path)).filter(Boolean) };
-        });
-        try { post(await nemotronText(turns, { system: sys, model: botModel(me, 'nemotron'), timeout: 240000 })); }
+        try { post(await nemotronText(botTurnsFor(hist, atts, bot), { system: sys, model: botModel(me, 'nemotron'), timeout: 240000 })); }
         catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
         continue;
       }
@@ -1060,7 +1064,11 @@ function botReply(cid, uid) {
         const sys = `You are ChatGPT Codex, made by OpenAI, texting with ${me.display} in the Messages app of SanjivramOS (a web desktop OS). Write like a friendly text message: plain text only (no markdown, headings or tables; Messages shows raw characters), usually 1–4 short paragraphs unless they ask for more. You can't browse or run commands in this chat. ${FILE_HOWTO} Don't prefix your reply with your name.`;
         const wd = botWorkdir(atts);
         try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}${botFilesPrompt(atts, a => `(picture “${a.name}” is attached to this message as an image)`)}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: atts.length ? 240000 : 120000, model: botModel(me, 'codex'), images: atts.filter(a => a.local).map(a => a.local) })); }
-        catch (e) { post(/usage limit/i.test(e.message) ? `Sorry, the ChatGPT account I run on has hit its Codex usage limit, so I can’t answer right now. (${e.message})` : `Sorry, I couldn’t answer right now (${e.message}).`); break; }
+        catch (e) {
+          const why = /usage limit/i.test(e.message) ? 'Codex is out of uses for now' : 'Codex couldn’t answer';
+          try { if (!nemotronKey()) throw e; post(`(${why}, so NVIDIA Nemotron answered instead.)\n\n` + await nemotronText(botTurnsFor(hist, atts, bot), { system: sys.replace('You are ChatGPT Codex, made by OpenAI,', 'You are Nemotron (made by NVIDIA), standing in for ChatGPT Codex,'), timeout: 180000 })); }
+          catch { post(/usage limit/i.test(e.message) ? `Sorry, the ChatGPT account I run on has hit its Codex usage limit, so I can’t answer right now. (${e.message})` : `Sorry, I couldn’t answer right now (${e.message}).`); break; }
+        }
         finally { if (wd) fs.rmSync(wd, { recursive: true, force: true }); }
         continue;
       }
@@ -1069,8 +1077,17 @@ function botReply(cid, uid) {
         : `You are the “SanjivramOS” updates chat inside the Messages app of SanjivramOS (a web desktop OS made by its owner). Answer questions about SanjivramOS updates and how to use the new features, using these release notes (newest first):\n\n${list.map(u => `${u.date} — ${u.title}: ${plain(u.text)}`).join('\n')}\n\nIf the notes don't cover something, say you don't know yet. Plain text only (no markdown), short and friendly, like a text message. Don't prefix your reply with your name.`;
       const wd = k === 'claude' ? botWorkdir(atts) : null;
       const fileNote = k === 'claude' ? botFilesPrompt(atts, a => `(picture “${a.name}”: open it with your Read tool at ${a.local})`) : '';
-      try { post(await claudeText(`The chat so far (oldest first):\n\n${convo}${fileNote}\n\nWrite your next reply to ${me.display}.`, { system, model: k === 'claude' ? botModel(me, 'claude') : 'haiku', timeout: atts.length ? 300000 : 180000, ...(wd ? { tools: 'Read', allow: [`Read(//${wd.replace(/^\/+/, '')}/**)`], cwd: wd } : {}) })); }
-      catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
+      if (k === 'sanjivramos') {   // the updates chat: Gemini → Nemotron → other keys → Claude last
+        try { const r = await anyProviderText(`The chat so far (oldest first):\n\n${convo}\n\nWrite your next reply to ${me.display}.`, system, { fast: true, max_tokens: 1500, timeout: 30000, cli: true }); if (!r || !r.text) throw new Error('no AI is available'); post(r.text); }
+        catch (e) { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
+        continue;
+      }
+      try { post(await claudeText(`The chat so far (oldest first):\n\n${convo}${fileNote}\n\nWrite your next reply to ${me.display}.`, { system, model: botModel(me, 'claude'), timeout: atts.length ? 300000 : 180000, ...(wd ? { tools: 'Read', allow: [`Read(//${wd.replace(/^\/+/, '')}/**)`], cwd: wd } : {}) })); }
+      catch (e) {   // out of uses or down → Nemotron stands in (says so), else the error
+        const why = /limit|quota|credit|rate/i.test(e.message) ? 'Claude is out of uses for now' : 'Claude couldn’t answer';
+        try { if (!nemotronKey()) throw e; post(`(${why}, so NVIDIA Nemotron answered instead.)\n\n` + await nemotronText(botTurnsFor(hist, atts, bot), { system: system.replace('You are Claude, made by Anthropic,', 'You are Nemotron (made by NVIDIA), standing in for Claude,'), timeout: 180000 })); }
+        catch { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
+      }
       finally { if (wd) fs.rmSync(wd, { recursive: true, force: true }); }
     } while (s.again);
   })().finally(() => { clearInterval(ti); botBusy.delete(cid); });
