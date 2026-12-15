@@ -42,7 +42,7 @@
 
     /* ---------- dynamic objects ---------- */
     function animate(dt) {
-      W.t += dt;
+      W.t += dt * (W.worldSpeed != null ? W.worldSpeed : 1);   // mod menu: slow down / freeze the obstacles
       for (const c of chunks.values()) for (const ob of c.dyn) {
         const b = ob.b, cur = ob.cur;
         if (ob.k === 'move') { const i = { x: 0, y: 1, z: 2 }[ob.axis], off = Math.sin(W.t * ob.speed + (ob.phase || 0)) * ob.amp; ob.dx = ob.dy = ob.dz = 0; const prev = cur[i]; for (let k = 0; k < 6; k++) cur[k] = b[k]; cur[i] += off; cur[i + 3] += off; ob['d' + ob.axis] = cur[i] - prev; }
@@ -94,11 +94,15 @@
       P.coyote = P.ground ? 0.12 : Math.max(0, P.coyote - dt);
       P.buffer = inp.jump ? 0.14 : Math.max(0, P.buffer - dt);
       if (P.ground) { P.jumps = 0; P.bounced = false; }
-      if (P.buffer > 0 && (P.coyote > 0 || (W.doubleJump && P.jumps < 2 && !P.ground))) { P.vy = 9.6 * W.jumpMul; P.buffer = 0; P.coyote = 0; P.jumps = P.ground || P.jumps === 0 ? 1 : 2; ev.push('jump'); GL3D.tone(P.jumps === 2 ? 520 : 300, 0.09, 'triangle', 0.04, P.jumps === 2 ? 900 : 560); }
+      if (P.buffer > 0 && (P.coyote > 0 || W.infJump || (W.doubleJump && P.jumps < 2 && !P.ground))) { P.vy = 9.6 * W.jumpMul; P.buffer = 0; P.coyote = 0; P.jumps = P.ground || P.jumps === 0 ? 1 : 2; ev.push('jump'); GL3D.tone(P.jumps === 2 ? 520 : 300, 0.09, 'triangle', 0.04, P.jumps === 2 ? 900 : 560); }
       if (!inp.jumpHeld && P.vy > 3 && !P.bounced && !P.wallT) P.vy -= 30 * dt;   // short hop when you let go (not on trampolines)
       if (W.parkour) parkour(dt, inp, mx, mz, ml, ev);
       const wasGround = P.ground, vyBefore = P.vy;
-      GL3D.moveBody(P, dt, solidsNear(P.x, P.y, P.z), NOFLOOR, 26);
+      if (W.fly) {   // mod menu: fly (jump = up, C / Ctrl = down), optionally through walls
+        P.vy = ((inp.jumpHeld ? 1 : 0) - (inp.down ? 1 : 0)) * spd;
+        if (W.noclip) { P.x += P.vx * dt; P.y += P.vy * dt; P.z += P.vz * dt; P.ground = false; }
+        else GL3D.moveBody(P, dt, solidsNear(P.x, P.y, P.z), NOFLOOR, 0);
+      } else GL3D.moveBody(P, dt, solidsNear(P.x, P.y, P.z), NOFLOOR, W.gravity != null ? W.gravity : 26);
       // what are we standing on?
       P.on = null;
       if (P.ground) for (const k of solidsNear(P.x, P.y, P.z)) if (Math.abs(k[4] - P.y) < 0.06 && P.x + P.r > k[0] && P.x - P.r < k[3] && P.z + P.r > k[2] && P.z - P.r < k[5]) { P.on = k.ob || null; if (k.ob) break; }
@@ -111,7 +115,7 @@
       }
       // coins / power-ups
       for (const c of chunks.values()) { if (!near(c, P.x, P.y, P.z, 2)) continue; for (const ob of c.dyn) if ((ob.k === 'coin' || ob.k === 'power') && !ob.taken && Math.abs((ob.b[0] + ob.b[3]) / 2 - P.x) < 0.9 && Math.abs((ob.b[2] + ob.b[5]) / 2 - P.z) < 0.9 && P.y + 1 > ob.b[1] - 0.6 && P.y < ob.b[4] + 0.4) { ob.taken = true; if (ob.k === 'coin') { o.onCoin && o.onCoin(ob); GL3D.tone(988, 0.06, 'square', 0.04); setTimeout(() => GL3D.tone(1319, 0.1, 'square', 0.04), 70); } else { o.onPower && o.onPower(ob); GL3D.tone(500, 0.3, 'square', 0.05, 1200); } } }
-      if ((!W.god && deadly(P.x, P.y, P.z)) || P.y < (W.killY != null ? W.killY : W.spawn[1] - 30)) die();
+      if ((!W.god && deadly(P.x, P.y, P.z)) || (!W.fly && P.y < (W.killY != null ? W.killY : W.spawn[1] - 30))) die();
       P.yaw += Math.atan2(Math.sin(P.face - P.yaw), Math.cos(P.face - P.yaw)) * Math.min(1, dt * 14);
       P.air = P.ground ? 0 : P.air + dt;
       if (W.trail && Math.hypot(P.vx, P.vz) > 1) { W.trailPts.push([P.x, P.y + 0.3, P.z, 1]); if (W.trailPts.length > 40) W.trailPts.shift(); }
