@@ -21548,7 +21548,8 @@ const AppStore = {
       return { id, name: a.name, icon: a.icon, color: a.color, cat: m.cat, desc: m.desc, system: !!m.system, featured: !!m.featured, kind: 'builtin' };
     });
     return builtins.concat(WEB_CATALOG.map(e => Object.assign({ kind: 'web' }, e)), this.custom().map(e => Object.assign({ kind: 'custom', cat: 'Web Apps' }, e)),
-      LinuxApps.list().map(e => Object.assign({}, e, { kind: 'linux', cat: 'Linux Apps', desc: e.desc || `${e.mode === 'gui' ? 'Graphical' : 'Terminal'} Linux app: ${e.cmd}` })));
+      LinuxApps.list().map(e => Object.assign({}, e, { kind: 'linux', cat: 'Linux Apps', desc: e.desc || `${e.mode === 'gui' ? 'Graphical' : 'Terminal'} Linux app: ${e.cmd}` })),
+      typeof Community !== 'undefined' ? Community.entries() : []);
   },
   get(id) { return this.entries().find(e => e.id === id) || null; },
   find(q) {
@@ -21556,7 +21557,7 @@ const AppStore = {
     const all = this.entries();
     return all.find(e => e.id === q || e.name.toLowerCase() === q) || all.find(e => e.name.toLowerCase().startsWith(q) || e.id.startsWith(q)) || null;
   },
-  isInstalled(e) { return e.kind === 'builtin' ? !this.removed().has(e.id) : e.kind === 'web' ? this.installedWeb().includes(e.id) : true; },
+  isInstalled(e) { return e.kind === 'builtin' ? !this.removed().has(e.id) : e.kind === 'web' ? this.installedWeb().includes(e.id) : e.kind === 'community' ? Community.isInstalled(e.cm) : true; },
   /** Web apps run in the same embedded-site window as File Explorer and GX Launcher. */
   register(e) {
     Apps.register({
@@ -21580,7 +21581,7 @@ const AppStore = {
     } else if (e.kind === 'web') {
       Store.set('store.installed', [...new Set(this.installedWeb().concat(e.id))]);
       this.register(e);
-    }
+    } else if (e.kind === 'community') Community.setInstalled(e.cm, true);
     Bus.emit('apps');
     if (!opts.quiet) Toast.show(`${e.name} installed`, 'Find it in Applications. Right-click it there to add it to the dock or desktop.', 'download');
   },
@@ -21590,7 +21591,8 @@ const AppStore = {
     WM.windowsOf(e.id).forEach(w => WM.close(w, true));
     if (Settings.get('pinned').includes(e.id)) Settings.set('pinned', Settings.get('pinned').filter(x => x !== e.id));
     Store.set('desktop.items', Desktop.keys().filter(k => k !== 'app:' + e.id));
-    if (e.kind === 'builtin') { Store.set('store.removed', [...this.removed(), e.id]); Apps.reg.get(e.id).removed = true; }
+    if (e.kind === 'community') { if (e.cm.mine) return false; Community.setInstalled(e.cm, false); }
+    else if (e.kind === 'builtin') { Store.set('store.removed', [...this.removed(), e.id]); Apps.reg.get(e.id).removed = true; }
     else {
       if (e.kind === 'web') Store.set('store.installed', this.installedWeb().filter(x => x !== e.id));
       else if (e.kind === 'linux') LinuxApps.remove(e.id);
@@ -21623,7 +21625,7 @@ const STORE_VIEWS = [
   ['explore', 'Explore', 'star'], ['Games', 'Games', 'gamepad'], ['Productivity', 'Productivity', 'pen'], ['Creativity', 'Creativity', 'palette'],
   ['Developer', 'Developer', 'code'], ['Education', 'Education', 'book'], ['Music', 'Music & Audio', 'music'], ['Internet', 'Internet', 'globe'],
   ['Fun', 'Fun & Toys', 'sparkle'], ['Paartheev', 'Paartheev', 'settings'],
-  ['installed', 'Installed', 'check'], ['linux', 'Linux Apps', 'penguin'], ['add', 'Add a Website', 'plus']
+  ['installed', 'Installed', 'check'], ['linux', 'Linux Apps', 'penguin'], ['upload', 'Upload HTML', 'upload'], ['add', 'Add a Website', 'plus']
 ];
 Apps.register({
   id: 'store', name: 'App Store', icon: 'app-store', color: 'linear-gradient(135deg,#5eead4,#faa41a)',
@@ -21632,6 +21634,7 @@ Apps.register({
     let view = args.view || 'explore', detail = args.app || null, query = '';
     const installing = new Map(); // id -> progress %
     let lx = LinuxApps.blank(), lxTab = 'builtin';   // "Make a Linux App" draft and icon-picker tab
+    let cmEdit = null, cmBusy = false;                 // "Upload HTML": the upload being edited
     const LX_EMOJI = ['🐧', '💻', '🖥️', '⌨️', '🧮', '📝', '📁', '🎮', '🎵', '🎨', '🌐', '🐍', '🦀', '☕', '🔧', '⚙️', '🚀', '🤖', '📊', '📈', '🔒', '🔑', '🗂️', '📦', '🧪', '🧠', '🔥', '⚡', '🌙', '☀️', '🌈', '🍕', '🐱', '🐶', '🦊', '🐉', '👾', '🕹️', '📷', '🎬', '📚', '✏️', '💬', '📡', '🛰️', '🧭', '⏱️', '🗒️'];
     const lxIconNames = Object.keys(ICONS).filter(k => !k.startsWith('app-')).sort();
     win.body.innerHTML = `<div class="store">
@@ -21712,6 +21715,26 @@ Apps.register({
           </div>
           <div class="st-actions lx-actions"><button class="btn primary" data-lx-save>${svg('check')}${lx.id ? 'Save changes' : 'Create app'}</button><button class="btn" data-lx-save="open">${svg('play')}${lx.id ? 'Save & open' : 'Create & open'}</button>${lx.id ? `<button class="btn" data-lx-cancel>${svg('close')}Cancel</button>` : `<button class="btn" data-lx-clear>${svg('reload')}Clear</button>`}</div>`;
       },
+      upload: () => {
+        const ed = cmEdit && Community.list.find(a => a.id === cmEdit), mine = Community.entries().filter(e => e.cm.mine), others = Community.entries().filter(e => !e.cm.mine);
+        const cats = (Community.cats.length ? Community.cats : ['Games', 'Productivity', 'Creativity', 'Developer', 'Education', 'Music', 'Internet', 'Fun']).filter(c => c !== 'Games');
+        const place = ed ? ed.place : 'game';
+        return `<h2 class="st-h">${ed ? 'Edit ' + esc(ed.name) : 'Upload an HTML app or game'}</h2>
+        <p class="st-lead">Got a game or app that’s a single <b>.html</b> file? Upload it and everyone on this SanjivramOS can play it. Keep it as a game (it shows up in everyone’s Games) or put it in the App Store for people to install. It runs in a safe sandbox, so it can’t see anyone’s account.</p>
+        ${Community.signedIn || !SanjServer.server ? '' : '<p class="sp-note" style="text-align:left">Sign in to Messages (your SanjivramOS profile) to upload.</p>'}
+        <form class="st-form cm-form" style="flex-wrap:wrap">
+          <label class="btn cm-pick" style="flex-basis:100%">${svg('upload')}<span class="cm-fname">${ed ? 'Keep the current file (or pick a new .html)' : 'Pick an .html file…'}</span><input type="file" name="file" accept=".html,.htm,text/html" hidden></label>
+          <input class="input" name="name" placeholder="Name" maxlength="40" spellcheck="false" value="${esc(ed ? ed.name : '')}" required>
+          <input class="input" name="emoji" placeholder="Icon emoji" maxlength="8" style="max-width:110px" value="${esc(ed ? ed.emoji : '')}">
+          <input class="input" name="desc" placeholder="What is it? (optional)" maxlength="300" style="flex-basis:100%" value="${esc(ed ? ed.desc : '')}">
+          <div class="cm-place" style="flex-basis:100%;display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+            <label><input type="radio" name="place" value="game"${place === 'game' ? ' checked' : ''}> 🎮 Keep it as a game <small style="opacity:.7">(in everyone’s Games)</small></label>
+            <label><input type="radio" name="place" value="store"${place === 'store' ? ' checked' : ''}> 🛍️ Put it in the App Store</label>
+            <select class="input" name="cat" style="max-width:180px"${place === 'game' ? ' disabled' : ''}>${cats.map(c => `<option value="${c}"${ed && ed.cat === c ? ' selected' : ''}>${esc((STORE_VIEWS.find(v => v[0] === c) || [c, c])[1])}</option>`).join('')}</select></div>
+          <button class="btn primary" type="submit"${cmBusy ? ' disabled' : ''}>${svg('upload')}${cmBusy ? 'Uploading…' : ed ? 'Save changes' : 'Upload'}</button>${ed ? '<button class="btn" type="button" data-cm-cancel>Cancel</button>' : ''}</form>
+        ${mine.length ? `<div class="st-sub">Your uploads</div>${grid(mine)}` : ''}
+        ${others.length ? `<div class="st-sub">Uploaded by everyone</div>${grid(others)}` : ''}`;
+      },
       add: () => `<h2 class="st-h">Add a Website</h2>
         <p class="st-lead">Turn any website into an app. It opens in its own window and shows up in Applications.</p>
         <form class="st-form"><input class="input" name="name" placeholder="Name (optional)" maxlength="40" spellcheck="false">
@@ -21725,21 +21748,23 @@ Apps.register({
       const pinned = Settings.get('pinned').includes(e.id), installed = AppStore.isInstalled(e);
       return `<div class="st-detail-head">${tile(e.icon || 'globe', e.color)}<div>
           <h2>${esc(e.name)}${e.system ? '<span class="st-badge">System</span>' : ''}</h2>
-          <div class="set-desc">${esc(e.cat)} · ${e.kind === 'builtin' ? 'Built into SanjivramOS' : e.kind === 'linux' ? (e.mode === 'gui' ? 'Linux desktop app' : 'Linux terminal app') : 'Web app'}</div>
+          <div class="set-desc">${esc(e.cat)} · ${e.kind === 'builtin' ? 'Built into SanjivramOS' : e.kind === 'linux' ? (e.mode === 'gui' ? 'Linux desktop app' : 'Linux terminal app') : e.kind === 'community' ? `HTML ${e.cm.place === 'game' ? 'game' : 'app'} uploaded by ${esc(e.cm.byName)}` : 'Web app'}</div>
           <div class="st-actions">${installing.has(e.id) ? action(e) : installed
             ? `<button class="btn primary" data-open="${esc(e.id)}">${svg('external')}Open</button>
                <button class="btn" data-pin="${esc(e.id)}">${svg('grid')}${pinned ? 'Remove from Dock' : 'Add to Dock'}</button>
                <button class="btn" data-desk="${esc(e.id)}">${svg('workspaces')}${Desktop.has('app:' + e.id) ? 'Remove from Desktop' : 'Add to Desktop'}</button>
                ${e.kind === 'linux' ? `<button class="btn" data-lx-edit="${esc(e.id)}">${svg('edit')}Edit</button><button class="btn" data-lx-export="${esc(e.id)}">${svg('penguin')}Add to Linux menu</button>` : ''}
-               ${e.system ? '' : `<button class="btn" data-remove="${esc(e.id)}">${svg('trash')}Remove</button>`}`
-            : `<button class="btn primary" data-install="${esc(e.id)}">${svg('download')}Install</button>`}</div>
+               ${e.system || (e.cm && e.cm.mine) ? '' : `<button class="btn" data-remove="${esc(e.id)}">${svg('trash')}Remove</button>`}`
+            : `<button class="btn primary" data-install="${esc(e.id)}">${svg('download')}Install</button>`}
+            ${e.cm && e.cm.canEdit ? `<button class="btn" data-cm-edit="${esc(e.cm.id)}">${svg('edit')}Edit</button><button class="btn" data-cm-del="${esc(e.cm.id)}">${svg('trash')}Delete for everyone</button>` : ''}</div>
         </div></div>
         <div class="st-desc">${esc(e.desc || '')}</div>
         <div class="kv st-meta"><span>Status</span><span>${installed ? 'Installed' : 'Not installed'}</span>
           <span>Category</span><span>${esc(e.cat)}</span>
           ${e.url ? `<span>Website</span><span>${esc(e.url)}</span>` : ''}
           ${e.kind === 'linux' ? `<span>Command</span><span><code>${esc(e.cmd)}</code></span>${e.setup ? `<span>Install</span><span><code>${esc(e.setup)}</code></span>` : ''}<span>Runs in</span><span>${esc((LX_DISTROS.find(d => d[0] === (e.distro || '')) || ['', e.distro])[1])}</span>${e.cwd ? `<span>Folder</span><span>${esc(e.cwd)}</span>` : ''}` : ''}
-          <span>Size</span><span>${e.kind === 'builtin' ? 'Included with SanjivramOS' : e.kind === 'linux' ? 'Runs on the phone' : 'Runs from the web — nothing to download'}</span></div>`;
+          ${e.cm ? `<span>Uploaded by</span><span>${esc(e.cm.byName)} · ${new Date(e.cm.updated || e.cm.created).toLocaleDateString()}</span>` : ''}
+          <span>Size</span><span>${e.kind === 'builtin' ? 'Included with SanjivramOS' : e.kind === 'linux' ? 'Runs on the phone' : e.cm ? `${Math.max(1, Math.round((e.cm.size || 0) / 1024)).toLocaleString()} KB HTML file · runs in a sandbox` : 'Runs from the web — nothing to download'}</span></div>`;
     };
     const render = () => {
       const all = AppStore.entries();
@@ -21801,6 +21826,15 @@ Apps.register({
       if ((b = find('[data-install]'))) { ev.stopPropagation(); const e = AppStore.get(b.dataset.install); if (e) startInstall(e); return; }
       if ((b = find('[data-open]'))) { ev.stopPropagation(); WM.open(b.dataset.open); return; }
       if ((b = find('[data-remove]'))) { const e = AppStore.get(b.dataset.remove); if (e) await AppStore.uninstall(e); return; }
+      if ((b = find('[data-cm-edit]'))) { cmEdit = b.dataset.cmEdit; view = 'upload'; detail = null; render(); body.scrollTop = 0; return; }
+      if (find('[data-cm-cancel]')) { const id = cmEdit; cmEdit = null; detail = id ? 'cm-' + id : null; render(); return; }
+      if ((b = find('[data-cm-del]'))) {
+        const a = Community.list.find(x => x.id === b.dataset.cmDel); if (!a) return;
+        if (!(await Dialog.confirm(`Delete ${a.name}?`, 'It’s removed for everyone on this SanjivramOS.', { okText: 'Delete', danger: true }))) return;
+        WM.windowsOf('cm-' + a.id).forEach(w => WM.close(w, true));
+        try { await Community.remove(a.id); detail = null; view = 'upload'; render(); Toast.show(`${a.name} deleted`, '', 'trash', 2200); } catch (err) { Toast.show('Couldn’t delete it', err.message, 'info'); }
+        return;
+      }
       if ((b = find('[data-pin]'))) { Taskbar.togglePin(b.dataset.pin); render(); return; }
       if ((b = find('[data-desk]'))) { Desktop.toggleApp(b.dataset.desk); render(); return; }
       if (find('.st-back')) {
@@ -21811,12 +21845,30 @@ Apps.register({
       }
       if ((b = find('[data-detail]'))) { detail = b.dataset.detail; render(); body.scrollTop = 0; }
     });
-    win.body.addEventListener('submit', ev => {
+    win.body.addEventListener('submit', async ev => {
       ev.preventDefault();
+      if (ev.target.classList.contains('cm-form')) {
+        const f = ev.target, file = f.file.files[0]; if (cmBusy) return;
+        if (!cmEdit && !file) { Toast.show('Pick a file first', 'Choose the .html file to upload.', 'info'); return; }
+        if (file && file.size > 25 * 1024 * 1024) { Toast.show('Too big', 'HTML files can be up to 25 MB.', 'info'); return; }
+        const d = { id: cmEdit || undefined, name: f.name.value.trim(), emoji: f.emoji.value.trim(), desc: f.desc.value.trim(), place: f.place.value, cat: f.cat.value };
+        cmBusy = true; const keep = { ...d }; render();
+        try {
+          if (file) d.html = await file.text();
+          const a = await Community.upload(d); cmEdit = null; cmBusy = false; detail = 'cm-' + a.id; render(); body.scrollTop = 0;
+          Toast.show(keep.id ? 'Saved' : 'Uploaded!', a.place === 'game' ? `${a.name} is now in everyone’s Games.` : `${a.name} is in the App Store for everyone to install.`, 'upload');
+        } catch (err) { cmBusy = false; render(); const g = $('.cm-form', win.body); if (g) { g.name.value = keep.name; g.emoji.value = keep.emoji; g.desc.value = keep.desc; } Toast.show('Upload failed', err.message, 'info'); }
+        return;
+      }
       const f = ev.target, e = AppStore.addCustom(f.name.value, f.url.value);
       if (e) { detail = e.id; render(); }
     });
     searchIn.addEventListener('input', () => { query = searchIn.value.trim(); detail = null; render(); });
+    win.body.addEventListener('change', ev => {
+      const f = ev.target.closest('.cm-form'); if (!f) return;
+      if (ev.target.name === 'file' && ev.target.files[0]) { const fl = ev.target.files[0]; $('.cm-fname', f).textContent = fl.name + ` (${Math.max(1, Math.round(fl.size / 1024)).toLocaleString()} KB)`; if (!f.name.value) f.name.value = fl.name.replace(/\.html?$/i, '').replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).slice(0, 40); }
+      if (ev.target.name === 'place') f.cat.disabled = f.place.value === 'game';
+    });
     // Linux app form: keep the draft in sync without redrawing (so typing keeps focus).
     win.body.addEventListener('input', ev => {
       const t = ev.target;
@@ -24031,7 +24083,8 @@ const GameStash = {
   /** draw a game into a window */
   async mount(win, g) {
     win.stashF = g.f; if (win.setTitle) win.setTitle(g.name);
-    win.body.innerHTML = `<div class="gsp"><div class="gsp-bar"><b>${esc(g.name)}</b><small class="gsp-src">${this.local() ? 'Downloaded copy' : 'Online (unpkg.com)'}</small><span class="tb-spacer"></span>
+    const own = g.src ? new URL(g.src.replace(/^\//, ''), SanjServer.base || location.href).href : '';   // community uploads (server/community.js)
+    win.body.innerHTML = `<div class="gsp"><div class="gsp-bar"><b>${esc(g.name)}</b><small class="gsp-src">${g.by ? 'Uploaded by ' + esc(g.by) : this.local() ? 'Downloaded copy' : 'Online (unpkg.com)'}</small><span class="tb-spacer"></span>
       <button class="icon-btn" data-g="reload" title="Restart">${svg('reload')}</button><button class="icon-btn" data-g="full" title="Full screen">${svg('max')}</button><button class="icon-btn" data-g="tab" title="Open in a browser tab">${svg('external')}</button></div>
       <iframe class="gsp-frame" allow="fullscreen; autoplay; gamepad; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-modals allow-downloads allow-orientation-lock"></iframe></div>`;
     const fr = $('.gsp-frame', win.body);
@@ -24039,8 +24092,8 @@ const GameStash = {
     const id = this.idOf(g); let upT = 0;
     // the newest of: this browser's copy and the copy in your account (a new address starts empty, so the account's wins)
     const start = async () => {
-      let u = this.url(g);
-      if (this.local()) {
+      let u = own || this.url(g);
+      if (own || this.local()) {
         let d = await this.getSave(g.f);
         if (GameSaves.on()) try { const j = await Promise.race([GameSaves.pull(id), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 20000))]); const m = GameSaves.meta(id);
           if (j.data && j.data.ls && j.updated > (m.updated || 0)) { d = j.data.ls; await this.putSave(g.f, d); GameSaves.meta(id, { updated: j.updated, hash: GameSaves.sig(JSON.stringify(d)) }); if (Object.keys(d).length) Toast.show('☁ Loaded your saved progress', g.name, 'cloud', 2500); } } catch {}
@@ -24054,7 +24107,7 @@ const GameStash = {
     window.addEventListener('message', onMsg);
     const prevClose = win.onClose; win.onClose = () => { window.removeEventListener('message', onMsg); clearTimeout(upT); if (last) upload(last); if (prevClose) prevClose(); };
     fr.addEventListener('load', () => { try { fr.focus(); } catch {} });
-    win.body.addEventListener('click', e => { const a = e.target.closest('[data-g]')?.dataset.g; if (a === 'reload') start(); if (a === 'full') (fr.requestFullscreen || fr.webkitRequestFullscreen).call(fr); if (a === 'tab') window.open(this.url(g), '_blank', 'noopener'); });
+    win.body.addEventListener('click', e => { const a = e.target.closest('[data-g]')?.dataset.g; if (a === 'reload') start(); if (a === 'full') (fr.requestFullscreen || fr.webkitRequestFullscreen).call(fr); if (a === 'tab') window.open(own || this.url(g), '_blank', 'noopener'); });
     win.onFocus = () => { try { fr.focus(); } catch {} };
     start();
   },
@@ -24118,6 +24171,51 @@ Apps.register({   // older windows/links: { f, name } → the game
 });
 BUILTIN_META.gamestash = { cat: 'Games', desc: '2,050 more HTML games (the Ultimate Game Stash and your html games list), the ones SanjivramOS didn’t have yet, with pictures. Search, filter by genre, keep favorites, or roll a random one.', featured: true };
 GameStash.init();
+/* ---------- Community apps: HTML files anyone uploads (server/community.js) — listed in the App Store or kept as games ---------- */
+const Community = {
+  list: [], cats: [], signedIn: false, _ids: new Set(),
+  idOf(a) { return 'cm-' + a.id; },
+  installed() { return new Set(Store.get('store.community', [])); },
+  hidden() { return new Set(Store.get('store.community.hidden', [])); },
+  isInstalled(a) { return a.mine || (a.place === 'game' ? !this.hidden().has(a.id) : this.installed().has(a.id)); },
+  setInstalled(a, on) {
+    const ins = this.installed(), hid = this.hidden();
+    if (on) { ins.add(a.id); hid.delete(a.id); } else { ins.delete(a.id); hid.add(a.id); }
+    Store.set('store.community', [...ins]); Store.set('store.community.hidden', [...hid]);
+    const app = Apps.reg.get(this.idOf(a)); if (app) app.removed = !this.isInstalled(a);
+  },
+  entry(a) { return { id: this.idOf(a), name: a.name, icon: 'emoji:' + a.emoji, color: a.color, cat: a.cat, desc: a.desc || `An HTML ${a.place === 'game' ? 'game' : 'app'} uploaded by ${a.byName}.`, kind: 'community', cm: a }; },
+  entries() { return this.list.map(a => this.entry(a)); },
+  async load() {
+    const r = await fetch('/community/api/list', { cache: 'no-store' }); if (!r.ok) throw new Error('Community apps need a server restart');
+    const j = await r.json(); this.list = j.apps || []; this.cats = j.cats || []; this.signedIn = !!j.signedIn; this.registerAll(); return this.list;
+  },
+  registerAll() {
+    const want = new Set(this.list.map(a => this.idOf(a)));
+    for (const id of [...this._ids]) if (!want.has(id)) { Apps.reg.delete(id); this._ids.delete(id); }
+    for (const a of this.list) {
+      const id = this.idOf(a); this._ids.add(id);
+      Apps.register({ id, name: a.name, icon: 'emoji:' + a.emoji, color: a.color, width: 1000, height: 680, minWidth: 320, minHeight: 260,
+        keywords: `${a.cat} ${a.desc} community upload html ${a.byName}`.toLowerCase(), aliases: [a.name.toLowerCase()], community: true,
+        findExisting() { return WM.windowsOf(id)[0] || null; },
+        launch: win => GameStash.mount(win, { f: 'cm-' + a.id, name: a.name, src: '/community/app/' + a.id + '.html', by: a.byName }) });
+      Apps.reg.get(id).removed = !this.isInstalled(a);
+    }
+    Bus.emit('apps');
+  },
+  async upload(d) {
+    const r = await fetch('/community/api/upload', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Run sanjivramos restart in Termux to turn on uploads.' : `Upload failed (${r.status})`));
+    await this.load(); return j.app;
+  },
+  async remove(id) {
+    const r = await fetch('/community/api/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `Couldn’t remove it (${r.status})`);
+    await this.load();
+  },
+  init() { const go = () => this.load().catch(() => {}); setTimeout(go, 1500); Bus.on('server', go); setInterval(() => { if (document.visibilityState === 'visible') go(); }, 5 * 60e3); }
+};
+Community.init();
 setTimeout(() => GameSaves.kitSync(), 9000); setInterval(() => GameSaves.kitSync(), 90000);
 
 /* ---------- Thanish Station: an ES-DE-style front end. Every game on the computer grouped into systems
