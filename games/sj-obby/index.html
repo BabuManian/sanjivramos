@@ -57,6 +57,7 @@ h2{margin:0 0 10px;font:800 22px system-ui}
 <div class="panel" id="done" hidden><div class="card" style="text-align:center"><div id="doneText"></div><div class="btns" style="justify-content:center"><button class="btn pri" data-close>Keep playing</button><button class="btn" id="bMenu2">Menu</button></div></div></div>
 
 <script src="../sj-gamekit/kit.js"></script>
+<script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
 <script src="../sj-gamekit/obby3d.js"></script>
@@ -192,12 +193,14 @@ function frame(now) {
   if (IN.hit('Escape') || IN.hit('Btnmenu')) { toMenu(); IN.endFrame(); return; }
   if (paused) { IN.endFrame(); render(); return; }
   if (IN.hit('KeyR')) W.die();
-  const inp = { mx: raw.mx, mz: raw.mz, run: raw.run || IN.down('run'), jump: IN.hit('Space') || IN.hit('Btnjump') || IN.hit('Tap') || IN.hit('KeyJ'), jumpHeld: IN.down('Space') || IN.down('jump') || IN.down('KeyJ'), lookX: raw.lookX, lookY: raw.lookY, wheel: raw.wheel };
+  const inp = { down: IN.down('KeyC') || IN.down('ControlLeft'), mx: raw.mx, mz: raw.mz, run: raw.run || IN.down('run'), jump: IN.hit('Space') || IN.hit('Btnjump') || IN.hit('Tap') || IN.hit('KeyJ'), jumpHeld: IN.down('Space') || IN.down('jump') || IN.down('KeyJ'), lookX: raw.lookX, lookY: raw.lookY, wheel: raw.wheel };
   step(dt, inp); render();
   IN.endFrame();
 }
 let camC = null;
+const MOD = { god: false, fly: false, noclip: false, infJump: false, speedMul: 1, jumpMul: 1, gravity: 26, worldSpeed: 1 };   // owner mod menu
 function step(dt, inp) {
+  if (window.SJMod && SJMod.isOwner) Object.assign(W, MOD);
   W.update(dt, inp); camC = W.camera(inp, dt);
   run.t += dt; run.worldT += dt;
   if (F) { F.send(myState()); F.update(dt); }
@@ -248,9 +251,59 @@ $('bOnline').onclick = async () => {
   try { F = await SJFriends.join({ game: 'obby', gameName: 'Sky Obby' }); } catch { return; }
   kit && F.players().length > 1 && kit.unlock('friends');
   F.on('join', () => kit && kit.unlock('friends'));
+  F.on('shout', onModShout);
   startAt(Math.min(SV.best, 0));
 };
 if (new URLSearchParams(location.search).get('join') || new URLSearchParams(location.search).get('online')) setTimeout(() => $('bOnline').click(), 600);
+
+/* =================== OWNER MOD MENU (sj-gamekit/modmenu.js; only the SanjivramOS owner sees it) =================== */
+function modTp(stage) {
+  stage = Math.max(0, Math.min(STAGES, stage | 0));
+  if (stage > SV.best) { SV.best = stage; store.set(SV); }
+  if (!running) { startAt(stage); return; }
+  const cp = cps[stage], c = cp.cur; W.cpStage = cp.stage; W.spawn = [(c[0] + c[3]) / 2, c[4], (c[2] + c[5]) / 2]; W.place((c[0] + c[3]) / 2, c[4] + 0.05, (c[2] + c[5]) / 2); W.P.vx = W.P.vy = W.P.vz = 0;
+  flash(`Stage ${stage + 1}`, '👑 teleported');
+}
+const modOwner = who => !!who && window.SJMod && SJMod.OWNERS.includes(String(who.username || '').toLowerCase());
+function onModShout(d, from, who) {   // owner commands from the room (checked against the server's sender id)
+  if (!d || !d.mod || !modOwner(who) || !W) return;
+  if (d.mod === 'tp' && running) { W.place(+d.x, +d.y + 0.05, +d.z); W.P.vx = W.P.vy = W.P.vz = 0; flash('👑 Teleported', `${who.display || who.username} brought everyone`); }
+  if (d.mod === 'say') flash('👑 ' + String(d.text || '').slice(0, 60), who.display || who.username);
+  if (d.mod === 'freeze') { W.frozen = !!d.on; flash(d.on ? '🧊 Frozen' : 'Unfrozen', 'by ' + (who.display || who.username)); }
+}
+if (window.SJMod) SJMod.ready.then(owner => {
+  if (!owner) return;
+  const on = (k, v) => { MOD[k] = v; if (W) W[k] = v; };
+  SJMod.add('🧗 Player', [
+    { t: 'toggle', id: 'god', label: 'God mode (nothing kills you)', on: v => on('god', !!v) },
+    { t: 'toggle', id: 'fly', label: 'Fly (Space up, C down)', on: v => on('fly', !!v) },
+    { t: 'toggle', id: 'noclip', label: 'Noclip (fly through walls)', on: v => { on('noclip', !!v); if (v) on('fly', true); } },
+    { t: 'toggle', id: 'infJump', label: 'Infinite jumps', on: v => on('infJump', !!v) },
+    { t: 'slider', id: 'speedMul', label: 'Speed', min: 0.5, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => on('speedMul', v) },
+    { t: 'slider', id: 'jumpMul', label: 'Jump power', min: 0.5, max: 4, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => on('jumpMul', v) },
+    { t: 'slider', id: 'gravity', label: 'Gravity', min: 3, max: 60, step: 1, value: 26, fmt: v => v === 26 ? 'normal' : String(v), on: v => on('gravity', v) },
+  ]);
+  SJMod.add('🌍 World', [
+    { t: 'slider', id: 'worldSpeed', label: 'Obstacle speed', min: 0, max: 3, step: 0.05, value: 1, fmt: v => v === 0 ? 'stopped' : v.toFixed(2) + '×', on: v => on('worldSpeed', v) },
+    { t: 'select', label: 'Teleport to stage', placeholder: 'Pick a stage…', options: () => Array.from({ length: STAGES + 1 }, (_, i) => [i, `Stage ${i + 1}${i % 10 === 0 ? ' · ' + (WORLDS[Math.min(3, i / 10)] || WORLDS[3]).name : i === STAGES ? ' · finish' : ''}`]), on: v => v !== '' && modTp(+v) },
+    { t: 'button', label: '⏭ Next stage', run: () => modTp(stageAt() + 1) },
+    { t: 'button', label: '⏮ Previous stage', run: () => modTp(stageAt() - 1) },
+    { t: 'button', label: '🏁 Finish line', run: () => modTp(STAGES) },
+    { t: 'button', label: '💀 Respawn', run: () => W && W.die() },
+  ]);
+  SJMod.add('🎁 Unlocks', [
+    { t: 'button', label: '🔓 Unlock all worlds', run: () => { SV.best = STAGES; store.set(SV); renderWorlds(); SJMod.toast('All 4 worlds unlocked'); } },
+    { t: 'button', label: '🪙 +100 coins', run: () => { SV.coins += 100; store.set(SV); SJMod.toast(`🪙 ${SV.coins}`); } },
+    { t: 'button', label: '🪙 +1000 coins', run: () => { SV.coins += 1000; store.set(SV); SJMod.toast(`🪙 ${SV.coins}`); } },
+    { t: 'button', label: '✨ All trails', run: () => { SV.trails = TRAILS.map(t => t[0]); store.set(SV); SJMod.toast('Every trail unlocked'); } },
+  ]);
+  SJMod.add('🌐 Online room', [
+    { t: 'button', label: '📍 Bring everyone to me', run: () => { if (!F) throw new Error('Join an online room first'); F.shout({ mod: 'tp', x: W.P.x, y: W.P.y, z: W.P.z }); SJMod.toast('Everyone is coming to you'); } },
+    { t: 'select', label: 'Go to player', placeholder: 'Pick a player…', options: () => F ? F.list().map(o => [o.id, o.name]) : [], on: v => { const o = F && F.list().find(x => String(x.id) === String(v)); if (!o) throw new Error('Not in the room'); W.place(o.x, o.y + 0.05, o.z); } },
+    { t: 'button', label: '📢 Message everyone', run: () => { if (!F) throw new Error('Join an online room first'); const t = prompt('Big message for everyone in the room:'); if (t) { F.shout({ mod: 'say', text: t.slice(0, 60) }); flash('👑 ' + t.slice(0, 60), 'you'); } } },
+    { t: 'toggle', id: 'roomFreeze', label: 'Freeze everyone else', keep: false, on: v => { if (!F) throw new Error('Join an online room first'); F.shout({ mod: 'freeze', on: !!v }); } },
+  ]);
+});
 if (window.SJLook) SJLook.get();
 renderWorlds();
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) last = performance.now(); });

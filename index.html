@@ -23757,7 +23757,13 @@ SJ_HTML_APPS.forEach(([dir, name, icon, color, cat, width, height, desc, kw = ''
         else if (a.doc || a.tpl != null || a.handoff) { try { f.contentWindow.postMessage({ sjoffice: 1, doc: a.doc || null, tpl: a.tpl != null ? a.tpl : null, handoff: !!a.handoff }, location.origin); } catch {} }
       };
       const renderGame = () => { win.body.innerHTML = `<iframe title="${esc(name)}" src="${esc(src(args))}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads allow-popups allow-modals" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen style="display:block;width:100%;height:100%;border:0"></iframe>`; };
-      if (cat === 'Games') GameSaves.wrap(win, id, () => renderGame(), { sj: true }); else renderGame();
+      // the owner's mod menu (games/sj-gamekit/modmenu.js) in every SanjivramOS game; it checks the account again itself
+      const modMenu = () => {
+        const f = win.body.querySelector('iframe'); if (!f || f._sjmod) return; f._sjmod = true;
+        f.addEventListener('load', () => { try { const d = f.contentDocument; if (!d || f.contentWindow.SJMod || d.querySelector('script[src*="modmenu.js"]')) return; const sc = d.createElement('script'); sc.src = new URL('games/sj-gamekit/modmenu.js', SanjServer.base).href; d.head.appendChild(sc); } catch {} });
+      };
+      const isOwner = () => typeof Social !== 'undefined' && Social.me && (Social.me.role === 'owner' || String(Social.me.username).toLowerCase() === 'y8tireu');
+      if (cat === 'Games') GameSaves.wrap(win, id, () => { renderGame(); if (isOwner()) modMenu(); }, { sj: true }); else renderGame();
     }
   });
 });
