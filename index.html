@@ -5306,6 +5306,20 @@ body { letter-spacing: var(--tw-letter, normal); }
 .ag-chip svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; } .ag-chip button { border: none; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; padding: 2px; border-radius: 50%; }
 .agx .ag-home.on { color: #7b5cff; background: color-mix(in srgb, #7b5cff 16%, transparent); }
 /* ---- Nano Banana ---- */
+.rq { height: 100%; display: flex; flex-direction: column; background: var(--surface); color: var(--fg); }
+.rq-top { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.rq-top h2 { margin: 0; font-size: 17px; } .rq-tabs { display: flex; gap: 4px; flex-wrap: wrap; } .rq-tabs button { border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 99px; cursor: pointer; opacity: .75; }
+.rq-tabs button.on { background: var(--accent); color: #fff; opacity: 1; } .rq-tabs em { font-style: normal; font-size: 11px; background: #ef4444; color: #fff; border-radius: 99px; padding: 0 6px; margin-left: 4px; }
+.rq-list { flex: 1; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.rq-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface2, rgba(127,127,127,.06)); }
+.rq-head { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; } .rq-vote { display: flex; flex-direction: column; align-items: center; min-width: 38px; border: 1px solid var(--border); border-radius: 10px; padding: 3px 0; background: none; color: inherit; cursor: pointer; font: inherit; font-size: 12px; }
+.rq-vote.on { border-color: var(--accent); color: var(--accent); } .rq-main { flex: 1; min-width: 0; } .rq-main b { display: block; font-size: 14.5px; } .rq-main small { opacity: .7; font-size: 12px; }
+.rq-st { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; } .rq-st.pending { background: #f59e0b33; color: #f59e0b; } .rq-st.approved, .rq-st.building { background: #3b82f633; color: #60a5fa; } .rq-st.ready { background: #a855f733; color: #c084fc; } .rq-st.done { background: #22c55e33; color: #22c55e; } .rq-st.rejected, .rq-st.failed { background: #ef444433; color: #f87171; }
+.rq-body { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; } .rq-desc { white-space: pre-wrap; } .rq-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.rq-log { font: 12px/1.45 ui-monospace, monospace; background: rgba(0,0,0,.25); border-radius: 8px; padding: 8px; max-height: 160px; overflow: auto; white-space: pre-wrap; }
+.rq-diff { font: 12px/1.4 ui-monospace, monospace; background: rgba(0,0,0,.3); border-radius: 8px; padding: 8px; max-height: 360px; overflow: auto; white-space: pre; } .rq-diff .a { color: #4ade80; } .rq-diff .d { color: #f87171; } .rq-diff .h { color: #60a5fa; }
+.rq-com { border-left: 2px solid var(--border); padding-left: 8px; } .rq-com b { font-size: 12.5px; } .rq-form { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); } .rq-form textarea { min-height: 80px; resize: vertical; }
+.rq-empty { margin: auto; text-align: center; opacity: .75; padding: 30px; }
 .nm { height: 100%; display: flex; background: var(--surface); color: var(--fg); }
 .nm-side { width: 210px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 10px; gap: 6px; overflow: auto; box-sizing: border-box; }
 .nm-side .nm-chat { width: 100%; min-width: 0; box-sizing: border-box; text-align: left; padding: 7px 9px; border-radius: 8px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
@@ -21077,6 +21091,7 @@ addEventListener('appinstalled', () => { Offline.prompt = null; });
 /** Store metadata for the built-in apps. System apps can't be removed. */
 const BUILTIN_META = {
   chatgpt: { cat: 'Productivity', desc: 'ChatGPT in its own window, running in Chromium. Sign in once and you stay signed in.' },
+  requests: { cat: 'Productivity', desc: 'Ask for new SanjivramOS features, apps and games. Vote and comment on ideas; once the owner approves one, AI builds it.', featured: true },
   nemotron: { cat: 'Productivity', desc: 'Chat with NVIDIA’s Nemotron AI models: fast Lightning, picture-reading Super VL and the big Ultra. Send pictures and text files, turn on thinking for hard questions.', featured: true },
   nanobanana: { cat: 'Creativity', desc: 'Make pictures from a description, or edit your own photos, with Google’s Nano Banana (Gemini image models). Falls back to a free generator when your key has no image quota.', featured: true },
   layouts: { cat: 'System', desc: 'Save your whole desktop — look, dock, icons, widgets and open apps — as named layouts and switch between them.', featured: true },
@@ -25075,6 +25090,91 @@ Apps.register({
       if (a === 'del' && E) { Dialog.confirm('Delete this deck?', 'Its cards are gone for good.', { okText: 'Delete', danger: true }).then(ok => { if (!ok) return; const ds = Cards.decks(); ds.splice(E.i, 1); Cards.save(ds); home(); }); }
     });
     home();
+  }
+});
+/* ---------- Requests: ask for updates, apps and games; the owner approves; AI builds them (server/requests.js) ---------- */
+Apps.register({
+  id: 'requests', name: 'Requests', icon: 'sparkle', color: 'linear-gradient(135deg,#f472b6,#8b5cf6)', width: 900, height: 680, minWidth: 340, minHeight: 400,
+  keywords: 'requests ideas feature request suggest new app game update addon vote ai build', aliases: ['requests', 'feature request', 'suggest', 'ideas'],
+  launch(win) {
+    const q = s => $(s, win.body), KIND = { update: '🛠️ OS update', app: '🧩 App / addon', game: '🎮 Game' };
+    const STAT = { pending: 'Waiting for approval', approved: 'Approved · in line', building: 'AI is building…', ready: 'Built · owner reviewing', done: 'Done', rejected: 'Not approved', failed: 'Build failed' };
+    let data = { requests: [], me: null }, tab = 'all', open = new Set(), diffs = new Map(), showForm = false, timer = 0;
+    win.body.innerHTML = `<div class="rq"><div class="rq-top"><h2>📮 Requests</h2><div class="rq-tabs"></div><span class="tb-spacer"></span><button class="btn sm pri" data-rq="new">＋ New request</button></div><div class="rq-formbox"></div><div class="rq-list"><div class="rq-empty">Loading…</div></div></div>`;
+    const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+    const api = async (path, body) => { const r = await fetch('/requests/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Run sanjivramos restart in Termux to turn Requests on.' : 'Error ' + r.status)); return j; };
+    const owner = () => !!(data.me && data.me.owner);
+    const tabs = () => {
+      const n = st => data.requests.filter(r => st.includes(r.status)).length;
+      const T = [['all', 'All'], ['pending', 'Waiting', n(['pending'])], ['building', 'Building', n(['approved', 'building', 'ready'])], ['done', 'Done'], ['mine', 'Mine']];
+      q('.rq-tabs').innerHTML = T.map(([k, l, c]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}${c && (k !== 'pending' || owner()) ? `<em>${c}</em>` : ''}</button>`).join('');
+    };
+    const diffHtml = t => t ? esc(t).split('\n').map(l => l.startsWith('+') && !l.startsWith('+++') ? `<span class="a">${l}</span>` : l.startsWith('-') && !l.startsWith('---') ? `<span class="d">${l}</span>` : l.startsWith('@@') || l.startsWith('diff ') ? `<span class="h">${l}</span>` : l).join('\n') : 'Loading…';
+    const card = r => {
+      const isOpen = open.has(r.id), O = owner(), res = r.result || {};
+      let acts = '';
+      if (O && ['pending', 'rejected', 'failed'].includes(r.status) && r.status !== 'failed') acts += `${r.kind !== 'update' ? `<select class="input rq-place" style="max-width:190px"><option value="${r.kind === 'game' ? 'game' : 'store'}">${r.kind === 'game' ? 'Publish as a game' : 'Put it in the App Store'}</option><option value="${r.kind === 'game' ? 'store' : 'game'}">${r.kind === 'game' ? 'Put it in the App Store' : 'Publish as a game'}</option></select>` : ''}<button class="btn sm pri" data-rq="approve">✅ Approve & build</button><button class="btn sm" data-rq="reject">Reject</button>`;
+      if (O && r.status === 'failed') acts += `<button class="btn sm pri" data-rq="retry">↻ Build again</button><button class="btn sm" data-rq="reject">Reject</button>`;
+      if (O && r.status === 'ready') acts += `<button class="btn sm" data-rq="diff">${diffs.has(r.id) ? 'Hide changes' : 'View changes'}</button><button class="btn sm pri" data-rq="apply">✅ Apply to the OS</button><button class="btn sm" data-rq="retry">↻ Build again</button><button class="btn sm" data-rq="reject">Throw away</button>`;
+      if (O && r.status === 'done' && r.kind === 'update') acts += `<button class="btn sm" data-rq="undo">↶ Undo</button>`;
+      if (r.status === 'done' && res.appId) acts += `<button class="btn sm pri" data-rq="openapp" data-app="${esc(res.appId)}">▶ Open it</button>`;
+      if (r.canDelete) acts += `<button class="btn sm" data-rq="delete">Delete</button>`;
+      return `<div class="rq-card" data-id="${r.id}"><div class="rq-head" data-rq="toggle"><button class="rq-vote${r.voted ? ' on' : ''}" data-rq="vote" title="Upvote">▲<b>${r.votes}</b></button>
+        <div class="rq-main"><b>${esc(r.title)}</b><small>${KIND[r.kind]} · ${esc(r.byName)} · ${ago(r.created)} · 💬 ${(r.comments || []).length}</small></div><span class="rq-st ${r.status}">${STAT[r.status]}</span></div>
+        ${isOpen ? `<div class="rq-body">${r.desc ? `<div class="rq-desc">${esc(r.desc)}</div>` : ''}${r.note ? `<div><b>Owner:</b> ${esc(r.note)}</div>` : ''}
+          ${res.summary ? `<div><b>${esc(res.by)} says:</b><div class="rq-desc">${esc(res.summary)}</div><small>${esc(res.stat || '')} · ${(res.files || []).map(f => esc(f.f)).join(', ')}${res.restart ? ' · needs a server restart' : ''}</small></div>` : ''}
+          ${diffs.has(r.id) ? `<pre class="rq-diff">${diffHtml(diffs.get(r.id))}</pre>` : ''}
+          ${(r.log || []).length && (O || r.mine) ? `<div class="rq-log">${esc(r.log.slice(-12).join('\n'))}</div>` : ''}
+          ${acts ? `<div class="rq-acts">${acts}</div>` : ''}
+          ${(r.comments || []).map(c => `<div class="rq-com"><b>${esc(c.byName)}</b> <small style="opacity:.6">${ago(c.at)}</small><div class="rq-desc">${esc(c.text)}</div></div>`).join('')}
+          ${data.me ? `<div class="rq-acts"><input class="input rq-cin" placeholder="Add a comment…" maxlength="1000" style="flex:1"><button class="btn sm" data-rq="comment">Send</button></div>` : ''}</div>` : ''}</div>`;
+    };
+    const render = () => {
+      tabs();
+      const F = { all: () => true, pending: r => r.status === 'pending', building: r => ['approved', 'building', 'ready'].includes(r.status), done: r => r.status === 'done', mine: r => r.mine };
+      const rows = data.requests.filter(F[tab]).sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || b.votes - a.votes || b.created - a.created);
+      const y = q('.rq-list').scrollTop;
+      q('.rq-list').innerHTML = !data.me ? '<div class="rq-empty">Sign in to Messages (your SanjivramOS profile) to post and vote on requests.</div>' : rows.length ? rows.map(card).join('') : `<div class="rq-empty">${tab === 'all' ? 'No requests yet. Got an idea for SanjivramOS? Press “New request”.' : 'Nothing here.'}</div>`;
+      q('.rq-list').scrollTop = y;
+      q('.rq-formbox').innerHTML = showForm ? `<form class="rq-form"><div class="rq-acts"><select class="input" name="kind" style="max-width:200px"><option value="app">🧩 App / addon</option><option value="game">🎮 Game</option><option value="update">🛠️ OS update / new feature</option></select><input class="input" name="title" placeholder="What do you want? e.g. “A snake game with power-ups”" maxlength="90" style="flex:1" required></div>
+        <textarea class="input" name="desc" placeholder="Describe it: what it should do, how it should look…" maxlength="3000"></textarea>
+        <div class="rq-acts"><button class="btn pri" type="submit">Send request</button><button class="btn" type="button" data-rq="cancel">Cancel</button><small style="opacity:.7">The owner approves requests first; then AI builds them.</small></div></form>` : '';
+    };
+    const load = async () => {
+      try { const r = await fetch('/requests/api/list', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status === 404 ? 'Run sanjivramos restart in Termux to turn Requests on.' : 'Couldn’t load requests'); data = await r.json(); render(); }
+      catch (e) { q('.rq-list').innerHTML = `<div class="rq-empty">${esc(e.message)}</div>`; }
+      clearTimeout(timer); timer = setTimeout(() => { if (win.body.isConnected) load(); }, data.requests.some(r => ['approved', 'building'].includes(r.status)) ? 4000 : 20000);
+    };
+    const upd = r => { const i = data.requests.findIndex(x => x.id === r.id); if (i >= 0) data.requests[i] = r; else data.requests.unshift(r); render(); };
+    win.body.addEventListener('submit', async e => {
+      e.preventDefault(); const f = e.target;
+      try { const j = await api('new', { kind: f.kind.value, title: f.title.value, desc: f.desc.value }); showForm = false; tab = 'all'; open.add(j.request.id); upd(j.request); Toast.show('Request sent', owner() ? 'Approve it below to have AI build it.' : 'The owner will look at it. You’ll get a message in Messages when something happens.', 'check'); }
+      catch (err) { Toast.show('Couldn’t send it', err.message, 'info'); }
+    });
+    win.body.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('rq-cin')) { e.preventDefault(); e.target.closest('.rq-card').querySelector('[data-rq=comment]').click(); } });
+    win.body.addEventListener('click', async e => {
+      const t = e.target.closest('[data-tab],[data-rq]'); if (!t) return;
+      if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
+      const a = t.dataset.rq, c = t.closest('.rq-card'), id = c && c.dataset.id;
+      if (a === 'new') { showForm = !showForm; render(); if (showForm) q('.rq-form [name=title]').focus(); return; }
+      if (a === 'cancel') { showForm = false; render(); return; }
+      if (a === 'toggle') { if (e.target.closest('.rq-vote')) return; open.has(id) ? open.delete(id) : open.add(id); render(); return; }
+      try {
+        if (a === 'vote') { e.stopPropagation(); upd((await api('vote', { id })).request); }
+        else if (a === 'comment') { const inp = $('.rq-cin', c); if (!inp.value.trim()) return; upd((await api('comment', { id, text: inp.value })).request); }
+        else if (a === 'approve') { const pl = $('.rq-place', c); const note = await Dialog.prompt ? await Dialog.prompt('Approve and build', 'Anything to add for the AI? (optional)', '') : ''; if (note === null) return; upd((await api('decide', { id, approve: true, note: note || '', place: pl ? pl.value : undefined })).request); Toast.show('Approved', 'The AI is building it. This can take a few minutes.', 'sparkle'); }
+        else if (a === 'reject') { const note = Dialog.prompt ? await Dialog.prompt('Reject this request?', 'Say why (optional, the person sees it)', '') : ''; if (note === null) return; upd((await api('decide', { id, approve: false, note: note || '' })).request); diffs.delete(id); }
+        else if (a === 'retry') { const note = Dialog.prompt ? await Dialog.prompt('Build it again', 'What should the AI do differently? (optional)', '') : ''; if (note === null) return; diffs.delete(id); upd((await api('retry', { id, note: note || '' })).request); }
+        else if (a === 'diff') { if (diffs.has(id)) diffs.delete(id); else { diffs.set(id, ''); render(); const r = await fetch('/requests/api/diff?id=' + id); diffs.set(id, await r.text() || '(empty)'); } render(); }
+        else if (a === 'apply') { if (!(await Dialog.confirm('Apply these changes to SanjivramOS?', 'The old files are backed up — you can Undo.', { okText: 'Apply' }))) return; const j = await api('apply', { id }); diffs.delete(id); upd(j.request); Toast.show('Applied!', j.request.result.restart ? 'Run sanjivramos restart in Termux, then reload.' : 'Reload SanjivramOS to see it.', 'check', 6000); }
+        else if (a === 'undo') { if (!(await Dialog.confirm('Undo this update?', 'The files go back to how they were before.', { okText: 'Undo', danger: true }))) return; upd((await api('undo', { id })).request); }
+        else if (a === 'delete') { if (!(await Dialog.confirm('Delete this request?', '', { okText: 'Delete', danger: true }))) return; await api('delete', { id }); data.requests = data.requests.filter(r => r.id !== id); render(); }
+        else if (a === 'openapp') { await Community.load().catch(() => {}); const app = 'cm-' + t.dataset.app; if (Apps.get(app)) { const e2 = AppStore.get(app); if (e2 && !AppStore.isInstalled(e2)) AppStore.install(e2, { quiet: true }); WM.open(app); } else Toast.show('Not found', 'That app was removed.', 'info'); }
+      } catch (err) { Toast.show('Something went wrong', err.message, 'info'); }
+      load();
+    });
+    win.onClose = () => clearTimeout(timer);
+    load();
   }
 });
 /* ---------- Nemotron: chat with NVIDIA's Nemotron models (server/nvidia.js) ---------- */

@@ -86,7 +86,8 @@ export function codexAsk(body, res) {
   const reply = (code, obj) => { if (res.headersSent) return; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const prompt = String(body.prompt || '').trim().slice(0, 20000);
   if (!prompt) return reply(400, { error: 'Empty question' });
-  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', '-C', os.homedir(), '-'];
+  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', write && cwd ? 'workspace-write' : 'read-only',   // write: may edit files in cwd only (Requests builds)
+      '-C', os.homedir(), '-'];
   let out = '', err = '', child;
   try { child = spawn(CODEX, args, { cwd: os.homedir(), env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (e) { return reply(500, { error: e.message }); }
@@ -108,13 +109,14 @@ export function codexAsk(body, res) {
 /** Promise version for server code (game judges): read-only, low effort. Resolves to the final message text. */
 // chat: true = plain chat for the Messages bot: shell/apps/browser/computer tools and web search off, runs in an empty folder.
 const CHAT_DIR = path.join(os.tmpdir(), 'sj-codex-chat');
-export function codexText(prompt, { timeout = 60000, signal = null, effort = 'low', chat = false, model = '', cwd = '', images = [] } = {}) {
+export function codexText(prompt, { timeout = 60000, signal = null, effort = 'low', chat = false, model = '', cwd = '', images = [], write = false } = {}) {
   return new Promise((resolve, reject) => {
     let dir = os.homedir();
     if (chat && !cwd) { try { fs.mkdirSync(CHAT_DIR, { recursive: true, mode: 0o700 }); dir = CHAT_DIR; } catch {} }
     if (cwd) dir = cwd;   // the Gemini panel's workspace: the home folder (still read-only, no tools in chat mode)
     const noTools = chat ? ['--ephemeral', ...['shell_tool', 'apps', 'browser_use', 'browser_use_external', 'computer_use'].flatMap(f => ['-c', `features.${f}=false`]), '-c', 'web_search=disabled'] : [];
-    const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only', ...noTools, '-c', `model_reasoning_effort=${effort}`, ...(/^[\w.-]{2,64}$/.test(model) ? ['-m', model] : []), ...images.slice(0, 8).flatMap(f => ['-i', f]), '-C', dir, '-'];
+    const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', write && cwd ? 'workspace-write' : 'read-only',   // write: may edit files in cwd only (Requests builds)
+      ...noTools, '-c', `model_reasoning_effort=${effort}`, ...(/^[\w.-]{2,64}$/.test(model) ? ['-m', model] : []), ...images.slice(0, 8).flatMap(f => ['-i', f]), '-C', dir, '-'];
     let out = '', err = '', child;
     try { child = spawn(CODEX, args, { cwd: dir, env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return reject(e); }

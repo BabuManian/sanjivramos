@@ -32,6 +32,7 @@ import { initGemini, geminiApi } from './gemini.js';
 import { initNemotron, nemotronApi } from './nvidia.js';
 import { startAutosync } from './autosync.js';
 import { initCommunity, communityApi } from './community.js';
+import { initRequests, requestsApi } from './requests.js';
 import { initSgdb, sgdbApi } from './sgdb.js';
 import { initSanjiDroid, sanjiDroidApi } from './sanjidroid.js';
 import { initDeepcut, deepcutApi } from './deepcut.js';
@@ -57,6 +58,7 @@ try { initAi(DATA); } catch (e) { console.error('[ai] off:', e.message); }
 try { initGemini(DATA); } catch (e) { console.error('[gemini] off:', e.message); }
 try { initNemotron(DATA); } catch (e) { console.error('[nemotron] off:', e.message); }
 try { initCommunity(DATA); } catch (e) { console.error('[community] off:', e.message); }
+try { initRequests(DATA, ROOT); } catch (e) { console.error('[requests] off:', e.message); }
 if (!process.env.SJ_TEST && process.env.PORT !== '18080') try { startAutosync(ROOT); } catch (e) { console.error('[autosync] off:', e.message); }
 try { initSgdb(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sgdb] off:', e.message); }
 try { initSanjiDroid(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sanjidroid] off:', e.message); }
@@ -179,6 +181,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/deepcut/api/')) { deepcutApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/sanjidroid/api/')) { sanjiDroidApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/sgdb/api/')) { sgdbApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
+  if (url.pathname.startsWith('/requests/api/')) { requestsApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/community/')) { communityApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/nemotron/api/')) { nemotronApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/gemini/api/')) { geminiApi(req, res, url, shellOk).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
