@@ -283,7 +283,7 @@ h2{margin:0 0 10px;font:800 22px system-ui}
     requestAnimationFrame(frame);
     if (G3.fullscreenButton) { G3.fullscreenButton(); G3.viewButton && G3.viewButton(); }
     // test hooks (SanjivramOS automated checks)
-    const hooks = { get W() { return W; }, get run() { return run; }, get SV() { return SV; }, get loaded() { return [...loaded].sort((a, b) => a - b); }, N, STG, CPB, cfg, startAt, teleport, loadAround,
+    const hooks = { render: () => render(), get camC() { return camC; }, get W() { return W; }, get run() { return run; }, get SV() { return SV; }, get loaded() { return [...loaded].sort((a, b) => a - b); }, N, STG, CPB, cfg, startAt, teleport, loadAround,
       step: (n, dt = 1 / 60, inp = {}) => { for (let i = 0; i < n; i++) step(dt, Object.assign({ mx: 0, mz: 0, run: false, jump: false, jumpHeld: false, lookX: 0, lookY: 0, wheel: 0 }, inp)); return { x: W.P.x, y: W.P.y, z: W.P.z, stage: stageAt(), dead: W.P.dead }; } };
     window.__obby = hooks;
     return hooks;
