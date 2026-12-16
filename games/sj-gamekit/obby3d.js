@@ -15,6 +15,7 @@
   const { M, hex, dirOf, pushBox } = GL3D;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const NOFLOOR = () => -1e9;   // no ground plane: fall off and you're out
+  const md = (k, d) => MOD.on ? MOD.v[k] : d;   // the owner mod menu's value (or d when it's not on)
   const STATIC = new Set(['solid', 'kill', 'ice', 'fake']);
   const COLORS = ['#ef4444', '#22c55e', '#3b82f6'];   // color platforms: red, green, blue
   function create(o) {
@@ -51,11 +52,11 @@
 
     /* ---------- dynamic objects ---------- */
     function animate(dt) {
-      W.t += dt * (W.worldSpeed != null ? W.worldSpeed : 1);   // mod menu: slow down / freeze the obstacles
+      W.t += dt * (W.worldSpeed != null ? W.worldSpeed : 1) * (MOD.on ? MOD.v.worldSpeed : 1);   // mod menu: slow down / freeze the obstacles
       if (W.colorPeriod && !W.colorLock) W.colorOn = Math.floor(W.t / W.colorPeriod) % 3;   // timed colour platforms
       for (const c of chunks.values()) for (const ob of c.dyn) {
         const b = ob.b, cur = ob.cur;
-        if (ob.k === 'blink') { const ph = ((W.t + (ob.phase || 0)) % ob.period) / ob.period, on = ob.on || 0.6; ob.vis = ph < on ? 1 : 0; ob.warn = ph < on && ph > on - 0.12; }
+        if (ob.k === 'blink') { const ph = ((((W.t + (ob.phase || 0)) % ob.period) + ob.period) % ob.period) / ob.period, on = ob.on || 0.6; ob.vis = ph < on ? 1 : 0; ob.warn = ph < on && ph > on - 0.12; }
         if (ob.k === 'ghost') { if (ob.touched) { ob.t += dt; if (ob.t > 2.5) ob.touched = false; } ob.vis = ob.touched ? 1 : 0; }
         if (ob.k === 'color') ob.vis = W.colorOn === ob.ci ? 1 : 0;
         if (ob.k === 'swing') { ob.ang = Math.sin(W.t * ob.speed + (ob.phase || 0)) * (ob.arc || 1.15); const px = (ob.b[0] + ob.b[3]) / 2, py = ob.b[4], pz = (ob.b[2] + ob.b[5]) / 2, s1 = Math.sin(ob.ang) * ob.len, c1 = Math.cos(ob.ang) * ob.len; ob.ball = ob.axis === 'x' ? [px + s1, py - c1, pz] : [px, py - c1, pz + s1]; }
@@ -91,7 +92,7 @@
 
     /* ---------- the player ---------- */
     W.update = (dt, inp) => {
-      if (MOD.on) Object.assign(W, MOD.v);   // owner mod menu
+      // mod menu values combine with the game's own (e.g. a low-gravity world): see md() below
       animate(dt);
       if (W.frozen) return [];
       const ev = [];
@@ -104,7 +105,7 @@
       const f = dirOf(W.cam.yaw), rx = Math.cos(W.cam.yaw), rz = -Math.sin(W.cam.yaw);
       let mx = rx * inp.mx + f[0] * -inp.mz, mz = rz * inp.mx + f[2] * -inp.mz; const ml = Math.hypot(mx, mz);
       if (P.boostT > 0) P.boostT -= dt;
-      const spd = 7.2 * W.speedMul * (inp.run ? 1.25 : 1) * (P.boostT > 0 ? 1.75 : 1);
+      const spd = 7.2 * W.speedMul * md('speedMul', 1) * (inp.run ? 1.25 : 1) * (P.boostT > 0 ? 1.75 : 1);
       if (ml > 0.05) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); P.face = Math.atan2(-mx, -mz); P.walk += dt * 11; }
       const accel = P.ground ? (P.on && P.on.k === 'ice' ? 1.4 : 14) : (P.boostT > 0 ? 2.5 : 6);   // ice: slippery · boost: keep your speed in the air
       P.vx += (mx * spd - P.vx) * Math.min(1, dt * accel); P.vz += (mz * spd - P.vz) * Math.min(1, dt * accel);
@@ -112,15 +113,16 @@
       P.coyote = P.ground ? 0.12 : Math.max(0, P.coyote - dt);
       P.buffer = inp.jump ? 0.14 : Math.max(0, P.buffer - dt);
       if (P.ground) { P.jumps = 0; P.bounced = false; }
-      if (P.buffer > 0 && (P.coyote > 0 || W.infJump || (W.doubleJump && P.jumps < 2 && !P.ground))) { P.vy = 9.6 * W.jumpMul; P.buffer = 0; P.coyote = 0; P.jumps = P.ground || P.jumps === 0 ? 1 : 2; ev.push('jump'); GL3D.tone(P.jumps === 2 ? 520 : 300, 0.09, 'triangle', 0.04, P.jumps === 2 ? 900 : 560); }
+      if (P.buffer > 0 && (P.coyote > 0 || W.infJump || md('infJump') || (W.doubleJump && P.jumps < 2 && !P.ground))) { P.vy = 9.6 * W.jumpMul * md('jumpMul', 1); P.buffer = 0; P.coyote = 0; P.jumps = P.ground || P.jumps === 0 ? 1 : 2; ev.push('jump'); GL3D.tone(P.jumps === 2 ? 520 : 300, 0.09, 'triangle', 0.04, P.jumps === 2 ? 900 : 560); }
       if (!inp.jumpHeld && P.vy > 3 && !P.bounced && !P.wallT) P.vy -= 30 * dt;   // short hop when you let go (not on trampolines)
       if (W.parkour) parkour(dt, inp, mx, mz, ml, ev);
       const wasGround = P.ground, vyBefore = P.vy;
-      if (W.fly) {   // mod menu: fly (jump = up, C / Ctrl = down), optionally through walls
+      const fly = W.fly || md('fly');
+      if (fly) {   // mod menu: fly (jump = up, C / Ctrl = down), optionally through walls
         P.vy = ((inp.jumpHeld ? 1 : 0) - (inp.down ? 1 : 0)) * spd;
-        if (W.noclip) { P.x += P.vx * dt; P.y += P.vy * dt; P.z += P.vz * dt; P.ground = false; }
+        if (W.noclip || md('noclip')) { P.x += P.vx * dt; P.y += P.vy * dt; P.z += P.vz * dt; P.ground = false; }
         else GL3D.moveBody(P, dt, solidsNear(P.x, P.y, P.z), NOFLOOR, 0);
-      } else GL3D.moveBody(P, dt, solidsNear(P.x, P.y, P.z), NOFLOOR, W.gravity != null ? W.gravity : 26);
+      } else GL3D.moveBody(P, dt, solidsNear(P.x, P.y, P.z), NOFLOOR, MOD.on && MOD.v.gravity !== 26 ? MOD.v.gravity : W.gravity != null ? W.gravity : 26);
       // what are we standing on?
       P.on = null;
       if (P.ground) for (const k of solidsNear(P.x, P.y, P.z)) if (Math.abs(k[4] - P.y) < 0.06 && P.x + P.r > k[0] && P.x - P.r < k[3] && P.z + P.r > k[2] && P.z - P.r < k[5]) { P.on = k.ob || null; if (k.ob) break; }
@@ -143,7 +145,7 @@
       } }
       // coins / power-ups
       for (const c of chunks.values()) { if (!near(c, P.x, P.y, P.z, 2)) continue; for (const ob of c.dyn) if ((ob.k === 'coin' || ob.k === 'power') && !ob.taken && Math.abs((ob.b[0] + ob.b[3]) / 2 - P.x) < 0.9 && Math.abs((ob.b[2] + ob.b[5]) / 2 - P.z) < 0.9 && P.y + 1 > ob.b[1] - 0.6 && P.y < ob.b[4] + 0.4) { ob.taken = true; if (ob.k === 'coin') { o.onCoin && o.onCoin(ob); GL3D.tone(988, 0.06, 'square', 0.04); setTimeout(() => GL3D.tone(1319, 0.1, 'square', 0.04), 70); } else { o.onPower && o.onPower(ob); GL3D.tone(500, 0.3, 'square', 0.05, 1200); } } }
-      if ((!W.god && deadly(P.x, P.y, P.z)) || (!W.fly && P.y < (W.killY != null ? W.killY : W.spawn[1] - 30))) die();
+      if ((!W.god && !md('god') && deadly(P.x, P.y, P.z)) || (!fly && P.y < (W.killY != null ? W.killY : W.spawn[1] - 30))) die();
       P.yaw += Math.atan2(Math.sin(P.face - P.yaw), Math.cos(P.face - P.yaw)) * Math.min(1, dt * 14);
       P.air = P.ground ? 0 : P.air + dt;
       if (W.trail && Math.hypot(P.vx, P.vz) > 1) { W.trailPts.push([P.x, P.y + 0.3, P.z, 1]); if (W.trailPts.length > 40) W.trailPts.shift(); }
