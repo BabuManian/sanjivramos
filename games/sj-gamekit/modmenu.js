@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   if (window.SJMod) return;
-  const OWNERS = ['y8tireu'];
+  const OWNERS = ['y8tireu'];   // + anyone the owner gives mods to (server: /social/api/modders → me.mods)
   const GAME = (document.title || location.pathname.split('/').filter(Boolean).pop() || 'game').trim();
   const KEY = 'sjmod.' + location.pathname.replace(/[^\w]+/g, '_');
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
@@ -39,7 +39,14 @@
   /* ---- who is this? (the signed-in SanjivramOS account) ---- */
   S.ready = fetch('/social/api/me', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     const me = j && j.me; S.me = me || null;
-    S.isOwner = !!me && (me.role === 'owner' || OWNERS.includes(String(me.username || '').toLowerCase()));
+    S.realOwner = !!me && (me.role === 'owner' || OWNERS.includes(String(me.username || '').toLowerCase()));
+    S.isOwner = S.realOwner || !!(me && me.mods);   // the owner, or someone the owner gave mods to
+    if (S.realOwner) S.sections.push({ title: '👑 Give mods', items: [
+      { t: 'button', label: '➕ Give mods to someone…', run: async () => { const u = prompt('Username to give mods to:'); if (!u) return; const j = await giveMods(u, true); S.toast(`👑 @${u.replace(/^@/, '')} has mods now (${j.modders.length} total)`); } },
+      { t: 'select', label: 'Take mods away', placeholder: 'Pick someone…', options: () => (S._modders || []).map(m => [m.username, `${m.display || m.username} (@${m.username})`]), on: async v => { if (!v) return; if (!confirm(`Take mods away from @${v}?`)) return; await giveMods(v, false); S.toast(`@${v} no longer has mods`); } },
+      { t: 'button', label: '📋 Who has mods?', run: async () => { await loadModders(); alert((S._modders || []).length ? 'People with mods:\n\n' + S._modders.map(m => `${m.display || m.username} (@${m.username})`).join('\n') : 'Nobody else has mods yet.'); } },
+    ] });
+    if (S.realOwner) loadModders();
     if (S.isOwner) (document.body ? mount() : addEventListener('DOMContentLoaded', mount));
     // games queue their mods with (window.SJModQ = window.SJModQ || []).push(S => S.add(...)) — works before or after this loads
     const q = Array.isArray(window.SJModQ) ? window.SJModQ : [];
@@ -48,6 +55,12 @@
     return S.isOwner;
   }).catch(() => false);
 
+  async function loadModders() { try { const r = await fetch('/social/api/modders', { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) S._modders = (await r.json()).modders || []; } catch {} if (S.open) S.render(); }
+  async function giveMods(username, on) {
+    const r = await fetch('/social/api/modders', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: String(username).trim(), on }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Run sanjivramos restart to turn this on.' : 'Error ' + r.status));
+    S._modders = j.modders || []; if (S.open) S.render(); return j;
+  }
   /* ---- universal mods ---- */
   let fpsEl = null, fpsOn = false, frames = 0, fpsT = realNow();
   const fpsLoop = () => { if (!fpsOn) return; frames++; const n = realNow(); if (n - fpsT > 500) { fpsEl.textContent = Math.round(frames * 1000 / (n - fpsT)) + ' FPS'; frames = 0; fpsT = n; } realRaf(fpsLoop); };
@@ -86,7 +99,7 @@
       const r = e.target.closest('[data-i]'); if (!r) return; const it = item(r.dataset.i);
       if (it.t === 'slider') { const v = +e.target.value; saved[it.id] = v; save(); r.querySelector('b').textContent = it.fmt ? it.fmt(v) : v; try { it.on(v); } catch (er) { console.warn(er); } }
     });
-    el.addEventListener('change', e => { const r = e.target.closest('[data-i]'); if (!r) return; const it = item(r.dataset.i); if (it.t === 'select') { const v = e.target.value; if (it.id) { saved[it.id] = v; save(); } try { it.on(v); } catch (er) { S.toast(er.message); } } });
+    el.addEventListener('change', e => { const r = e.target.closest('[data-i]'); if (!r) return; const it = item(r.dataset.i); if (it.t === 'select') { const v = e.target.value; if (it.id) { saved[it.id] = v; save(); } try { const r = it.on(v); if (r && r.then) r.catch(er => S.toast(er.message)); } catch (er) { S.toast(er.message); } } });
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-i]'); if (!b) return; const it = item(b.dataset.i);
       if (it.t === 'toggle' && e.target.closest('.sw')) { const v = !saved[it.id]; saved[it.id] = v; if (it.keep === false) delete saved[it.id]; save(); try { it.on(v); } catch (er) { S.toast(er.message); } e.target.closest('.sw').classList.toggle('on', v); if (it.keep === false) S._live[it.id] = v; }
@@ -99,8 +112,8 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   S.render = () => {
     if (!S.el) return;
-    const game = S.sections.length > 1 ? S.sections.slice(1).concat(S.sections[0]) : S.sections;   // game mods first
-    S.el.innerHTML = `<h3>👑 Mod menu<small>${esc(GAME)} · owner only</small></h3>` + game.map(sec => {
+    const fixed = t => t === '⏱ Everything' || t === '👑 Give mods', game = S.sections.filter(x => !fixed(x.title)).concat(S.sections.filter(x => x.title === '⏱ Everything'), S.sections.filter(x => x.title === '👑 Give mods'));   // game mods first
+    S.el.innerHTML = `<h3>👑 Mod menu<small>${esc(GAME)} · ${S.realOwner ? 'owner' : 'mods'}</small></h3>` + game.map(sec => {
       const si = S.sections.indexOf(sec);
       return `<h4>${esc(sec.title)}</h4>` + sec.items.map((it, ii) => {
         const k = si + '.' + ii, v = it.id in saved ? saved[it.id] : it.keep === false ? S._live[it.id] : it.value;

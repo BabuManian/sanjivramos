@@ -262,7 +262,7 @@ function modTp(stage) {
   const cp = cps[stage], c = cp.cur; W.cpStage = cp.stage; W.spawn = [(c[0] + c[3]) / 2, c[4], (c[2] + c[5]) / 2]; W.place((c[0] + c[3]) / 2, c[4] + 0.05, (c[2] + c[5]) / 2); W.P.vx = W.P.vy = W.P.vz = 0;
   flash(`Stage ${stage + 1}`, '👑 teleported');
 }
-const modOwner = who => !!who && window.SJMod && SJMod.OWNERS.includes(String(who.username || '').toLowerCase());
+const modOwner = who => !!who && (!!who.mods || (window.SJMod && SJMod.OWNERS.includes(String(who.username || '').toLowerCase())));   // owner or someone with mods (server-set flag)
 function onModShout(d, from, who) {   // owner commands from the room (checked against the server's sender id)
   if (!d || !d.mod || !modOwner(who) || !W) return;
   if (d.mod === 'tp' && running) { W.place(+d.x, +d.y + 0.05, +d.z); W.P.vx = W.P.vy = W.P.vz = 0; flash('👑 Teleported', `${who.display || who.username} brought everyone`); }

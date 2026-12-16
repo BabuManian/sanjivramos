@@ -160,7 +160,12 @@ function cleanLook(l) {
   }
   return Object.keys(o).length ? o : null;
 }
-const publicUser = u => { if (!u) return u; const p = prefsOf(u); return { id: u.id, username: u.username, display: u.display, avatar: u.avatar || null, bio: u.bio || '', look: p.look || null, online: u.role === 'bot' ? true : p.showOnline === false ? false : sockets.has(u.id), lastSeen: p.showOnline === false ? null : (u.last_seen || null), activity: p.showActivity === false ? null : (activity.get(u.id) || null), ...(u.id === botIds.sanjivramos ? { noText: true } : {}), ...(u.role === 'bot' ? { bot: true } : {}) }; };
+/* game mod menu access (games/sj-gamekit/modmenu.js): the owner always; anyone the owner gives it to */
+let moddersCache = null;
+const modders = () => { if (!moddersCache) { try { moddersCache = new Set(JSON.parse((q1('SELECT v FROM meta WHERE k=?', 'modders') || {}).v || '[]')); } catch { moddersCache = new Set(); } } return moddersCache; };
+const saveModders = () => run('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)', 'modders', JSON.stringify([...modders()]));
+const hasMods = u => !!u && (u.role === 'owner' || modders().has(u.id));
+const publicUser = u => { if (!u) return u; const p = prefsOf(u); return { id: u.id, username: u.username, display: u.display, avatar: u.avatar || null, bio: u.bio || '', look: p.look || null, online: u.role === 'bot' ? true : p.showOnline === false ? false : sockets.has(u.id), lastSeen: p.showOnline === false ? null : (u.last_seen || null), activity: p.showActivity === false ? null : (activity.get(u.id) || null), ...(u.id === botIds.sanjivramos ? { noText: true } : {}), ...(u.role === 'bot' ? { bot: true } : {}), ...(u.role !== 'bot' && hasMods(u) ? { mods: true } : {}) }; };
 const userById = id => q1('SELECT * FROM users WHERE id=?', id);
 /* ---------------- IP addresses + IP bans ---------------- */
 const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -297,6 +302,20 @@ export async function handleSocial(req, res, url) {
     }
     const me = userFromReq(req);
     if (p === '/social/api/me') return send(res, me ? 200 : 401, me ? { me: meOf(me) } : { error: 'Not signed in' });
+    // who has the game mod menu (owner only): GET → list · POST {username, on} → give / take away
+    if (p === '/social/api/modders') {
+      if (!me || me.role !== 'owner') return send(res, 403, { error: 'Only the SanjivramOS owner can give mods.' });
+      if (req.method === 'POST') {
+        let b; try { b = JSON.parse((await body(req)).toString() || '{}'); } catch { return send(res, 400, { error: 'Bad request' }); }
+        const u = q1('SELECT * FROM users WHERE username=? COLLATE NOCASE', String(b.username || '').trim().replace(/^@/, ''));
+        if (!u || u.role === 'bot') return send(res, 404, { error: 'There’s no account with that username.' });
+        if (u.role === 'owner') return send(res, 400, { error: 'The owner always has mods.' });
+        if (b.on) modders().add(u.id); else modders().delete(u.id);
+        saveModders();
+        if (botIds.sanjivramos) try { addMessage(dmFor(u.id, botIds.sanjivramos).id, botIds.sanjivramos, 'text', b.on ? '👑 You’ve been given mods! Open any SanjivramOS game and press the 👑 button (or the ` key) for the mod menu.' : 'Your game mods were taken away.'); } catch {}
+      }
+      return send(res, 200, { modders: [...modders()].map(id => userById(id)).filter(Boolean).map(u => ({ id: u.id, username: u.username, display: u.display })) });
+    }
     // first-run setup: accounts that were used before from this internet address (or this browser), so the setup
     // screen can offer "sign in to your old account?". Only names are returned — the password is still needed.
     if (p === '/social/api/known-accounts' && req.method === 'GET') {
