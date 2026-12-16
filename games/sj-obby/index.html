@@ -198,9 +198,7 @@ function frame(now) {
   IN.endFrame();
 }
 let camC = null;
-const MOD = { god: false, fly: false, noclip: false, infJump: false, speedMul: 1, jumpMul: 1, gravity: 26, worldSpeed: 1 };   // owner mod menu
 function step(dt, inp) {
-  if (window.SJMod && SJMod.isOwner) Object.assign(W, MOD);
   W.update(dt, inp); camC = W.camera(inp, dt);
   run.t += dt; run.worldT += dt;
   if (F) { F.send(myState()); F.update(dt); }
@@ -271,20 +269,8 @@ function onModShout(d, from, who) {   // owner commands from the room (checked a
   if (d.mod === 'say') flash('👑 ' + String(d.text || '').slice(0, 60), who.display || who.username);
   if (d.mod === 'freeze') { W.frozen = !!d.on; flash(d.on ? '🧊 Frozen' : 'Unfrozen', 'by ' + (who.display || who.username)); }
 }
-if (window.SJMod) SJMod.ready.then(owner => {
-  if (!owner) return;
-  const on = (k, v) => { MOD[k] = v; if (W) W[k] = v; };
-  SJMod.add('🧗 Player', [
-    { t: 'toggle', id: 'god', label: 'God mode (nothing kills you)', on: v => on('god', !!v) },
-    { t: 'toggle', id: 'fly', label: 'Fly (Space up, C down)', on: v => on('fly', !!v) },
-    { t: 'toggle', id: 'noclip', label: 'Noclip (fly through walls)', on: v => { on('noclip', !!v); if (v) on('fly', true); } },
-    { t: 'toggle', id: 'infJump', label: 'Infinite jumps', on: v => on('infJump', !!v) },
-    { t: 'slider', id: 'speedMul', label: 'Speed', min: 0.5, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => on('speedMul', v) },
-    { t: 'slider', id: 'jumpMul', label: 'Jump power', min: 0.5, max: 4, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => on('jumpMul', v) },
-    { t: 'slider', id: 'gravity', label: 'Gravity', min: 3, max: 60, step: 1, value: 26, fmt: v => v === 26 ? 'normal' : String(v), on: v => on('gravity', v) },
-  ]);
+(window.SJModQ = window.SJModQ || []).push(SJMod => {   // the 🧗 Player mods come from obby3d.js
   SJMod.add('🌍 World', [
-    { t: 'slider', id: 'worldSpeed', label: 'Obstacle speed', min: 0, max: 3, step: 0.05, value: 1, fmt: v => v === 0 ? 'stopped' : v.toFixed(2) + '×', on: v => on('worldSpeed', v) },
     { t: 'select', label: 'Teleport to stage', placeholder: 'Pick a stage…', options: () => Array.from({ length: STAGES + 1 }, (_, i) => [i, `Stage ${i + 1}${i % 10 === 0 ? ' · ' + (WORLDS[Math.min(3, i / 10)] || WORLDS[3]).name : i === STAGES ? ' · finish' : ''}`]), on: v => v !== '' && modTp(+v) },
     { t: 'button', label: '⏭ Next stage', run: () => modTp(stageAt() + 1) },
     { t: 'button', label: '⏮ Previous stage', run: () => modTp(stageAt() - 1) },

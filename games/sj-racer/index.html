@@ -51,6 +51,7 @@ table{border-collapse:collapse}td{padding:4px 12px;border-bottom:1px solid #1e29
 </div>
 <div class="ov" id="pause"><h1>PAUSED</h1><button class="pri" id="resume">Resume</button><button id="restart">Restart race</button><button id="quit">Quit to menu</button></div>
 <div class="ov" id="results"><h1 id="resT">FINISHED</h1><table id="resTable"></table><div class="row"><button class="pri" id="again">Race again</button><button id="toMenu">Menu</button></div></div>
+<script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>window.SJG && SJG.init("racer", { vs: { mode: 'time', finalModes: ['race'] }, pads: false, title: "Turbo Drive 3D", lower: true, trophies: [{"id": "win", "name": "Podium Top", "desc": "Win a race", "icon": "🏁"}, {"id": "rocket3", "name": "Sharpshooter", "desc": "Hit 3 rivals with rockets in one race", "icon": "🚀"}, {"id": "block", "name": "Bulletproof", "desc": "Block an attack with a shield", "icon": "🛡️"}, {"id": "mt10", "name": "Drift King", "desc": "Fire 10 drift boosts in one race", "icon": "💨"}, {"id": "clean", "name": "Untouchable", "desc": "Win a race with power-ups on without being hit", "icon": "✨"}, {"id": "split", "name": "Couch Racers", "desc": "Finish a 2-player split-screen race", "icon": "🎮"}, {"id": "emp", "name": "Blackout", "desc": "Hit 3+ cars with one EMP", "icon": "⚡"}] });</script>
 <script>
@@ -316,7 +317,9 @@ function rollItem(c) {
   let r = Math.random() * tot; for (const k in tab) { r -= tab[k]; if (r <= 0) return k; }
   return 'nitro';
 }
+const RCMOD = { top: 1, ai: 1, nitro: false, noSpin: false, ghost: false };   // owner mod menu
 function spinOut(c, by, kind) {
+  if (!c.ai && RCMOD.noSpin) return false;
   if (c.out || c.spinT > 0) return false;
   if (c.phaseT > 0) return false;
   if (c.shieldT > 0) { c.shieldT = 0; fxs.push({ x: c.x, z: c.z, t: 0.5, col: [0.3, 0.9, 1], ring: 1 }); if (!c.ai && window.SJG) SJG.unlock('block'); sfx('pop'); return false; }
@@ -494,7 +497,9 @@ function updCar(c, inp, dt) {
     c.draft = Math.max(0, Math.min(1, (c.draft || 0) + (tuck ? dt / 1.2 : -dt / 0.5))); }
   if (!c.ai) { c.recT = (c.recT || 0) + dt; if (c.recT >= 0.1 && c.rec) { c.recT = 0; if (c.rec.length < 6000) c.rec.push(Math.round(c.x * 10) / 10, Math.round(c.z * 10) / 10, Math.round(c.yaw * 100) / 100); }
     const t = tang[idx], dot = -Math.sin(c.yaw) * t[0] - Math.cos(c.yaw) * t[1]; c.wrongT = dot < -0.35 && Math.abs(c.speed) > 6 ? (c.wrongT || 0) + dt : 0; }
-  const top = (1 + 0.08 * (c.draft || 0)) * s.top * (off ? 0.55 : 1) * (c.done && c.ai ? 0.6 : 1) * (c.boost > 0 ? 1.35 : 1) * (c.phaseT > 0 ? 1.15 : 1);
+  if (!c.ai && RCMOD.nitro) c.boost = Math.max(c.boost, 0.3);
+  if (!c.ai && RCMOD.ghost) c.phaseT = Math.max(c.phaseT, 0.2);
+  const top = (c.ai ? RCMOD.ai : RCMOD.top) * (1 + 0.08 * (c.draft || 0)) * s.top * (off ? 0.55 : 1) * (c.done && c.ai ? 0.6 : 1) * (c.boost > 0 ? 1.35 : 1) * (c.phaseT > 0 ? 1.15 : 1);
   if (c.boost > 0 && c.spinT <= 0) c.speed += (s.acc + 30) * dt;
   // stuck far off the track for a while -> put back on the road
   if (dist > ROAD_W / 2 + 25) { c.offT += dt; if (c.offT > 3) { resetCar(c); c.offT = 0; } } else c.offT = 0;
@@ -884,6 +889,20 @@ document.querySelectorAll('#touch button').forEach(b => {
   const k = b.dataset.k;
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (k === 'pause') pause(); else tk[k] = true; });
   const up = () => { tk[k] = false; }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+});
+(window.SJModQ = window.SJModQ || []).push(S => {
+  const set = (k, v) => { RCMOD[k] = v; };
+  S.add('🏎️ Your car', [
+    { t: 'slider', id: 'top', label: 'Top speed', min: 0.5, max: 3, step: 0.05, value: 1, fmt: v => v.toFixed(2) + '×', on: v => set('top', v) },
+    { t: 'toggle', id: 'nitro', label: 'Endless nitro', on: v => set('nitro', !!v) },
+    { t: 'toggle', id: 'noSpin', label: 'Can’t be spun out', on: v => set('noSpin', !!v) },
+    { t: 'toggle', id: 'ghost', label: 'Ghost (drive through cars, no slow-down off road)', on: v => set('ghost', !!v) },
+    { t: 'select', label: 'Give me an item', placeholder: 'Pick an item…', options: () => Object.entries(PU).map(([k, p]) => [k, p.icon + ' ' + p.name]), on: v => { if (!v) return; if (!me) throw new Error('Start a race first'); me.item = v; if (PU[v].uses) me.uses = PU[v].uses; } },
+  ]);
+  S.add('🤖 Rivals', [
+    { t: 'slider', id: 'ai', label: 'Rival speed', min: 0.3, max: 1.5, step: 0.05, value: 1, fmt: v => v.toFixed(2) + '×', on: v => set('ai', v) },
+    { t: 'button', label: '💥 Spin out every rival', run: () => { for (const c of cars) if (c.ai && !c.out) { c.spinT = 0; c.phaseT = 0; c.shieldT = 0; spinOut(c, me, 'rocket'); } } },
+  ]);
 });
 window.__racer = () => ({ items: cars.map(c => c.item || '-').join(','), rockets: rockets.length, hazards: hazards.length, boxes: boxes.filter(b => b.t <= 0).length + '/' + boxes.length, pads: pads.length, spins: cars.reduce((a, c) => a + c.hitsTaken, 0), used: cars.reduce((a, c) => a + c.itemsUsed, 0), mts: cars.reduce((a, c) => a + c.mtCount, 0), split, humans: humans.map(h => h.name + ':' + h.lap + (h.done ? '✓' : '')).join(' '), state, raceT: +raceT.toFixed(1), elimLap, endlessLaps, banner: banner && banner.text, res: document.getElementById('resT').textContent, cars: cars.map(c => `${c.name}:${c.lap}/${c.prog}/${Math.round(c.speed)}${c.out ? '✝' : ''}`) });
 let last = performance.now();

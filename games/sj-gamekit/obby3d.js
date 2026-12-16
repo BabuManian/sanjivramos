@@ -75,6 +75,7 @@
 
     /* ---------- the player ---------- */
     W.update = (dt, inp) => {
+      if (MOD.on) Object.assign(W, MOD.v);   // owner mod menu
       animate(dt);
       if (W.frozen) return [];
       const ev = [];
@@ -205,5 +206,20 @@
     }
     return W;
   }
-  window.Obby3D = { create };
+  /* owner mod menu (sj-gamekit/modmenu.js): the player mods every obby game gets */
+  const MOD = { on: false, v: { god: false, fly: false, noclip: false, infJump: false, speedMul: 1, jumpMul: 1, gravity: 26, worldSpeed: 1 } };
+  (window.SJModQ = window.SJModQ || []).push(S => {
+    MOD.on = true; const set = (k, v) => { MOD.v[k] = v; };
+    S.add('🧗 Player', [
+      { t: 'toggle', id: 'god', label: 'God mode (nothing kills you)', on: v => set('god', !!v) },
+      { t: 'toggle', id: 'fly', label: 'Fly (Space up, C down)', on: v => set('fly', !!v) },
+      { t: 'toggle', id: 'noclip', label: 'Noclip (fly through walls)', on: v => { set('noclip', !!v); if (v) set('fly', true); } },
+      { t: 'toggle', id: 'infJump', label: 'Infinite jumps', on: v => set('infJump', !!v) },
+      { t: 'slider', id: 'speedMul', label: 'Speed', min: 0.5, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('speedMul', v) },
+      { t: 'slider', id: 'jumpMul', label: 'Jump power', min: 0.5, max: 4, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('jumpMul', v) },
+      { t: 'slider', id: 'gravity', label: 'Gravity', min: 3, max: 60, step: 1, value: 26, fmt: v => v === 26 ? 'normal' : String(v), on: v => set('gravity', v) },
+      { t: 'slider', id: 'worldSpeed', label: 'Obstacle speed', min: 0, max: 3, step: 0.05, value: 1, fmt: v => v === 0 ? 'stopped' : v.toFixed(2) + '×', on: v => set('worldSpeed', v) },
+    ]);
+  });
+  window.Obby3D = { create, MOD };
 })();

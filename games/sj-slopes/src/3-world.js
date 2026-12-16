@@ -129,6 +129,7 @@ function growMountain(riderD) {
 
 /* ================= rider ================= */
 const G = 13, SUB = 1 / 120;
+const SLMOD = { perfect: false, airG: 1, spin: 1, pop: 1, slope: 1, score: 1, lives: false };   // owner mod menu
 const RD = { p: [0, 0, 0], v: [0, 0, 0], hd: 0, sw: false, st: 'ground', q: Q.id(), w: [0, 0, 0], crouch: 0, load: 0, popBoost: 0, lean: 0,
   air: null, rail: null, crashT: 0, butter: null, grab: null, landT: 0, spray: 0, onT: 0, lastLand: '' };
 const groundQ = (hd, sw, n, lean = 0) => {
@@ -162,7 +163,7 @@ const grabName = i => SV.gear['grab' + (i + 1)] || 'Mute';
 function startAir(fromRail, manual) {
   const boost = manual != null ? manual : IN.pop || performance.now() - popRelAt < 260 ? Math.max(RD.load, 0.35) : 0;
   RD.popBoost = boost;
-  if (boost && !fromRail && manual == null) { const n = PK.normal(RD.p[0], RD.p[2]); RD.v = V.add(RD.v, V.mul(n, 2.6 * boost)); }
+  if (boost && !fromRail && manual == null) { const n = PK.normal(RD.p[0], RD.p[2]); RD.v = V.add(RD.v, V.mul(n, 2.6 * boost * SLMOD.pop)); }
   RD.st = 'air'; RD.w = [0, 0, 0]; RD.load = 0;
   RD.air = { t: 0, spin: 0, flip: 0, roll: 0, grabs: {}, sw: RD.sw, y0: RD.p[1], maxH: 0, fromRail: !!fromRail, railName: fromRail || '' };
   // in the pipe the wall throws you straight up, so you come back down into it
@@ -178,6 +179,7 @@ function land(n) {
   if (upDot < Math.cos(58 * DEG) || off > 62) res = 'crash';
   else if (upDot > Math.cos(24 * DEG) && off < 20) res = 'clean';
   else res = 'sketchy';
+  if (SLMOD.perfect) res = 'clean';
   RD.v = vt;   // the snow takes the hit
   if (res === 'crash') { crash(); return; }
   RD.st = 'ground'; RD.sw = !fwd; RD.hd = hdOf(vdir); RD.w = [0, 0, 0]; RD.landT = 0.35;
@@ -197,6 +199,7 @@ function land(n) {
   RD.air = null;
 }
 function crash() {
+  if (SLMOD.perfect) { RD.st = 'ground'; RD.w = [0, 0, 0]; RD.air = null; RD.q = groundQ(RD.hd, RD.sw, PK.normal(RD.p[0], RD.p[2])); RD.p[1] = Math.max(RD.p[1], PK.h(RD.p[0], RD.p[2])); return; }
   RD.st = 'crash'; RD.crashT = 1.5; RD.w = [(Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9];
   loseLine(); RD.air = RD.rail = RD.butter = null; SV.stats.crashes++; hudLand('crash'); sfx.crash(); shake(0.6); spray(RD.p, 40, 5);
   if (window.SLOPES_MP) SLOPES_MP.trick('💥 Crash', 0);
@@ -269,7 +272,7 @@ function physics(dt) {
   if (RD.st === 'ground') {
     const n = pk.normal(RD.p[0], RD.p[2]), powder = pk.secAt(-RD.p[2]).powder && Math.abs(RD.p[0] - pk.cx(-RD.p[2])) > pk.W - 4;
     // gravity along the slope, friction, air drag
-    const gt = V.sub([0, -G, 0], V.mul(n, -G * n[1]));
+    const gt = V.mul(V.sub([0, -G, 0], V.mul(n, -G * n[1])), SLMOD.slope);
     RD.v = V.add(RD.v, V.mul(gt, dt));
     const sp = V.len(RD.v), tuck = IN.up > 0.5 && !IN.dn, brake = IN.dn > 0.5;
     const mu = (powder ? 0.11 : 0.045) + (brake ? 0.42 : 0) + (RD.butter ? 0.12 : 0), drag = tuck ? 0.0034 : 0.006;
@@ -307,9 +310,9 @@ function physics(dt) {
   }
   if (RD.st === 'air') {
     const a = RD.air; a.t += dt;
-    RD.v[1] -= G * dt; const sp = V.len(RD.v); if (sp > 0.01) RD.v = V.mul(RD.v, 1 - 0.0016 * sp * dt);
+    RD.v[1] -= G * SLMOD.airG * dt; const sp = V.len(RD.v); if (sp > 0.01) RD.v = V.mul(RD.v, 1 - 0.0016 * sp * dt);
     const boost = 1 + 0.45 * RD.popBoost, grabbing = IN.g.some(Boolean), slow = IN.chill ? 0.5 : 1;
-    const tw = [(IN.dn - IN.up) * 6.4, (IN.l - IN.r) * 7.6, (IN.rl - IN.rr) * 6.0].map(v => v * boost * slow * (grabbing ? 0.92 : 1));
+    const tw = [(IN.dn - IN.up) * 6.4, (IN.l - IN.r) * 7.6, (IN.rl - IN.rr) * 6.0].map(v => v * boost * slow * SLMOD.spin * (grabbing ? 0.92 : 1));
     for (let i = 0; i < 3; i++) { const pressed = Math.abs(tw[i]) > 0.01; RD.w[i] = pressed ? lerp(RD.w[i], tw[i], 1 - Math.exp(-dt * 9)) : RD.w[i] * Math.exp(-dt * 4.8); }
     RD.q = Q.norm(Q.mul(RD.q, Q.axis(V.norm(RD.w.some(Boolean) ? RD.w : [0, 1, 0]), V.len(RD.w) * dt)));
     a.flip += RD.w[0] * dt / DEG; a.spin += RD.w[1] * dt / DEG; a.roll += RD.w[2] * dt / DEG;

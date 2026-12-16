@@ -163,6 +163,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 <div id="recScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><h2>Records</h2><button class="btn sm" data-go="back">✕</button></div><div id="recBody"></div></div></div>
 <div class="replay-bar hidden" id="rbar"><b>Replay</b><button class="btn sm" data-rc="follow">Follow</button><button class="btn sm" data-rc="orbit">Orbit</button><button class="btn sm" data-rc="side">Side</button><button class="btn sm" data-rc="drone">Drone</button><button class="btn sm" data-rc="slow">½×</button><input type="range" id="rpos" min="0" max="1000" value="0"><button class="btn sm pri" data-rc="exit">Done</button></div>
 
+<script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
@@ -492,7 +493,7 @@ function addToLine(name, base, pts, kind) {
 }
 function bankLine() {
   const l = RUN.line; if (!l || !l.items.length) { RUN.line = null; return 0; }
-  const v = Math.round(lineValue(l) * (RUN.mult || 1)); RUN.total += v; RUN.tricks.push(...l.items.map(i => ({ ...i, line: l.items.length }))); RUN.bestLine = Math.max(RUN.bestLine, v);
+  const v = Math.round(lineValue(l) * (RUN.mult || 1) * (typeof SLMOD !== 'undefined' ? SLMOD.score : 1)); RUN.total += v; RUN.tricks.push(...l.items.map(i => ({ ...i, line: l.items.length }))); RUN.bestLine = Math.max(RUN.bestLine, v);
   RUN.line = null; return v;
 }
 function loseLine() { const l = RUN.line; RUN.line = null; if (l && l.items.length) RUN.tricks.push({ name: 'Crash — line lost', pts: -lineValue(l), lost: 1 }); }
@@ -629,6 +630,7 @@ function growMountain(riderD) {
 
 /* ================= rider ================= */
 const G = 13, SUB = 1 / 120;
+const SLMOD = { perfect: false, airG: 1, spin: 1, pop: 1, slope: 1, score: 1, lives: false };   // owner mod menu
 const RD = { p: [0, 0, 0], v: [0, 0, 0], hd: 0, sw: false, st: 'ground', q: Q.id(), w: [0, 0, 0], crouch: 0, load: 0, popBoost: 0, lean: 0,
   air: null, rail: null, crashT: 0, butter: null, grab: null, landT: 0, spray: 0, onT: 0, lastLand: '' };
 const groundQ = (hd, sw, n, lean = 0) => {
@@ -662,7 +664,7 @@ const grabName = i => SV.gear['grab' + (i + 1)] || 'Mute';
 function startAir(fromRail, manual) {
   const boost = manual != null ? manual : IN.pop || performance.now() - popRelAt < 260 ? Math.max(RD.load, 0.35) : 0;
   RD.popBoost = boost;
-  if (boost && !fromRail && manual == null) { const n = PK.normal(RD.p[0], RD.p[2]); RD.v = V.add(RD.v, V.mul(n, 2.6 * boost)); }
+  if (boost && !fromRail && manual == null) { const n = PK.normal(RD.p[0], RD.p[2]); RD.v = V.add(RD.v, V.mul(n, 2.6 * boost * SLMOD.pop)); }
   RD.st = 'air'; RD.w = [0, 0, 0]; RD.load = 0;
   RD.air = { t: 0, spin: 0, flip: 0, roll: 0, grabs: {}, sw: RD.sw, y0: RD.p[1], maxH: 0, fromRail: !!fromRail, railName: fromRail || '' };
   // in the pipe the wall throws you straight up, so you come back down into it
@@ -678,6 +680,7 @@ function land(n) {
   if (upDot < Math.cos(58 * DEG) || off > 62) res = 'crash';
   else if (upDot > Math.cos(24 * DEG) && off < 20) res = 'clean';
   else res = 'sketchy';
+  if (SLMOD.perfect) res = 'clean';
   RD.v = vt;   // the snow takes the hit
   if (res === 'crash') { crash(); return; }
   RD.st = 'ground'; RD.sw = !fwd; RD.hd = hdOf(vdir); RD.w = [0, 0, 0]; RD.landT = 0.35;
@@ -697,6 +700,7 @@ function land(n) {
   RD.air = null;
 }
 function crash() {
+  if (SLMOD.perfect) { RD.st = 'ground'; RD.w = [0, 0, 0]; RD.air = null; RD.q = groundQ(RD.hd, RD.sw, PK.normal(RD.p[0], RD.p[2])); RD.p[1] = Math.max(RD.p[1], PK.h(RD.p[0], RD.p[2])); return; }
   RD.st = 'crash'; RD.crashT = 1.5; RD.w = [(Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9];
   loseLine(); RD.air = RD.rail = RD.butter = null; SV.stats.crashes++; hudLand('crash'); sfx.crash(); shake(0.6); spray(RD.p, 40, 5);
   if (window.SLOPES_MP) SLOPES_MP.trick('💥 Crash', 0);
@@ -769,7 +773,7 @@ function physics(dt) {
   if (RD.st === 'ground') {
     const n = pk.normal(RD.p[0], RD.p[2]), powder = pk.secAt(-RD.p[2]).powder && Math.abs(RD.p[0] - pk.cx(-RD.p[2])) > pk.W - 4;
     // gravity along the slope, friction, air drag
-    const gt = V.sub([0, -G, 0], V.mul(n, -G * n[1]));
+    const gt = V.mul(V.sub([0, -G, 0], V.mul(n, -G * n[1])), SLMOD.slope);
     RD.v = V.add(RD.v, V.mul(gt, dt));
     const sp = V.len(RD.v), tuck = IN.up > 0.5 && !IN.dn, brake = IN.dn > 0.5;
     const mu = (powder ? 0.11 : 0.045) + (brake ? 0.42 : 0) + (RD.butter ? 0.12 : 0), drag = tuck ? 0.0034 : 0.006;
@@ -807,9 +811,9 @@ function physics(dt) {
   }
   if (RD.st === 'air') {
     const a = RD.air; a.t += dt;
-    RD.v[1] -= G * dt; const sp = V.len(RD.v); if (sp > 0.01) RD.v = V.mul(RD.v, 1 - 0.0016 * sp * dt);
+    RD.v[1] -= G * SLMOD.airG * dt; const sp = V.len(RD.v); if (sp > 0.01) RD.v = V.mul(RD.v, 1 - 0.0016 * sp * dt);
     const boost = 1 + 0.45 * RD.popBoost, grabbing = IN.g.some(Boolean), slow = IN.chill ? 0.5 : 1;
-    const tw = [(IN.dn - IN.up) * 6.4, (IN.l - IN.r) * 7.6, (IN.rl - IN.rr) * 6.0].map(v => v * boost * slow * (grabbing ? 0.92 : 1));
+    const tw = [(IN.dn - IN.up) * 6.4, (IN.l - IN.r) * 7.6, (IN.rl - IN.rr) * 6.0].map(v => v * boost * slow * SLMOD.spin * (grabbing ? 0.92 : 1));
     for (let i = 0; i < 3; i++) { const pressed = Math.abs(tw[i]) > 0.01; RD.w[i] = pressed ? lerp(RD.w[i], tw[i], 1 - Math.exp(-dt * 9)) : RD.w[i] * Math.exp(-dt * 4.8); }
     RD.q = Q.norm(Q.mul(RD.q, Q.axis(V.norm(RD.w.some(Boolean) ? RD.w : [0, 1, 0]), V.len(RD.w) * dt)));
     a.flip += RD.w[0] * dt / DEG; a.spin += RD.w[1] * dt / DEG; a.roll += RD.w[2] * dt / DEG;
@@ -1306,6 +1310,7 @@ function update(dt) {
       while (acc > 1e-6) { const h = Math.min(SUB, acc); physics(h); acc -= h; if (state === 'ride' && RD.st !== 'crash' && treeHit()) crash(); }
       if (state === 'ride') {
         RUN.t += dt; recFrame(dt);
+        if (SLMOD.lives && RUN.lives) RUN.lives = 3;
         if (RD.st === 'crash' && RUN.lastSt !== 'crash' && RUN.lives) { RUN.lives--; if (RUN.lives <= 0) { RUN.out = true; toast(PK.def.endless ? `Out of lives after ${fmt(Math.round(-RD.p[2]))} m.` : 'Out of lives — the Ultimate ends here.', 3200); finishRun(); } else toast(`💔 ${RUN.lives} crash${RUN.lives > 1 ? 'es' : ''} left`, 1800); }
         RUN.lastSt = RD.st;
         if (RUN.line && RD.st === 'ground') { RUN.line.idle += dt; if (RUN.line.idle > 2.0) { const v = bankLine(); if (v) hudBank(v); } }
@@ -1465,6 +1470,30 @@ const MP = {
 };
 window.SLOPES_MP = MP;
 
+
+/* ================= owner mod menu (sj-gamekit/modmenu.js) ================= */
+(window.SJModQ = window.SJModQ || []).push(S => {
+  const set = (k, v) => { SLMOD[k] = v; };
+  S.add('⛷️ Riding', [
+    { t: 'toggle', id: 'perfect', label: 'Never crash (every landing clean)', on: v => set('perfect', !!v) },
+    { t: 'toggle', id: 'lives', label: 'Infinite lives (Ultimate / Unlimited)', on: v => set('lives', !!v) },
+    { t: 'slider', id: 'airG', label: 'Air gravity', min: 0.15, max: 1.5, step: 0.05, value: 1, fmt: v => v < 0.4 ? v.toFixed(2) + ' 🌙' : v.toFixed(2) + '×', on: v => set('airG', v) },
+    { t: 'slider', id: 'pop', label: 'Pop power', min: 1, max: 6, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('pop', v) },
+    { t: 'slider', id: 'spin', label: 'Spin & flip speed', min: 0.5, max: 4, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('spin', v) },
+    { t: 'slider', id: 'slope', label: 'Downhill speed', min: 0.5, max: 3, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('slope', v) },
+    { t: 'slider', id: 'score', label: 'Score multiplier', min: 1, max: 20, step: 1, value: 1, fmt: v => v + '×', on: v => set('score', v) },
+  ]);
+  S.add('🏔️ Run', [
+    { t: 'select', label: 'Go to park', placeholder: 'Pick a park…', options: () => PARKS.map(p => [p.id, p.name]), on: v => v && startSession(v) },
+    { t: 'button', label: '🏁 Jump to the finish', run: () => { if (state !== 'ride' || !PK || PK.def.endless) throw new Error('Ride a park first'); const d = PK.L - 25; RD.p = [PK.cx(d), PK.h(PK.cx(d), -d) + 0.1, -d]; RD.v = [0, 0, -12]; RD.st = 'ground'; } },
+    { t: 'button', label: '⏭ Skip the lift', run: () => { if (state === 'lift') dropIn(); } },
+  ]);
+  S.add('🎁 Unlocks', [
+    { t: 'button', label: '❄ +5,000 flakes', run: () => { SV.flakes += 5000; save(); S.toast('❄ ' + fmt(SV.flakes)); } },
+    { t: 'button', label: '🏔️ Max Summit Pass', run: () => { SV.xp = Math.max(SV.xp, 999999); save(); S.toast('Summit Pass tier 30'); } },
+    { t: 'button', label: '🎽 Unlock every item', run: () => { for (const id of Object.keys(ITEM)) SV.owned[id] = 1; save(); S.toast('Every Locker item unlocked'); } },
+  ]);
+});
 /* ================= boot ================= */
 applyQuality();
 loadPark('fresh');

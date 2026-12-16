@@ -218,7 +218,9 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
     for (let i = 0; i < n; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 240, vy: -Math.random() * 260, life: 0.6, color });
   }
 
+  const PMOD = { god: false };
   function die() {
+    if (PMOD.god) return;
     if (state !== 'play') return;
     burst(player.x + 8, player.y + 11, '#f87171', 18);
     lives--; state = lives > 0 ? 'dead' : 'over'; stateT = 0;
@@ -440,6 +442,14 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
   addEventListener('resize', fit); fit();
   load(0);
   requestAnimationFrame(frame);
+  (window.SJModQ = window.SJModQ || []).push(S => {   // owner mod menu (sj-gamekit/modmenu.js)
+    S.add('🍄 Platformer', [
+      { t: 'toggle', id: 'god', label: 'God mode (can’t die)', on: v => { PMOD.god = !!v; } },
+      { t: 'select', label: 'Go to level', placeholder: 'Pick a level…', options: () => LEVELS.map((l, i) => [i, `${i + 1}. ${l.name}`]), on: v => { if (v === '') return; levelIdx = +v; load(levelIdx); state = 'play'; stateT = 0; } },
+      { t: 'button', label: '❤️ +10 lives', run: () => { lives += 10; } },
+      { t: 'button', label: '🪙 +100 coins', run: () => { coins += 100; } },
+    ]);
+  });
 })();
 </script>
 </body></html>

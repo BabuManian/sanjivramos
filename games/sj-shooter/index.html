@@ -137,8 +137,9 @@ button.alt{background:#1e293b}
     for (let i = 0; i < 80; i++) { const a = Math.random() * 7, sp = 100 + Math.random() * 500; parts.push({ x: P.x, y: P.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col: '#fff' }); }
     P.inv = Math.max(P.inv, 1);
   }
+  const SMOD = { god: false };
   function hurt() {
-    if (P.inv > 0) return;
+    if (P.inv > 0 || SMOD.god) return;
     lives--; P.inv = 2.5; P.pow = Math.max(1, P.pow - 1); combo = 0; shake = .4; sfx('hurt');
     boom(P.x, P.y, P.ship.col, 40);
     ebullets.length = 0;
@@ -317,6 +318,15 @@ button.alt{background:#1e293b}
   addEventListener('blur', () => { if (state === 'play') paused = true; });
   window.__shooter = () => ({ state, score, sector, wave, enemies: enemies && enemies.length, boss: boss && boss.hp, lives, start, makeBoss: () => makeBoss(), skip: () => { wave = 99; enemies.length = 0; } });
   requestAnimationFrame(frame);
+  (window.SJModQ = window.SJModQ || []).push(S => {   // owner mod menu (sj-gamekit/modmenu.js)
+    S.add('🚀 Space shooter', [
+      { t: 'toggle', id: 'god', label: 'God mode (no damage)', on: v => { SMOD.god = !!v; } },
+      { t: 'button', label: '🔫 Max weapon power', run: () => { if (P) P.pow = 5; } },
+      { t: 'button', label: '💣 Full bombs', run: () => { bombs = 5; } },
+      { t: 'button', label: '❤️ +5 lives', run: () => { lives += 5; } },
+      { t: 'button', label: '☠️ Destroy every enemy', run: () => { if (enemies) for (const e of enemies) e.hp = 0; if (boss) boss.hp = Math.min(boss.hp, 1); } },
+    ]);
+  });
 })();
 </script>
 </body></html>

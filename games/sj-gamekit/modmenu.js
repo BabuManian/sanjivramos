@@ -41,6 +41,10 @@
     const me = j && j.me; S.me = me || null;
     S.isOwner = !!me && (me.role === 'owner' || OWNERS.includes(String(me.username || '').toLowerCase()));
     if (S.isOwner) (document.body ? mount() : addEventListener('DOMContentLoaded', mount));
+    // games queue their mods with (window.SJModQ = window.SJModQ || []).push(S => S.add(...)) — works before or after this loads
+    const q = Array.isArray(window.SJModQ) ? window.SJModQ : [];
+    window.SJModQ = { push: f => { if (S.isOwner) try { f(S); } catch (e) { console.warn('[mods]', e); } } };
+    q.forEach(f => window.SJModQ.push(f));
     return S.isOwner;
   }).catch(() => false);
 

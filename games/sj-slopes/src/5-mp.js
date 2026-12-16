@@ -113,6 +113,30 @@ const MP = {
 };
 window.SLOPES_MP = MP;
 
+
+/* ================= owner mod menu (sj-gamekit/modmenu.js) ================= */
+(window.SJModQ = window.SJModQ || []).push(S => {
+  const set = (k, v) => { SLMOD[k] = v; };
+  S.add('⛷️ Riding', [
+    { t: 'toggle', id: 'perfect', label: 'Never crash (every landing clean)', on: v => set('perfect', !!v) },
+    { t: 'toggle', id: 'lives', label: 'Infinite lives (Ultimate / Unlimited)', on: v => set('lives', !!v) },
+    { t: 'slider', id: 'airG', label: 'Air gravity', min: 0.15, max: 1.5, step: 0.05, value: 1, fmt: v => v < 0.4 ? v.toFixed(2) + ' 🌙' : v.toFixed(2) + '×', on: v => set('airG', v) },
+    { t: 'slider', id: 'pop', label: 'Pop power', min: 1, max: 6, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('pop', v) },
+    { t: 'slider', id: 'spin', label: 'Spin & flip speed', min: 0.5, max: 4, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('spin', v) },
+    { t: 'slider', id: 'slope', label: 'Downhill speed', min: 0.5, max: 3, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '×', on: v => set('slope', v) },
+    { t: 'slider', id: 'score', label: 'Score multiplier', min: 1, max: 20, step: 1, value: 1, fmt: v => v + '×', on: v => set('score', v) },
+  ]);
+  S.add('🏔️ Run', [
+    { t: 'select', label: 'Go to park', placeholder: 'Pick a park…', options: () => PARKS.map(p => [p.id, p.name]), on: v => v && startSession(v) },
+    { t: 'button', label: '🏁 Jump to the finish', run: () => { if (state !== 'ride' || !PK || PK.def.endless) throw new Error('Ride a park first'); const d = PK.L - 25; RD.p = [PK.cx(d), PK.h(PK.cx(d), -d) + 0.1, -d]; RD.v = [0, 0, -12]; RD.st = 'ground'; } },
+    { t: 'button', label: '⏭ Skip the lift', run: () => { if (state === 'lift') dropIn(); } },
+  ]);
+  S.add('🎁 Unlocks', [
+    { t: 'button', label: '❄ +5,000 flakes', run: () => { SV.flakes += 5000; save(); S.toast('❄ ' + fmt(SV.flakes)); } },
+    { t: 'button', label: '🏔️ Max Summit Pass', run: () => { SV.xp = Math.max(SV.xp, 999999); save(); S.toast('Summit Pass tier 30'); } },
+    { t: 'button', label: '🎽 Unlock every item', run: () => { for (const id of Object.keys(ITEM)) SV.owned[id] = 1; save(); S.toast('Every Locker item unlocked'); } },
+  ]);
+});
 /* ================= boot ================= */
 applyQuality();
 loadPark('fresh');

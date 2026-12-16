@@ -323,7 +323,7 @@ function addToLine(name, base, pts, kind) {
 }
 function bankLine() {
   const l = RUN.line; if (!l || !l.items.length) { RUN.line = null; return 0; }
-  const v = Math.round(lineValue(l) * (RUN.mult || 1)); RUN.total += v; RUN.tricks.push(...l.items.map(i => ({ ...i, line: l.items.length }))); RUN.bestLine = Math.max(RUN.bestLine, v);
+  const v = Math.round(lineValue(l) * (RUN.mult || 1) * (typeof SLMOD !== 'undefined' ? SLMOD.score : 1)); RUN.total += v; RUN.tricks.push(...l.items.map(i => ({ ...i, line: l.items.length }))); RUN.bestLine = Math.max(RUN.bestLine, v);
   RUN.line = null; return v;
 }
 function loseLine() { const l = RUN.line; RUN.line = null; if (l && l.items.length) RUN.tricks.push({ name: 'Crash — line lost', pts: -lineValue(l), lost: 1 }); }

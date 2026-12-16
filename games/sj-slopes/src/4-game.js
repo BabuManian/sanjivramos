@@ -333,6 +333,7 @@ function update(dt) {
       while (acc > 1e-6) { const h = Math.min(SUB, acc); physics(h); acc -= h; if (state === 'ride' && RD.st !== 'crash' && treeHit()) crash(); }
       if (state === 'ride') {
         RUN.t += dt; recFrame(dt);
+        if (SLMOD.lives && RUN.lives) RUN.lives = 3;
         if (RD.st === 'crash' && RUN.lastSt !== 'crash' && RUN.lives) { RUN.lives--; if (RUN.lives <= 0) { RUN.out = true; toast(PK.def.endless ? `Out of lives after ${fmt(Math.round(-RD.p[2]))} m.` : 'Out of lives — the Ultimate ends here.', 3200); finishRun(); } else toast(`💔 ${RUN.lives} crash${RUN.lives > 1 ? 'es' : ''} left`, 1800); }
         RUN.lastSt = RD.st;
         if (RUN.line && RD.st === 'ground') { RUN.line.idle += dt; if (RUN.line.idle > 2.0) { const v = bankLine(); if (v) hudBank(v); } }

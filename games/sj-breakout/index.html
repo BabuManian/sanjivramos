@@ -90,6 +90,7 @@ button.alt{background:#1e293b}
     pad.w = 90;
     state = 'ready';
   }
+  const BMOD = { lives: false };
   function startLevel(n) {
     level = n; buildBricks(n); lostLife = false;
     pad = pad || { x: (W - 90) / 2, w: 90 };
@@ -225,7 +226,7 @@ button.alt{background:#1e293b}
       state = 'cleared'; show(`Level ${level + 1} cleared! +${500 + lives * 100} bonus`, 'Next level'); return;
     }
     if (!balls.length) {
-      lives--; lostLife = true; hud(); sfx('hurt');
+      if (!BMOD.lives) lives--; lostLife = true; hud(); sfx('hurt');
       if (lives <= 0) { finish(false); }
       else { resetBall(); show('Tap or press Space to launch'); }
     }
@@ -281,6 +282,15 @@ button.alt{background:#1e293b}
 
   newGame();
   requestAnimationFrame(frame);
+  (window.SJModQ = window.SJModQ || []).push(S => {   // owner mod menu (sj-gamekit/modmenu.js)
+    S.add('🧱 Breakout', [
+      { t: 'toggle', id: 'lives', label: 'Never lose a life', on: v => { BMOD.lives = !!v; } },
+      { t: 'button', label: '↔️ Giant paddle', run: () => { if (pad) { pad.w = 260; } } },
+      { t: 'button', label: '⏭ Skip level', run: () => { if (level < LEVELS.length - 1) startLevel(level + 1); } },
+      { t: 'button', label: '💯 +1,000 score', run: () => { score += 1000; hud(); } },
+      { t: 'button', label: '💥 Break every brick', run: () => { if (bricks) bricks.forEach(b => { if (b.kind !== 's') b.alive = false; }); } },
+    ]);
+  });
 })();
 </script>
 </body></html>
