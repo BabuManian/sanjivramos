@@ -4,6 +4,10 @@
      solid · kill (red, deadly) · move {axis:'x'|'y'|'z', amp, speed, phase} · vanish (falls away after you touch it)
      tramp {power} · conv {dir:[x,z], speed} · spin {len, speed, y} (deadly spinning bar, b = its hub) · laser {period, on} (deadly when on)
      cp {stage} checkpoint pad · coin · power {type}
+     ice (slippery solid) · fake (looks solid, isn't) · ghost (invisible solid, shows when touched; {hint} = faint)
+     blink {period, on, phase} (solid only while shown) · killmove (deadly mover, like move) · swing {len, speed, axis, r} (pendulum ball, b = pivot)
+     wind {dir:[x,y,z], force} (pushes you inside its box) · boost (speed pad) · color {ci} (solid only while W.colorOn === ci)
+     cswitch {ci} (step on it → W.colorOn = ci) · msg {text} (shows a hint once you walk in: o.onMsg)
    W.build(chunk?) makes the static meshes · W.update(dt) moves everything · W.render(env, extra) draws               */
 (() => {
   'use strict';
@@ -11,6 +15,8 @@
   const { M, hex, dirOf, pushBox } = GL3D;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const NOFLOOR = () => -1e9;   // no ground plane: fall off and you're out
+  const STATIC = new Set(['solid', 'kill', 'ice', 'fake']);
+  const COLORS = ['#ef4444', '#22c55e', '#3b82f6'];   // color platforms: red, green, blue
   function create(o) {
     const R = o.R, IN = o.input;
     const objs = [], chunks = new Map();   // chunk id → {static:[...], dyn:[...], mesh, box}
@@ -20,8 +26,11 @@
     W.add = ob => {
       ob.chunk = ob.chunk || 0; ob.cur = ob.b.slice(); ob.vis = 1; ob.t = 0;
       const c = chunkOf(ob.chunk);
-      (ob.k === 'solid' || ob.k === 'kill' ? c.stat : c.dyn).push(ob); objs.push(ob);
-      const bb = ob.k === 'spin' ? [ob.b[0] - ob.len, ob.b[1] - 1, ob.b[2] - ob.len, ob.b[3] + ob.len, ob.b[4] + 1, ob.b[5] + ob.len] : ob.k === 'move' ? grow(ob.b, ob.axis, ob.amp) : ob.b;
+      (STATIC.has(ob.k) ? c.stat : c.dyn).push(ob); objs.push(ob);
+      if (ob.k === 'ice') ob.b.ob = ob;   // so standing on it is noticed
+      const bb = ob.k === 'spin' ? [ob.b[0] - ob.len, ob.b[1] - 1, ob.b[2] - ob.len, ob.b[3] + ob.len, ob.b[4] + 1, ob.b[5] + ob.len]
+        : ob.k === 'swing' ? [ob.b[0] - ob.len - 1, ob.b[1] - ob.len - 1, ob.b[2] - ob.len - 1, ob.b[3] + ob.len + 1, ob.b[4] + 1, ob.b[5] + ob.len + 1]
+        : ob.k === 'move' || ob.k === 'killmove' ? grow(ob.b, ob.axis, ob.amp) : ob.b;
       for (let i = 0; i < 3; i++) { c.box[i] = Math.min(c.box[i], bb[i]); c.box[i + 3] = Math.max(c.box[i + 3], bb[i + 3]); }
       c.dirty = true; return ob;
     };
@@ -32,7 +41,7 @@
       if (!R) { for (const c of chunks.values()) c.dirty = false; return; }
       for (const c of chunks.values()) if (c.dirty) {
         const a = [];
-        for (const ob of c.stat) { const b = ob.b; pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.col || (ob.k === 'kill' ? '#ef4444' : '#94a3b8')); if (ob.k === 'solid' && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, ob.trim || shade(ob.col || '#94a3b8', 0.18)); }
+        for (const ob of c.stat) { const b = ob.b; pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.col || (ob.k === 'kill' ? '#ef4444' : ob.k === 'ice' ? '#bae6fd' : '#94a3b8')); if ((ob.k === 'solid' || ob.k === 'fake' || ob.k === 'ice') && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, ob.trim || shade(ob.col || '#94a3b8', 0.18)); }
         if (c.mesh) R.gl.deleteBuffer(c.mesh.b);
         c.mesh = a.length ? R.mesh(a) : null; c.dirty = false;
       }
@@ -43,9 +52,14 @@
     /* ---------- dynamic objects ---------- */
     function animate(dt) {
       W.t += dt * (W.worldSpeed != null ? W.worldSpeed : 1);   // mod menu: slow down / freeze the obstacles
+      if (W.colorPeriod && !W.colorLock) W.colorOn = Math.floor(W.t / W.colorPeriod) % 3;   // timed colour platforms
       for (const c of chunks.values()) for (const ob of c.dyn) {
         const b = ob.b, cur = ob.cur;
-        if (ob.k === 'move') { const i = { x: 0, y: 1, z: 2 }[ob.axis], off = Math.sin(W.t * ob.speed + (ob.phase || 0)) * ob.amp; ob.dx = ob.dy = ob.dz = 0; const prev = cur[i]; for (let k = 0; k < 6; k++) cur[k] = b[k]; cur[i] += off; cur[i + 3] += off; ob['d' + ob.axis] = cur[i] - prev; }
+        if (ob.k === 'blink') { const ph = ((W.t + (ob.phase || 0)) % ob.period) / ob.period, on = ob.on || 0.6; ob.vis = ph < on ? 1 : 0; ob.warn = ph < on && ph > on - 0.12; }
+        if (ob.k === 'ghost') { if (ob.touched) { ob.t += dt; if (ob.t > 2.5) ob.touched = false; } ob.vis = ob.touched ? 1 : 0; }
+        if (ob.k === 'color') ob.vis = W.colorOn === ob.ci ? 1 : 0;
+        if (ob.k === 'swing') { ob.ang = Math.sin(W.t * ob.speed + (ob.phase || 0)) * (ob.arc || 1.15); const px = (ob.b[0] + ob.b[3]) / 2, py = ob.b[4], pz = (ob.b[2] + ob.b[5]) / 2, s1 = Math.sin(ob.ang) * ob.len, c1 = Math.cos(ob.ang) * ob.len; ob.ball = ob.axis === 'x' ? [px + s1, py - c1, pz] : [px, py - c1, pz + s1]; }
+        if (ob.k === 'move' || ob.k === 'killmove') { const i = { x: 0, y: 1, z: 2 }[ob.axis], off = Math.sin(W.t * ob.speed + (ob.phase || 0)) * ob.amp; ob.dx = ob.dy = ob.dz = 0; const prev = cur[i]; for (let k = 0; k < 6; k++) cur[k] = b[k]; cur[i] += off; cur[i + 3] += off; ob['d' + ob.axis] = cur[i] - prev; }
         if (ob.k === 'vanish') { if (ob.touched) { ob.t += dt; ob.vis = ob.t < 0.55 ? 1 - ob.t / 0.55 * 0.5 : 0; if (ob.t > 3.2) { ob.touched = false; ob.t = 0; ob.vis = 1; } } }
         if (ob.k === 'laser') ob.vis = ((W.t + (ob.phase || 0)) % ob.period) < ob.period * (ob.on || 0.5) ? 1 : 0;
         if (ob.k === 'spin') ob.ang = W.t * ob.speed + (ob.phase || 0);
@@ -55,8 +69,8 @@
     function solidsNear(x, y, z) {
       const out = [];
       for (const c of chunks.values()) { if (!near(c, x, y, z, 4)) continue;
-        for (const ob of c.stat) if (ob.k === 'solid' && Math.abs((ob.b[0] + ob.b[3]) / 2 - x) < (ob.b[3] - ob.b[0]) / 2 + 3 && Math.abs((ob.b[2] + ob.b[5]) / 2 - z) < (ob.b[5] - ob.b[2]) / 2 + 3) out.push(ob.b);
-        for (const ob of c.dyn) if ((ob.k === 'move' || ob.k === 'tramp' || ob.k === 'conv' || ob.k === 'cp' || (ob.k === 'vanish' && ob.vis > 0.4))) { const k = ob.cur; if (x > k[0] - 3 && x < k[3] + 3 && z > k[2] - 3 && z < k[5] + 3) { k.ob = ob; out.push(k); } }
+        for (const ob of c.stat) if ((ob.k === 'solid' || ob.k === 'ice') && Math.abs((ob.b[0] + ob.b[3]) / 2 - x) < (ob.b[3] - ob.b[0]) / 2 + 3 && Math.abs((ob.b[2] + ob.b[5]) / 2 - z) < (ob.b[5] - ob.b[2]) / 2 + 3) out.push(ob.b);
+        for (const ob of c.dyn) if ((ob.k === 'move' || ob.k === 'tramp' || ob.k === 'conv' || ob.k === 'cp' || (ob.k === 'vanish' && ob.vis > 0.4) || ob.k === 'ghost' || ob.k === 'boost' || ob.k === 'cswitch' || ((ob.k === 'blink' || ob.k === 'color') && ob.vis > 0.5))) { const k = ob.cur; if (x > k[0] - 3 && x < k[3] + 3 && z > k[2] - 3 && z < k[5] + 3) { k.ob = ob; out.push(k); } }
       }
       return out;
     }
@@ -67,6 +81,8 @@
         for (const ob of c.stat) if (ob.k === 'kill' && hit(ob.b)) return true;
         for (const ob of c.dyn) {
           if (ob.k === 'laser' && ob.vis && hit(ob.b)) return true;
+          if (ob.k === 'killmove' && hit(ob.cur)) return true;
+          if (ob.k === 'swing' && ob.ball) { const r = (ob.r || 0.9) + P.r * 0.7, by = ob.ball[1]; const dy = by < y ? y - by : by > y + P.h ? by - (y + P.h) : 0; if (Math.hypot(ob.ball[0] - x, dy, ob.ball[2] - z) < r) return true; }
           if (ob.k === 'spin') { const cx = (ob.b[0] + ob.b[3]) / 2, cz = (ob.b[2] + ob.b[5]) / 2, by = ob.y; if (y > by + 0.25 || y + P.h < by - 0.25) continue; const ex = Math.cos(ob.ang), ez = Math.sin(ob.ang), px = x - cx, pz = z - cz, t = clamp(px * ex + pz * ez, -ob.len, ob.len); if (Math.hypot(px - ex * t, pz - ez * t) < 0.32 + P.r) return true; }
         }
       }
@@ -87,9 +103,10 @@
       if (P.on && P.on.k === 'conv') { P.x += P.on.dir[0] * P.on.speed * dt; P.z += P.on.dir[1] * P.on.speed * dt; }
       const f = dirOf(W.cam.yaw), rx = Math.cos(W.cam.yaw), rz = -Math.sin(W.cam.yaw);
       let mx = rx * inp.mx + f[0] * -inp.mz, mz = rz * inp.mx + f[2] * -inp.mz; const ml = Math.hypot(mx, mz);
-      const spd = 7.2 * W.speedMul * (inp.run ? 1.25 : 1);
+      if (P.boostT > 0) P.boostT -= dt;
+      const spd = 7.2 * W.speedMul * (inp.run ? 1.25 : 1) * (P.boostT > 0 ? 1.75 : 1);
       if (ml > 0.05) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); P.face = Math.atan2(-mx, -mz); P.walk += dt * 11; }
-      const accel = P.ground ? 14 : 6;
+      const accel = P.ground ? (P.on && P.on.k === 'ice' ? 1.4 : 14) : (P.boostT > 0 ? 2.5 : 6);   // ice: slippery · boost: keep your speed in the air
       P.vx += (mx * spd - P.vx) * Math.min(1, dt * accel); P.vz += (mz * spd - P.vz) * Math.min(1, dt * accel);
       // jumping: coyote time + jump buffering + optional double jump
       P.coyote = P.ground ? 0.12 : Math.max(0, P.coyote - dt);
@@ -111,9 +128,19 @@
       const on = P.on;
       if (on) {
         if (on.k === 'tramp') { P.vy = on.power || 17; P.ground = false; P.bounced = true; ev.push('bounce'); GL3D.tone(220, 0.25, 'sine', 0.06, 880); }
+        if (on.k === 'ghost') { on.touched = true; on.t = 0; }
+        if (on.k === 'boost') { if (!(P.boostT > 0.9)) GL3D.tone(520, 0.12, 'sawtooth', 0.04, 1040); P.boostT = 1.3; }
+        if (on.k === 'cswitch' && W.colorOn !== on.ci) { W.colorOn = on.ci; W.colorLock = true; GL3D.tone(660 + on.ci * 120, 0.08, 'square', 0.04); }
         if (on.k === 'vanish' && !on.touched) { on.touched = true; on.t = 0; GL3D.tone(700, 0.05, 'square', 0.03); }
         if (on.k === 'cp' && W.cpStage !== on.stage && (W.cpStage == null || on.stage > W.cpStage)) { W.cpStage = on.stage; W.spawn = [(on.cur[0] + on.cur[3]) / 2, on.cur[4], (on.cur[2] + on.cur[5]) / 2]; ev.push('cp'); o.onCheckpoint && o.onCheckpoint(on.stage); }
       }
+      // wind zones push you · hint zones show their message once
+      for (const c of chunks.values()) { if (!near(c, P.x, P.y, P.z, 1)) continue; for (const ob of c.dyn) {
+        if (ob.k !== 'wind' && ob.k !== 'msg') continue; const b = ob.b;
+        if (P.x < b[0] || P.x > b[3] || P.z < b[2] || P.z > b[5] || P.y + P.h < b[1] || P.y > b[4]) { if (ob.k === 'msg') ob.inside = false; continue; }
+        if (ob.k === 'wind') { const f = ob.force || 9; P.vx += ob.dir[0] * f * dt; P.vz += ob.dir[2] * f * dt; if (ob.dir[1]) { P.vy += ob.dir[1] * f * dt; P.ground = false; } }
+        else if (!ob.inside) { ob.inside = true; o.onMsg && o.onMsg(ob.text, ob); }
+      } }
       // coins / power-ups
       for (const c of chunks.values()) { if (!near(c, P.x, P.y, P.z, 2)) continue; for (const ob of c.dyn) if ((ob.k === 'coin' || ob.k === 'power') && !ob.taken && Math.abs((ob.b[0] + ob.b[3]) / 2 - P.x) < 0.9 && Math.abs((ob.b[2] + ob.b[5]) / 2 - P.z) < 0.9 && P.y + 1 > ob.b[1] - 0.6 && P.y < ob.b[4] + 0.4) { ob.taken = true; if (ob.k === 'coin') { o.onCoin && o.onCoin(ob); GL3D.tone(988, 0.06, 'square', 0.04); setTimeout(() => GL3D.tone(1319, 0.1, 'square', 0.04), 70); } else { o.onPower && o.onPower(ob); GL3D.tone(500, 0.3, 'square', 0.05, 1200); } } }
       if ((!W.god && deadly(P.x, P.y, P.z)) || (!W.fly && P.y < (W.killY != null ? W.killY : W.spawn[1] - 30))) die();
@@ -201,6 +228,14 @@
         case 'laser': { const on = ob.vis; R.box(c[0], c[1], c[2], c[3], c[4], c[5], on ? (col || '#f43f5e') : '#3f3f46', on ? 0.85 : 0.25, on ? 1 : 0); if (on) R.glow([(c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2], 1.6, [1, 0.2, 0.35], 0.4); break; }
         case 'cp': { const reached = W.cpStage != null && ob.stage <= W.cpStage; R.box(c[0], c[1], c[2], c[3], c[4], c[5], reached ? '#16a34a' : '#64748b'); R.box(c[0] + 0.2, c[4], c[2] + 0.2, c[3] - 0.2, c[4] + 0.05, c[5] - 0.2, reached ? '#4ade80' : '#cbd5e1', 1, 0.5); const px = c[3] - 0.4, pz = c[2] + 0.4; R.box(px - 0.06, c[4], pz - 0.06, px + 0.06, c[4] + 2.6, pz + 0.06, '#e5e7eb'); R.cube(M.chain(M.T(px - 0.5, c[4] + 2.2 + Math.sin(W.t * 3) * 0.03, pz), M.RY(Math.sin(W.t * 2) * 0.2), M.S(0.9, 0.55, 0.05)), reached ? '#22c55e' : '#f97316', 1, 0.3); if (!reached) R.glow([(c[0] + c[3]) / 2, c[4] + 0.4, (c[2] + c[5]) / 2], 1.8, [1, 0.6, 0.2], 0.3); break; }
         case 'coin': if (!ob.taken) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2; R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang), M.S(0.5, 0.5, 0.12)), '#facc15', 1, 0.5); R.glow([x, y, z], 0.9, [1, 0.8, 0.2], 0.45); } break;
+        case 'ghost': if (ob.vis || ob.hint) R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#e0f2fe', ob.vis ? 0.85 : 0.12, ob.vis ? 0.4 : 0.2); break;
+        case 'blink': { const on = ob.vis, fl = ob.warn && Math.sin(W.t * 40) > 0; R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#c084fc', on ? (fl ? 0.45 : 1) : 0.12, on ? 0.15 : 0); break; }
+        case 'killmove': R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#ef4444', 1, 0.35); R.glow([(c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2], Math.max(c[3] - c[0], c[5] - c[2]) * 0.6, [1, 0.25, 0.15], 0.3); break;
+        case 'swing': if (ob.ball) { const px = (ob.b[0] + ob.b[3]) / 2, py = ob.b[4], pz = (ob.b[2] + ob.b[5]) / 2, n = 6; R.box(px - 0.3, py, pz - 0.3, px + 0.3, py + 0.3, pz + 0.3, '#334155'); for (let i = 1; i < n; i++) { const k = i / n; R.cube(M.chain(M.T(px + (ob.ball[0] - px) * k, py + (ob.ball[1] - py) * k, pz + (ob.ball[2] - pz) * k), M.S(0.12)), '#94a3b8'); } const r = ob.r || 0.9; R.cube(M.chain(M.T(ob.ball[0], ob.ball[1], ob.ball[2]), M.RY(W.t * 2), M.RX(0.6), M.S(r * 1.6)), col || '#f97316', 1, 0.35); R.glow(ob.ball, r * 2, [1, 0.45, 0.15], 0.3); } break;
+        case 'wind': { const b = ob.b, n = 7; for (let i = 0; i < n; i++) { const k = ((W.t * 0.8 + i / n) % 1), x = b[0] + (b[3] - b[0]) * (ob.dir[0] ? (ob.dir[0] > 0 ? k : 1 - k) : (i + 0.5) / n), z = b[2] + (b[5] - b[2]) * (ob.dir[2] ? (ob.dir[2] > 0 ? k : 1 - k) : (i + 0.5) / n), y = b[1] + (b[4] - b[1]) * (ob.dir[1] ? k : ((i * 37) % 10) / 10); R.glow([x, y, z], 0.45, [0.8, 0.9, 1], 0.35); } break; }
+        case 'boost': { R.box(c[0], c[1], c[2], c[3], c[4], c[5], '#0f172a'); const ch = 3; for (let i = 0; i < ch; i++) { const k = ((W.t * 1.5 + i / ch) % 1); const x = (c[0] + c[3]) / 2 + (ob.dir ? ob.dir[0] * (k - 0.5) * (c[3] - c[0]) * 0.8 : 0), z = (c[2] + c[5]) / 2 + (ob.dir ? ob.dir[1] * (k - 0.5) * (c[5] - c[2]) * 0.8 : 0); R.glow([x, c[4] + 0.08, z], 0.7, [1, 0.8, 0.1], 0.7 * (1 - Math.abs(k - 0.5))); } R.box(c[0] + 0.1, c[4] - 0.02, c[2] + 0.1, c[3] - 0.1, c[4] + 0.01, c[5] - 0.1, '#facc15', 1, 0.6); break; }
+        case 'color': { const cc = COLORS[ob.ci] || '#fff'; R.box(c[0], c[1], c[2], c[3], c[4], c[5], cc, ob.vis ? 1 : 0.16, ob.vis ? 0.25 : 0.1); break; }
+        case 'cswitch': { const cc = COLORS[ob.ci] || '#fff', act = W.colorOn === ob.ci; R.box(c[0], c[1], c[2], c[3], c[4], c[5], '#1e293b'); R.box(c[0] + 0.15, c[4], c[2] + 0.15, c[3] - 0.15, c[4] + (act ? 0.04 : 0.14), c[5] - 0.15, cc, 1, act ? 0.8 : 0.3); if (act) R.glow([(c[0] + c[3]) / 2, c[4] + 0.2, (c[2] + c[5]) / 2], 1.3, GL3D.hex(cc), 0.4); break; }
         case 'power': if (!ob.taken) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang) * 0.15, z = (c[2] + c[5]) / 2; R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang), M.RX(0.6), M.S(0.55)), col || '#a855f7', 1, 0.7); R.glow([x, y, z], 1.4, hex(col || '#a855f7'), 0.6); } break;
       }
     }
