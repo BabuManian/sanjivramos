@@ -176,6 +176,7 @@ body.shake main{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
 </section>
 </main>
 
+<script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
 <script src="bank.js"></script>
@@ -578,6 +579,15 @@ $('bOnline').onclick = connect;
 $('bPractice').onclick = startPractice;
 $('leave').onclick = () => { if (net) { net.leave(); location.reload(); } else toMenu(); };
 addEventListener('beforeunload', () => { if (net) net.leave(); });
+(window.SJModQ = window.SJModQ || []).push(Mm => {   // owner mod menu (sj-gamekit/modmenu.js)
+  const cur = () => { if (!S || !S.qs || !S.qs[0]) throw new Error('Start a round first'); const x = QLIST[QIDX.get(S.qs[0].q)]; return x ? x.answers.slice().sort((a, b) => letters(b) - letters(a)) : []; };
+  Mm.add('🔤 Big Word', [
+    { t: 'button', label: '✍️ Type the longest answer', run: () => { const a = cur().find(w => !S.usedW.includes(flat(w))); if (!a) throw new Error('No unused answer left'); $('answer').value = a; typed(); $('answer').focus(); } },
+    { t: 'button', label: '📜 Show top answers', run: () => { const l = cur().slice(0, 12); alert(S.qs[0].q + '\n\n' + l.map(a => `${a} (${letters(a)})`).join('\n')); } },
+    { t: 'button', label: '⏱ +30 seconds', run: () => { if (!S || S.phase !== 'answer') throw new Error('Only while answering'); localEnd += 30000; S.endAt = localEnd; } },
+    { t: 'button', label: '🌋 Lower the lava', run: () => { if (!S) throw new Error('Start a game first'); S.L = Math.max(1, S.L - 3); render && render(); } },
+  ]);
+});
 window.__bw = { get S() { return S; }, autocorrect, onList, inDict, loadDict, judgeRound, startPractice, QLIST };
 if (/[?&](join|online)=/.test(location.search)) setTimeout(connect, 500);
 })();

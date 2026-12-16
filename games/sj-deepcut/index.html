@@ -213,6 +213,7 @@ html.still #sea i{display:none}
 
 <script src="prompts.js"></script>
 <script src="prompts2.js"></script>
+<script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -1337,6 +1338,14 @@ function help() {
   $('#bDone').onclick = () => home();
 }
 $('#bSet').onclick = settings; $('#bHelp').onclick = help; $('#bMe').onclick = me; $('#logo').onclick = () => { if (!G || G.done || /kelp|review/.test(G.mode || '')) home(); };
+(window.SJModQ = window.SJModQ || []).push(Mm => {   // owner mod menu (sj-gamekit/modmenu.js)
+  const cat = () => { const c = G && curCat(); if (!c) throw new Error('Open a prompt first'); return c; };
+  Mm.add('🦪 Deep Cut', [
+    { t: 'button', label: '🦪 Type the pearl (rarest answer)', run: () => { const c = cat(), pl = pearlOf(c); const i = document.getElementById('ans'); if (!i) throw new Error('No answer box open'); i.value = pl.a; i.focus(); } },
+    { t: 'button', label: '📜 Show every answer (rarest first)', run: () => { const c = cat(); alert(c.q + '\n\n' + c.answers.slice().sort((a, b) => a.p - b.p).map(x => `${x.a} — ${ptsOf(x.p)} pts`).join('\n')); } },
+    { t: 'toggle', id: 'peek', label: 'Peek / +20 s / ×2 cheats on', on: v => { for (const k of ['peek', 'time', 'x2']) { const has = CHEATS.list.includes(k); if (v && !has) CHEATS.list.push(k); if (!v && has) CHEATS.list = CHEATS.list.filter(x => x !== k); } } },
+  ]);
+});
 window.__deepcut = { setAiRound(f) { aiRound = f; }, Prog, blitz, blitzEnd, CHEATS, slimCat, suggest, sound, dlev, unlimitedGo, partyGame, chartMulti, togetherMenu, match, matchRaw, norm, clean, packRound, PACK, score, pearlOf, ptsOf, kelpCore, get G() { return G; }, home, start, AI, api, unlimited, daily };
 home();
 })();
