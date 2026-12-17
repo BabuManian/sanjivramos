@@ -240,14 +240,14 @@ gl_FragColor=vec4(c,1.);}`;
         const k = anim.scale || 1, bw = [0.82, 1, 1.15][L.body] || 1;
         if (anim.shadow !== false) R.shadow(x, anim.groundY == null ? y : anim.groundY, z, 0.42 * k * bw, anim.groundY != null ? clamp01(0.38 - (y - anim.groundY) * 0.08) : 0.38);
         // anim.slide (0…1): a feet-first parkour slide — hips drop, legs shoot forward, body leans back, one hand trails
-        const sl = clamp01(anim.slide || 0), lean = sl * 1.05;
+        const sl = clamp01(anim.slide || 0), lean = sl * 1.05, sit = clamp01(anim.sit || 0);   // sit: legs forward, hands on a steering wheel (karts)
         let base = chain(T(x, y - 0.52 * sl * k, z), RY(yaw), S(k, k, k));
         const P = (tx, ty, tz, sx, sy, sz, col, rot) => R.cube(rot ? chain(base, T(tx, ty, tz), rot, T(0, -sy / 2, 0), S(sx, sy, sz)) : chain(base, T(tx, ty, tz), S(sx, sy, sz)), col);
         /* your own pixel items as boxes: one box per run of same-coloured pixels; m = centre of the picture, size = its width */
         const vox = (it, m, size, depth) => { const rs = window.SJLook && SJLook.runs(it); if (!rs) return; const u = size / 16; for (const r of rs) R.cube(chain(m, T((8 - r.x - r.w / 2) * u, (7.5 - r.y) * u, 0), S(r.w * u, u, depth)), r.c); };
         const sw = Math.sin(anim.walk || 0) * 0.7 * (anim.speed == null ? 1 : anim.speed) * (1 - sl);
         // legs swing from the hip; shoes ride on the leg (+x = rotation brings the foot forward, i.e. towards -z)
-        for (const [sx, a] of [[-0.13, sw + 1.5 * sl], [0.13, -sw + 1.2 * sl]]) {
+        for (const [sx, a] of [[-0.13, sw + 1.5 * sl + 1.45 * sit], [0.13, -sw + 1.2 * sl + 1.45 * sit]]) {
           P(sx * bw, 0.8, 0, 0.22 * bw, 0.7, 0.24, L.pants, RX(a));
           R.cube(chain(base, T(sx * bw, 0.8, 0), RX(a), T(0, -0.73, -0.05), S(0.24 * bw, 0.14, 0.34)), L.shoes);
           if (cP) { const lf = chain(base, T(sx * bw, 0.8, 0), RX(a)), cw = 0.22 * bw / 4, chh = 0.7 / 8; for (const r of SJLook.clothRuns(cP, 4, 8, sx > 0 ? 0 : 0.5, sx > 0 ? 0.5 : 1)) R.cube(chain(lf, T((2 - r.x - r.w / 2) * cw, -(r.y + 0.5) * chh, -0.122), S(r.w * cw, chh, 0.01)), r.c); }
@@ -278,8 +278,8 @@ gl_FragColor=vec4(c,1.);}`;
         // arms (right arm swings for attacks)
         const armCol = [0, 4, 9, 12].includes(L.shirtStyle) ? L.skin : L.shirtStyle === 13 ? '#f1f5f9' : L.shirt, lookHeld = !anim.hold && !anim.noHeld && (L.held || CU('held'));
         // arms swing opposite to the legs; the right arm raises (+x rotation = forward) to hold or swing
-        const atk = (anim.swing ? 2.4 - anim.swing * 2.9 : anim.hold ? 0.55 : lookHeld ? 0.35 + sw * 0.2 : sw * 0.9) * (1 - sl) + 0.6 * sl;   // sliding: this arm forward for balance
-        P(-0.33 * bw, 1.42, 0, 0.16, 0.62, 0.18, armCol, RX(-sw * 0.9 - 1.3 * sl));   // …and this hand trails along the roof
+        const atk = ((anim.swing ? 2.4 - anim.swing * 2.9 : anim.hold ? 0.55 : lookHeld ? 0.35 + sw * 0.2 : sw * 0.9) * (1 - sl) + 0.6 * sl) * (1 - sit) + (1.05 + (anim.steer || 0) * 0.25) * sit;   // sliding: this arm forward for balance
+        P(-0.33 * bw, 1.42, 0, 0.16, 0.62, 0.18, armCol, RX((-sw * 0.9 - 1.3 * sl) * (1 - sit) + (1.05 - (anim.steer || 0) * 0.25) * sit));   // …and this hand trails along the roof
         P(0.33 * bw, 1.42, 0, 0.16, 0.62, 0.18, armCol, RX(atk));
         if (anim.hold) R.cube(chain(base, T(0.33 * bw, 1.42, 0), RX(atk), T(0, -0.62, -0.2), S(0.08, 0.08, 0.5)), anim.hold, 1, anim.holdGlow || 0);
         else if (lookHeld) {
