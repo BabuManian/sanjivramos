@@ -78,6 +78,7 @@ select option{background:#1d2230}
 </div>
 <div id="promo" hidden></div>
 <div id="over" hidden><div class="box"><h2 id="overT"></h2><p id="overS" style="opacity:.8;margin:0 0 12px"></p><div class="row" style="justify-content:center"><button class="btn pri" id="againBtn">Play again</button><button class="btn" id="closeOver">View board</button></div></div></div>
+<script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
 <script>
@@ -318,6 +319,7 @@ function ChessEngine() {
   function refresh() {
     legalNow = over ? [] : E.legal(S);
     render(); status(); moveList(); clockView();
+    if (CH.on) cheatsAfterRefresh();
   }
   function render() {
     const b = $('board'), shown = viewPly >= 0 ? E.fromFen(fens[viewPly] + ' 0 1') : S;
@@ -363,7 +365,7 @@ function ChessEngine() {
     const now = performance.now(), dt = now - lastTick; lastTick = now;
     if (clocks && !over && sans.length >= 1) {
       // in online games the host is the referee for flags
-      clocks[turnColor()] -= dt;
+      if (!(CH.freeze && turnColor() === myColor && mode !== 'online')) clocks[turnColor()] -= dt;
       if (clocks[turnColor()] <= 0 && (!net || net.isHost)) { clocks[turnColor()] = 0; finish(turnColor() === 'w' ? 'b' : 'w', 'on time'); }
       clockView();
     }
@@ -410,7 +412,8 @@ function ChessEngine() {
     if (mode !== 'cpu' || over || turnColor() === myColor || thinking) return;
     thinking = true; status();
     const t0 = performance.now();
-    const r = await think(E.toFen(S), level);
+    let r = CH.dumb ? (() => { const ms = E.legal(S); const m = ms[(Math.random() * ms.length) | 0]; return m && { from: m.from, to: m.to, promo: m.promo, score: 0 }; })() : await think(E.toFen(S), level);
+    if (CH.skip) { CH.skip = false; thinking = false; S.w = !S.w; S.ep = -1; S.hist = []; fens = [E.toFen(S, true)]; refresh(); status(); return; }
     await new Promise(res => setTimeout(res, Math.max(0, 350 - (performance.now() - t0))));
     thinking = false;
     if (mode !== 'cpu' || over || !r) return;
@@ -422,6 +425,7 @@ function ChessEngine() {
   /* ---------- input: click or drag ---------- */
   let drag = null;
   const sqAt = (x, y) => { const el = document.elementFromPoint(x, y); const c = el && el.closest && el.closest('.sq'); return c ? +c.dataset.sq : -1; };
+  $('board').addEventListener('pointerdown', e => { if (CH.edit) { e.stopImmediatePropagation(); e.preventDefault(); return cheatEdit(sqAt(e.clientX, e.clientY)); } }, true);
   $('board').addEventListener('pointerdown', e => {
     const c = e.target.closest('.sq'); if (!c) return;
     const sq = +c.dataset.sq;
@@ -557,6 +561,76 @@ function ChessEngine() {
     refresh(); maybeCpu();
     return true;
   }
+
+  /* ---------- 😈 Cheats (the owner + people they gave mods to — sj-gamekit/modmenu.js decides) ---------- */
+  const CH = { on: false, best: false, eval: false, auto: false, freeze: false, dumb: false, skip: false, edit: '', bestFor: '', busy: false };
+  const offline = () => mode !== 'online';
+  async function cheatsAfterRefresh() {
+    const fen = E.toFen(S);
+    if (over || (!CH.best && !CH.eval && !CH.auto) || CH.busy || CH.bestFor === fen) return;
+    if (!(CH.eval || (myTurn() && !(net && net.spectating())))) return;
+    CH.busy = true; const r = await think(fen, 4); CH.busy = false;
+    if (E.toFen(S) !== fen) return cheatsAfterRefresh();
+    CH.bestFor = fen; if (!r) return;
+    if (CH.eval) { const pct = Math.max(3, Math.min(97, 50 + Math.atan(r.score / 400) * 32)); $('evalBar').classList.remove('hidden'); $('evalBar').firstElementChild.style.width = pct + '%'; $('chEval').textContent = (r.score >= 0 ? '+' : '') + (r.score / 100).toFixed(1) + (r.score > 50 ? ' (White better)' : r.score < -50 ? ' (Black better)' : ' (even)'); }
+    if (!myTurn()) return;
+    if (CH.auto) { setTimeout(() => { if (E.toFen(S) === fen && myTurn()) cheatMove(r); }, 400); return; }
+    if (CH.best) showBest(r);
+  }
+  function showBest(r) {
+    for (const sq of [r.from, r.to]) { const el = $('board').querySelector(`[data-sq="${sq}"]`); if (el) el.style.boxShadow = 'inset 0 0 0 4px #22c55e, inset 0 0 18px rgba(34,197,94,.8)'; }
+    $('chBest').textContent = 'Best move: ' + E.sqName(r.from) + ' → ' + E.sqName(r.to) + (r.promo ? ' (promote)' : '');
+  }
+  function cheatMove(r) {
+    if (!r || !myTurn()) return;
+    if (mode === 'online') { if (net.isHost) applyMove(r); else net.send({ mv: { from: r.from, to: r.to, promo: r.promo } }); }
+    else applyMove(r);
+  }
+  function edited() { S.hist = []; fens = [E.toFen(S, true)]; lastMove = null; sel = -1; CH.bestFor = ''; refresh(); saveLocal(); maybeCpu(); }
+  function cheatEdit(sq) {
+    if (sq < 0 || !offline() || over) return;
+    const p = S.b[sq], mine = myColor === 'w' ? 1 : -1, who = mode === 'local' ? (S.w ? 1 : -1) : mine;
+    if (CH.edit === 'queen') { if (!p || Math.sign(p) !== who || Math.abs(p) === 6) return toast('Tap one of your own pieces (not the king)'); S.b[sq] = 5 * who; }
+    else if (CH.edit === 'delete') { if (!p || Math.abs(p) === 6) return toast('Tap a piece (kings can’t be removed)'); S.b[sq] = 0; }
+    else if (CH.edit === 'addq') { if (p) return toast('Tap an empty square'); S.b[sq] = 5 * who; }
+    if (E.inCheck(S, !S.w)) { toast('That would leave a king in check — try another square'); return; }
+    sfx('power'); edited();
+  }
+  const toast = t => { $('status').textContent = '😈 ' + t; };
+  function cheatPanel() {
+    let box = $('chPanel'); if (box) { box.classList.toggle('hidden'); return; }
+    box = document.createElement('div'); box.className = 'card'; box.id = 'chPanel';
+    const tg = (k, l) => `<label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" data-ch="${k}"${CH[k] ? ' checked' : ''} style="flex:none"><span>${l}</span></label>`;
+    box.innerHTML = `<h3>😈 Chess cheats</h3>
+      <div style="display:flex;flex-direction:column;gap:6px">${tg('best', '💡 Always show the best move')}${tg('eval', '📈 Show who’s winning')}${tg('auto', '🤖 Autoplay my moves')}${tg('freeze', '⏱ Freeze my clock (not online)')}${tg('dumb', '😵 Computer plays random moves')}</div>
+      <div class="muted" id="chBest" style="margin-top:6px"></div><div class="muted" id="chEval"></div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+        <button class="btn" data-cha="play">🤖 Play the best move</button>
+        <button class="btn" data-cha="queen">👑 Turn a piece into a queen</button>
+        <button class="btn" data-cha="addq">➕ Add a queen</button>
+        <button class="btn" data-cha="delete">❌ Remove a piece</button>
+        <button class="btn" data-cha="skip">⏭ Move twice in a row</button>
+        <button class="btn" data-cha="swap">🔄 Swap sides</button>
+        <button class="btn" data-cha="undo">↶ Undo (any move)</button>
+        <button class="btn" data-cha="win">🏆 Win now</button>
+      </div><div class="muted" style="margin-top:6px">Board changes, extra moves and instant wins only work against the computer or on one screen.</div>`;
+    $('status').closest('.card').after(box);
+    box.addEventListener('change', e => { const k = e.target.dataset.ch; if (!k) return; CH[k] = e.target.checked; CH.on = true; CH.bestFor = ''; if (k === 'eval' && !CH.eval && mode !== 'cpu') $('evalBar').classList.add('hidden'); $('chBest').textContent = ''; render(); cheatsAfterRefresh(); });
+    box.addEventListener('click', async e => {
+      const a = e.target.closest('[data-cha]'); if (!a) return; const k = a.dataset.cha; CH.on = true;
+      if (k === 'play') { if (!myTurn()) return toast('Wait for your turn'); toast('Finding the best move…'); cheatMove(await think(E.toFen(S), 4)); return; }
+      if (!offline()) return toast('That one only works against the computer or on one screen');
+      if (k === 'queen' || k === 'addq' || k === 'delete') { CH.edit = CH.edit === k ? '' : k; box.querySelectorAll('[data-cha]').forEach(b => b.style.outline = b.dataset.cha === CH.edit ? '3px solid #f59e0b' : ''); toast(CH.edit ? 'Now tap the board (press the button again to stop)' : 'Board editing off'); return; }
+      if (k === 'skip') { if (mode !== 'cpu') return toast('Only against the computer'); if (myTurn()) { CH.skip = true; toast('Make your move — then you move again'); } else { CH.skip = true; } return; }
+      if (k === 'swap') { if (mode !== 'cpu') return toast('Only against the computer'); myColor = myColor === 'w' ? 'b' : 'w'; names = { w: names.b, b: names.w }; flipped = myColor === 'b'; CH.bestFor = ''; refresh(); maybeCpu(); return; }
+      if (k === 'undo') { if (!S.hist.length) return toast('Nothing to undo'); E.unmake(S); sans.pop(); fens.pop(); over = null; $('over').hidden = true; lastMove = S.hist.length ? S.hist[S.hist.length - 1].m : null; CH.bestFor = ''; refresh(); saveLocal(); return; }
+      if (k === 'win') { if (over) return; finish(mode === 'local' ? turnColor() : myColor, 'by cheat code 😈'); refresh(); return; }
+    });
+  }
+  (window.SJModQ = window.SJModQ || []).push(Mm => {
+    const b = document.createElement('button'); b.className = 'btn'; b.id = 'cheatBtn'; b.textContent = '😈 Cheats'; b.onclick = cheatPanel; $('muteBtn').before(b);
+    Mm.add('♟️ Chess', [{ t: 'button', label: '😈 Open the chess cheats', run: cheatPanel }, { t: 'toggle', id: 'chBestT', label: '💡 Always show the best move', on: v => { CH.best = !!v; CH.on = true; CH.bestFor = ''; refresh(); } }]);
+  });
   startWorker();
   window.__chess = () => ({ fen: E.toFen(S), sans: sans.slice(), over, mode, myColor, turn: turnColor(), thinking, applyMove: m => applyMove(typeof m === 'string' ? { from: E.nameSq(m.slice(0, 2)), to: E.nameSq(m.slice(2, 4)), promo: m[4] ? ' pnbrqk'.indexOf(m[4]) : 0 } : m), E, newGame, perft: d => { const s = E.fromFen(E.toFen(S)); s.hist = []; const go = n => { if (!n) return 1; let c = 0; for (const m of E.legal(s)) { E.make(s, m); c += go(n - 1); E.unmake(s); } return c; }; return go(d); } });
   const join = new URLSearchParams(location.search).get('join') || new URLSearchParams(location.search).get('online');
