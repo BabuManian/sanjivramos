@@ -23,7 +23,7 @@ import { serveGame, gameRedirect, installedGames, gamesApi } from './games.js';
 import { parseSpec, runGui, exportDesktop, removeDesktop, readJson, scanApps, iconFileOk, sysInfo, distros, NATIVE, listXWins, xwinOp, setXMargins } from './linuxapps.js';
 import { spawn } from 'node:child_process';
 import { ensureDesktop } from './vnc.js';
-import { initSocial, handleSocial, socialUpgrade, ipBan, bannedPage, noteVisit, claudeGate, terminalGate } from './social.js';
+import { initSocial, handleSocial, socialUpgrade, ipBan, bannedPage, noteVisit, claudeGate, terminalGate, socialSignedIn } from './social.js';
 import { playUpgrade, playApi, startLan } from './play.js';
 import { initMaker, makerApi } from './maker.js';
 import { ytApi } from './yt.js';
@@ -155,11 +155,36 @@ const authorized = req => {
   return pass === PASSWORD;
 };
 
+// "Apply update" (owner only): server code is loaded once at start, so changed server files only take effect after a restart.
+const STARTED_AT = Date.now();
+const changedServerFiles = () => { const d = path.join(ROOT, 'server'); try { return fs.readdirSync(d).filter(f => /\.(m?js)$/.test(f) && fs.statSync(path.join(d, f)).mtimeMs > STARTED_AT).sort(); } catch { return []; } };
+// Only when this server was started by the sanjivramos launcher (it knows how to start it again).
+const launcherPid = () => { try { return +fs.readFileSync(path.join(ROOT, '.server.pid'), 'utf8').trim(); } catch { return 0; } };
+let restarting = false;
+function serverUpdate(req, res, url) {
+  const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  const u = socialSignedIn(req);
+  if (!u || u.role !== 'owner') return send(403, { error: 'Only the owner can update the server.' });
+  const canRestart = launcherPid() === process.pid && fs.existsSync(path.join(ROOT, 'sanjivramos.sh'));
+  if (url.pathname === '/sjupdate/status') return send(200, { startedAt: STARTED_AT, changed: changedServerFiles(), canRestart, restarting });
+  if (req.method !== 'POST' || !/json/.test(req.headers['content-type'] || '')) return send(405, { error: 'POST JSON only' });
+  if (!canRestart) return send(409, { error: 'This server was not started with the sanjivramos command, so it can’t restart itself. In Termux run: sanjivramos restart' });
+  if (restarting) return send(200, { ok: true, startedAt: STARTED_AT });
+  restarting = true;
+  console.log('[update] restart requested by', u.username, '— changed:', changedServerFiles().join(', ') || 'nothing');
+  send(200, { ok: true, startedAt: STARTED_AT });
+  // A separate session, so it keeps going after this process is stopped; it starts a fresh server (the tunnel and desktop stay up).
+  const env = { ...process.env }; delete env.SANJIVRAMOS_WEB_SHELL;
+  setTimeout(() => { try { spawn('setsid', ['-f', 'bash', path.join(ROOT, 'sanjivramos.sh'), 'server-restart'], { detached: true, stdio: 'ignore', env }).unref(); } catch (e) { restarting = false; console.log('[update] restart failed:', e.message); } }, 300);
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
   // Banned IP addresses (Messages → Settings → People) get nothing but the "banned" page.
   { const ban = ipBan(req); if (ban) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(bannedPage(ban)); return; } }
+  // Settings → About → Server update: which server files changed since this server started, and a button that restarts it.
+  if (url.pathname === '/sjupdate/status' || url.pathname === '/sjupdate/restart') { serverUpdate(req, res, url); return; }
   noteVisit(req, res);
   // Claude app desktop control: only from this machine, authorised by the per-window token (not the site password).
   // sudo prompt for the Terminal (server/sudo-askpass): only from this machine, authorised by the per-terminal token.

@@ -11,7 +11,12 @@
     set(v) { try { localStorage.setItem('sjlocal.cloak', v); } catch {} this.mode = v; },
     open(m) {
       const src = location.href.replace(/[?&]cloaked=1/, '') + (location.search ? '&' : '?') + 'cloaked=1';
-      const html = '<!doctype html><html><head><meta charset="utf-8"><title>about:blank</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style></head><body><iframe src="' + src.replace(/"/g, '&quot;') + '" allow="autoplay; fullscreen; clipboard-read; clipboard-write; camera; microphone; display-capture; geolocation; screen-wake-lock" allowfullscreen></iframe></body></html>';
+      const html = '<!doctype html><html><head><meta charset="utf-8"><title>about:blank</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}.srvupd-ov { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: rgba(0,0,0,.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.srvupd-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 36px; border-radius: 20px; background: var(--panel, #222); color: var(--text, #fff); box-shadow: 0 20px 60px rgba(0,0,0,.4); text-align: center; max-width: 360px; }
+.srvupd-box svg { width: 56px; height: 56px; }
+.srvupd-box b { font-size: 17px; }
+.srvupd-msg { font-size: 13px; opacity: .8; }
+</style></head><body><iframe src="' + src.replace(/"/g, '&quot;') + '" allow="autoplay; fullscreen; clipboard-read; clipboard-write; camera; microphone; display-capture; geolocation; screen-wake-lock" allowfullscreen></iframe></body></html>';
       let w = null;
       if (m === 'blob') w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
       else { w = window.open('about:blank', '_blank'); if (w) { w.document.open(); w.document.write(html); w.document.close(); } }
@@ -12694,6 +12699,53 @@ Apps.register({
 });
 
 /* ---------------- App: Settings ---------------- */
+/** Server update (owner): server code only loads when the server starts. If server files changed since then,
+ *  Settings → About shows "Apply update", which restarts the server and reloads this page when it's back. */
+const SrvUpdate = {
+  info: null, told: '',
+  owner() { return typeof Social !== 'undefined' && Social.me && Social.me.role === 'owner'; },
+  async check() {
+    if (!this.owner()) return null;
+    try { const r = await fetch('/sjupdate/status', { cache: 'no-store' }); this.info = r.ok ? await r.json() : null; } catch { this.info = null; }
+    return this.info;
+  },
+  fill(el) {
+    el.dataset.filled = '1';
+    this.check().then(i => {
+      const st = $('.srvupd-st', el.closest('.set-row') || el), go = $('.srvupd-go', el.closest('.set-row') || el);
+      if (!st) return;
+      if (!i) { st.textContent = 'Only the owner can see this.'; return; }
+      const n = i.changed.length;
+      st.textContent = n ? `${n} server file${n > 1 ? 's' : ''} changed since it started (${i.changed.slice(0, 4).join(', ')}${n > 4 ? '…' : ''}).` : 'Up to date — the server is running the newest code.';
+      if (go) { go.hidden = false; go.textContent = n ? 'Apply update' : 'Restart server'; go.classList.toggle('primary', !!n); }
+      if (!i.canRestart) { st.textContent += ' This server wasn’t started with the sanjivramos command, so restart it in Termux.'; if (go) go.hidden = true; }
+    });
+  },
+  async apply() {
+    const i = await this.check(); if (!i) return;
+    if (!(await Dialog.confirm('Apply the update?', 'The server restarts (about 5–10 seconds) and this page reloads. Open Terminal shells, calls and online games will close.', { okText: 'Restart now' }))) return;
+    const ov = h(`<div class="srvupd-ov"><div class="srvupd-box">${LOGO}<b>Updating SanjivramOS…</b><span class="srvupd-msg">Restarting the server</span></div></div>`);
+    document.body.appendChild(ov);
+    let r; try { r = await fetch('/sjupdate/restart', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); } catch {}
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) { ov.remove(); Dialog.confirm('Couldn’t restart', j.error || 'The server didn’t answer.', { okText: 'OK' }); return; }
+    const t0 = Date.now(), msg = $('.srvupd-msg', ov);
+    const poll = async () => {
+      try { const q = await fetch('/sjupdate/status', { cache: 'no-store' }); if (q.ok && (await q.json()).startedAt !== i.startedAt) { msg.textContent = 'Done — reloading'; setTimeout(() => location.reload(), 400); return; } } catch {}
+      if (Date.now() - t0 > 90e3) { msg.innerHTML = 'The server hasn’t come back yet. In Termux run <code>sanjivramos log</code> to see why, or <code>sanjivramos restart</code>.'; return; }
+      msg.textContent = 'Restarting the server · ' + Math.round((Date.now() - t0) / 1000) + ' s';
+      setTimeout(poll, 1000);
+    };
+    setTimeout(poll, 1500);
+  },
+  // Tell the owner once when an update is waiting (e.g. after a Requests OS update changed server files).
+  async nudge() {
+    const i = await this.check(); if (!i || !i.changed.length || !i.canRestart) return;
+    const key = i.startedAt + ':' + i.changed.join(','); if (key === this.told) return; this.told = key;
+    Toast.show('Server update ready', 'Restart the server to use the new server code.', 'reload', 12000, { actions: [{ label: 'Apply update', primary: true, fn: () => this.apply() }] });
+  }
+};
+setTimeout(() => { SrvUpdate.nudge(); setInterval(() => SrvUpdate.nudge(), 5 * 60e3); }, 15000);
 const SETTINGS_SECTIONS = [
   ['home', 'Quick Settings', 'sparkle'], ['appearance', 'Appearance', 'palette'], ['themes', 'Themes', 'sparkle'], ['layout', 'Desktop Layout', 'workspaces'], ['startmenu', 'Start Menu', 'apps'],
   ['windows', 'Windows', 'restore'], ['transparency', 'Transparency', 'droplet'], ['wallpaper', 'Wallpaper', 'image'], ['desktop', 'Desktop & Dock', 'grid'], ['widgets', 'Widgets', 'tiles'],
@@ -12708,6 +12760,7 @@ const SETTINGS_COLORS = { home: '#ff9500', browser: '#0a84ff', files: '#f5b83d',
   appicons: '#ffcc00', desktopapp: '#64d2ff', offline: '#34c759', boot: '#ff453a', privacy: '#0a84ff', account: '#30d158', reset: '#ff9f0a', about: '#8e8e93' };
 const SETTINGS_GROUP_BREAKS = ['windows', 'panel', 'tuning', 'boot', 'account'];
 const SETTINGS_INDEX = [
+  { label: 'Apply update (restart the server)', keys: 'update apply restart server reload new version upgrade', section: 'about', icon: 'reload' },
   { label: 'Hold Alt for Gemini', keys: 'gemini google ai assistant siri alt hold voice talk microphone antigravity', section: 'startmenu', icon: 'sparkle' },
   { label: 'Install SanjivramOS for offline use', keys: 'offline install cache pwa home screen add app download save no internet', section: 'offline', icon: 'download' },
   { label: 'Window rules (open maximized, centred, on top, workspace)', keys: 'window rules per app open maximized maximised centred center remember position size always on top workspace', section: 'extras', icon: 'restore' },
@@ -13457,7 +13510,8 @@ Apps.register({
             <span>File Explorer</span><span>${esc(DRIVE_URL)}</span>
           </div>
         </div>
-        ${stack(row('Keyboard shortcuts', 'See every shortcut SanjivramOS understands.', `<button class="btn open-shortcuts">${svg('keyboard')}Show</button>`))}`
+        ${stack(row('Keyboard shortcuts', 'See every shortcut SanjivramOS understands.', `<button class="btn open-shortcuts">${svg('keyboard')}Show</button>`))}
+        ${SrvUpdate.owner() ? stack(row('Server update', '<span class="srvupd-st">Checking…</span>', `<button class="btn srvupd-go" hidden>Apply update</button>`)) : ''}`
     };
 
     let hist = [], hi = -1, query = '';
@@ -13704,6 +13758,7 @@ ${cat}`;
       if (pick('.test-toast')) { Toast.show('Hello there 👋', 'Notifications are working.', 'bell'); return; }
       if (pick('.clear-notifs')) { NotifHistory.length = 0; sync(); Toast.show('Notifications cleared', '', 'trash', 1500); return; }
       if (pick('.open-shortcuts')) { WM.open('shortcuts'); return; }
+      if (pick('.srvupd-go')) { SrvUpdate.apply(); return; }
       if ((el = pick('[data-sec-go]'))) { section = el.dataset.secGo; render(); return; }
       if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; render(); return; }
       if ((el = pick('[data-snip]'))) { const sn = CSS_SNIPPETS[+el.dataset.snip]; Settings.set('customCSS', ((Settings.get('customCSS') || '').trim() + `\n/* ${sn[0]} */\n${sn[1]}\n`).trim()); $('.css-ed', main).value = Settings.get('customCSS'); return; }
@@ -13846,6 +13901,7 @@ ${cat}`;
       } catch (err) { grid.innerHTML = `<div class="set-desc">${esc(err.message)}</div>`; }
     }
     win.every(() => { const u = $('.sys-up', main); if (u) u.textContent = fmtDuration(Date.now() - BOOT_TIME); }, 1000);
+    win.every(() => { const g = $('.srvupd-go:not([data-filled])', main); if (g) SrvUpdate.fill(g); }, 500);
     win.receive = a => { if (a.section && SETTINGS_SECTIONS.some(x => x[0] === a.section)) { $('.settings', win.body).classList.remove('m-list'); if (a.section !== section) { section = a.section; render(); } } };
     win.rerender = () => render();
     render();
