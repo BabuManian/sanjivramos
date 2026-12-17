@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz Rush</title>
+<style>
+:root{color-scheme:dark;--bg1:#4c1d95;--bg2:#1e1b4b;--card:#ffffff;--ink:#1f1640;--pri:#7c3aed;--good:#16a34a;--bad:#dc2626;--gold:#f59e0b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:600 15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;background:radial-gradient(1200px 700px at 20% -10%,#7c3aed 0,transparent 60%),radial-gradient(900px 600px at 110% 110%,#db2777 0,transparent 55%),linear-gradient(160deg,var(--bg1),var(--bg2));overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
+input,select,textarea{font:inherit}
+.scr{position:fixed;inset:0;display:flex;flex-direction:column;overflow:auto}
+.scr[hidden]{display:none}
+.wrap{width:min(1100px,100%);margin:0 auto;padding:18px}
+h1{margin:0;font:900 54px/1 system-ui;letter-spacing:1px;text-shadow:0 5px 0 rgba(0,0,0,.25)}
+h1 span{color:#fde047}
+h2{margin:0 0 12px;font:900 26px system-ui;text-shadow:0 3px 0 rgba(0,0,0,.2)}
+h3{margin:14px 0 8px;font:800 17px system-ui;opacity:.9}
+.sub{opacity:.85;margin:6px 0 0;font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border-radius:14px;background:#fff;color:var(--ink);font-weight:900;box-shadow:0 5px 0 rgba(0,0,0,.25);transition:transform .08s,filter .12s}
+.btn:hover{filter:brightness(1.06)}.btn:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.btn.pri{background:linear-gradient(180deg,#facc15,#f59e0b);color:#3b1d00}
+.btn.purple{background:linear-gradient(180deg,#a78bfa,#7c3aed);color:#fff}
+.btn.green{background:linear-gradient(180deg,#4ade80,#16a34a);color:#fff}
+.btn.red{background:linear-gradient(180deg,#f87171,#dc2626);color:#fff}
+.btn.ghost{background:rgba(255,255,255,.14);color:#fff;box-shadow:0 5px 0 rgba(0,0,0,.18)}
+.btn.sm{padding:8px 13px;font-size:13px;border-radius:11px}
+.btn:disabled{opacity:.45;cursor:default;transform:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.25);font-weight:800}
+.grid{display:grid;gap:12px}
+.panel{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:14px}
+.white{background:#fff;color:var(--ink);border-radius:18px;padding:16px;box-shadow:0 8px 0 rgba(0,0,0,.18)}
+.home-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:22px}
+.big{padding:22px 18px;border-radius:20px;font-size:20px;flex-direction:column;gap:4px}
+.big small{font-weight:700;opacity:.75;font-size:13px}
+.big .e{font-size:38px}
+/* mode + set cards */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.mcard{text-align:left;padding:12px;border-radius:16px;background:rgba(255,255,255,.12);border:3px solid transparent;display:flex;flex-direction:column;gap:4px}
+.mcard .e{font-size:30px}.mcard b{font-size:16px}.mcard small{opacity:.8;font-weight:600;font-size:12.5px}
+.mcard.on{border-color:#fde047;background:rgba(253,224,71,.18)}
+.set-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.opt{display:flex;flex-direction:column;gap:6px;min-width:150px}
+.opt label{font-size:13px;opacity:.85}
+.opt select,.opt input[type=text],.opt input[type=number]{padding:9px 10px;border-radius:10px;border:0;background:#fff;color:var(--ink);font-weight:700}
+/* critters */
+.crit{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:86px;height:96px;border-radius:16px;background:#fff;color:var(--ink);box-shadow:0 4px 0 rgba(0,0,0,.2);border:3px solid #cbd5e1}
+.crit .ce{font-size:40px;line-height:1}
+.crit b{font-size:11px;text-align:center;line-height:1.1;padding:0 3px}
+.crit .cn{position:absolute;top:3px;right:6px;font-size:11px;opacity:.7}
+.crit.locked{filter:grayscale(1) brightness(.4);opacity:.6}
+.r-Common{border-color:#94a3b8}.r-Uncommon{border-color:#22c55e}.r-Rare{border-color:#3b82f6}.r-Epic{border-color:#a855f7}.r-Legendary{border-color:#f59e0b;box-shadow:0 0 16px rgba(245,158,11,.7),0 4px 0 rgba(0,0,0,.2)}.r-Chroma{border-color:#ec4899;background:linear-gradient(135deg,#fde68a,#a7f3d0,#bfdbfe,#fbcfe8);box-shadow:0 0 22px rgba(236,72,153,.8)}
+.av{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#fff;font-size:22px;flex:none}
+.boxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.box{padding:14px;border-radius:18px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center;box-shadow:0 6px 0 rgba(0,0,0,.22)}
+.box .e{font-size:54px;filter:drop-shadow(0 4px 0 rgba(0,0,0,.2))}
+.box b{font-size:18px}
+.reveal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(10,5,30,.8);backdrop-filter:blur(6px)}
+.reveal .crit{transform:scale(2.2);animation:pop .55s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.2) rotate(-20deg);opacity:0}}
+/* game */
+#game{flex-direction:row}
+.gmain{flex:1;display:flex;flex-direction:column;min-width:0;padding:12px;gap:10px;overflow:auto}
+.gside{width:270px;flex:none;background:rgba(0,0,0,.22);padding:12px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.ghead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ghead .t{font:900 22px system-ui;flex:1}
+.lb{display:flex;flex-direction:column;gap:5px}
+.lbr{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.1);font-size:14px}
+.lbr.me{background:rgba(253,224,71,.28)}
+.lbr .rk{width:20px;text-align:center;opacity:.8}
+.lbr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbr .sc{font-weight:900}
+.lbr.out{opacity:.45}
+.feed{font-size:12.5px;display:flex;flex-direction:column;gap:3px;opacity:.9}
+.feed div{background:rgba(0,0,0,.2);padding:4px 8px;border-radius:8px}
+.qcard{background:#fff;color:var(--ink);border-radius:20px;padding:18px;box-shadow:0 8px 0 rgba(0,0,0,.2);text-align:center;font:900 24px/1.25 system-ui;min-height:90px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px}
+.qcard .qe{font-size:64px;line-height:1}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ans{min-height:78px;border-radius:16px;padding:12px;font:900 19px/1.2 system-ui;color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.25);text-shadow:0 2px 0 rgba(0,0,0,.2)}
+.ans:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.ans.c0{background:#f59e0b}.ans.c1{background:#3b82f6}.ans.c2{background:#22c55e}.ans.c3{background:#ef4444}
+.ans.right{outline:5px solid #fff;filter:brightness(1.1)}.ans.dim{opacity:.35}
+.ans.hint{outline:4px dashed #fde047}
+.fb{font:900 34px system-ui;text-align:center;padding:10px;border-radius:16px}
+.fb.good{background:var(--good)}.fb.bad{background:var(--bad)}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.chest{aspect-ratio:1/1;border-radius:20px;background:linear-gradient(180deg,#fbbf24,#b45309);font-size:56px;box-shadow:0 8px 0 rgba(0,0,0,.25);display:grid;place-items:center;transition:transform .15s}
+.chest:hover{transform:translateY(-4px) rotate(-2deg)}
+.chest.open{background:#fff;color:var(--ink);font:900 18px system-ui;padding:8px;text-align:center}
+.targets{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.track{display:flex;flex-direction:column;gap:5px;background:rgba(0,0,0,.2);border-radius:16px;padding:10px}
+.lane{position:relative;height:30px;border-radius:999px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 18px,rgba(255,255,255,.04) 18px 36px)}
+.lane .rn{position:absolute;top:-3px;font-size:26px;transition:left .5s cubic-bezier(.2,1.3,.4,1);transform:translateX(-50%)}
+.lane .fin{position:absolute;right:4px;top:2px;font-size:20px}
+.lane .ln{position:absolute;left:10px;top:6px;font-size:11px;opacity:.6}
+.fact{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.unit{background:#fff;color:var(--ink);border-radius:14px;padding:8px 4px;text-align:center;font-size:12px;border:3px solid #94a3b8;min-height:92px}
+.unit .ue{font-size:30px}.unit.empty{background:rgba(255,255,255,.1);border-style:dashed;color:#fff;opacity:.6;display:grid;place-items:center}
+.pond{position:relative;height:150px;border-radius:20px;background:linear-gradient(180deg,#38bdf8,#0c4a6e);overflow:hidden;display:grid;place-items:center;font-size:56px}
+.pond.frenzy{background:linear-gradient(180deg,#f472b6,#7c3aed);animation:fz 1s infinite alternate}
+@keyframes fz{to{filter:hue-rotate(40deg)}}
+#tdc{width:100%;max-width:720px;aspect-ratio:600/360;background:#14532d;border-radius:16px;align-self:center;touch-action:none}
+.tdbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.tdbar button.on{outline:3px solid #fde047}
+.hearts{font-size:20px;letter-spacing:2px}
+.over{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(10,5,30,.75);backdrop-filter:blur(6px)}
+.podium{display:flex;align-items:flex-end;gap:12px;justify-content:center;margin:12px 0}
+.pod{display:flex;flex-direction:column;align-items:center;gap:6px;width:120px}
+.pod .blk{width:100%;border-radius:12px 12px 0 0;background:#fff;color:var(--ink);display:grid;place-items:center;font:900 30px system-ui}
+.toastq{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toastq div{background:#fff;color:var(--ink);padding:9px 16px;border-radius:999px;font-weight:900;box-shadow:0 6px 18px rgba(0,0,0,.3);animation:pop .3s}
+textarea.ed{width:100%;min-height:220px;border-radius:12px;border:0;padding:10px;color:var(--ink);font:600 14px/1.4 ui-monospace,monospace}
+.muted{opacity:.7;font-size:13px}
+@media (max-width:760px){#game{flex-direction:column}.gside{width:auto;max-height:34vh}.answers{grid-template-columns:1fr}.fact{grid-template-columns:repeat(3,1fr)}h1{font-size:40px}}
+</style>
+</head>
+<body>
+<div id="toasts" class="toastq"></div>
+
+<!-- HOME -->
+<section class="scr" id="home"><div class="wrap">
+  <div class="top"><span class="av" id="hAv" style="width:64px;height:64px;font-size:44px;border-radius:18px"></span>
+    <div style="flex:1"><h1>Quiz <span>Rush</span></h1><div class="sub">Answer questions, power up, beat the bots — or your friends.</div></div>
+    <div class="row"><span class="pill">🪙 <span id="hTok">0</span> tokens</span><span class="pill">⭐ Level <span id="hLvl">1</span></span></div></div>
+  <div class="home-btns">
+    <button class="btn pri big" data-go="setup"><span class="e">🎮</span>Play<small>Solo with AI bots</small></button>
+    <button class="btn purple big" id="bOnline"><span class="e">🌐</span>Play online<small>Host or join friends</small></button>
+    <button class="btn big" data-go="critters"><span class="e">📦</span>Critters<small>Open boxes, collect them all</small></button>
+    <button class="btn big" data-go="sets"><span class="e">📚</span>Question sets<small>Browse, make your own, or ask AI</small></button>
+    <button class="btn ghost big" data-go="stats"><span class="e">🏆</span>Stats<small>Trophies and records</small></button>
+  </div>
+  <div id="daily" class="panel" style="margin-top:16px" hidden></div>
+</div></section>
+
+<!-- SETUP -->
+<section class="scr" id="setup" hidden><div class="wrap">
+  <div class="top"><button class="btn ghost sm" data-go="home">← Back</button><h2 style="margin:0;flex:1" id="setupTitle">New game</h2><span class="pill" id="setupOnline" hidden></span></div>
+  <h3>1 · Game mode</h3><div class="cards" id="modeCards"></div>
+  <h3>2 · Question set</h3><div class="set-list" id="setCards"></div>
+  <h3>3 · Settings</h3>
+  <div class="row panel" style="align-items:flex-end">
+    <div class="opt"><label>AI bots: <b id="botN">5</b></label><input type="range" id="bots" min="0" max="20" value="5"></div>
+    <div class="opt"><label>Bot skill</label><select id="skill"><option value="0">😴 Easy</option><option value="1" selected>🙂 Normal</option><option value="2">😎 Hard</option><option value="3">🧠 Genius</option><option value="4">🎲 Mixed</option></select></div>
+    <div class="opt" id="optTime"><label>Time limit</label><select id="tlim"><option value="120">2 min</option><option value="180">3 min</option><option value="300" selected>5 min</option><option value="420">7 min</option><option value="600">10 min</option></select></div>
+    <div class="opt" id="optGoal" hidden><label>Race length</label><select id="goal"><option value="15">15 answers</option><option value="20" selected>20 answers</option><option value="30">30 answers</option></select></div>
+    <div class="opt" id="optRounds" hidden><label>Hearts</label><select id="hearts"><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option></select></div>
+    <div style="flex:1"></div>
+    <button class="btn pri" id="bStart" style="font-size:20px;padding:14px 30px">Start ▶</button>
+  </div>
+  <p class="muted" id="setupNote"></p>
+</div></section>
+
+<!-- GAME -->
+<section class="scr" id="game" hidden>
+  <div class="gmain">
+    <div class="ghead"><span class="t" id="gTitle"></span><span class="pill" id="gClock">⏱ 5:00</span><span class="pill" id="gMine"></span><span class="pill" id="gStreak" hidden></span><button class="btn ghost sm" id="bQuit">✕ Quit</button></div>
+    <div id="modeView"></div>
+    <div id="qView"></div>
+  </div>
+  <aside class="gside"><b>Leaderboard</b><div class="lb" id="lb"></div><b style="margin-top:6px">What’s happening</b><div class="feed" id="feed"></div></aside>
+</section>
+
+<!-- CRITTERS -->
+<section class="scr" id="critters" hidden><div class="wrap">
+  <div class="top"><button class="btn ghost sm" data-go="home">← Back</button><h2 style="margin:0;flex:1">Critters</h2><span class="pill">🪙 <span class="tokv">0</span></span></div>
+  <p class="sub">Win tokens by playing, then open boxes. Pick your favourite critter to be you in every game. Extra copies can be sold.</p>
+  <h3>Boxes</h3><div class="boxes" id="boxList"></div>
+  <h3>Your collection <span class="muted" id="colCount"></span></h3><div id="colList"></div>
+</div></section>
+
+<!-- SETS -->
+<section class="scr" id="sets" hidden><div class="wrap">
+  <div class="top"><button class="btn ghost sm" data-go="home">← Back</button><h2 style="margin:0;flex:1">Question sets</h2>
+    <button class="btn green sm" id="bNewSet">✏️ Make a set</button><button class="btn purple sm" id="bAiSet">✨ Make one with AI</button></div>
+  <div id="setEditor" class="panel" style="margin-top:12px" hidden></div>
+  <div id="aiPanel" class="panel" style="margin-top:12px" hidden>
+    <b>✨ Make a question set with AI (Gemini)</b>
+    <div class="row" style="margin-top:8px;align-items:flex-end">
+      <div class="opt" style="flex:2"><label>Topic</label><input type="text" id="aiTopic" placeholder="e.g. photosynthesis, World War 2, Spanish colours, Minecraft…" maxlength="120"></div>
+      <div class="opt"><label>Level</label><select id="aiLevel"><option>Elementary</option><option selected>Middle school</option><option>High school</option><option>College</option><option>Expert</option></select></div>
+      <div class="opt"><label>Questions</label><select id="aiCount"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></div>
+      <button class="btn pri" id="bAiGo">Make it</button>
+    </div>
+    <p class="muted" id="aiMsg"></p>
+  </div>
+  <h3>All sets</h3><div class="set-list" id="setBrowse"></div>
+</div></section>
+
+<!-- STATS -->
+<section class="scr" id="stats" hidden><div class="wrap">
+  <div class="top"><button class="btn ghost sm" data-go="home">← Back</button><h2 style="margin:0;flex:1">Stats & trophies</h2></div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))" id="statGrid"></div>
+  <h3>Trophies</h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))" id="trophyGrid"></div>
+</div></section>
+
+<script src="../sj-gamekit/modmenu.js"></script>
+<script src="../sj-gamekit/kit.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rnd = Math.random, pick = a => a[(rnd() * a.length) | 0], shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmtT = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const num = n => Math.round(n).toLocaleString();
+const LS = { get(k, d) { try { const v = localStorage.getItem('sjquiz.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('sjquiz.' + k, JSON.stringify(v)); } catch {} } };
+const SERVER = /^https?:$/.test(location.protocol);
+const sfx = n => { try { window.SJG && SJG.sfx(n); } catch {} };
+function toast(t) { const d = document.createElement('div'); d.textContent = t; $('toasts').appendChild(d); setTimeout(() => d.remove(), 2600); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); }
+
+/* ================= questions ================= */
+// q: { q, a: [correct, wrong…], e?: big emoji }
+const Q = (q, ...a) => ({ q, a });
+const gen = (name, icon, desc, fn) => ({ id: 'gen-' + name.toLowerCase().replace(/\W+/g, '-'), name, icon, desc, gen: fn, builtin: true });
+const ri = (a, b) => a + ((rnd() * (b - a + 1)) | 0);
+const near = (x, spread = 5) => { const s = new Set([x]); let g = 0; while (s.size < 4 && g++ < 50) { const d = ri(-spread, spread); if (d) s.add(x + d); } let k = 1; while (s.size < 4) s.add(x + spread + k++); return [...s].map(String); };
+const CAPITALS = [['France', 'Paris'], ['Japan', 'Tokyo'], ['Italy', 'Rome'], ['Germany', 'Berlin'], ['Spain', 'Madrid'], ['Canada', 'Ottawa'], ['Australia', 'Canberra'], ['Brazil', 'Brasília'], ['Egypt', 'Cairo'], ['India', 'New Delhi'], ['China', 'Beijing'], ['Russia', 'Moscow'], ['Mexico', 'Mexico City'], ['Kenya', 'Nairobi'], ['Argentina', 'Buenos Aires'], ['South Korea', 'Seoul'], ['Turkey', 'Ankara'], ['Greece', 'Athens'], ['Norway', 'Oslo'], ['Sweden', 'Stockholm'], ['Portugal', 'Lisbon'], ['Ireland', 'Dublin'], ['Thailand', 'Bangkok'], ['Peru', 'Lima'], ['Nigeria', 'Abuja'], ['Poland', 'Warsaw'], ['Vietnam', 'Hanoi'], ['Chile', 'Santiago'], ['New Zealand', 'Wellington'], ['Switzerland', 'Bern'], ['Netherlands', 'Amsterdam'], ['Austria', 'Vienna'], ['Philippines', 'Manila'], ['Colombia', 'Bogotá'], ['Morocco', 'Rabat'], ['Saudi Arabia', 'Riyadh'], ['Cuba', 'Havana'], ['Iceland', 'Reykjavík'], ['Finland', 'Helsinki'], ['Pakistan', 'Islamabad']];
+const FLAGS = [['🇫🇷', 'France'], ['🇯🇵', 'Japan'], ['🇮🇹', 'Italy'], ['🇩🇪', 'Germany'], ['🇪🇸', 'Spain'], ['🇨🇦', 'Canada'], ['🇦🇺', 'Australia'], ['🇧🇷', 'Brazil'], ['🇪🇬', 'Egypt'], ['🇮🇳', 'India'], ['🇨🇳', 'China'], ['🇲🇽', 'Mexico'], ['🇰🇪', 'Kenya'], ['🇦🇷', 'Argentina'], ['🇰🇷', 'South Korea'], ['🇹🇷', 'Turkey'], ['🇬🇷', 'Greece'], ['🇳🇴', 'Norway'], ['🇸🇪', 'Sweden'], ['🇵🇹', 'Portugal'], ['🇮🇪', 'Ireland'], ['🇹🇭', 'Thailand'], ['🇵🇪', 'Peru'], ['🇳🇬', 'Nigeria'], ['🇵🇱', 'Poland'], ['🇻🇳', 'Vietnam'], ['🇨🇱', 'Chile'], ['🇳🇿', 'New Zealand'], ['🇨🇭', 'Switzerland'], ['🇳🇱', 'Netherlands'], ['🇬🇧', 'United Kingdom'], ['🇺🇸', 'United States'], ['🇯🇲', 'Jamaica'], ['🇿🇦', 'South Africa'], ['🇺🇦', 'Ukraine'], ['🇫🇮', 'Finland'], ['🇩🇰', 'Denmark'], ['🇧🇪', 'Belgium'], ['🇵🇭', 'Philippines'], ['🇨🇴', 'Colombia']];
+const SPELL = [['necessary', 'neccessary', 'necesary', 'neccesary'], ['separate', 'seperate', 'separete', 'seperete'], ['definitely', 'definately', 'definitly', 'defanitely'], ['receive', 'recieve', 'receeve', 'recive'], ['beginning', 'begining', 'beggining', 'beginnning'], ['believe', 'beleive', 'belive', 'beleeve'], ['calendar', 'calender', 'calandar', 'calander'], ['embarrass', 'embarass', 'embarras', 'emberrass'], ['environment', 'enviroment', 'enviornment', 'envirnment'], ['friend', 'freind', 'frend', 'friennd'], ['government', 'goverment', 'govermment', 'governmint'], ['library', 'libary', 'liberry', 'librery'], ['occasion', 'occassion', 'ocasion', 'ocassion'], ['restaurant', 'restaraunt', 'resturant', 'restaurent'], ['rhythm', 'rythm', 'rhythem', 'rythem'], ['tomorrow', 'tommorow', 'tomorow', 'tommorrow'], ['weird', 'wierd', 'weerd', 'wiered'], ['address', 'adress', 'addres', 'adddress'], ['February', 'Febuary', 'Februery', 'Feburary'], ['knowledge', 'knowlege', 'knowladge', 'nowledge']];
+const SETS = [
+  gen('Times Tables', '✖️', 'Multiplication 2–12', () => { const a = ri(2, 12), b = ri(2, 12); return { q: `${a} × ${b} = ?`, a: near(a * b, 6) }; }),
+  gen('Add & Subtract', '➕', 'Two- and three-digit sums', () => { const a = ri(12, 250), b = ri(8, 199); return rnd() < 0.5 ? { q: `${a} + ${b} = ?`, a: near(a + b, 10) } : { q: `${a + b} − ${b} = ?`, a: near(a, 10) }; }),
+  gen('Mixed Math', '🧮', 'All four operations', () => { const k = ri(0, 3), a = ri(3, 15), b = ri(2, 12); return [{ q: `${a * 7} + ${b * 9} = ?`, a: near(a * 7 + b * 9, 9) }, { q: `${a * b + 40} − ${b * 3} = ?`, a: near(a * b + 40 - b * 3, 8) }, { q: `${a} × ${b} = ?`, a: near(a * b, 6) }, { q: `${a * b} ÷ ${b} = ?`, a: near(a, 3) }][k]; }),
+  gen('Fractions & %', '🍕', 'Percentages and fractions', () => { const k = ri(0, 2); if (k === 0) { const p = pick([10, 20, 25, 50, 75]), n = pick([40, 60, 80, 120, 200, 400]); return { q: `${p}% of ${n} = ?`, a: near(n * p / 100, 10) }; } if (k === 1) { const d = pick([2, 3, 4, 5, 6, 8, 10]), m = ri(2, 9); return { q: `1/${d} of ${d * m} = ?`, a: near(m, 3) }; } const a = pick([[1, 2, '0.5'], [1, 4, '0.25'], [3, 4, '0.75'], [1, 5, '0.2'], [2, 5, '0.4'], [1, 10, '0.1'], [3, 10, '0.3'], [1, 8, '0.125']]); return { q: `${a[0]}/${a[1]} as a decimal?`, a: [a[2], ...shuffle(['0.5', '0.25', '0.75', '0.2', '0.4', '0.1', '0.3', '0.125', '0.6', '0.8']).filter(x => x !== a[2]).slice(0, 3)] }; }),
+  gen('World Capitals', '🏛️', '40 countries', () => { const [c, cap] = pick(CAPITALS); return { q: `What is the capital of ${c}?`, a: [cap, ...shuffle(CAPITALS.filter(x => x[1] !== cap)).slice(0, 3).map(x => x[1])] }; }),
+  gen('Flags', '🏳️', 'Name the country', () => { const [f, c] = pick(FLAGS); return { q: 'Which country’s flag is this?', e: f, a: [c, ...shuffle(FLAGS.filter(x => x[1] !== c)).slice(0, 3).map(x => x[1])] }; }),
+  gen('Spelling', '🔤', 'Pick the correct spelling', () => { const w = pick(SPELL); return { q: 'Which is spelled correctly?', a: w.slice() }; }),
+  { id: 'science', name: 'Science', icon: '🔬', desc: 'Biology, chemistry, physics', builtin: true, qs: [
+    Q('What gas do plants take in for photosynthesis?', 'Carbon dioxide', 'Oxygen', 'Nitrogen', 'Helium'), Q('What is H₂O?', 'Water', 'Salt', 'Hydrogen gas', 'Oxygen'), Q('The powerhouse of the cell is the…', 'Mitochondria', 'Nucleus', 'Ribosome', 'Cell wall'),
+    Q('What force pulls objects toward Earth?', 'Gravity', 'Magnetism', 'Friction', 'Inertia'), Q('What is the hardest natural substance?', 'Diamond', 'Gold', 'Iron', 'Quartz'), Q('How many bones are in an adult human body?', '206', '186', '230', '312'),
+    Q('Which planet is called the Red Planet?', 'Mars', 'Venus', 'Jupiter', 'Mercury'), Q('What is the chemical symbol for gold?', 'Au', 'Ag', 'Go', 'Gd'), Q('Sound travels fastest through…', 'Solids', 'Liquids', 'Gases', 'A vacuum'),
+    Q('What part of the plant makes food?', 'Leaves', 'Roots', 'Stem', 'Flowers'), Q('Water boils at what temperature (°C) at sea level?', '100', '90', '120', '212'), Q('Which blood cells fight infection?', 'White blood cells', 'Red blood cells', 'Platelets', 'Plasma'),
+    Q('What is the center of an atom called?', 'Nucleus', 'Electron', 'Shell', 'Core'), Q('Which organ pumps blood?', 'Heart', 'Lungs', 'Liver', 'Kidney'), Q('What kind of energy is stored in food?', 'Chemical', 'Nuclear', 'Kinetic', 'Sound'),
+    Q('What is the closest star to Earth?', 'The Sun', 'Proxima Centauri', 'Sirius', 'Polaris'), Q('Which state of matter has a fixed shape?', 'Solid', 'Liquid', 'Gas', 'Plasma'), Q('What do bees collect from flowers?', 'Nectar', 'Sap', 'Seeds', 'Dew')] },
+  { id: 'space', name: 'Space', icon: '🚀', desc: 'Planets, stars and missions', builtin: true, qs: [
+    Q('What is the largest planet in our solar system?', 'Jupiter', 'Saturn', 'Neptune', 'Earth'), Q('Who was the first person to walk on the Moon?', 'Neil Armstrong', 'Buzz Aldrin', 'Yuri Gagarin', 'Sally Ride'), Q('Which planet has the most famous rings?', 'Saturn', 'Mars', 'Uranus', 'Mercury'),
+    Q('What galaxy do we live in?', 'The Milky Way', 'Andromeda', 'Triangulum', 'Whirlpool'), Q('How long does Earth take to orbit the Sun?', 'About 365 days', '24 hours', '30 days', '10 years'), Q('Which planet is closest to the Sun?', 'Mercury', 'Venus', 'Earth', 'Mars'),
+    Q('What is a shooting star really?', 'A meteor', 'A comet', 'A planet', 'A satellite'), Q('What is the hottest planet?', 'Venus', 'Mercury', 'Mars', 'Jupiter'), Q('Who was the first human in space?', 'Yuri Gagarin', 'Neil Armstrong', 'John Glenn', 'Alan Shepard'),
+    Q('What pulls tides on Earth’s oceans?', 'The Moon', 'The wind', 'Mars', 'Earthquakes'), Q('How many planets are in the solar system?', '8', '9', '7', '10'), Q('What is the Sun mostly made of?', 'Hydrogen', 'Oxygen', 'Iron', 'Carbon'),
+    Q('Which planet spins on its side?', 'Uranus', 'Neptune', 'Venus', 'Saturn'), Q('What is the name of NASA’s Moon return program?', 'Artemis', 'Apollo', 'Gemini', 'Mercury'), Q('A light-year measures…', 'Distance', 'Time', 'Brightness', 'Speed')] },
+  { id: 'animals', name: 'Animals', icon: '🦁', desc: 'Wild facts', builtin: true, qs: [
+    Q('What is the fastest land animal?', 'Cheetah', 'Lion', 'Horse', 'Greyhound'), Q('What is the largest animal ever?', 'Blue whale', 'African elephant', 'T. rex', 'Giraffe'), Q('How many legs does a spider have?', '8', '6', '10', '12'),
+    Q('Which bird can fly backwards?', 'Hummingbird', 'Eagle', 'Penguin', 'Owl'), Q('A group of lions is called a…', 'Pride', 'Pack', 'Herd', 'School'), Q('Which animal is known as the ship of the desert?', 'Camel', 'Horse', 'Lizard', 'Ostrich'),
+    Q('What do pandas mostly eat?', 'Bamboo', 'Fish', 'Berries', 'Insects'), Q('Which mammal can truly fly?', 'Bat', 'Flying squirrel', 'Sugar glider', 'Colugo'), Q('How many hearts does an octopus have?', '3', '1', '2', '8'),
+    Q('A baby kangaroo is called a…', 'Joey', 'Cub', 'Kid', 'Calf'), Q('Which animal has black-and-white stripes?', 'Zebra', 'Tiger', 'Panda', 'Skunk'), Q('What is a frog’s baby called?', 'Tadpole', 'Larva', 'Fry', 'Puppy'),
+    Q('Which is the tallest animal?', 'Giraffe', 'Elephant', 'Moose', 'Ostrich'), Q('Which animal never sleeps lying down and is closely related to rhinos?', 'Horse', 'Hippo', 'Cow', 'Deer'), Q('Which sea creature has no bones and no brain?', 'Jellyfish', 'Shark', 'Dolphin', 'Seal')] },
+  { id: 'history', name: 'World History', icon: '📜', desc: 'Big moments', builtin: true, qs: [
+    Q('Who was the first President of the United States?', 'George Washington', 'Abraham Lincoln', 'Thomas Jefferson', 'John Adams'), Q('In which country were the pyramids of Giza built?', 'Egypt', 'Mexico', 'Peru', 'Greece'), Q('What year did World War II end?', '1945', '1939', '1918', '1950'),
+    Q('Which empire built the Colosseum?', 'Roman', 'Greek', 'Ottoman', 'Persian'), Q('Who wrote the Declaration of Independence (main author)?', 'Thomas Jefferson', 'Benjamin Franklin', 'George Washington', 'John Hancock'), Q('The Great Wall is in which country?', 'China', 'Japan', 'India', 'Mongolia'),
+    Q('Who was the first woman to win a Nobel Prize?', 'Marie Curie', 'Rosalind Franklin', 'Ada Lovelace', 'Florence Nightingale'), Q('What ship sank in 1912?', 'Titanic', 'Lusitania', 'Mayflower', 'Bismarck'), Q('Which civilisation built Machu Picchu?', 'Inca', 'Aztec', 'Maya', 'Olmec'),
+    Q('Who painted the Mona Lisa?', 'Leonardo da Vinci', 'Michelangelo', 'Van Gogh', 'Picasso'), Q('The Berlin Wall fell in…', '1989', '1961', '1991', '1975'), Q('Who led India’s nonviolent independence movement?', 'Mahatma Gandhi', 'Nehru', 'Ashoka', 'Akbar'),
+    Q('Which explorer reached the Americas in 1492?', 'Christopher Columbus', 'Magellan', 'Vasco da Gama', 'Marco Polo'), Q('What were medieval knights’ homes called?', 'Castles', 'Pyramids', 'Temples', 'Igloos'), Q('Who was known as the Maid of Orléans?', 'Joan of Arc', 'Queen Elizabeth I', 'Cleopatra', 'Marie Antoinette')] },
+  { id: 'vocab', name: 'Vocabulary', icon: '📖', desc: 'Pick the best meaning', builtin: true, qs: [
+    Q('“Enormous” means…', 'Very big', 'Very old', 'Very fast', 'Very quiet'), Q('“Fragile” means…', 'Easily broken', 'Very heavy', 'Bright', 'Sticky'), Q('“Ancient” means…', 'Very old', 'Brand new', 'Tiny', 'Loud'),
+    Q('The opposite of “generous” is…', 'Selfish', 'Kind', 'Giving', 'Happy'), Q('“Curious” means…', 'Wanting to know', 'Scared', 'Sleepy', 'Angry'), Q('“Vanish” means…', 'Disappear', 'Appear', 'Shout', 'Build'),
+    Q('A synonym for “happy” is…', 'Joyful', 'Gloomy', 'Tired', 'Furious'), Q('“Brave” means…', 'Courageous', 'Afraid', 'Lazy', 'Rude'), Q('“Rapid” means…', 'Fast', 'Slow', 'Wet', 'Cold'),
+    Q('The opposite of “ancient” is…', 'Modern', 'Old', 'Historic', 'Dusty'), Q('“Hilarious” means…', 'Very funny', 'Very sad', 'Very scary', 'Very boring'), Q('“Exhausted” means…', 'Very tired', 'Very hungry', 'Excited', 'Confused'),
+    Q('“Predict” means…', 'Say what will happen', 'Forget', 'Repeat', 'Hide'), Q('“Reluctant” means…', 'Unwilling', 'Eager', 'Late', 'Proud'), Q('“Abundant” means…', 'Plentiful', 'Scarce', 'Empty', 'Broken')] },
+  { id: 'trivia', name: 'General Trivia', icon: '🎲', desc: 'A bit of everything', builtin: true, qs: [
+    Q('How many sides does a hexagon have?', '6', '5', '7', '8'), Q('What colour do you get mixing blue and yellow?', 'Green', 'Purple', 'Orange', 'Brown'), Q('How many minutes are in an hour?', '60', '100', '30', '90'),
+    Q('Which is the largest ocean?', 'Pacific', 'Atlantic', 'Indian', 'Arctic'), Q('What is the longest river in Africa?', 'Nile', 'Congo', 'Niger', 'Zambezi'), Q('How many continents are there?', '7', '5', '6', '8'),
+    Q('What instrument has 88 keys?', 'Piano', 'Guitar', 'Violin', 'Flute'), Q('Which language has the most native speakers?', 'Mandarin Chinese', 'English', 'Spanish', 'Hindi'), Q('What is the frozen form of water?', 'Ice', 'Steam', 'Fog', 'Dew'),
+    Q('How many players are on a soccer team on the field?', '11', '9', '10', '12'), Q('What shape has three sides?', 'Triangle', 'Square', 'Circle', 'Pentagon'), Q('Which is the tallest mountain above sea level?', 'Mount Everest', 'K2', 'Kilimanjaro', 'Denali'),
+    Q('What do caterpillars turn into?', 'Butterflies', 'Bees', 'Beetles', 'Spiders'), Q('Which is the smallest prime number?', '2', '1', '3', '0'), Q('How many days are in a leap year?', '366', '365', '364', '360')] },
+  { id: 'xmas', name: 'Christmas', icon: '🎄', desc: 'Festive trivia', builtin: true, qs: [
+    Q('What do people traditionally put on top of a Christmas tree?', 'A star', 'A sock', 'A bell', 'A candle'), Q('Which reindeer has a red nose?', 'Rudolph', 'Dasher', 'Comet', 'Blitzen'), Q('What date is Christmas Day?', 'December 25', 'December 24', 'January 1', 'December 31'),
+    Q('Where does Santa live?', 'The North Pole', 'The South Pole', 'Iceland', 'Canada'), Q('What do you build out of snow with a carrot nose?', 'A snowman', 'An igloo', 'A sled', 'A fort'), Q('What plant do people kiss under?', 'Mistletoe', 'Holly', 'Ivy', 'Poinsettia'),
+    Q('How many reindeer pull Santa’s sleigh (with Rudolph)?', '9', '8', '6', '12'), Q('In the song, what did my true love give me on the first day?', 'A partridge in a pear tree', 'Two turtle doves', 'Five gold rings', 'A drummer'), Q('Who helps Santa make toys?', 'Elves', 'Gnomes', 'Fairies', 'Trolls'),
+    Q('What is the Grinch’s colour?', 'Green', 'Red', 'Blue', 'Purple'), Q('What candy is shaped like a hook and striped red and white?', 'Candy cane', 'Lollipop', 'Gumdrop', 'Toffee'), Q('What do children hang up for Santa to fill?', 'Stockings', 'Hats', 'Mittens', 'Scarves')] },
+];
+const allSets = () => SETS.concat(LS.get('sets', []));
+const setById = id => allSets().find(s => s.id === id) || SETS[0];
+/** n questions from a set (generated sets make fresh ones), each with shuffled answers: { q, e, ans:[…], c } */
+function buildQs(set, n = 60) {
+  const raw = set.gen ? Array.from({ length: n }, () => set.gen()) : shuffle(set.qs);
+  const seen = new Set(), out = [];
+  for (const x of raw) { const key = x.q + '|' + (x.e || '') + '|' + x.a[0]; if (set.gen && seen.has(key) && seen.size < n * 0.6) continue; seen.add(key); const a = x.a.slice(0, 4).map(String), order = shuffle([0, 1, 2, 3].slice(0, a.length)); out.push({ q: x.q, e: x.e || '', ans: order.map(i => a[i]), c: order.indexOf(0) }); }
+  return out;
+}
+
+/* ================= critters ================= */
+const RAR = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Chroma'], RW = [60, 25, 10, 4, 0.9, 0.1], RSELL = [2, 5, 15, 40, 150, 500];
+const BOXES = [
+  { id: 'meadow', name: 'Meadow Box', e: '🌼', cost: 20, bg: 'linear-gradient(180deg,#bbf7d0,#22c55e)', c: [['🐰', 'Hopsy', 0], ['🐥', 'Peeplet', 0], ['🐌', 'Slowpoke Sam', 0], ['🐞', 'Dotty', 0], ['🦔', 'Prickles', 1], ['🐝', 'Buzzbee', 1], ['🦋', 'Flutter', 2], ['🦉', 'Professor Hoot', 3], ['🦄', 'Glimmerhorn', 4], ['🌈', 'Prism Pony', 5]] },
+  { id: 'ocean', name: 'Ocean Box', e: '🌊', cost: 25, bg: 'linear-gradient(180deg,#bae6fd,#0284c7)', c: [['🐟', 'Finn', 0], ['🦀', 'Pinchy', 0], ['🐚', 'Shelly', 0], ['🐠', 'Coralie', 1], ['🐡', 'Puffles', 1], ['🐬', 'Splash', 2], ['🦭', 'Sir Flops', 2], ['🦑', 'Inky', 3], ['🐋', 'Big Blue', 4], ['🧜', 'Tide Queen', 5]] },
+  { id: 'wild', name: 'Wild Box', e: '🌴', cost: 30, bg: 'linear-gradient(180deg,#fde68a,#d97706)', c: [['🐒', 'Cheeky', 0], ['🦜', 'Squawks', 0], ['🐊', 'Snapjaw', 1], ['🦒', 'Stretch', 1], ['🐘', 'Trunkster', 2], ['🦓', 'Stripes', 2], ['🦁', 'King Roary', 3], ['🐯', 'Blaze Tiger', 3], ['🦍', 'Silverback', 4], ['🐉', 'Jungle Wyrm', 5]] },
+  { id: 'frost', name: 'Frost Box', e: '❄️', cost: 30, bg: 'linear-gradient(180deg,#e0f2fe,#38bdf8)', c: [['🐧', 'Waddle', 0], ['🦭', 'Blubber', 0], ['🐻‍❄️', 'Snowpaw', 1], ['🦊', 'Frostfox', 1], ['⛄', 'Mr Flurry', 2], ['🦌', 'Comet Deer', 2], ['🐺', 'Howl', 3], ['🦣', 'Tusky', 3], ['🎅', 'Big Red', 4], ['🧊', 'Crystal Wisp', 5]] },
+  { id: 'space', name: 'Space Box', e: '🪐', cost: 40, bg: 'linear-gradient(180deg,#c4b5fd,#4c1d95)', c: [['👽', 'Zorb', 0], ['🛸', 'Saucy', 0], ['🌑', 'Moonpie', 1], ['☄️', 'Streak', 1], ['🤖', 'Bolt-9', 2], ['👾', 'Pixel Pal', 2], ['🧑‍🚀', 'Cosmo', 3], ['🌟', 'Supernova', 3], ['🌌', 'Void Walker', 4], ['🪐', 'Ringmaster', 5]] },
+  { id: 'spooky', name: 'Spooky Box', e: '🎃', cost: 35, bg: 'linear-gradient(180deg,#fdba74,#7c2d12)', c: [['🦇', 'Flapper', 0], ['🕷️', 'Webby', 0], ['🎃', 'Jack', 1], ['👻', 'Boo', 1], ['🧟', 'Groan', 2], ['🧛', 'Count Fang', 2], ['💀', 'Rattles', 3], ['🧙', 'Hex', 3], ['🐲', 'Ember Drake', 4], ['🔮', 'Oracle', 5]] },
+  { id: 'snack', name: 'Snack Box', e: '🍩', cost: 25, bg: 'linear-gradient(180deg,#fbcfe8,#db2777)', c: [['🍪', 'Chip', 0], ['🍩', 'Sprinkles', 0], ['🧁', 'Muffy', 0], ['🍕', 'Slice', 1], ['🍔', 'Stacks', 1], ['🌮', 'Crunch', 2], ['🍦', 'Swirl', 2], ['🍣', 'Sushi Sam', 3], ['🎂', 'Birthday Bash', 4], ['🍭', 'Sugar Spark', 5]] },
+];
+const CRIT = {}; for (const b of BOXES) for (const [e, n, r] of b.c) CRIT[b.id + ':' + n] = { id: b.id + ':' + n, e, n, r, box: b.id };
+const DEFAULT_AV = { e: '🙂', n: 'You', r: 0 };
+const critHtml = (c, cnt, locked) => `<div class="crit r-${RAR[c.r]}${locked ? ' locked' : ''}" title="${esc(c.n)} · ${RAR[c.r]}">${cnt > 1 ? `<span class="cn">×${cnt}</span>` : ''}<span class="ce">${locked ? '❔' : c.e}</span><b>${locked ? '???' : esc(c.n)}</b></div>`;
+
+/* ================= profile ================= */
+const P = Object.assign({ tokens: 60, xp: 0, col: {}, av: '', games: 0, wins: 0, correct: 0, answered: 0, best: {}, day: '' }, LS.get('profile', {}));
+const saveP = () => LS.set('profile', P);
+const level = () => Math.floor(Math.sqrt(P.xp / 120)) + 1;
+const myAv = () => (P.av && CRIT[P.av]) ? CRIT[P.av].e : DEFAULT_AV.e;
+const myName = () => LS.get('name', '') || 'You';
+const TROPHIES = [
+  { id: 'first', name: 'First Game', desc: 'Finish a game', icon: '🎮' }, { id: 'win', name: 'Winner!', desc: 'Come 1st in a game', icon: '🥇' }, { id: 'win10', name: 'Champion', desc: 'Win 10 games', icon: '👑' },
+  { id: 'streak10', name: 'On Fire', desc: '10 right answers in a row', icon: '🔥' }, { id: 'streak25', name: 'Unstoppable', desc: '25 right answers in a row', icon: '☄️' }, { id: 'c100', name: 'Brainiac', desc: '100 right answers in total', icon: '🧠' }, { id: 'c1000', name: 'Walking Encyclopedia', desc: '1,000 right answers in total', icon: '📚' },
+  { id: 'gold1k', name: 'Gold Digger', desc: 'Finish Gold Rush with 1,000+ gold', icon: '💰' }, { id: 'thief', name: 'Sneaky', desc: 'Steal gold from someone', icon: '🦹' },
+  { id: 'race', name: 'Speed Demon', desc: 'Win a Race', icon: '🏁' }, { id: 'td10', name: 'Fortress', desc: 'Survive 10 waves in Tower Defense', icon: '🏰' }, { id: 'mill', name: 'Tycoon', desc: 'Earn $1,000,000 in Factory', icon: '🏭' },
+  { id: 'whale', name: 'Whale Watcher', desc: 'Catch a legendary fish', icon: '🐋' }, { id: 'royale', name: 'Last One Standing', desc: 'Win a Battle Royale', icon: '⚔️' }, { id: 'online', name: 'Party Time', desc: 'Play online with friends', icon: '🎉' },
+  { id: 'legend', name: 'Legendary!', desc: 'Unbox a Legendary critter', icon: '🌟' }, { id: 'chroma', name: 'Shiny!!', desc: 'Unbox a Chroma critter', icon: '💎' }, { id: 'box1', name: 'Collector', desc: 'Complete a whole box', icon: '📦' }, { id: 'ai', name: 'Set Maker', desc: 'Make a question set', icon: '✨' },
+];
+const SJG_ = window.SJG ? SJG.init('quizrush', { title: 'Quiz Rush', trophies: TROPHIES, vs: false }) : null;
+const unlock = id => { try { if (SJG_ && !SJG.has(id)) SJG.unlock(id); } catch {} };
+
+/* ================= modes ================= */
+const MODES = {
+  gold: { name: 'Gold Rush', e: '💰', desc: 'Answer right, open a chest: gold, double, steal or swap. Most gold wins.', unit: 'gold', timed: true },
+  race: { name: 'Race', e: '🏁', desc: 'Every right answer moves you forward. Grab boosts, slow down rivals. First to the finish!', unit: '', goal: true },
+  td: { name: 'Tower Defense', e: '🏰', desc: 'Right answers earn coins. Build and upgrade towers to stop the waves.', unit: 'pts', timed: true },
+  factory: { name: 'Factory', e: '🏭', desc: 'Buy machines that make money every second. Upgrade them, match rarities, become a tycoon.', unit: '$', timed: true },
+  fish: { name: 'Fishing Frenzy', e: '🎣', desc: 'Each right answer casts your line. Heavier fish win. Watch for the Frenzy!', unit: 'lb', timed: true },
+  royale: { name: 'Battle Royale', e: '⚔️', desc: 'Everyone gets the same question. Fastest right answer scores — wrong answers cost a heart.', unit: 'pts', hearts: true },
+  classic: { name: 'Classic', e: '⭐', desc: 'Answer fast for more points. Streaks give bonus points.', unit: 'pts', timed: true },
+};
+const scoreOf = p => ({ gold: p.gold, race: p.pos, td: p.td, factory: p.cash, fish: p.lbs, royale: p.pts, classic: p.pts })[M.mode] || 0;
+const fmtScore = (p, mode = M.mode) => mode === 'factory' ? '$' + num(p.cash) : mode === 'race' ? p.pos + '/' + M.goal : mode === 'fish' ? num(p.lbs) + ' lb' : num(scoreOf(p));
+
+/* ================= bots ================= */
+const BOT_NAMES = ['Pixel', 'Nova', 'Ziggy', 'Mochi', 'Turbo', 'Waffles', 'Luna', 'Echo', 'Biscuit', 'Comet', 'Jinx', 'Pepper', 'Rocket', 'Sprout', 'Nugget', 'Blitz', 'Kiwi', 'Maple', 'Orbit', 'Noodle', 'Sparky', 'Tofu', 'Willow', 'Zap', 'Bean', 'Fizz', 'Gizmo', 'Juniper', 'Pickle', 'Quill'];
+const SKILLS = [{ n: 'Easy', acc: 0.58, spd: 7.5 }, { n: 'Normal', acc: 0.74, spd: 5 }, { n: 'Hard', acc: 0.87, spd: 3.4 }, { n: 'Genius', acc: 0.97, spd: 2.1 }];
+const allCrit = Object.values(CRIT);
+
+/* ================= match state (host owns it) ================= */
+let M = null;            // the match
+let meId = 'me', isHost = true, net = null, online = false, dirty = false, lastSend = 0;
+const UI = { deck: [], qi: 0, phase: 'q', streak: 0, best: 0, t0: 0, cur: null, mode: null, reward: null, correct: 0, answered: 0 };
+function newPlayer(id, name, av, bot) {
+  return { id, name, av, bot: bot || null, gold: 0, pos: 0, td: 0, tdw: 0, tdhp: 20, cash: 0, units: [], lbs: 0, lure: 1, catches: 0, pts: 0, hearts: 3, out: false, correct: 0, answered: 0, shield: 0, boostT: 0, next: 0 };
+}
+function newMatch(o) {
+  const set = setById(o.set);
+  M = { mode: o.mode, set: set.id, setName: set.name, setIcon: set.icon, qs: buildQs(set, 80), players: [], feed: [], t0: Date.now(), endAt: Date.now() + o.time * 1000, time: o.time, goal: o.goal || 20, hearts: o.hearts || 3, phase: 'play', frenzy: 0, frenzyAt: Date.now() + 45000, br: null, winner: null };
+  for (const pl of o.humans) M.players.push(newPlayer(pl.id, pl.name, pl.av));
+  const names = shuffle(BOT_NAMES);
+  for (let i = 0; i < o.bots; i++) { const sk = o.skill === 4 ? SKILLS[ri(0, 3)] : SKILLS[o.skill]; const b = newPlayer('bot' + i, names[i % names.length] + (i >= names.length ? ' ' + (i + 1) : ''), pick(allCrit).e, { acc: sk.acc, spd: sk.spd, lvl: sk.n }); b.next = Date.now() + 1500 + rnd() * b.bot.spd * 1000; M.players.push(b); }
+  M.players.forEach(p => p.hearts = M.hearts);
+  if (M.mode === 'royale') nextRound();
+  feed(`${MODES[M.mode].e} ${MODES[M.mode].name} with “${set.name}” — go!`);
+}
+const pById = id => M && M.players.find(p => p.id === id);
+const feed = t => { M.feed.unshift(t); M.feed.length = Math.min(M.feed.length, 8); dirty = true; };
+
+/* the one place that changes the match: host applies actions from anyone (you, bots, friends) */
+function act(pid, a) {
+  if (!M || M.phase !== 'play') return;
+  const p = pById(pid); if (!p || (p.out && a.t !== 'td')) return;
+  switch (a.t) {
+    case 'ans': p.answered++; if (a.ok) p.correct++; if (M.mode === 'classic' && a.ok) p.pts += Math.round(a.pts || 500); if (M.mode === 'race' && a.ok) { p.pos = Math.min(M.goal, p.pos + 1 + (p.boostT > 0 ? 1 : 0)); if (p.boostT > 0) p.boostT--; } break;
+    case 'gold': {
+      const t = a.target && pById(a.target);
+      if (a.k === 'add') { p.gold += a.n; if (a.n >= 300) feed(`💎 ${p.name} found a jackpot: +${a.n}!`); }
+      else if (a.k === 'mul') { const g = p.gold * (a.n - 1); p.gold += g; feed(`✨ ${p.name} got ×${a.n} gold!`); }
+      else if (a.k === 'lose') { p.gold = Math.floor(p.gold * (1 - a.n)); }
+      else if (a.k === 'steal' && t) { const n = Math.floor(t.gold * a.n); t.gold -= n; p.gold += n; feed(`🦹 ${p.name} stole ${num(n)} gold from ${t.name}!`); if (t.id === meId) toast(`🦹 ${p.name} stole ${num(n)} of your gold!`); }
+      else if (a.k === 'swap' && t) { [p.gold, t.gold] = [t.gold, p.gold]; feed(`🔄 ${p.name} swapped gold with ${t.name}!`); if (t.id === meId) toast(`🔄 ${p.name} swapped gold with you!`); }
+      else if (a.k === 'gift' && t) { t.gold += a.n; feed(`🎁 ${p.name} gave ${t.name} ${a.n} gold`); }
+      break;
+    }
+    case 'race': {
+      if (a.k === 'boost') { p.pos = Math.min(M.goal, p.pos + 2); feed(`🚀 ${p.name} used a boost!`); }
+      else if (a.k === 'slow') { const t = pById(a.target); if (t && t.id !== p.id) { if (t.shield) { t.shield = 0; feed(`🛡 ${t.name} blocked ${p.name}’s banana!`); } else { t.pos = Math.max(0, t.pos - 2); feed(`🍌 ${p.name} slipped up ${t.name}!`); if (t.id === meId) toast(`🍌 ${p.name} knocked you back 2!`); } } }
+      else if (a.k === 'shield') p.shield = 1;
+      else if (a.k === 'double') p.boostT = 3;
+      break;
+    }
+    case 'td': p.td = a.score; p.tdw = a.w; p.tdhp = a.hp; if (a.hp <= 0 && !p.out) { p.out = true; feed(`🏰 ${p.name}’s base fell on wave ${a.w}`); } break;
+    case 'fbuy': { if (p.units.length >= 10) break; const cost = unitCost(p); if (p.cash < cost) break; p.cash -= cost; const r = rollRar(0); const u = { r, lvl: 1, e: FUNITS[r][(rnd() * FUNITS[r].length) | 0] }; p.units.push(u); if (r >= 3) feed(`🏭 ${p.name} got a ${RAR[r]} machine!`); break; }
+    case 'fup': { const u = p.units[a.i]; if (!u || u.lvl >= 5) break; const c = upCost(u); if (p.cash < c) break; p.cash -= c; u.lvl++; break; }
+    case 'fcash': p.cash += a.n; if (a.boom) { p.boom = Date.now() + 20000; feed(`⚡ ${p.name} hit OVERDRIVE (×2 for 20 s)!`); } break;
+    case 'fish': p.lbs += a.w * (M.frenzy > Date.now() ? 2 : 1); p.catches++; if (p.catches % 5 === 0) p.lure = Math.min(5, p.lure + 1); if (a.r >= 3) feed(`🎣 ${p.name} caught a ${a.f} (${num(a.w)} lb)!`); break;
+    case 'br': { const R = M.br; if (!R || R.done || R.ans[pid] || R.qi !== a.qi) break; R.ans[pid] = { ok: a.ok, ms: a.ms }; p.answered++; if (a.ok) p.correct++; if (Object.keys(R.ans).length >= M.players.filter(x => !x.out).length) resolveRound(); break; }
+  }
+  dirty = true;
+}
+
+/* ---- factory ---- */
+const FUNITS = [['⚙️', '🔩', '🧰'], ['🔧', '🪛', '🧲'], ['🖨️', '🔋', '💡'], ['🤖', '🛰️', '🧪'], ['🚀', '⚛️', '🌀'], ['💎']];
+const FRATE = [1, 4, 12, 40, 120, 500];
+const unitRate = u => FRATE[u.r] * Math.pow(2.2, u.lvl - 1);
+const unitCost = p => Math.round(30 * Math.pow(1.75, p.units.length));
+const upCost = u => Math.round(FRATE[u.r] * 25 * Math.pow(2.4, u.lvl - 1));
+const income = p => { let s = 0; const byR = {}; p.units.forEach(u => byR[u.r] = (byR[u.r] || 0) + 1); for (const u of p.units) s += unitRate(u) * (byR[u.r] >= 3 ? 1.5 : 1); return s * (p.boom > Date.now() ? 2 : 1); };
+function rollRar(bonus) { let x = rnd() * 100, acc = 0; const w = RW.map((v, i) => i ? v * (1 + bonus * 0.5) : v); const tot = w.reduce((a, b) => a + b, 0); x = rnd() * tot; for (let i = 0; i < w.length; i++) { acc += w[i]; if (x < acc) return i; } return 0; }
+
+/* ---- fishing ---- */
+const FISH = [['🥾', 'old boot', 0, 0, 1], ['🐟', 'minnow', 0, 1, 6], ['🐠', 'clownfish', 0, 3, 12], ['🐡', 'pufferfish', 1, 8, 25], ['🦐', 'giant shrimp', 1, 10, 30], ['🦀', 'king crab', 2, 25, 60], ['🐙', 'octopus', 2, 30, 80], ['🦑', 'giant squid', 3, 60, 150], ['🦈', 'shark', 3, 90, 250], ['🐬', 'dolphin', 3, 120, 260], ['🐋', 'blue whale', 4, 300, 800], ['🐉', 'sea dragon', 5, 1000, 2500]];
+function rollFish(lure) { const r = rollRar(lure - 1), pool = FISH.filter(f => f[2] === r); const f = pool.length ? pick(pool) : FISH[1]; if (r === 0 && rnd() < 0.15) return { f: '🥾 old boot', e: '🥾', w: 0, r: 0 }; return { f: f[1], e: f[0], w: Math.round(f[3] + rnd() * (f[4] - f[3])), r: f[2] }; }
+
+/* ---- gold chests ---- */
+function rollChest(p) {
+  const x = rnd() * 100, others = M.players.filter(o => o.id !== p.id && !o.out);
+  if (x < 6 && others.length) return { k: 'steal', n: pick([0.1, 0.25, 0.25, 0.5]), label: '🦹 Steal!' };
+  if (x < 10 && others.length) return { k: 'swap', label: '🔄 Swap!' };
+  if (x < 15) return { k: 'mul', n: 2, label: '✨ Double!' };
+  if (x < 17) return { k: 'mul', n: 3, label: '🌟 Triple!' };
+  if (x < 23) return { k: 'lose', n: 0.25, label: '💸 Lose 25%' };
+  if (x < 26) return { k: 'lose', n: 0.5, label: '💀 Lose 50%' };
+  if (x < 32) return { k: 'none', label: '🕸 Nothing' };
+  if (x < 34 && others.length) return { k: 'gift', n: 50, label: '🎁 Give 50' };
+  if (x < 35.5) return { k: 'add', n: 500, label: '💎 +500 JACKPOT' };
+  const n = pick([10, 15, 20, 25, 30, 40, 50, 75, 100]) * (1 + Math.min(4, Math.floor(p.correct / 8)) * 0.5);
+  return { k: 'add', n: Math.round(n), label: '💰 +' + Math.round(n) };
+}
+
+/* ---- battle royale ---- */
+function nextRound() { const alive = M.players.filter(p => !p.out); M.br = { n: (M.br ? M.br.n : 0) + 1, qi: (M.br ? M.br.qi + 1 : 0) % M.qs.length, endAt: Date.now() + 15000, ans: {}, done: false, res: null }; M.players.filter(p => p.bot && !p.out).forEach(b => b.next = Date.now() + (b.bot.spd * 1000 * (0.5 + rnd()))); dirty = true; void alive; }
+function resolveRound() {
+  const R = M.br; if (!R || R.done) return; R.done = true;
+  const alive = M.players.filter(p => !p.out), rights = alive.filter(p => R.ans[p.id] && R.ans[p.id].ok).sort((a, b) => R.ans[a.id].ms - R.ans[b.id].ms);
+  rights.forEach((p, i) => p.pts += Math.max(100, 1000 - i * 150) + Math.max(0, Math.round((15000 - R.ans[p.id].ms) / 30)));
+  const hurt = alive.filter(p => !(R.ans[p.id] && R.ans[p.id].ok));
+  hurt.forEach(p => { p.hearts--; if (p.hearts <= 0) { p.out = true; feed(`💔 ${p.name} is out!`); } });
+  R.res = { fastest: rights[0] ? rights[0].name : null, right: rights.length, wrong: hurt.length };
+  if (rights[0]) feed(`⚡ ${rights[0].name} was fastest (round ${R.n})`);
+  R.showUntil = Date.now() + 3200;
+  dirty = true;
+}
+
+/* host clock: bots, income, frenzy, rounds, end */
+let hostT = 0;
+function hostTick() {
+  if (!M || M.phase !== 'play') return;
+  const now = Date.now();
+  for (const b of M.players) {
+    if (!b.bot || b.out || now < b.next) continue;
+    const ok = rnd() < b.bot.acc;
+    if (M.mode === 'royale') { const R = M.br; if (R && !R.done && !R.ans[b.id]) act(b.id, { t: 'br', qi: R.qi, ok, ms: now - (R.endAt - 15000) }); b.next = Infinity; continue; }
+    b.next = now + b.bot.spd * 1000 * (0.55 + rnd() * 0.9);
+    act(b.id, { t: 'ans', ok, pts: ok ? 500 + rnd() * 500 : 0 });
+    if (!ok) continue;
+    botReward(b);
+  }
+  if (M.mode === 'factory') for (const p of M.players) p.cash += income(p) * (hostTick.dt || 0.25);
+  if (M.mode === 'fish') { if (!M.frenzy && now > M.frenzyAt) { M.frenzy = now + 15000; feed('🌀 FISHING FRENZY! Every catch counts double for 15 s'); } if (M.frenzy && now > M.frenzy) { M.frenzy = 0; M.frenzyAt = now + 50000 + rnd() * 30000; } }
+  if (M.mode === 'td') for (const b of M.players) if (b.bot && !b.out) { b.tdAcc = (b.tdAcc || 0) + 0.25 / (12 + b.bot.spd * 3); b.td += rnd() < 0.3 ? 2 : 0;   // kills between waves
+    if (b.tdAcc >= 1) { b.tdAcc = 0; b.tdw++; b.td += 100; if (rnd() > b.bot.acc + 0.08 - b.tdw * 0.012) { b.tdhp -= ri(4, 9); if (b.tdhp <= 0) { b.out = true; feed(`🏰 ${b.name}’s base fell on wave ${b.tdw}`); } } } }
+  if (M.mode === 'royale' && M.br) { const R = M.br; if (!R.done && now > R.endAt) resolveRound(); if (R.done && now > R.showUntil) { const alive = M.players.filter(p => !p.out); if ((M.players.length > 1 && alive.length <= 1) || R.n >= 25) return endMatch(); nextRound(); } }
+  if (M.mode === 'race' && M.players.some(p => p.pos >= M.goal)) return endMatch();
+  if (M.mode === 'td' && M.players.every(p => p.out)) return endMatch();
+  if (MODES[M.mode].timed && now >= M.endAt) return endMatch();
+  if (M.mode === 'race' && now >= M.endAt) return endMatch();
+  if (dirty && online && now - lastSend > 300) publish();
+}
+function botReward(b) {
+  switch (M.mode) {
+    case 'gold': { const c = rollChest(b); const others = M.players.filter(o => o.id !== b.id && !o.out).sort((x, y) => y.gold - x.gold); act(b.id, Object.assign({ t: 'gold', target: others[0] && (c.k === 'gift' ? pick(others).id : others[0].id) }, c)); break; }
+    case 'race': if (rnd() < 0.25) { const lead = M.players.filter(o => o.id !== b.id).sort((x, y) => y.pos - x.pos)[0]; const k = pick(['boost', 'slow', 'shield']); act(b.id, { t: 'race', k, target: lead && lead.id }); } break;
+    case 'factory': { act(b.id, { t: 'fcash', n: 15 + income(b) * 3, boom: rnd() < 0.06 }); if (b.units.length < 10 && b.cash >= unitCost(b) && rnd() < 0.8) act(b.id, { t: 'fbuy' }); else { const i = b.units.findIndex(u => u.lvl < 5 && b.cash >= upCost(u)); if (i >= 0) act(b.id, { t: 'fup', i }); } break; }
+    case 'fish': { const f = rollFish(b.lure); act(b.id, { t: 'fish', w: f.w, f: f.f, r: f.r }); break; }
+  }
+}
+function endMatch() {
+  if (!M || M.phase === 'over') return;
+  M.phase = 'over'; const rank = M.players.slice().sort((a, b) => scoreOf(b) - scoreOf(a));
+  if (M.mode === 'royale') rank.sort((a, b) => (b.out ? 0 : 1) - (a.out ? 0 : 1) || b.hearts - a.hearts || b.pts - a.pts);
+  if (M.mode === 'td') rank.sort((a, b) => b.td - a.td);
+  M.rank = rank.map(p => p.id); dirty = true;
+  if (online) publish();
+  showOver();
+}
+
+/* ================= networking ================= */
+function publish() {
+  if (!net || !isHost || !M) return; lastSend = Date.now(); dirty = false;
+  const s = Object.assign({}, M, { qs: undefined, left: M.endAt - Date.now(), brLeft: M.br ? M.br.endAt - Date.now() : 0, brShow: M.br && M.br.showUntil ? M.br.showUntil - Date.now() : 0 });
+  net.send({ qr: 's', s }, 'all');
+}
+function send(a) { if (isHost) act(meId, a); else if (net) net.send({ qr: 'a', a }); }
+async function goOnline() {
+  if (!SERVER) { toast('Online needs SanjivramOS (open the game from the OS)'); return; }
+  try { if (!window.SJNet) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '../sj-gamekit/net.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); net = await SJNet.lobby({ game: 'quizrush', gameName: 'Quiz Rush', max: 30, min: 1, modes: Object.values(MODES).map(m => m.name), settings: { hostGrace: 20000 } }); }
+  catch (e) { net = null; return; }
+  online = true; meId = net.me.id; isHost = net.isHost; unlock('online');
+  net.on('m', (d, from) => {
+    if (!d) return;
+    if (d.qr === 'a' && isHost) act(from, d.a);
+    else if (d.qr === 'hi' && isHost && M) { let p = pById(from); if (!p) { p = newPlayer(from, d.name, d.av); p.hearts = M.hearts; if (M.mode === 'royale') p.out = true; M.players.push(p); feed(`👋 ${d.name} joined`); } else { p.name = d.name; p.av = d.av; } net.send({ qr: 'q', qs: M.qs, mode: M.mode, set: M.setName, icon: M.setIcon }, from); dirty = true; }
+    else if (d.qr === 'q' && !isHost) { M = Object.assign(M || {}, { qs: d.qs, mode: d.mode, setName: d.set, setIcon: d.icon, players: (M && M.players) || [] }); startPlayUI(); }
+    else if (d.qr === 's' && !isHost) { const qs = M && M.qs; const was = M && M.phase; M = Object.assign(d.s, { qs, endAt: Date.now() + d.s.left }); if (M.br) { M.br.endAt = Date.now() + d.s.brLeft; M.br.showUntil = Date.now() + d.s.brShow; } if (!qs) return; if (M.phase === 'over' && was !== 'over') showOver(); else renderSide(), renderMode(); }
+    else if (d.qr === 'new' && !isHost) { M = null; $('over') && $('over').remove(); show('setup'); waitingNote(); net.send({ qr: 'hi', name: myName(), av: myAv() }); }
+  });
+  net.on('peer-joined', () => { if (isHost && M) dirty = true; });
+  net.on('host', d => { isHost = d.host === meId; if (isHost) toast('You are the host now'); });
+  net.on('closed', () => toast('Disconnected from the room'));
+  show('setup');
+  if (isHost) { $('setupTitle').textContent = 'Host a game'; $('setupOnline').hidden = false; $('setupOnline').textContent = '🌐 Room ' + ((net.room && net.room.code) || ''); $('setupNote').textContent = 'Friends join from Play online. Bots fill the rest of the lobby.'; }
+  else waitingNote();
+  net.send({ qr: 'hi', name: myName(), av: myAv() });
+}
+function waitingNote() { $('setupTitle').textContent = 'Waiting for the host to start…'; $('bStart').hidden = true; $('setupOnline').hidden = false; $('setupOnline').textContent = '🌐 Joined room ' + ((net.room && net.room.code) || ''); $('setupNote').textContent = 'The host picks the mode and the questions. Hang tight!'; }
+
+/* ================= screens ================= */
+function show(id) { for (const s of document.querySelectorAll('.scr')) s.hidden = s.id !== id; if (id === 'home') renderHome(); if (id === 'setup') renderSetup(); if (id === 'critters') renderCritters(); if (id === 'sets') renderSets(); if (id === 'stats') renderStats(); }
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { sfx('click'); show(g.dataset.go); } });
+function renderHome() {
+  $('hAv').textContent = myAv(); $('hTok').textContent = num(P.tokens); $('hLvl').textContent = level();
+  const today = new Date().toDateString();
+  if (P.day !== today) { P.day = today; P.tokens += 40; saveP(); $('daily').hidden = false; $('daily').innerHTML = '🎁 <b>Daily bonus:</b> +40 tokens! Come back tomorrow for more.'; $('hTok').textContent = num(P.tokens); }
+}
+let setup = Object.assign({ mode: 'gold', set: 'trivia' }, LS.get('setup', {}));
+function renderSetup() {
+  $('modeCards').innerHTML = Object.entries(MODES).map(([k, m]) => `<button class="mcard${setup.mode === k ? ' on' : ''}" data-mode="${k}"><span class="e">${m.e}</span><b>${m.name}</b><small>${m.desc}</small></button>`).join('');
+  $('setCards').innerHTML = allSets().map(s => `<button class="mcard${setup.set === s.id ? ' on' : ''}" data-set="${esc(s.id)}"><span class="e">${esc(s.icon || '📝')}</span><b>${esc(s.name)}</b><small>${esc(s.desc || (s.qs ? s.qs.length + ' questions' : 'Endless'))}</small></button>`).join('');
+  const m = MODES[setup.mode];
+  $('optTime').hidden = !(m.timed || m.goal); $('optGoal').hidden = !m.goal; $('optRounds').hidden = !m.hearts;
+  if (!online || isHost) $('bStart').hidden = false;
+}
+$('modeCards').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) { setup.mode = b.dataset.mode; LS.set('setup', setup); renderSetup(); sfx('click'); } };
+$('setCards').onclick = e => { const b = e.target.closest('[data-set]'); if (b) { setup.set = b.dataset.set; LS.set('setup', setup); renderSetup(); sfx('click'); } };
+$('bots').oninput = () => $('botN').textContent = $('bots').value;
+$('bStart').onclick = () => {
+  const humans = online ? net.players().map(m => ({ id: m.id, name: m.id === meId ? myName() : (m.display || 'Player'), av: m.id === meId ? myAv() : '🙂' })) : [{ id: 'me', name: myName(), av: myAv() }];
+  newMatch({ mode: setup.mode, set: setup.set, bots: +$('bots').value, skill: +$('skill').value, time: +$('tlim').value, goal: +$('goal').value, hearts: +$('hearts').value, humans });
+  if (online) { net.send({ qr: 'q', qs: M.qs, mode: M.mode, set: M.setName, icon: M.setIcon }, 'all'); publish(); }
+  startPlayUI();
+};
+$('bOnline').onclick = goOnline;
+$('bQuit').onclick = () => { if (!confirm('Leave this game?')) return; if (isHost) { if (M) M.phase = 'over'; } if (net && online) { net.leave(); location.reload(); return; } M = null; clearInterval(hostT); tdStop(); show('home'); };
+
+/* ---------- playing ---------- */
+let uiT = 0;
+function startPlayUI() {
+  Object.assign(UI, { deck: M.qs.map((_, i) => i), qi: 0, phase: 'q', streak: 0, t0: Date.now(), reward: null, correct: 0, answered: 0, brSeen: -1 });
+  UI.deck = shuffle(UI.deck);
+  show('game'); $('gTitle').textContent = `${MODES[M.mode].e} ${MODES[M.mode].name} · ${M.setIcon || ''} ${M.setName}`;
+  tdStop(); if (M.mode === 'td') tdStart();
+  clearInterval(hostT); if (isHost) { let last = Date.now(); hostT = setInterval(() => { const n = Date.now(); hostTick.dt = (n - last) / 1000; last = n; hostTick(); }, 250); }
+  clearInterval(uiT); uiT = setInterval(uiTick, 250);
+  nextQ(); renderSide(); renderMode();
+}
+function uiTick() {
+  if (!M) return;
+  const me = pById(meId), m = MODES[M.mode];
+  $('gClock').textContent = M.mode === 'royale' ? `Round ${M.br ? M.br.n : 1}` : M.mode === 'race' && !m.timed ? `⏱ ${fmtT((M.endAt - Date.now()) / 1000)}` : `⏱ ${fmtT((M.endAt - Date.now()) / 1000)}`;
+  if (me) $('gMine').textContent = (M.mode === 'royale' ? '❤️'.repeat(Math.max(0, me.hearts)) + ' ' : '') + fmtScore(me);
+  if (M.mode === 'factory' || M.mode === 'fish' || M.mode === 'royale') renderMode();
+  if (isHost && dirty) renderSide();
+  if (M.mode === 'royale') brUI();
+}
+function nextQ() {
+  if (M.mode === 'royale') { UI.phase = 'brwait'; renderQ(); return; }
+  if (UI.qi >= UI.deck.length) { UI.deck = shuffle(UI.deck); UI.qi = 0; }
+  UI.cur = M.qs[UI.deck[UI.qi++]]; UI.phase = 'q'; UI.t0 = Date.now(); renderQ();
+}
+function renderQ() {
+  const v = $('qView'), me = pById(meId);
+  if (me && me.out && M.mode !== 'td') { v.innerHTML = `<div class="fb bad">You’re out! Watch the rest of the game 👀</div>`; return; }
+  if (UI.phase === 'q') {
+    const q = UI.cur, hint = MOD.hint;
+    v.innerHTML = `<div class="qcard">${q.e ? `<span class="qe">${q.e}</span>` : ''}${esc(q.q)}</div><div class="answers">${q.ans.map((a, i) => `<button class="ans c${i}${hint && i === q.c ? ' hint' : ''}" data-a="${i}">${esc(a)}</button>`).join('')}</div>`;
+  } else if (UI.phase === 'fb') v.innerHTML = UI.fb;
+  else if (UI.phase === 'reward') v.innerHTML = UI.reward;
+  else if (UI.phase === 'brwait') v.innerHTML = '';
+}
+$('qView').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (b && UI.phase === 'q') return answer(+b.dataset.a);
+  const c = e.target.closest('[data-chest]'); if (c && UI.phase === 'reward') return chestPick(+c.dataset.chest);
+  const t = e.target.closest('[data-tgt]'); if (t && UI.phase === 'reward' && UI.onTarget) return UI.onTarget(t.dataset.tgt);
+  const r = e.target.closest('[data-rp]'); if (r && UI.phase === 'reward' && UI.onPick) return UI.onPick(r.dataset.rp);
+  const n = e.target.closest('[data-next]'); if (n) nextQ();
+});
+function answer(i) {
+  const q = UI.cur, ok = i === q.c, ms = Date.now() - UI.t0; UI.answered++; P.answered++;
+  document.querySelectorAll('.ans').forEach((b, k) => b.classList.add(k === q.c ? 'right' : 'dim'));
+  if (ok) { UI.correct++; UI.streak++; P.correct++; UI.best = Math.max(UI.best, UI.streak); sfx('coin'); if (UI.streak === 10) unlock('streak10'); if (UI.streak === 25) unlock('streak25'); if (P.correct >= 100) unlock('c100'); if (P.correct >= 1000) unlock('c1000'); }
+  else { UI.streak = 0; sfx('hurt'); }
+  saveP();
+  $('gStreak').hidden = UI.streak < 3; $('gStreak').textContent = '🔥 ' + UI.streak;
+  const pts = ok ? Math.round(Math.max(500, 1000 - ms / 20) + Math.min(10, UI.streak) * 50) : 0;
+  send({ t: 'ans', ok, pts });
+  setTimeout(() => {
+    if (!M || M.phase !== 'play') return;
+    if (!ok) { UI.phase = 'fb'; UI.fb = `<div class="fb bad">✗ Not quite!</div><div class="qcard" style="font-size:18px">The answer was <b style="color:var(--good)">${esc(q.ans[q.c])}</b></div><button class="btn pri" data-next style="align-self:center;margin-top:10px">Next question ▶</button>`; renderQ(); return; }
+    reward();
+  }, ok ? 380 : 700);
+}
+function reward() {
+  const me = pById(meId); if (!me) return nextQ();
+  switch (M.mode) {
+    case 'gold': UI.phase = 'reward'; UI.chests = [0, 1, 2].map(() => rollChest(me)); UI.reward = `<div class="fb good">✓ Correct! Pick a chest</div><div class="choices">${[0, 1, 2].map(i => `<button class="chest" data-chest="${i}">🎁</button>`).join('')}</div>`; renderQ(); break;
+    case 'race': {
+      if (rnd() < 0.3) { UI.phase = 'reward'; const opts = shuffle([['boost', '🚀 Boost +2'], ['slow', '🍌 Banana a rival (−2)'], ['shield', '🛡 Shield'], ['double', '⏩ Double steps ×3']]).slice(0, 3); UI.onPick = k => { if (k === 'slow') { targetPick('Who gets the banana?', id => { send({ t: 'race', k, target: id }); nextQ(); }, true); return; } send({ t: 'race', k }); nextQ(); }; UI.reward = `<div class="fb good">✓ Correct! Power-up!</div><div class="choices">${opts.map(([k, l]) => `<button class="chest open" data-rp="${k}">${l}</button>`).join('')}</div>`; renderQ(); }
+      else { UI.phase = 'fb'; UI.fb = `<div class="fb good">✓ +1 step!</div>`; renderQ(); setTimeout(nextQ, 450); }
+      break;
+    }
+    case 'factory': { const boom = rnd() < 0.07; const n = Math.round(15 + income(me) * 4); send({ t: 'fcash', n, boom }); UI.phase = 'fb'; UI.fb = `<div class="fb good">✓ +$${num(n)}${boom ? ' — ⚡ OVERDRIVE ×2!' : ''}</div>`; renderQ(); setTimeout(nextQ, 550); break; }
+    case 'fish': { UI.phase = 'fb'; UI.fb = `<div class="pond${M.frenzy > Date.now() ? ' frenzy' : ''}">🎣</div>`; renderQ(); setTimeout(() => { const f = rollFish(me.lure); if (f.r >= 4) unlock('whale'); send({ t: 'fish', w: f.w, f: f.f, r: f.r }); UI.fb = `<div class="pond${M.frenzy > Date.now() ? ' frenzy' : ''}"><div style="text-align:center">${f.e}<div style="font:900 20px system-ui">${esc(f.f)} · ${num(f.w)} lb${M.frenzy > Date.now() ? ' ×2!' : ''}</div><small style="font-size:14px">${RAR[f.r]}</small></div></div><button class="btn pri" data-next style="align-self:center;margin-top:10px">Cast again ▶</button>`; renderQ(); sfx(f.r >= 3 ? 'win' : 'pop'); }, 900); break; }
+    case 'td': { const add = 30 + Math.min(25, UI.streak * 5); TD.coins += add; tdBar(); UI.phase = 'fb'; UI.fb = `<div class="fb good">✓ +${add} coins</div>`; renderQ(); setTimeout(nextQ, 350); break; }
+    case 'classic': default: UI.phase = 'fb'; UI.fb = `<div class="fb good">✓ Correct!${UI.streak >= 3 ? ' 🔥' + UI.streak : ''}</div>`; renderQ(); setTimeout(nextQ, 400);
+  }
+}
+function chestPick(i) {
+  const c = UI.chests[i]; sfx('pop');
+  document.querySelectorAll('.chest').forEach((b, k) => { b.classList.add('open'); b.textContent = UI.chests[k].label; b.style.opacity = k === i ? 1 : 0.45; b.disabled = true; });
+  setTimeout(() => {
+    if (c.k === 'steal' || c.k === 'swap' || c.k === 'gift') { targetPick(c.k === 'steal' ? `Steal ${Math.round(c.n * 100)}% from…` : c.k === 'swap' ? 'Swap gold with…' : 'Give 50 gold to…', id => { if (c.k === 'steal') unlock('thief'); send(Object.assign({ t: 'gold', target: id }, c)); nextQ(); }); return; }
+    if (c.k !== 'none') send(Object.assign({ t: 'gold' }, c));
+    nextQ();
+  }, 900);
+}
+function targetPick(title, done, excludeMe = true) {
+  const others = M.players.filter(p => p.id !== meId && !p.out).sort((a, b) => scoreOf(b) - scoreOf(a));
+  if (!others.length) { nextQ(); return; }
+  UI.phase = 'reward'; UI.onTarget = id => { UI.onTarget = null; done(id); };
+  UI.reward = `<div class="fb good">${esc(title)}</div><div class="targets">${others.map(p => `<button class="lbr" data-tgt="${esc(p.id)}"><span class="av">${p.av}</span><span class="nm">${esc(p.name)}</span><span class="sc">${fmtScore(p)}</span></button>`).join('')}</div>`;
+  renderQ(); void excludeMe;
+}
+
+/* ---- leaderboard + mode views ---- */
+function renderSide() {
+  if (!M) return;
+  const rank = M.players.slice().sort((a, b) => M.mode === 'royale' ? (a.out - b.out) || b.pts - a.pts : M.mode === 'td' ? b.td - a.td : scoreOf(b) - scoreOf(a));
+  $('lb').innerHTML = rank.slice(0, 40).map((p, i) => `<div class="lbr${p.id === meId ? ' me' : ''}${p.out ? ' out' : ''}"><span class="rk">${i + 1}</span><span class="av">${p.av}</span><span class="nm">${esc(p.name)}${p.bot ? ' <small style="opacity:.6">🤖</small>' : ''}</span><span class="sc">${M.mode === 'royale' ? '❤️' + Math.max(0, p.hearts) + ' ' : ''}${fmtScore(p)}</span></div>`).join('');
+  $('feed').innerHTML = M.feed.map(t => `<div>${esc(t)}</div>`).join('');
+  if (M.mode === 'race') renderMode();
+  if (isHost) dirty = false;
+}
+function renderMode() {
+  const v = $('modeView'), me = pById(meId); if (!M || !me) { v.innerHTML = ''; return; }
+  if (M.mode === 'race') {
+    const ps = M.players.slice().sort((a, b) => b.pos - a.pos).slice(0, 8); if (!ps.includes(me)) ps.push(me);
+    v.innerHTML = `<div class="track">${ps.map(p => `<div class="lane"><span class="ln">${esc(p.name)}</span><span class="rn" style="left:${4 + 88 * p.pos / M.goal}%">${p.av}</span><span class="fin">🏁</span></div>`).join('')}</div>`;
+  } else if (M.mode === 'factory') {
+    const inc = income(me), cost = unitCost(me);
+    v.innerHTML = `<div class="row"><span class="pill">💵 $${num(me.cash)}</span><span class="pill">📈 $${num(inc)}/s${me.boom > Date.now() ? ' ⚡×2' : ''}</span><button class="btn green sm" data-fbuy ${me.cash < cost || me.units.length >= 10 ? 'disabled' : ''}>Buy machine · $${num(cost)}</button><span class="muted">3 of the same rarity = +50%</span></div>
+      <div class="fact" style="margin-top:8px">${Array.from({ length: 10 }, (_, i) => { const u = me.units[i]; if (!u) return `<div class="unit empty">empty</div>`; const c = upCost(u); return `<div class="unit r-${RAR[u.r]}"><div class="ue">${u.e}</div><b>${RAR[u.r]}</b><div>Lv ${u.lvl} · $${num(unitRate(u))}/s</div>${u.lvl < 5 ? `<button class="btn sm" style="margin-top:4px;padding:4px 8px" data-fup="${i}" ${me.cash < c ? 'disabled' : ''}>⬆ $${num(c)}</button>` : '<small>MAX</small>'}</div>`; }).join('')}</div>`;
+  } else if (M.mode === 'fish') {
+    v.innerHTML = `<div class="row"><span class="pill">🐟 ${num(me.lbs)} lb</span><span class="pill">🪝 Lure ${me.lure}/5</span>${M.frenzy > Date.now() ? '<span class="pill" style="background:#db2777">🌀 FRENZY ×2!</span>' : ''}</div>`;
+  } else if (M.mode === 'gold') {
+    v.innerHTML = `<div class="row"><span class="pill" style="font-size:18px">💰 ${num(me.gold)} gold</span></div>`;
+  } else if (M.mode === 'royale') {
+    v.innerHTML = `<div class="row"><span class="hearts">${'❤️'.repeat(Math.max(0, me.hearts))}${'🖤'.repeat(Math.max(0, M.hearts - me.hearts))}</span><span class="pill">⭐ ${num(me.pts)}</span><span class="pill">👥 ${M.players.filter(p => !p.out).length} left</span></div>`;
+  } else if (M.mode === 'classic') v.innerHTML = `<div class="row"><span class="pill" style="font-size:18px">⭐ ${num(me.pts)}</span></div>`;
+  else if (M.mode === 'td' && !$('tdc')) tdStart();
+}
+$('modeView').addEventListener('click', e => {
+  if (e.target.closest('[data-fbuy]')) { send({ t: 'fbuy' }); sfx('power'); setTimeout(renderMode, 60); }
+  const u = e.target.closest('[data-fup]'); if (u) { send({ t: 'fup', i: +u.dataset.fup }); sfx('power'); setTimeout(renderMode, 60); }
+});
+
+/* ---- battle royale UI ---- */
+function brUI() {
+  const R = M.br, me = pById(meId); if (!R || !me) return;
+  if (me.out) { if (UI.brSeen !== -2) { UI.brSeen = -2; $('qView').innerHTML = `<div class="fb bad">💔 You’re out — watching…</div>`; } return; }
+  const left = Math.max(0, (R.endAt - Date.now()) / 1000);
+  if (!R.done && UI.brSeen !== R.qi) { UI.brSeen = R.qi; UI.cur = M.qs[R.qi % M.qs.length]; UI.t0 = R.endAt - 15000; UI.brAnswered = false; const q = UI.cur;
+    $('qView').innerHTML = `<div class="qcard"><small style="font-size:14px;opacity:.6">Round ${R.n} · <span id="brT">${Math.ceil(left)}</span>s</small>${q.e ? `<span class="qe">${q.e}</span>` : ''}${esc(q.q)}</div><div class="answers">${q.ans.map((a, i) => `<button class="ans c${i}${MOD.hint && i === q.c ? ' hint' : ''}" data-br="${i}">${esc(a)}</button>`).join('')}</div>`; }
+  const t = $('brT'); if (t) t.textContent = Math.ceil(left);
+  if (R.done && UI.brSeen !== 'r' + R.n) { UI.brSeen = 'r' + R.n; const q = M.qs[R.qi % M.qs.length], mine = R.ans[meId];
+    $('qView').innerHTML = `<div class="fb ${mine && mine.ok ? 'good' : 'bad'}">${mine && mine.ok ? '✓ Correct!' : mine ? '✗ Wrong — lost a heart' : '⏱ Too slow — lost a heart'}</div><div class="qcard" style="font-size:18px">Answer: <b style="color:var(--good)">${esc(q.ans[q.c])}</b>${R.res && R.res.fastest ? `<small>⚡ Fastest: ${esc(R.res.fastest)} · ${R.res.right} right, ${R.res.wrong} wrong</small>` : ''}</div>`; }
+}
+$('qView').addEventListener('click', e => {
+  const b = e.target.closest('[data-br]'); if (!b || !M || !M.br || UI.brAnswered) return;
+  UI.brAnswered = true; const i = +b.dataset.br, ok = i === UI.cur.c; document.querySelectorAll('[data-br]').forEach((x, k) => { x.disabled = true; x.classList.add(k === i ? 'right' : 'dim'); });
+  P.answered++; if (ok) { P.correct++; UI.correct++; UI.streak++; sfx('coin'); } else { UI.streak = 0; sfx('hurt'); } UI.answered++; saveP();
+  send({ t: 'br', qi: M.br.qi, ok, ms: Date.now() - UI.t0 });
+});
+
+/* ================= tower defense (runs on each player's own screen) ================= */
+const TD = { on: false };
+const TOWERS = { zap: { e: '⚡', n: 'Zapper', cost: 50, range: 75, rate: 0.35, dmg: 4, col: '#facc15' }, snipe: { e: '🎯', n: 'Sniper', cost: 90, range: 170, rate: 1.4, dmg: 22, col: '#f87171' }, bomb: { e: '💣', n: 'Bomber', cost: 120, range: 85, rate: 1.2, dmg: 9, splash: 45, col: '#fb923c' }, frost: { e: '❄️', n: 'Freezer', cost: 70, range: 75, rate: 0.9, dmg: 1, slow: 0.5, col: '#7dd3fc' } };
+const PATH = [[-1, 2], [5, 2], [5, 8], [10, 8], [10, 3], [15, 3], [15, 9], [20, 9]].map(([x, y]) => [x * 30 + 15, y * 30 + 15]);
+const SEG = []; { let tot = 0; for (let i = 0; i < PATH.length - 1; i++) { const [a, b] = [PATH[i], PATH[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); SEG.push({ a, b, l, s: tot }); tot += l; } TD.len = tot; }
+const onPath = (cx, cy) => SEG.some(({ a, b }) => { const x = cx * 30 + 15, y = cy * 30 + 15; return x >= Math.min(a[0], b[0]) - 15 && x <= Math.max(a[0], b[0]) + 15 && y >= Math.min(a[1], b[1]) - 15 && y <= Math.max(a[1], b[1]) + 15; });
+const posAt = d => { for (const s of SEG) if (d <= s.s + s.l) { const k = (d - s.s) / s.l; return [s.a[0] + (s.b[0] - s.a[0]) * k, s.a[1] + (s.b[1] - s.a[1]) * k]; } return PATH[PATH.length - 1]; };
+function tdStart() {
+  Object.assign(TD, { on: true, coins: 120, hp: 20, wave: 0, kills: 0, towers: [], en: [], shots: [], spawn: 0, toSpawn: 0, waitT: 3, sel: 'zap', last: performance.now(), sentAt: 0, dead: false });
+  $('modeView').innerHTML = `<canvas id="tdc" width="600" height="360"></canvas><div class="tdbar" id="tdbar"></div>`;
+  tdBar(); $('tdc').onpointerdown = tdClick; requestAnimationFrame(tdLoop);
+}
+function tdStop() { TD.on = false; }
+function tdBar() {
+  const b = $('tdbar'); if (!b) return;
+  b.innerHTML = `<span class="pill">🪙 ${num(TD.coins)}</span><span class="pill">❤️ ${TD.hp}</span><span class="pill">🌊 Wave ${TD.wave}</span>` + Object.entries(TOWERS).map(([k, t]) => `<button class="btn sm${TD.sel === k ? ' on' : ''}" data-tt="${k}" ${TD.coins < t.cost ? 'style="opacity:.6"' : ''}>${t.e} ${t.n} · ${t.cost}</button>`).join('') + `<span class="muted">Tap a tower to upgrade it</span>`;
+  b.onclick = e => { const t = e.target.closest('[data-tt]'); if (t) { TD.sel = t.dataset.tt; tdBar(); } };
+}
+function tdClick(e) {
+  if (TD.dead) return;
+  const c = $('tdc'), r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 600, y = (e.clientY - r.top) / r.height * 360, cx = Math.floor(x / 30), cy = Math.floor(y / 30);
+  const t = TD.towers.find(t => t.cx === cx && t.cy === cy);
+  if (t) { const cost = Math.round(TOWERS[t.k].cost * 0.8 * t.lvl); if (t.lvl < 4 && TD.coins >= cost) { TD.coins -= cost; t.lvl++; sfx('power'); toast(`${TOWERS[t.k].e} upgraded to level ${t.lvl}`); } else if (t.lvl < 4) toast(`Upgrade costs ${cost} coins — answer questions!`); tdBar(); return; }
+  if (onPath(cx, cy) || cx < 0 || cy < 0 || cx > 19 || cy > 11) return;
+  const T = TOWERS[TD.sel]; if (TD.coins < T.cost) { toast(`Need ${T.cost} coins — answer questions!`); return; }
+  TD.coins -= T.cost; TD.towers.push({ k: TD.sel, cx, cy, x: cx * 30 + 15, y: cy * 30 + 15, lvl: 1, cd: 0 }); sfx('click'); tdBar();
+}
+function tdLoop(now) {
+  if (!TD.on) return; requestAnimationFrame(tdLoop);
+  const dt = Math.min(0.05, (now - TD.last) / 1000); TD.last = now;
+  if (!TD.dead && M && M.phase === 'play') tdStep(dt);
+  tdDraw();
+}
+function tdStep(dt) {
+  if (!TD.toSpawn && !TD.en.length) { TD.waitT -= dt; if (TD.waitT <= 0) { TD.wave++; TD.toSpawn = 6 + TD.wave * 2; TD.spawn = 0; tdBar(); if (TD.wave > 1) { TD.coins += 20 + TD.wave * 5; } } }
+  if (TD.toSpawn) { TD.spawn -= dt; if (TD.spawn <= 0) { TD.toSpawn--; TD.spawn = Math.max(0.3, 0.8 - TD.wave * 0.02); const boss = TD.wave % 5 === 0 && TD.toSpawn === 0, fast = TD.wave % 3 === 0 && rnd() < 0.5, hp = 9 * Math.pow(1.22, TD.wave) * (boss ? 12 : fast ? 0.6 : 1); TD.en.push({ d: 0, hp, max: hp, spd: (38 + TD.wave * 1.2) * (fast ? 1.7 : boss ? 0.6 : 1), slow: 0, boss, fast, e: boss ? '👹' : fast ? '🦇' : pick(['👾', '🐛', '🦠']) }); } }
+  for (const en of TD.en) { en.slow = Math.max(0, en.slow - dt); en.d += en.spd * (en.slow > 0 ? 0.5 : 1) * dt; if (en.d >= TD.len) { en.gone = true; TD.hp -= en.boss ? 5 : 1; sfx('hurt'); } }
+  for (const t of TD.towers) {
+    const T = TOWERS[t.k], range = T.range * (1 + (t.lvl - 1) * 0.12), dmg = T.dmg * Math.pow(1.7, t.lvl - 1); t.cd -= dt; if (t.cd > 0) continue;
+    let best = null; for (const en of TD.en) { if (en.gone) continue; const [x, y] = posAt(en.d); if (Math.hypot(x - t.x, y - t.y) <= range && (!best || en.d > best.d)) best = en; }
+    if (!best) continue; t.cd = T.rate; const [bx, by] = posAt(best.d); TD.shots.push({ x0: t.x, y0: t.y, x1: bx, y1: by, t: 0.12, col: T.col });
+    const hit = en => { en.hp -= dmg; if (T.slow) en.slow = 1.6; if (en.hp <= 0 && !en.gone) { en.gone = true; TD.kills++; TD.coins += en.boss ? 60 : 4; } };
+    if (T.splash) { for (const en of TD.en) { const [x, y] = posAt(en.d); if (Math.hypot(x - bx, y - by) < T.splash) hit(en); } } else hit(best);
+  }
+  TD.en = TD.en.filter(e => !e.gone); TD.shots = TD.shots.filter(s => (s.t -= dt) > 0);
+  if (TD.hp <= 0 && !TD.dead) { TD.dead = true; TD.hp = 0; toast('💥 Your base fell!'); }
+  if (TD.wave >= 10) unlock('td10');
+  const score = TD.wave * 100 + TD.kills * 2;
+  if (performance.now() - TD.sentAt > 1500 || TD.dead) { TD.sentAt = performance.now(); send({ t: 'td', score, w: TD.wave, hp: TD.hp }); }
+  if (Math.random() < 0.05) tdBar();
+}
+function tdDraw() {
+  const c = $('tdc'); if (!c) return; const g = c.getContext('2d');
+  g.fillStyle = '#166534'; g.fillRect(0, 0, 600, 360);
+  for (let x = 0; x < 20; x++) for (let y = 0; y < 12; y++) if ((x + y) % 2) { g.fillStyle = '#15803d'; g.fillRect(x * 30, y * 30, 30, 30); }
+  g.strokeStyle = '#d6b37a'; g.lineWidth = 26; g.lineJoin = 'round'; g.beginPath(); PATH.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+  g.strokeStyle = '#b08850'; g.lineWidth = 2; g.stroke();
+  g.font = '22px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🏰', 588, 285);
+  for (const t of TD.towers) { const T = TOWERS[t.k]; g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(t.x, t.y + 3, 13, 0, 7); g.fill(); g.fillStyle = '#f8fafc'; g.beginPath(); g.arc(t.x, t.y, 13, 0, 7); g.fill(); g.fillText(T.e, t.x, t.y + 1); g.fillStyle = '#1f1640'; g.font = 'bold 10px system-ui'; g.fillText('★'.repeat(t.lvl), t.x, t.y + 19); g.font = '22px system-ui'; }
+  for (const s of TD.shots) { g.strokeStyle = s.col; g.lineWidth = 3; g.beginPath(); g.moveTo(s.x0, s.y0); g.lineTo(s.x1, s.y1); g.stroke(); }
+  for (const en of TD.en) { const [x, y] = posAt(en.d); g.font = (en.boss ? 30 : 20) + 'px system-ui'; g.fillText(en.e, x, y); g.fillStyle = '#000'; g.fillRect(x - 12, y - 18, 24, 4); g.fillStyle = en.slow > 0 ? '#7dd3fc' : '#22c55e'; g.fillRect(x - 12, y - 18, 24 * Math.max(0, en.hp / en.max), 4); }
+  g.font = '22px system-ui';
+  if (!TD.toSpawn && !TD.en.length && !TD.dead) { g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(200, 150, 200, 50); g.fillStyle = '#fff'; g.font = 'bold 18px system-ui'; g.fillText(`Wave ${TD.wave + 1} in ${Math.ceil(TD.waitT)}…`, 300, 175); g.font = '22px system-ui'; }
+  if (TD.dead) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, 0, 600, 360); g.fillStyle = '#fff'; g.font = 'bold 30px system-ui'; g.fillText(`Base fell on wave ${TD.wave}`, 300, 170); g.font = '22px system-ui'; }
+}
+
+/* ================= end of game ================= */
+function showOver() {
+  clearInterval(uiT); clearInterval(hostT); tdStop();
+  const old = $('over'); if (old) old.remove();
+  const byId = id => M.players.find(p => p.id === id), rank = (M.rank || []).map(byId).filter(Boolean), myRank = rank.findIndex(p => p.id === meId) + 1, me = byId(meId);
+  const earn = Math.round(8 + UI.correct * 1.5 + (myRank === 1 ? 40 : myRank === 2 ? 25 : myRank === 3 ? 15 : 0) + (rank.length > 5 && myRank && myRank <= rank.length / 2 ? 5 : 0));
+  P.tokens += earn; P.xp += UI.correct * 10 + (myRank === 1 ? 50 : 10); P.games++; if (myRank === 1) P.wins++;
+  if (me) { const sc = scoreOf(me); P.best[M.mode] = Math.max(P.best[M.mode] || 0, sc); try { SJG.score(Math.round(sc), M.mode); } catch {} }
+  saveP(); unlock('first'); if (myRank === 1) { unlock('win'); if (M.mode === 'race') unlock('race'); if (M.mode === 'royale') unlock('royale'); } if (P.wins >= 10) unlock('win10');
+  if (me && M.mode === 'gold' && me.gold >= 1000) unlock('gold1k'); if (me && M.mode === 'factory' && me.cash >= 1e6) unlock('mill');
+  const top = [rank[1], rank[0], rank[2]];
+  const el = document.createElement('div'); el.className = 'over'; el.id = 'over';
+  el.innerHTML = `<div class="white" style="width:min(620px,calc(100% - 24px));text-align:center;max-height:calc(100% - 24px);overflow:auto">
+    <h2 style="color:var(--ink);text-shadow:none">${myRank === 1 ? '🏆 You won!' : myRank ? `You came ${ord(myRank)}!` : 'Game over'}</h2>
+    <div class="podium">${top.map((p, i) => p ? `<div class="pod"><span class="av" style="width:54px;height:54px;font-size:36px">${p.av}</span><b>${esc(p.name)}</b><small>${fmtScore(p)}</small><div class="blk" style="height:${[90, 130, 70][i]}px;background:${['#cbd5e1', '#facc15', '#fdba74'][i]}">${[2, 1, 3][i]}</div></div>` : '').join('')}</div>
+    <p>✅ ${UI.correct} right of ${UI.answered} · 🔥 best streak ${UI.best} · <b>+${earn} tokens</b> · +XP</p>
+    <div class="row" style="justify-content:center">${!online || isHost ? '<button class="btn pri" id="bAgain">Play again</button>' : '<span class="muted">Waiting for the host…</span>'}<button class="btn ghost" style="color:var(--ink);background:#e2e8f0" id="bHome">Home</button></div></div>`;
+  document.body.appendChild(el); sfx(myRank === 1 ? 'win' : 'lose');
+  $('bHome').onclick = () => { if (net && online) { net.leave(); location.reload(); return; } el.remove(); M = null; show('home'); };
+  const ag = $('bAgain'); if (ag) ag.onclick = () => { el.remove(); if (online && isHost) net.send({ qr: 'new' }, 'all'); M = null; show('setup'); };
+}
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+
+/* ================= critters screen ================= */
+function renderCritters() {
+  document.querySelectorAll('.tokv').forEach(e => e.textContent = num(P.tokens));
+  $('boxList').innerHTML = BOXES.map(b => { const have = b.c.filter(([, n]) => P.col[b.id + ':' + n]).length; return `<div class="box" style="background:${b.bg}"><span class="e">${b.e}</span><b>${b.name}</b><small>${have}/${b.c.length} found</small><button class="btn sm" data-open="${b.id}" ${P.tokens < b.cost ? 'disabled' : ''}>Open · 🪙 ${b.cost}</button></div>`; }).join('');
+  const total = allCrit.length, have = allCrit.filter(c => P.col[c.id]).length;
+  $('colCount').textContent = `${have}/${total} · tap one to play as it · right-click/long-press to sell extras`;
+  $('colList').innerHTML = BOXES.map(b => `<h3 style="font-size:14px">${b.e} ${b.name}</h3><div class="row">${b.c.map(([, n]) => { const c = CRIT[b.id + ':' + n], cnt = P.col[c.id] || 0; return `<button data-av="${esc(c.id)}" style="${P.av === c.id ? 'outline:4px solid #fde047;border-radius:18px' : ''}">${critHtml(c, cnt, !cnt)}</button>`; }).join('')}</div>`).join('');
+}
+$('boxList').onclick = e => {
+  const b = e.target.closest('[data-open]'); if (!b) return; const box = BOXES.find(x => x.id === b.dataset.open); if (P.tokens < box.cost) return;
+  P.tokens -= box.cost; let r = rollRar(0); let pool = box.c.filter(c => c[2] === r); while (!pool.length && r > 0) { r--; pool = box.c.filter(c => c[2] === r); }
+  const [, n] = pick(pool), c = CRIT[box.id + ':' + n]; const isNew = !P.col[c.id]; P.col[c.id] = (P.col[c.id] || 0) + 1; if (!P.av) P.av = c.id; saveP();
+  if (c.r >= 4) unlock('legend'); if (c.r === 5) unlock('chroma'); if (box.c.every(([, nn]) => P.col[box.id + ':' + nn])) unlock('box1');
+  sfx(c.r >= 3 ? 'win' : 'coin');
+  const rv = document.createElement('div'); rv.className = 'reveal'; rv.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:70px">${critHtml(c, 0)}<div style="text-align:center"><div style="font:900 26px system-ui">${isNew ? 'NEW! ' : ''}${esc(c.n)}</div><div>${RAR[c.r]}${c.r >= 4 ? ' ✨' : ''}</div><button class="btn pri" style="margin-top:12px">Nice!</button></div></div>`;
+  rv.onclick = () => { rv.remove(); renderCritters(); }; document.body.appendChild(rv);
+};
+$('colList').onclick = e => { const b = e.target.closest('[data-av]'); if (!b || !P.col[b.dataset.av]) return; P.av = b.dataset.av; saveP(); renderCritters(); toast(`You’re now ${CRIT[P.av].n} ${CRIT[P.av].e}`); };
+$('colList').oncontextmenu = e => { const b = e.target.closest('[data-av]'); if (!b) return; e.preventDefault(); const c = CRIT[b.dataset.av], n = P.col[c.id] || 0; if (n < 2) { toast('Keep at least one!'); return; } if (!confirm(`Sell one ${c.n} for ${RSELL[c.r]} tokens?`)) return; P.col[c.id]--; P.tokens += RSELL[c.r]; saveP(); renderCritters(); };
+
+/* ================= question sets screen ================= */
+function renderSets() {
+  $('setBrowse').innerHTML = allSets().map(s => `<div class="mcard"><span class="e">${esc(s.icon || '📝')}</span><b>${esc(s.name)}</b><small>${esc(s.desc || '')} ${s.qs ? '· ' + s.qs.length + ' questions' : '· endless'}</small>
+    <div class="row" style="margin-top:6px"><button class="btn sm" data-play="${esc(s.id)}">▶ Play</button>${s.builtin ? '' : `<button class="btn ghost sm" data-edit="${esc(s.id)}">✏️ Edit</button><button class="btn ghost sm" data-del="${esc(s.id)}">🗑</button>`}</div></div>`).join('');
+}
+$('setBrowse').onclick = e => {
+  const p = e.target.closest('[data-play]'); if (p) { setup.set = p.dataset.play; LS.set('setup', setup); show('setup'); return; }
+  const d = e.target.closest('[data-del]'); if (d && confirm('Delete this set?')) { LS.set('sets', LS.get('sets', []).filter(s => s.id !== d.dataset.del)); renderSets(); return; }
+  const ed = e.target.closest('[data-edit]'); if (ed) editSet(LS.get('sets', []).find(s => s.id === ed.dataset.edit));
+};
+$('bNewSet').onclick = () => editSet(null);
+function editSet(s) {
+  const box = $('setEditor'); box.hidden = false; $('aiPanel').hidden = true;
+  const text = s ? s.qs.map(q => [q.q, ...q.a].join(' | ')).join('\n') : 'What is 7 × 8? | 56 | 54 | 48 | 64\nWhich planet is biggest? | Jupiter | Mars | Earth | Venus';
+  box.innerHTML = `<b>${s ? 'Edit set' : 'New question set'}</b><div class="row" style="margin:8px 0"><div class="opt" style="flex:2"><label>Name</label><input type="text" id="edName" value="${esc(s ? s.name : '')}" placeholder="My quiz" maxlength="40"></div><div class="opt"><label>Icon (emoji)</label><input type="text" id="edIcon" value="${esc(s ? s.icon : '📝')}" maxlength="4" style="width:80px"></div></div>
+    <label class="muted">One question per line: <b>question | right answer | wrong | wrong | wrong</b> (2–4 answers)</label><textarea class="ed" id="edText">${esc(text)}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn green" id="edSave">💾 Save</button><button class="btn ghost" id="edCancel">Cancel</button><span class="muted" id="edMsg"></span></div>`;
+  $('edCancel').onclick = () => box.hidden = true;
+  $('edSave').onclick = () => {
+    const qs = $('edText').value.split('\n').map(l => l.split('|').map(x => x.trim()).filter(Boolean)).filter(x => x.length >= 3).map(([q, ...a]) => ({ q, a: a.slice(0, 4) }));
+    if (qs.length < 3) { $('edMsg').textContent = 'Add at least 3 questions.'; return; }
+    const all = LS.get('sets', []), id = s ? s.id : 'my-' + Date.now().toString(36), ns = { id, name: $('edName').value.trim() || 'My quiz', icon: $('edIcon').value.trim() || '📝', desc: 'Made by you', qs };
+    LS.set('sets', s ? all.map(x => x.id === id ? ns : x) : all.concat(ns)); box.hidden = true; unlock('ai'); renderSets(); toast('Saved “' + ns.name + '”');
+  };
+}
+$('bAiSet').onclick = () => { $('aiPanel').hidden = !$('aiPanel').hidden; $('setEditor').hidden = true; $('aiTopic').focus(); };
+$('bAiGo').onclick = async () => {
+  const topic = $('aiTopic').value.trim(); if (!topic) { $('aiTopic').focus(); return; }
+  if (!SERVER) { $('aiMsg').textContent = 'AI needs SanjivramOS (open the game from the OS).'; return; }
+  const n = +$('aiCount').value, lvl = $('aiLevel').value; $('bAiGo').disabled = true; $('aiMsg').textContent = '✨ Gemini is writing your questions…';
+  const system = 'You write accurate, fun multiple-choice quiz questions. Reply with ONLY JSON: {"name":"short set title","icon":"one emoji","questions":[{"q":"question","right":"correct answer","wrong":["wrong 1","wrong 2","wrong 3"]}]}. Answers are short (under 40 characters). Wrong answers are plausible but clearly wrong. No duplicate questions.';
+  const prompt = `Write ${n} multiple-choice questions about: ${topic}. Difficulty: ${lvl}.`;
+  try {
+    let txt = '';
+    for (const url of ['/gemini/api/text']) { try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, system, json: true, big: true }) }); const j = await r.json().catch(() => ({})); if (r.ok && j.text) { txt = j.text; break; } } catch {} }
+    if (!txt) throw new Error('The AI didn’t answer — try again in a moment.');
+    const j = JSON.parse(txt.replace(/^```(json)?|```$/g, '').trim()), qs = (j.questions || []).filter(x => x.q && x.right && Array.isArray(x.wrong) && x.wrong.length).map(x => ({ q: String(x.q).slice(0, 220), a: [x.right, ...x.wrong.slice(0, 3)].map(a => String(a).slice(0, 80)) }));
+    if (qs.length < 3) throw new Error('The AI’s answer didn’t have enough questions — try again.');
+    const ns = { id: 'ai-' + Date.now().toString(36), name: String(j.name || topic).slice(0, 40), icon: String(j.icon || '✨').slice(0, 4), desc: `AI · ${lvl}`, qs };
+    LS.set('sets', LS.get('sets', []).concat(ns)); unlock('ai'); $('aiMsg').textContent = `✅ Made “${ns.name}” with ${qs.length} questions. Edit it or press Play!`; renderSets();
+  } catch (e) { $('aiMsg').textContent = '⚠️ ' + e.message; }
+  finally { $('bAiGo').disabled = false; }
+};
+
+/* ================= stats ================= */
+function renderStats() {
+  const acc = P.answered ? Math.round(P.correct / P.answered * 100) : 0;
+  $('statGrid').innerHTML = [['🎮', 'Games', P.games], ['🥇', 'Wins', P.wins], ['✅', 'Right answers', num(P.correct)], ['🎯', 'Accuracy', acc + '%'], ['⭐', 'Level', level()], ['🪙', 'Tokens', num(P.tokens)], ['📦', 'Critters', allCrit.filter(c => P.col[c.id]).length + '/' + allCrit.length]]
+    .concat(Object.entries(MODES).map(([k, m]) => [m.e, 'Best ' + m.name, P.best[k] != null ? num(P.best[k]) : '—'])).map(([e, l, v]) => `<div class="panel"><div style="font-size:26px">${e}</div><div class="muted">${l}</div><div style="font:900 22px system-ui">${v}</div></div>`).join('');
+  $('trophyGrid').innerHTML = TROPHIES.map(t => { const h = window.SJG && SJG.has(t.id); return `<div class="panel" style="display:flex;gap:10px;align-items:center;${h ? '' : 'opacity:.45'}"><span style="font-size:30px">${h ? t.icon : '🔒'}</span><div><b>${esc(t.name)}</b><div class="muted">${esc(t.desc)}</div></div></div>`; }).join('');
+}
+
+/* ================= owner mod menu ================= */
+const MOD = { hint: false };
+(window.SJModQ = window.SJModQ || []).push(Mm => {
+  Mm.add('🧠 Quiz Rush', [
+    { t: 'toggle', id: 'qrHint', label: '💡 Highlight the right answer', on: v => { MOD.hint = !!v; if (UI.phase === 'q' && M) renderQ(); } },
+    { t: 'button', label: '🪙 +1,000 tokens', run: () => { P.tokens += 1000; saveP(); renderHome(); } },
+    { t: 'button', label: '📦 Unlock every critter', run: () => { for (const c of allCrit) P.col[c.id] = Math.max(1, P.col[c.id] || 0); saveP(); } },
+    { t: 'button', label: '🚀 Big boost in this game', run: () => { if (!M) throw new Error('Start a game first'); const me = pById(meId); if (!isHost) throw new Error('Only works when you host'); ({ gold: () => me.gold += 1000, race: () => me.pos = Math.min(M.goal - 1, me.pos + 5), factory: () => me.cash += 1e5, fish: () => me.lbs += 1000, classic: () => me.pts += 5000, royale: () => me.hearts++, td: () => { TD.coins += 500; tdBar(); } })[M.mode](); dirty = true; renderSide(); } },
+    { t: 'button', label: '⏱ +60 seconds', run: () => { if (!M || !isHost) throw new Error('Host a game first'); M.endAt += 60000; dirty = true; } },
+  ]);
+});
+
+window.__quiz = { get M() { return M; }, get UI() { return UI; }, get P() { return P; }, get TD() { return TD; }, SETS, buildQs, newMatch, startPlayUI, answer, act, hostTick, endMatch, CRIT, BOXES, MODES };
+show('home');
+if (/[?&](join|online)=/.test(location.search)) setTimeout(goOnline, 500);
+})();
+</script>
+</body></html>
