@@ -252,10 +252,12 @@ function setupTrack(o) {
   const { P } = o, N = P.length, T = [], Nr = [], S = [0]; let L = 0;
   for (let i = 0; i < N; i++) { const a = P[(i + N - 1) % N], b = P[(i + 1) % N], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); T.push([dx / l, dz / l]); Nr.push([-dz / l, dx / l]); }
   for (let i = 1; i <= N; i++) { L += Math.hypot(P[i % N][0] - P[i - 1][0], P[i % N][1] - P[i - 1][1]); S.push(L); }
+  // bend over the next ~20 points: every closed loop always turns a little, so "straight" and "sharp" are measured against this track's own spread
   const curv = []; for (let i = 0; i < N; i++) { const a = T[i], b = T[(i + 20) % N]; curv.push(a[0] * b[1] - a[1] * b[0]); }
+  const sortedC = curv.map(Math.abs).sort((x, y) => x - y), cStraight = sortedC[Math.floor(N * 0.3)], cSharp = sortedC[Math.floor(N * 0.72)];
   const hR = []; for (let i = 0; i < N; i++) { const u = i / N * Math.PI * 2; hR.push(o.elev * (1 + 0.6 * Math.sin(u * 2 + o.seed) + 0.4 * Math.sin(u * 3 + o.seed * 2.1))); }
   for (let pass = 0; pass < 4; pass++) for (let i = 0; i < N; i++) hR[i] = (hR[(i + N - 1) % N] + hR[i] * 2 + hR[(i + 1) % N]) / 4;
-  TK = Object.assign(o, { T, Nr, S, L, N, curv, hR, boxes: [], coins: [], pads: [], ramps: [], lamps: [] });
+  TK = Object.assign(o, { T, Nr, S, L, N, curv, cStraight, cSharp, hR, boxes: [], coins: [], pads: [], ramps: [], lamps: [] });
   const rand = GL3D.rng(Math.floor(o.seed * 1000) + 3);
   if (o.arena) {
     for (let ring = 0; ring < 2; ring++) for (let k = 0; k < (ring ? 10 : 6); k++) { const an = k / (ring ? 10 : 6) * 6.28 + ring * 0.3, r = ring ? o.arena * 0.72 : o.arena * 0.3; TK.boxes.push({ i: 0, lat: k, x: Math.cos(an) * r, z: Math.sin(an) * r, t: 0 }); }
@@ -264,10 +266,11 @@ function setupTrack(o) {
     const hw = o.hw;
     for (const f of [0.16, 0.41, 0.63, 0.86]) { const i = Math.floor(f * N); for (const lat of [-0.72, -0.24, 0.24, 0.72]) TK.boxes.push({ i, lat: lat * hw, x: P[i][0] + Nr[i][0] * lat * hw, z: P[i][1] + Nr[i][1] * lat * hw, t: 0 }); }
     for (const f of [0.08, 0.3, 0.52, 0.74, 0.95]) { const i0 = Math.floor(f * N), lat = (rand() - 0.5) * hw; for (let k = 0; k < 6; k++) { const i = (i0 + k * 3) % N; TK.coins.push({ i, x: P[i][0] + Nr[i][0] * lat, z: P[i][1] + Nr[i][1] * lat, t: 0 }); } }
-    const straight = []; for (let i = 30; i < N - 30; i += 8) if (Math.abs(curv[i]) < 0.02 && Math.abs(curv[(i + 30) % N]) < 0.04) straight.push(i);
+    const straight = []; for (let i = 30; i < N - 30; i += 8) if (Math.abs(curv[i]) <= cStraight && Math.abs(curv[(i + 24) % N]) <= cStraight * 1.3) straight.push(i);
     for (let k = 0; k < 3 && straight.length; k++) { const i = straight[Math.floor((k + 0.5) / 3 * straight.length)], lat = pick([-0.5, 0, 0.5]) * hw; TK.pads.push({ i, lat, x: P[i][0] + Nr[i][0] * lat, z: P[i][1] + Nr[i][1] * lat }); }
-    const rampAt = straight.filter(i => !TK.pads.some(p => Math.abs(p.i - i) < 40) && !TK.boxes.some(b => Math.abs(b.i - i) < 30));
-    const used = []; for (let k = 0; k < 2 && rampAt.length; k++) { const i = rampAt[Math.floor((k * 0.5 + 0.3) * rampAt.length) % rampAt.length]; if (used.some(u => Math.abs(u - i) < 60)) continue; used.push(i); TK.ramps.push({ i, x: P[i][0], z: P[i][1], yaw: Math.atan2(-T[i][0], -T[i][1]), w: hw * 1.2 }); }
+    // two jump ramps on gentle stretches (glide after them), away from the start, pads and item boxes
+    const rampAt = []; for (let i = 50; i < N - 60; i += 6) if (Math.abs(curv[i]) <= (cStraight + cSharp) / 2 && Math.abs(curv[(i + 24) % N]) <= cSharp && !TK.pads.some(p => Math.abs(p.i - i) < 30) && !TK.boxes.some(b => Math.abs(b.i - i) < 26)) rampAt.push(i);
+    const used = []; for (const f of [0.3, 0.8, 0.55, 0.1]) { if (used.length >= 2 || !rampAt.length) break; const i = rampAt[Math.floor(f * rampAt.length)]; if (used.some(u => Math.abs(u - i) < 90)) continue; used.push(i); TK.ramps.push({ i, x: P[i][0], z: P[i][1], yaw: Math.atan2(-T[i][0], -T[i][1]), w: hw * 1.2 }); }
     if (o.th.night || o.th.lava) for (let i = 0; i < N; i += 22) for (const s of [-1, 1]) { const lat = s * (hw + 3); TK.lamps.push({ i, x: P[i][0] + Nr[i][0] * lat, z: P[i][1] + Nr[i][1] * lat, y: hR[i] }); }
   }
   buildMesh(rand);
@@ -320,7 +323,7 @@ function buildMesh(rand) {
       if (i % 10 < 4) quad(E(i, -0.18, 0.05), E(i, 0.18, 0.05), E(j, -0.18, 0.05), E(j, 0.18, 0.05), [0.95, 0.95, 0.88]);
       for (const s of [-1, 1]) if (i % 10 < 5) quad(E(i, s * (hw - 0.6) - 0.12, 0.05), E(i, s * (hw - 0.6) + 0.12, 0.05), E(j, s * (hw - 0.6) - 0.12, 0.05), E(j, s * (hw - 0.6) + 0.12, 0.05), [0.95, 0.95, 0.88]);
       if (i % 2 === 0) for (const s of [-1, 1]) wallPiece(a, E(i, s * (hw + 13)), E(i + 2, s * (hw + 13)), th.wall, Math.floor(i / 8) % 2 ? c1 : c2);
-      if (i % 24 === 0 && Math.abs(TK.curv[i]) > 0.1) { const s = TK.curv[i] > 0 ? -1 : 1, p = E(i + 8, s * (hw + 5)); pushBox(a, p[0] - 0.15, p[1], p[2] - 0.15, p[0] + 0.15, p[1] + 2.2, p[2] + 0.15, [0.3, 0.3, 0.3]); pushBox(a, p[0] - 1.4, p[1] + 2, p[2] - 1.4, p[0] + 1.4, p[1] + 3.1, p[2] + 1.4, [0.98, 0.8, 0.1]); }
+      if (i % 24 === 0 && Math.abs(TK.curv[i]) > TK.cSharp) { const s = TK.curv[i] > 0 ? -1 : 1, p = E(i + 8, s * (hw + 5)); pushBox(a, p[0] - 0.15, p[1], p[2] - 0.15, p[0] + 0.15, p[1] + 2.2, p[2] + 0.15, [0.3, 0.3, 0.3]); pushBox(a, p[0] - 1.4, p[1] + 2, p[2] - 1.4, p[0] + 1.4, p[1] + 3.1, p[2] + 1.4, [0.98, 0.8, 0.1]); }
     }
     for (let k = 0; k < 10; k++) for (let r = 0; r < 2; r++) { const l0 = -hw + k * hw / 5; quad(E(r, l0, 0.06), E(r, l0 + hw / 5, 0.06), E(r + 1, l0, 0.06), E(r + 1, l0 + hw / 5, 0.06), (k + r) % 2 ? [0.05, 0.05, 0.05] : [0.97, 0.97, 0.97]); }
     { const p = E(0, -hw - 2.5), q = E(0, hw + 2.5); for (const e of [p, q]) pushBox(a, e[0] - 0.6, e[1], e[2] - 0.6, e[0] + 0.6, e[1] + 8, e[2] + 0.6, [0.92, 0.92, 0.95]); const n = 14; for (let k = 0; k <= n; k++) { const x = lerp(p[0], q[0], k / n), y = lerp(p[1], q[1], k / n), z = lerp(p[2], q[2], k / n); pushBox(a, x - 0.85, y + 7, z - 0.85, x + 0.85, y + 8.6, z + 0.85, k % 2 ? [0.05, 0.05, 0.05] : [0.97, 0.97, 0.97]); } }
@@ -463,12 +466,12 @@ function aiInput(k) {
   if (TK.arena) return aiBattle(k);
   const { P, Nr, N, curv, hw } = TK, ahead = Math.round(10 + k.v * 0.55), i = (k.idx + ahead) % N;
   const c = curv[(k.idx + 15) % N];
-  let line = clamp(k.line * hw - Math.sign(c) * hw * 0.4, -hw * 0.75, hw * 0.75);
+  let line = clamp(k.line * hw - Math.sign(c) * hw * 0.4 * clamp(Math.abs(c) / TK.cSharp, 0, 1), -hw * 0.75, hw * 0.75);
   if (!k.item && !k.held) { const bx = TK.boxes.find(b => b.t <= 0 && ((b.i - k.idx + N) % N) < 60 && ((b.i - k.idx + N) % N) > 8); if (bx) line = bx.lat; }
   const tx = P[i][0] + Nr[i][0] * line, tz = P[i][1] + Nr[i][1] * line, want = Math.atan2(-(tx - k.x), -(tz - k.z));
   let steer = clamp(-angDiff(want, k.yaw) * 2.6, -1, 1);
   if (k.ink > 0) steer += Math.sin(race.t * 7 + k.idx) * 0.4;
-  const drift = Math.abs(c) > 0.09 && k.v > 14 && (k.drift || Math.abs(steer) > 0.4);
+  const drift = Math.abs(c) > TK.cSharp && k.v > 14 && (k.drift || Math.abs(steer) > 0.35);
   return { steer: clamp(steer, -1, 1), gas: true, brake: false, drift, item: aiItem(k, c) };
 }
 function aiItem(k, c) {
@@ -476,7 +479,7 @@ function aiItem(k, c) {
   const it = k.item, behind = karts.some(o => o !== k && o.prog < k.prog && k.prog - o.prog < 12), aheadK = karts.some(o => o !== k && o.prog > k.prog && o.prog - k.prog < 90);
   if (ITEMS[it].hold) { if (!k.held) return true; k.holdT = (k.holdT || 0) + 1; return !(behind || k.holdT > 200 + (k.id.length * 37) % 200); }
   if (it === 'homing' || it === 'homing3') return aheadK && rnd() < 0.05;
-  if (it === 'pepper' || it === 'pepper3') return Math.abs(c) < 0.05 && rnd() < 0.05;
+  if (it === 'pepper' || it === 'pepper3') return Math.abs(c) <= TK.cStraight && rnd() < 0.05;
   return rnd() < 0.03;
 }
 function aiBattle(k) {
@@ -612,7 +615,9 @@ function updKart(k, inp, dt) {
   k.roll2 = lerp(k.roll2, (k.drift ? k.dDir * 0.12 : k.steerV * 0.06) * clamp(k.v / 25, 0, 1), Math.min(1, dt * 6));
   k.wheelA += k.v * dt / 0.4;
   if (TK.arena) { const d = Math.hypot(k.x, k.z), lim = TK.arena - 1.5; if (d > lim) { k.x *= lim / d; k.z *= lim / d; k.v *= 0.8; } }
-  else { const lim = TK.hw + 12.4; if (Math.abs(k.lat) > lim) { const i = k.idx, push = Math.abs(k.lat) - lim, s = Math.sign(k.lat); k.x -= TK.Nr[i][0] * push * s; k.z -= TK.Nr[i][1] * push * s; k.v *= 0.85; k.lat = lim * s; } }
+  else { const lim = TK.hw + 12.4; if (Math.abs(k.lat) > lim) { const i = k.idx, push = Math.abs(k.lat) - lim, s = Math.sign(k.lat); k.x -= TK.Nr[i][0] * push * s; k.z -= TK.Nr[i][1] * push * s; k.lat = lim * s;
+    // scrape along the wall: turn back toward the track instead of getting stuck against it
+    const along = Math.atan2(-TK.T[i][0], -TK.T[i][1]), back = along + (k.v >= 0 ? 0 : Math.PI); k.yaw += angDiff(back, k.yaw) * 0.12; k.v *= 0.985; if (k.drift) { k.drift = 0; k.tier = 0; k.charge = 0; } } }
   if (!TK.arena) {
     const lapNow = Math.floor(k.prog / TK.L);
     if (lapNow > k.lap && k.prog >= 0) { k.lap = lapNow; if (k === me && k.lap < race.laps) { banner(k.lap === race.laps - 1 ? 'FINAL LAP' : 'LAP ' + (k.lap + 1)); sfx('win'); } }
