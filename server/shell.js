@@ -72,8 +72,41 @@ export async function handleAskpass(req, res, readJson) {
   return pw ? send(200, { pw }) : send(403, { error: 'refused' });
 }
 
+/* Terminal sessions outlive their connection: if the page loses the server (Wi-Fi drop, phone sleeps, page reload)
+   the shell keeps running here for up to 6 hours, collecting its output; the Terminal reconnects with the same
+   session id (?sid=) and gets the screen back. Closing the pane/window on purpose ends the shell ({"end":true}). */
+const SESS = new Map(), KEEP_MS = 6 * 3600e3, BUF_MAX = 512 * 1024, ATTACH = '\u0000sj-attach:';
+export const shellSessions = () => [...SESS.values()].map(s => ({ sid: s.sid, attached: !!s.ws, exited: s.exited, started: s.started }));
+function attach(s, ws) {
+  if (s.ws && s.ws !== ws) { const old = s.ws; s.ws = null; try { old.close(4001, 'opened somewhere else'); } catch {} }
+  s.ws = ws; s.ask.ws = ws; clearTimeout(s.timer);
+  const send = d => { if (ws.readyState === ws.OPEN) ws.send(d); };
+  send(ATTACH + JSON.stringify({ sid: s.sid, replay: s.chunks.length > 0 }));
+  if (s.chunks.length) send(Buffer.concat(s.chunks));
+  if (s.exited != null) { send(`\r\n[shell exited${s.exited ? ` with code ${s.exited}` : ''}]\r\n`); ws.close(s.spec ? 4000 : 1000, s.spec ? 'app exited' : ''); SESS.delete(s.sid); return; }
+  ws.on('message', (data, isBinary) => {
+    if (isBinary) { if (s.child.stdin.writable) s.child.stdin.write(data); return; }
+    try {
+      const m = JSON.parse(String(data));
+      if (Array.isArray(m.resize)) { s.size = m.resize.map(n => Math.max(1, Math.min(1000, n | 0))); s.resize(); setTimeout(s.resize, 400); }
+      if (m.askpass && typeof m.askpass.rid === 'string') { const r = s.ask.pending.get(m.askpass.rid); if (r) { s.ask.pending.delete(m.askpass.rid); r(typeof m.askpass.pw === 'string' && m.askpass.pw ? m.askpass.pw : null); } }
+      if (m.end) s.kill();   // the user closed this terminal on purpose
+    } catch {}
+  });
+  ws.on('close', () => {
+    if (s.ws !== ws) return;
+    s.ws = null; s.ask.ws = null;
+    for (const r of s.ask.pending.values()) r(null); s.ask.pending.clear();
+    if (s.exited == null) s.timer = setTimeout(() => s.kill(), KEEP_MS);   // nobody came back: end it eventually
+    else SESS.delete(s.sid);
+  });
+}
 export function handleShell(req, socket, head) {
   wss.handleUpgrade(req, socket, head, ws => {
+    const params = new URL(req.url, 'http://x').searchParams, want = String(params.get('sid') || '');
+    const sid = /^[a-f0-9]{16,64}$/.test(want) ? want : crypto.randomBytes(16).toString('hex');
+    if (SESS.has(sid)) { attach(SESS.get(sid), ws); return; }
+    if (params.get('attach')) { ws.close(4404, 'session gone'); return; }   // asked to reconnect, but that shell is gone (e.g. server restarted)
     const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
     delete env.SITE_PASSWORD;
     const askId = crypto.randomBytes(9).toString('hex'), ask = { token: crypto.randomBytes(24).toString('hex'), ws, pending: new Map() };
@@ -90,28 +123,30 @@ export function handleShell(req, socket, head) {
     const child = HAS_SCRIPT
       ? spawn('script', ['-q', '-f', '-e', '-c', line, '/dev/null'], { cwd: os.homedir(), env })
       : spec ? spawn(SHELL, ['-lc', buildScript(spec)], { cwd: os.homedir(), env }) : spawn(SHELL, ['-i'], { cwd: os.homedir(), env });
-    let tty = null, size = null;
-    const resize = () => {
-      if (!size || !HAS_SCRIPT) return;
-      tty = tty || ptyOf(child.pid);
-      if (tty) execFile('stty', ['-F', tty, 'rows', String(size[1]), 'cols', String(size[0])], () => {});
+    const sess = { sid, child, spec, ask, askId, ws: null, chunks: [], bytes: 0, size: null, tty: null, timer: null, exited: null, started: Date.now() };
+    sess.resize = () => {
+      if (!sess.size || !HAS_SCRIPT) return;
+      sess.tty = sess.tty || ptyOf(child.pid);
+      if (sess.tty) execFile('stty', ['-F', sess.tty, 'rows', String(sess.size[1]), 'cols', String(sess.size[0])], () => {});
     };
-    const send = data => { if (ws.readyState === ws.OPEN) ws.send(data); };
-    child.stdout.on('data', send);
-    child.stderr.on('data', send);
-    child.on('exit', code => { if (!spec) send(`\r\n[shell exited${code ? ` with code ${code}` : ''}]\r\n`); ws.close(spec ? 4000 : 1000, spec ? 'app exited' : ''); });
-    child.on('error', err => { send(`\r\n[couldn't start a shell: ${err.message}]\r\n`); ws.close(); });
-    if (!HAS_SCRIPT) send('[No terminal support: install it with "pkg install util-linux" for prompts, colours and full-screen apps]\r\n');
-    // Binary frames are keystrokes; text frames are control messages ({"resize":[cols,rows]}).
-    ws.on('message', (data, isBinary) => {
-      if (isBinary) { if (child.stdin.writable) child.stdin.write(data); return; }
-      try {
-        const m = JSON.parse(String(data));
-        if (Array.isArray(m.resize)) { size = m.resize.map(n => Math.max(1, Math.min(1000, n | 0))); resize(); setTimeout(resize, 400); }
-        if (m.askpass && typeof m.askpass.rid === 'string') { const r = ask.pending.get(m.askpass.rid); if (r) { ask.pending.delete(m.askpass.rid); r(typeof m.askpass.pw === 'string' && m.askpass.pw ? m.askpass.pw : null); } }
-      } catch {}
+    sess.kill = () => { clearTimeout(sess.timer); askSessions.delete(askId); try { process.kill(-child.pid, 'SIGHUP'); } catch {} try { child.kill('SIGHUP'); } catch {} SESS.delete(sid); };
+    const out = data => {
+      const b = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
+      sess.chunks.push(b); sess.bytes += b.length;
+      while (sess.bytes > BUF_MAX && sess.chunks.length > 1) sess.bytes -= sess.chunks.shift().length;   // keep the newest output
+      if (sess.ws && sess.ws.readyState === sess.ws.OPEN) sess.ws.send(b);
+    };
+    child.stdout.on('data', out);
+    child.stderr.on('data', out);
+    child.on('exit', code => {
+      sess.exited = code || 0; askSessions.delete(askId);
+      const ws2 = sess.ws;
+      if (ws2) { if (!spec && ws2.readyState === ws2.OPEN) ws2.send(`\r\n[shell exited${code ? ` with code ${code}` : ''}]\r\n`); ws2.close(spec ? 4000 : 1000, spec ? 'app exited' : ''); SESS.delete(sid); }
+      else { clearTimeout(sess.timer); sess.timer = setTimeout(() => SESS.delete(sid), 10 * 60e3); }   // keep the ending for a reconnect
     });
-    ws.on('close', () => {
-      askSessions.delete(askId); for (const r of ask.pending.values()) r(null); ask.pending.clear(); try { process.kill(-child.pid, 'SIGHUP'); } catch {} try { child.kill('SIGHUP'); } catch {} });
+    child.on('error', err => { out(`\r\n[couldn't start a shell: ${err.message}]\r\n`); try { ws.close(); } catch {} SESS.delete(sid); });
+    if (!HAS_SCRIPT) out('[No terminal support: install it with "pkg install util-linux" for prompts, colours and full-screen apps]\r\n');
+    SESS.set(sid, sess);
+    attach(sess, ws);
   });
 }

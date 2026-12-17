@@ -22,7 +22,7 @@
     const R = o.R, IN = o.input;
     const objs = [], chunks = new Map();   // chunk id → {static:[...], dyn:[...], mesh, box}
     const P = Object.assign(GL3D.Body(0, 2, 0, 0.32, 1.8), { yaw: Math.PI, face: Math.PI, walk: 0, jumps: 0, coyote: 0, buffer: 0, dead: 0, on: null, air: 0 });
-    const W = { objs, chunks, P, cam: { yaw: Math.PI, pitch: -0.32, dist: 7 }, t: 0, spawn: [0, 2, 0], doubleJump: false, speedMul: 1, jumpMul: 1, trail: null, trailPts: [], frozen: false };
+    const W = { objs, chunks, P, cam: { yaw: Math.PI, pitch: -0.32, dist: 7 }, t: 0, spawn: [0, 2, 0], doubleJump: false, speedMul: 1, jumpMul: 1, trail: null, trailPts: [], frozen: false, xmas: Obby3D.xmasOn() };
     const chunkOf = id => { if (!chunks.has(id)) chunks.set(id, { id, stat: [], dyn: [], mesh: null, box: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], dirty: true }); return chunks.get(id); };
     W.add = ob => {
       ob.chunk = ob.chunk || 0; ob.cur = ob.b.slice(); ob.vis = 1; ob.t = 0;
@@ -209,6 +209,7 @@
         for (const ob of c.dyn) drawDyn(ob);
         for (const ob of c.stat) if (ob.k === 'kill' && ob.glow !== false && Math.hypot((ob.b[0] + ob.b[3]) / 2 - ex, (ob.b[2] + ob.b[5]) / 2 - ez) < 40) R.glow([(ob.b[0] + ob.b[3]) / 2, ob.b[4] + 0.1, (ob.b[2] + ob.b[5]) / 2], Math.max(ob.b[3] - ob.b[0], ob.b[5] - ob.b[2]) * 0.7, [1, 0.25, 0.15], 0.22);
       }
+      if (W.xmas) xmasDraw(cam);
       if (extra) extra(R);
       // you
       if (cam.fp) {}
@@ -219,6 +220,30 @@
       if (cam.fp) { if (P.dead <= 0) R.viewModel(cam, { walk: P.walk, speed: P.ground ? Math.min(1, Math.hypot(P.vx, P.vz) / 5) : 0, sleeve: (o.look && o.look() && o.look().shirt) || '#3b82f6', skin: (o.look && o.look() && o.look().skin) || '#f8c9a0' }); }
     };
     function groundBelow() { let best = -1e9; for (const k of solidsNear(P.x, P.y, P.z)) if (P.x > k[0] && P.x < k[3] && P.z > k[2] && P.z < k[5] && k[4] <= P.y + 0.05 && k[4] > best) best = k[4]; return best > -1e8 ? best : P.y - 50; }
+    /* ---------- Christmas (December, or Obby3D.xmas): snow around you, a snowman + tree at checkpoints, a Santa hat ---------- */
+    const FLAKES = [];
+    function xmasDraw(cam) {
+      // snowfall in a box around the camera
+      if (!FLAKES.length) for (let i = 0; i < 55; i++) FLAKES.push([Math.random() * 40 - 20, Math.random() * 24 - 8, Math.random() * 40 - 20, Math.random() * 6]);
+      for (const f of FLAKES) { f[1] -= 0.035; f[0] += Math.sin(W.t + f[3]) * 0.01; if (f[1] < -8) f[1] = 16; R.glow([cam.eye[0] + f[0], cam.eye[1] + f[1], cam.eye[2] + f[2]], 0.16, [1, 1, 1], 0.9); }
+      // decorations on the checkpoints near you
+      for (const c of chunks.values()) for (const ob of c.dyn) if (ob.k === 'cp') {
+        const b = ob.b; if (Math.hypot((b[0] + b[3]) / 2 - cam.eye[0], (b[2] + b[5]) / 2 - cam.eye[2]) > 70) continue;
+        snowman(b[0] + 0.7, b[4], b[2] + 0.7); xtree(b[3] - 0.8, b[4], b[5] - 0.8);
+      }
+      // Santa hat on you
+      if (P.dead <= 0 && !cam.fp) { const hx = P.x, hy = P.y + 1.78, hz = P.z; R.cube(M.chain(M.T(hx, hy, hz), M.RY(P.yaw), M.S(0.5, 0.1, 0.5)), '#f8fafc'); R.cube(M.chain(M.T(hx, hy + 0.17, hz), M.RY(P.yaw), M.S(0.4, 0.26, 0.4)), '#dc2626'); R.cube(M.chain(M.T(hx, hy + 0.36, hz + 0.05), M.RY(P.yaw), M.RX(0.4), M.S(0.24, 0.2, 0.24)), '#dc2626'); R.cube(M.chain(M.T(hx, hy + 0.47, hz + 0.12), M.S(0.14)), '#f8fafc', 1, 0.3); }
+    }
+    function snowman(x, y, z) {
+      R.cube(M.chain(M.T(x, y + 0.35, z), M.S(0.7)), '#f8fafc', 1, 0.15); R.cube(M.chain(M.T(x, y + 0.95, z), M.S(0.52)), '#f8fafc', 1, 0.15); R.cube(M.chain(M.T(x, y + 1.4, z), M.S(0.38)), '#f8fafc', 1, 0.15);
+      R.cube(M.chain(M.T(x, y + 1.42, z + 0.25), M.S(0.07, 0.07, 0.22)), '#f97316'); R.cube(M.chain(M.T(x, y + 1.15, z), M.S(0.56, 0.08, 0.56)), '#dc2626');
+      R.cube(M.chain(M.T(x, y + 1.62, z), M.S(0.42, 0.05, 0.42)), '#111827'); R.cube(M.chain(M.T(x, y + 1.76, z), M.S(0.28, 0.26, 0.28)), '#111827');
+    }
+    function xtree(x, y, z) {
+      R.cube(M.chain(M.T(x, y + 0.2, z), M.S(0.2, 0.4, 0.2)), '#78350f');
+      for (let i = 0; i < 3; i++) R.cube(M.chain(M.T(x, y + 0.6 + i * 0.42, z), M.RY(i * 0.5), M.S(1.1 - i * 0.3, 0.42, 1.1 - i * 0.3)), '#15803d');
+      R.glow([x, y + 1.95, z], 0.5, [1, 0.9, 0.3], 0.8); R.glow([x + 0.3, y + 0.8, z + 0.3], 0.22, [1, 0.2, 0.2], 0.8); R.glow([x - 0.25, y + 1.2, z - 0.2], 0.22, [0.3, 0.6, 1], 0.8);
+    }
     function drawDyn(ob) {
       const c = ob.cur, col = ob.col;
       switch (ob.k) {
@@ -229,7 +254,9 @@
         case 'spin': { const cx = (ob.b[0] + ob.b[3]) / 2, cz = (ob.b[2] + ob.b[5]) / 2; R.box(cx - 0.25, ob.b[1], cz - 0.25, cx + 0.25, ob.y + 0.3, cz + 0.25, '#334155'); R.cube(M.chain(M.T(cx, ob.y, cz), M.RY(-ob.ang), M.S(ob.len * 2, 0.35, 0.35)), col || '#ef4444', 1, 0.45); R.glow([cx + Math.cos(ob.ang) * ob.len, ob.y, cz + Math.sin(ob.ang) * ob.len], 0.9, [1, 0.3, 0.2], 0.5); R.glow([cx - Math.cos(ob.ang) * ob.len, ob.y, cz - Math.sin(ob.ang) * ob.len], 0.9, [1, 0.3, 0.2], 0.5); break; }
         case 'laser': { const on = ob.vis; R.box(c[0], c[1], c[2], c[3], c[4], c[5], on ? (col || '#f43f5e') : '#3f3f46', on ? 0.85 : 0.25, on ? 1 : 0); if (on) R.glow([(c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2], 1.6, [1, 0.2, 0.35], 0.4); break; }
         case 'cp': { const reached = W.cpStage != null && ob.stage <= W.cpStage; R.box(c[0], c[1], c[2], c[3], c[4], c[5], reached ? '#16a34a' : '#64748b'); R.box(c[0] + 0.2, c[4], c[2] + 0.2, c[3] - 0.2, c[4] + 0.05, c[5] - 0.2, reached ? '#4ade80' : '#cbd5e1', 1, 0.5); const px = c[3] - 0.4, pz = c[2] + 0.4; R.box(px - 0.06, c[4], pz - 0.06, px + 0.06, c[4] + 2.6, pz + 0.06, '#e5e7eb'); R.cube(M.chain(M.T(px - 0.5, c[4] + 2.2 + Math.sin(W.t * 3) * 0.03, pz), M.RY(Math.sin(W.t * 2) * 0.2), M.S(0.9, 0.55, 0.05)), reached ? '#22c55e' : '#f97316', 1, 0.3); if (!reached) R.glow([(c[0] + c[3]) / 2, c[4] + 0.4, (c[2] + c[5]) / 2], 1.8, [1, 0.6, 0.2], 0.3); break; }
-        case 'coin': if (!ob.taken) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2; R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang), M.S(0.5, 0.5, 0.12)), '#facc15', 1, 0.5); R.glow([x, y, z], 0.9, [1, 0.8, 0.2], 0.45); } break;
+        case 'coin': if (!ob.taken && W.xmas) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2, col = PRESENTS[(ob.id ? ob.id.length + ob.id.charCodeAt(ob.id.length - 1) : 0) % PRESENTS.length];   // Christmas: presents instead of coins
+            R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang * 0.5), M.S(0.5)), col[0], 1, 0.25); R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang * 0.5), M.S(0.12, 0.52, 0.52)), col[1], 1, 0.4); R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang * 0.5), M.S(0.52, 0.52, 0.12)), col[1], 1, 0.4); R.glow([x, y, z], 0.8, [1, 0.85, 0.5], 0.3); break; }
+          if (!ob.taken) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2; R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang), M.S(0.5, 0.5, 0.12)), '#facc15', 1, 0.5); R.glow([x, y, z], 0.9, [1, 0.8, 0.2], 0.45); } break;
         case 'ghost': if (ob.vis || ob.hint) R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#e0f2fe', ob.vis ? 0.85 : 0.12, ob.vis ? 0.4 : 0.2); break;
         case 'blink': { const on = ob.vis, fl = ob.warn && Math.sin(W.t * 40) > 0; R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#c084fc', on ? (fl ? 0.45 : 1) : 0.12, on ? 0.15 : 0); break; }
         case 'killmove': R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#ef4444', 1, 0.35); R.glow([(c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2], Math.max(c[3] - c[0], c[5] - c[2]) * 0.6, [1, 0.25, 0.15], 0.3); break;
@@ -258,5 +285,8 @@
       { t: 'slider', id: 'worldSpeed', label: 'Obstacle speed', min: 0, max: 3, step: 0.05, value: 1, fmt: v => v === 0 ? 'stopped' : v.toFixed(2) + '×', on: v => set('worldSpeed', v) },
     ]);
   });
-  window.Obby3D = { create, MOD };
+  const PRESENTS = [['#dc2626', '#facc15'], ['#16a34a', '#f8fafc'], ['#2563eb', '#f472b6'], ['#a855f7', '#facc15']];
+  /** Christmas mode: on in December unless turned off (localStorage 'sjobby.xmas' = 'on' / 'off') */
+  const xmasOn = () => { let v = null; try { v = localStorage.getItem('sjobby.xmas'); } catch {} return v ? v === 'on' : new Date().getMonth() === 11; };
+  window.Obby3D = { create, MOD, xmasOn };
 })();

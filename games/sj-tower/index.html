@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Tower of Doom</title>
+</head>
+<body>
+<script src="../sj-gamekit/modmenu.js"></script>
+<script src="../sj-gamekit/kit.js"></script>
+<script src="../sj-gamekit/look.js"></script>
+<script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/obby3d.js"></script>
+<script src="../sj-gamekit/friends3d.js"></script>
+<script src="../sj-gamekit/obbygame.js"></script>
+<script>
+(() => {
+'use strict';
+/* Tower of Doom: climb a spiral of platforms around a giant pillar — 60 floors, 6 towers stacked on top of each other. */
+const WORLDS = [
+  { name: 'Brick Base', sky: { skyTop: '#1d4ed8', skyHorizon: '#bfdbfe', skyGround: '#93c5fd', clouds: 0.7, sun: [0.5, 0.8, 0.3], sunCol: [0.72, 0.68, 0.6], amb: [0.5, 0.52, 0.56], fog: [90, 230] }, cols: ['#b45309', '#dc2626', '#9a3412', '#d6d3d1'], pillar: '#78350f', kill: '#ef4444', grad: 'linear-gradient(135deg,#b45309,#60a5fa)' },
+  { name: 'Ice Shaft', sky: { skyTop: '#1e3a8a', skyHorizon: '#e0f2fe', skyGround: '#f8fafc', clouds: 0.85, sun: [0.3, 0.7, 0.4], sunCol: [0.7, 0.72, 0.78], amb: [0.55, 0.58, 0.64], fog: [80, 220] }, cols: ['#e0f2fe', '#bae6fd', '#f8fafc', '#7dd3fc'], pillar: '#93c5fd', kill: '#ef4444', grad: 'linear-gradient(135deg,#1e3a8a,#e0f2fe)' },
+  { name: 'Lava Core', sky: { skyTop: '#1c0a05', skyHorizon: '#c2410c', skyGround: '#7c2d12', clouds: 0.4, cloudCol: [0.3, 0.12, 0.1], sun: [0.2, 0.5, -0.6], sunCol: [0.75, 0.45, 0.3], amb: [0.42, 0.3, 0.28], sunGlow: [1, 0.5, 0.2], fog: [60, 190] }, cols: ['#57534e', '#78716c', '#44403c', '#a8a29e'], pillar: '#292524', kill: '#f97316', grad: 'linear-gradient(135deg,#7c2d12,#f97316)', floor: { col: '#ea580c', depth: 60, emit: 1 } },
+  { name: 'Neon Spire', sky: { skyTop: '#0f0a2e', skyHorizon: '#7c3aed', skyGround: '#0f172a', stars: 1, clouds: 0, sun: [0.3, 0.6, 0.5], sunCol: [0.5, 0.45, 0.75], amb: [0.36, 0.33, 0.5], sunGlow: [0.8, 0.5, 1], fog: [80, 240] }, cols: ['#f472b6', '#22d3ee', '#a78bfa', '#facc15'], pillar: '#1e1b4b', kill: '#f43f5e', grad: 'linear-gradient(135deg,#0f0a2e,#c026d3)' },
+  { name: 'Cloud Top', sky: { skyTop: '#0ea5e9', skyHorizon: '#fefce8', skyGround: '#f0f9ff', clouds: 0.95, sun: [0.6, 0.7, 0.2], sunCol: [0.78, 0.72, 0.6], amb: [0.56, 0.56, 0.58], fog: [100, 260] }, cols: ['#f8fafc', '#fde68a', '#e0f2fe', '#fbcfe8'], pillar: '#e2e8f0', kill: '#dc2626', grad: 'linear-gradient(135deg,#0ea5e9,#fef9c3)' },
+  { name: 'Galaxy Peak', sky: { skyTop: '#000000', skyHorizon: '#3b0764', skyGround: '#020617', stars: 1, clouds: 0, sun: [0.2, 0.6, 0.5], sunCol: [0.45, 0.45, 0.7], amb: [0.3, 0.3, 0.46], sunGlow: [0.7, 0.6, 1], fog: [90, 260] }, cols: ['#7c3aed', '#c026d3', '#4338ca', '#e879f9'], pillar: '#1e1b4b', kill: '#fb7185', grad: 'linear-gradient(135deg,#000000,#7c3aed)', gravity: 18 },
+];
+const STAGES = 60, WSIZE = 10, R = 7.5;
+
+function generate(api) {
+  const rng = GL3D.rng(20261217);
+  let th = 0, y = 4;
+  const at = (a, r = R) => [Math.cos(a) * r, Math.sin(a) * r];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  for (let s = 0; s <= STAGES; s++) {
+    const wi = Math.min(WORLDS.length - 1, Math.floor(s / WSIZE)), w = WORLDS[wi], df = clamp(0.15 + (s % 10) / 9 * 0.5 + wi * 0.08, 0, 1), chunk = s;
+    const col = () => w.cols[(rng() * w.cols.length) | 0];
+    const box = (k, a, yy, sz, extra = {}, th0 = 0.6) => { const [x, z] = at(a); return api.add(Object.assign({ k, b: [x - sz / 2, yy - th0, z - sz / 2, x + sz / 2, yy, z + sz / 2], col: k === 'kill' ? w.kill : extra.col || col(), chunk }, extra)); };
+    // the floor's checkpoint and its slice of the pillar
+    { const [x, z] = at(th); api.add({ k: 'cp', b: [x - 1.8, y - 0.6, z - 1.8, x + 1.8, y, z + 1.8], chunk, stage: s }); }
+    const y0 = y;
+    if (s === STAGES) { api.add({ k: 'solid', b: [-4, y - 0.8, -4, 4, y, 4], col: '#facc15', chunk }); { const [x, z] = at(th); api.add({ k: 'solid', b: [Math.min(x, 0) - 1, y - 0.6, Math.min(z, 0) - 1, Math.max(x, 0) + 1, y, Math.max(z, 0) + 1], col: '#facc15', chunk }); } api.add({ k: 'power', b: [-0.5, y + 0.6, -0.5, 0.5, y + 1.6, 0.5], chunk, col: '#facc15', trophy: true }); break; }
+    // a full turn of the spiral per floor
+    const end = th + Math.PI * 2;
+    let first = true;
+    const pool = ['step', 'step', 'kill', 'mover'].concat(s >= 3 ? ['vanish', 'tramp'] : [], s >= 8 ? ['spinner', 'elevator'] : [], s >= 14 ? ['blink', 'laser'] : [], wi === 1 || s >= 25 ? ['ice'] : [], s >= 30 ? ['swing', 'crusher'] : []);
+    while (th < end - 0.55) {
+      const kind = first ? 'step' : pool[(rng() * pool.length) | 0]; first = false;
+      const sz = 2.4 - df * 0.6, gap = 1.3 + df * 1.3, rise = 0.45 + rng() * (0.35 + df * 0.3);
+      const adv = sz2 => { th += (sz2 / 2 + gap + sz / 2) / R; };
+      switch (kind) {
+        case 'step': adv(sz); y += rise; box('solid', th, y, sz); break;
+        case 'ice': adv(sz); y += rise * 0.6; box('ice', th, y, sz + 0.4, { col: '#bae6fd' }); break;
+        case 'kill': adv(3.6); y += rise; box('solid', th, y, 3.6); { const [x, z] = at(th); api.add({ k: 'kill', b: [x - 0.9, y - 0.05, z - 0.9, x + 0.9, y + 0.2, z + 0.9], col: w.kill, chunk }); } break;
+        case 'mover': adv(sz); y += rise; { const [x, z] = at(th); const ax = Math.abs(Math.cos(th)) > Math.abs(Math.sin(th)) ? 'z' : 'x'; api.add({ k: 'move', b: [x - sz / 2, y - 0.6, z - sz / 2, x + sz / 2, y, z + sz / 2], axis: ax, amp: 1.2 + df, speed: 1 + df * 0.8, phase: rng() * 6, chunk }); } break;
+        case 'vanish': for (let i = 0; i < 3; i++) { adv(2.2); y += rise * 0.7; box('vanish', th, y, 2.2, { col: '#fde68a' }); } break;
+        case 'tramp': adv(3); y += 0.3; box('solid', th, y, 3); { th += 2.6 / R; const [x, z] = at(th); api.add({ k: 'tramp', b: [x - 1, y - 0.6, z - 1, x + 1, y - 0.1, z + 1], power: 15.5, chunk }); th += 3.2 / R; y += 3.4; box('solid', th, y, 3.2); } break;
+        case 'spinner': adv(5); y += rise; box('solid', th, y, 5); { const [x, z] = at(th); api.add({ k: 'spin', b: [x - 0.1, y, z - 0.1, x + 0.1, y + 1.2, z + 0.1], len: 2.2, speed: 1.4 + df * 1.4, y: y + 0.55, phase: rng() * 6, chunk }); } break;
+        case 'elevator': adv(2.6); y += 0.3; { const [x, z] = at(th); api.add({ k: 'move', b: [x - 1.3, y - 0.6, z - 1.3, x + 1.3, y, z + 1.3], axis: 'y', amp: 1.6, speed: 1, phase: 4.7, chunk }); } y += 1.6; adv(3); y += 1.4; box('solid', th, y, 3); break;
+        case 'blink': { const per = 2.8, n = 3 + (rng() * 2 | 0); for (let i = 0; i < n; i++) { adv(2.4); y += rise * 0.6; const [x, z] = at(th); api.add({ k: 'blink', b: [x - 1.2, y - 0.5, z - 1.2, x + 1.2, y, z + 1.2], period: per, on: 0.62, phase: per * 5 - i * per * 0.2, col: w.cols[i % w.cols.length], chunk }); } adv(2.6); y += 0.2; box('solid', th, y, 2.6); break; }
+        case 'laser': adv(4.5); y += rise; box('solid', th, y, 4.5); { const [x, z] = at(th), tx = -Math.sin(th), tz = Math.cos(th); api.add({ k: 'laser', b: [x - Math.abs(tz) * 2.2 - 0.08, y, z - Math.abs(tx) * 2.2 - 0.08, x + Math.abs(tz) * 2.2 + 0.08, y + 2.2, z + Math.abs(tx) * 2.2 + 0.08], period: 2.2, on: 0.45, phase: rng() * 2, chunk }); } break;
+        case 'swing': adv(4); y += rise; box('solid', th, y, 4); { const [x, z] = at(th); api.add({ k: 'swing', b: [x - 0.2, y + 6, z - 0.2, x + 0.2, y + 6.2, z + 0.2], len: 5, r: 0.8, axis: Math.abs(Math.cos(th)) > 0.7 ? 'z' : 'x', speed: 1.8, phase: rng() * 6, col: w.kill, chunk }); } break;
+        case 'crusher': adv(3.6); y += rise; box('solid', th, y, 3.6); { const [x, z] = at(th); api.add({ k: 'killmove', b: [x - 1.4, y + 1.225, z - 1.4, x + 1.4, y + 2.425, z + 1.4], axis: 'y', amp: 1.175, speed: 1.5 + df * 0.5, phase: rng() * 6, col: w.kill, chunk }); } break;
+      }
+      if (rng() < 0.18) { const [x, z] = at(th); api.add({ k: 'coin', b: [x - 0.3, y + 0.9, z - 0.3, x + 0.3, y + 1.5, z + 0.3], chunk, id: api.coinId(s) }); }
+    }
+    th += 2.6 / R; y += 0.5;   // the next floor's checkpoint pad
+    api.add({ k: 'solid', b: [-2.5, y0 - 6, -2.5, 2.5, y + 0.4, 2.5], col: w.pillar, chunk, trim: false });   // the pillar for this floor
+  }
+}
+
+ObbyGame.start({
+  id: 'tower', name: 'Tower of Doom', title: 'TOWER OF DOOM', stages: STAGES, worldSize: WSIZE, worlds: WORLDS, generate, ahead: 3,
+  titleGrad: 'linear-gradient(90deg,#fca5a5,#fde047,#a78bfa)',
+  blurb: 'Climb a spiral of platforms around a giant pillar — 60 floors through six towers stacked to the stars. Kill bricks, elevators, ice, blinking steps, lasers, crushers and pendulums. Don’t look down.',
+  trophies: [
+    { id: 'f1', name: 'Off the Ground', desc: 'Reach floor 2', icon: '🧱' },
+    { id: 't1', name: 'Brick Layer', desc: 'Finish Brick Base (floor 10)', icon: '🏗️' },
+    { id: 't3', name: 'Heat Proof', desc: 'Finish Lava Core (floor 30)', icon: '🔥' },
+    { id: 'top', name: 'Top of the Tower', desc: 'Reach the top (floor 61)', icon: '🏆' },
+    { id: 'clean', name: 'No Slip', desc: 'Finish a tower without falling', icon: '🧼' },
+    { id: 'speed', name: 'Elevator Who?', desc: 'Finish a tower in under 4 minutes', icon: '⏱️' },
+    { id: 'coins', name: 'Pocket Change', desc: 'Collect 50 coins', icon: '🪙' },
+    { id: 'friends', name: 'Climbing Party', desc: 'Climb online with a friend', icon: '🎉' },
+  ],
+  stageTrophies: { 1: 'f1' }, worldTrophies: ['t1', null, 't3'], finishTrophy: 'top', coinTrophy: ['coins', 50],
+  onStart(stage, W) { W.gravity = WORLDS[Math.min(WORLDS.length - 1, Math.floor(stage / WSIZE))].gravity || 26; },
+  onStage(stage, W) { W.gravity = WORLDS[Math.min(WORLDS.length - 1, Math.floor(stage / WSIZE))].gravity || 26; },
+});
+})();
+</script>
+</body></html>

@@ -2,7 +2,7 @@
 // or rejects; after approval an AI builds it.
 //   app / game → one self-contained HTML file (Gemini → Nemotron → Claude → Codex: Claude/Codex last, they run out
 //                quickest), published as a sandboxed community app (community.js).
-//   update     → Claude Code (Codex as backup: the only AIs here that can edit code) works in a fresh copy of the OS
+//   update     → Claude Code (then Codex, then Gemini's own small agent as the backup) works in a fresh copy of the OS
 //                (codespaces/make-repo.sh → its own git repo), locked to that folder (no shell, no web). The owner reads the
 //                diff and presses Apply (files backed up first, Undo puts them back); nothing touches the live OS before that.
 // Data: <DATA>/.requests/ (requests.json, work/<id>/, patches/<id>.diff, backups/<id>/).
@@ -15,11 +15,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { socialSignedIn, sjNotify, notifyOwner } from './social.js';
-import { geminiAny } from './gemini.js';
+import { geminiAny, geminiKey } from './gemini.js';
 import { nemotronKey, nemotronText } from './nvidia.js';
 import { claudeText } from './claude.js';
 import { codexText } from './codex.js';
 import { communityAdd, communityCats } from './community.js';
+import { geminiAgent } from './gemini-agent.js';
 
 let DIR = '', ROOT = '', FILE = '', list = [], queue = [], busy = null;
 const GAMES = path.join(os.homedir(), 'games');
@@ -177,17 +178,20 @@ async function buildUpdate(r) {
   run('bash', [path.join(ROOT, 'codespaces', 'make-repo.sh'), wd], { env: { ...process.env, GIT_NAME: 'SanjivramOS Requests', GIT_EMAIL: 'requests@sanjivramos.local' } });
   const P = updPrompt(r), lock = `//${wd.replace(/^\/+/, '')}/**`;
   let summary = '', by = '';
-  try {
-    log(r, 'Claude Code is making the change (only inside the workspace)…');
-    summary = await claudeText(P, { model: 'sonnet', timeout: 40 * 60e3, tools: 'Read,Edit,Write,Glob,Grep', allow: [`Read(${lock})`, `Edit(${lock})`, `Write(${lock})`], cwd: wd }); by = 'Claude';
-  } catch (e) {
-    log(r, 'Claude: ' + String(e.message).slice(0, 160));
-    if (/limit|quota|credit|rate/i.test(e.message) || !fs.existsSync(wd)) {
-      log(r, 'Trying ChatGPT Codex instead…');
-      run('git', ['-C', wd, 'checkout', '-q', '--', '.']); run('git', ['-C', wd, 'clean', '-qfd']);
-      summary = await codexText(P, { timeout: 40 * 60e3, effort: 'medium', cwd: wd, write: true }); by = 'Codex';
-    } else throw e;
+  // Claude Code first (best at code), then ChatGPT Codex, then Gemini (its own small agent, gemini-agent.js) as the backup
+  const reset = () => { try { run('git', ['-C', wd, 'checkout', '-q', '--', '.']); run('git', ['-C', wd, 'clean', '-qfd']); } catch {} };
+  const builders = [
+    ['Claude', () => claudeText(P, { model: 'sonnet', timeout: 40 * 60e3, tools: 'Read,Edit,Write,Glob,Grep', allow: [`Read(${lock})`, `Edit(${lock})`, `Write(${lock})`], cwd: wd })],
+    ['Codex', () => codexText(P, { timeout: 40 * 60e3, effort: 'medium', cwd: wd, write: true })],
+    ['Gemini', () => geminiAgent(P, { key: geminiKey(), dir: wd, onStep: t => log(r, 'Gemini: ' + t) })],
+  ];
+  let lastErr = null;
+  for (const [name, go] of builders) {
+    log(r, `${name} is making the change (only inside the workspace)…`);
+    try { summary = String(await go() || ''); by = name; lastErr = null; break; }
+    catch (e) { lastErr = e; log(r, `${name}: ${String(e.message).slice(0, 160)}`); reset(); }
   }
+  if (lastErr) throw new Error('no AI could make the change (' + String(lastErr.message).slice(0, 120) + ')');
   run('git', ['-C', wd, 'add', '-A']);
   const names = run('git', ['-C', wd, 'diff', '--cached', '--name-status']).trim().split('\n').filter(Boolean).map(l => { const [st, ...f] = l.split('\t'); return { st, f: f.pop() }; });
   if (!names.length) throw new Error(`${by} didn’t change anything (${summary.slice(0, 200)})`);

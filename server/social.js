@@ -1011,6 +1011,18 @@ function botTurnsFor(hist, atts, bot) {
     return { role: m.user_id === bot ? 'assistant' : 'user', text: botLine(m) + botFilesPrompt(mine.filter(a => !a.image), () => ''), images: mine.filter(a => a.image).map(a => smallJpeg(a.path)).filter(Boolean) };
   });
 }
+/** when Claude or Codex can't answer: Gemini first, then NVIDIA Nemotron. → '(… so X answered instead.)\n\nreply' */
+async function backupReply(why, sys, hist, atts, bot, as) {
+  const fix = who => sys.replace(as, `You are ${who}, standing in for ${as.replace(/^You are /, '').replace(/,$/, '')},`);
+  const key = geminiKey(DIR);
+  if (key) try {
+    const turns = hist.map(m => { const mine = atts.filter(a => a.msgId === m.id); return { role: m.user_id === bot ? 'model' : 'user', text: botLine(m) + botFilesPrompt(mine.filter(a => !a.image), () => ''),
+      files: mine.filter(a => a.image).map(a => ({ name: a.name, type: a.mime.replace('jpg', 'jpeg'), data: fs.readFileSync(a.path).toString('base64') })) }; });
+    return `(${why}, so Google Gemini answered instead.)\n\n` + await geminiText(key, fix('Gemini (made by Google)'), turns, { kind: 'chat', timeout: 90000 });
+  } catch (e) { log('backup gemini:', e.message); }
+  if (nemotronKey()) return `(${why}, so NVIDIA Nemotron answered instead.)\n\n` + await nemotronText(botTurnsFor(hist, atts, bot), { system: fix('Nemotron (made by NVIDIA)'), timeout: 180000 });
+  throw new Error('no backup AI');
+}
 /** scratch folder with copies of the pictures (with real extensions, so the AI tools know what they are) */
 function botWorkdir(atts) {
   const imgs = atts.filter(a => a.image); if (!imgs.length) return null;
@@ -1088,7 +1100,7 @@ function botReply(cid, uid) {
         try { post(await codexText(`${sys}\n\nThe chat so far (oldest first):\n\n${convo}${botFilesPrompt(atts, a => `(picture “${a.name}” is attached to this message as an image)`)}\n\nWrite your next reply to ${me.display}.`, { chat: true, timeout: atts.length ? 240000 : 120000, model: botModel(me, 'codex'), images: atts.filter(a => a.local).map(a => a.local) })); }
         catch (e) {
           const why = /usage limit/i.test(e.message) ? 'Codex is out of uses for now' : 'Codex couldn’t answer';
-          try { if (!nemotronKey()) throw e; post(`(${why}, so NVIDIA Nemotron answered instead.)\n\n` + await nemotronText(botTurnsFor(hist, atts, bot), { system: sys.replace('You are ChatGPT Codex, made by OpenAI,', 'You are Nemotron (made by NVIDIA), standing in for ChatGPT Codex,'), timeout: 180000 })); }
+          try { post(await backupReply(why, sys, hist, atts, bot, 'You are ChatGPT Codex, made by OpenAI,')); }
           catch { post(/usage limit/i.test(e.message) ? `Sorry, the ChatGPT account I run on has hit its Codex usage limit, so I can’t answer right now. (${e.message})` : `Sorry, I couldn’t answer right now (${e.message}).`); break; }
         }
         finally { if (wd) fs.rmSync(wd, { recursive: true, force: true }); }
@@ -1107,7 +1119,7 @@ function botReply(cid, uid) {
       try { post(await claudeText(`The chat so far (oldest first):\n\n${convo}${fileNote}\n\nWrite your next reply to ${me.display}.`, { system, model: botModel(me, 'claude'), timeout: atts.length ? 300000 : 180000, ...(wd ? { tools: 'Read', allow: [`Read(//${wd.replace(/^\/+/, '')}/**)`], cwd: wd } : {}) })); }
       catch (e) {   // out of uses or down → Nemotron stands in (says so), else the error
         const why = /limit|quota|credit|rate/i.test(e.message) ? 'Claude is out of uses for now' : 'Claude couldn’t answer';
-        try { if (!nemotronKey()) throw e; post(`(${why}, so NVIDIA Nemotron answered instead.)\n\n` + await nemotronText(botTurnsFor(hist, atts, bot), { system: system.replace('You are Claude, made by Anthropic,', 'You are Nemotron (made by NVIDIA), standing in for Claude,'), timeout: 180000 })); }
+        try { post(await backupReply(why, system, hist, atts, bot, 'You are Claude, made by Anthropic,')); }
         catch { post(`Sorry, I couldn’t answer right now (${e.message}).`); break; }
       }
       finally { if (wd) fs.rmSync(wd, { recursive: true, force: true }); }

@@ -308,6 +308,22 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
     if (state === 'title' || state === 'over' || state === 'won') { levelIdx = 0; lives = 3; coins = 0; load(0); state = 'play'; }
   }
 
+  /* Christmas (December, X to switch): snowy grass, presents for coins, a Santa hat, snowmen, falling snow */
+  let XMAS = (() => { try { const v = localStorage.getItem('sj-platformer-xmas'); if (v) return v === 'on'; } catch {} return new Date().getMonth() === 11; })();
+  addEventListener('keydown', e => { if (e.code === 'KeyX') { XMAS = !XMAS; try { localStorage.setItem('sj-platformer-xmas', XMAS ? 'on' : 'off'); } catch {} } });
+  const SNOW = Array.from({ length: 90 }, () => [Math.random() * 2000, Math.random() * 600, 1 + Math.random() * 2.2, Math.random() * 6]);
+  function drawSnowman(x, y, k) {
+    ctx.fillStyle = '#f8fafc'; for (const [dy, r] of [[0, 16], [-24, 12], [-42, 9]]) { ctx.beginPath(); ctx.arc(x, y + dy * k, r * k, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#dc2626'; ctx.fillRect(x - 11 * k, y - 33 * k, 22 * k, 4 * k);
+    ctx.fillStyle = '#111827'; ctx.fillRect(x - 9 * k, y - 52 * k, 18 * k, 3 * k); ctx.fillRect(x - 6 * k, y - 63 * k, 12 * k, 11 * k);
+    ctx.fillRect(x - 4 * k, y - 45 * k, 2 * k, 2 * k); ctx.fillRect(x + 2 * k, y - 45 * k, 2 * k, 2 * k);
+    ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.moveTo(x, y - 42 * k); ctx.lineTo(x + 10 * k, y - 40 * k); ctx.lineTo(x, y - 38 * k); ctx.fill();
+  }
+  function drawSnow() {
+    if (!XMAS) return;
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    for (const f of SNOW) { f[1] += f[2] * 0.6; f[0] += Math.sin(time + f[3]) * 0.3; if (f[1] > VH) { f[1] = -4; f[0] = Math.random() * 2000; } ctx.beginPath(); ctx.arc(((f[0] - camX * 0.3) % VW + VW) % VW, f[1], f[2], 0, 7); ctx.fill(); }
+  }
   function drawBg() {
     const L = LEVELS[levelIdx];
     const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, L.sky[0]); g.addColorStop(1, L.sky[1]);
@@ -318,6 +334,7 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
       for (let x = 0; x <= VW; x += 16) { const wx = x + camX * k; ctx.lineTo(x, base - Math.sin(wx / 90) * amp * 0.5 - Math.sin(wx / 37) * amp * 0.2); }
       ctx.lineTo(VW, VH); ctx.fill();
     });
+    if (XMAS) for (let wx = 300; wx < camX * 0.45 + VW + 300; wx += 640) { const x = wx - camX * 0.45; if (x > -40 && x < VW + 40) drawSnowman(x, 290 - Math.sin(wx / 90) * 20 - Math.sin(wx / 37) * 8 - 14, 0.8); }
   }
   function drawTiles() {
     const c0 = Math.floor(camX / T), c1 = Math.min(W - 1, c0 + Math.ceil(VW / T) + 1);
@@ -326,7 +343,7 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
       if (t === '#') {
         ctx.fillStyle = '#92400e'; ctx.fillRect(x, y, T, T);
         ctx.fillStyle = '#78350f'; ctx.fillRect(x + 4, y + 10, 4, 4); ctx.fillRect(x + 15, y + 17, 4, 4);
-        if (tile(c, r - 1) !== '#') { ctx.fillStyle = '#22c55e'; ctx.fillRect(x, y, T, 7); ctx.fillStyle = '#16a34a'; ctx.fillRect(x, y + 6, T, 2); }
+        if (tile(c, r - 1) !== '#') { ctx.fillStyle = XMAS ? '#f8fafc' : '#22c55e'; ctx.fillRect(x, y, T, 7); ctx.fillStyle = XMAS ? '#cbd5e1' : '#16a34a'; ctx.fillRect(x, y + 6, T, 2); if (XMAS) { ctx.fillStyle = '#f8fafc'; ctx.fillRect(x + 3, y + 7, 4, 3); ctx.fillRect(x + 14, y + 7, 5, 4); } }
       } else if (t === '=') {
         ctx.fillStyle = '#b45309'; ctx.fillRect(x, y, T, 8); ctx.fillStyle = '#d97706'; ctx.fillRect(x, y, T, 3);
         ctx.fillStyle = '#78350f'; ctx.fillRect(x + T - 2, y, 2, 8);
@@ -335,7 +352,8 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
         for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(x + k * 8, y + T); ctx.lineTo(x + k * 8 + 4, y + 10); ctx.lineTo(x + k * 8 + 8, y + T); ctx.fill(); }
       } else if (t === 'o') {
         const bob = Math.sin(time * 4 + c) * 2, sq = Math.abs(Math.cos(time * 3 + c));
-        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.ellipse(x + 12, y + 12 + bob, 7 * sq + 1, 8, 0, 0, 7); ctx.fill();
+        if (XMAS) { ctx.fillStyle = '#dc2626'; ctx.fillRect(x + 5, y + 6 + bob, 14, 12); ctx.fillStyle = '#facc15'; ctx.fillRect(x + 10, y + 6 + bob, 4, 12); ctx.fillRect(x + 5, y + 10 + bob, 14, 3); ctx.fillRect(x + 8, y + 3 + bob, 3, 3); ctx.fillRect(x + 13, y + 3 + bob, 3, 3); } else {
+        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.ellipse(x + 12, y + 12 + bob, 7 * sq + 1, 8, 0, 0, 7); ctx.fill(); }
         ctx.fillStyle = '#fef08a'; ctx.fillRect(x + 11, y + 7 + bob, 2, 10 * sq > 2 ? 10 : 0);
       } else if (t === 'X') {
         const shake = crumbles.has(c + ',' + r) ? (Math.random() - 0.5) * 3 : 0;
@@ -366,6 +384,7 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
     ctx.fillRect(x + ex, y + 6 - squash, 5, 6);
     ctx.fillStyle = '#0f172a'; ctx.fillRect(x + ex + (p.face > 0 ? 2 : 1), y + 8 - squash, 2, 3);
     if (p.onGround && Math.abs(p.vx) > 20) { const s = Math.sin(time * 20) * 2; ctx.fillStyle = '#1e3a8a'; ctx.fillRect(x + 2, y + p.h - 3 + s, 5, 3); ctx.fillRect(x + 9, y + p.h - 3 - s, 5, 3); }
+    if (XMAS) { const t = y - squash; ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.moveTo(x - 1, t + 1); ctx.lineTo(x + p.w + 1, t + 1); ctx.lineTo(x + p.w / 2 - p.face * 8, t - 12); ctx.fill(); ctx.fillStyle = '#f8fafc'; ctx.fillRect(x - 2, t - 1, p.w + 4, 4); ctx.beginPath(); ctx.arc(x + p.w / 2 - p.face * 8, t - 12, 3, 0, 7); ctx.fill(); }
   }
   function drawEnemies() {
     for (const e of enemies) {
@@ -389,7 +408,7 @@ canvas{display:block;image-rendering:pixelated;border-radius:6px;touch-action:no
     if (sub2) text(sub2, VW / 2, VH / 2 + 42, 13, 'center', '#cbd5e1');
   }
   function draw() {
-    drawBg(); drawTiles(); drawEnemies(); drawPlayer();
+    drawBg(); drawTiles(); drawEnemies(); drawPlayer(); drawSnow();
     particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / 0.6); ctx.fillStyle = p.color; ctx.fillRect(p.x - camX - 2, p.y - 2, 4, 4); });
     ctx.globalAlpha = 1;
     if (state !== 'title') {

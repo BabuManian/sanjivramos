@@ -77,6 +77,7 @@ h2{margin:0 0 10px;font:800 22px system-ui}
   <div class="wlhead"><b>${WORLDS.length > 6 ? `${WORLDS.length} worlds` : 'Worlds'}</b><small id="wlProg"></small></div><div class="wlbar"><i id="wlBar"></i></div>
   <div class="worlds" id="worlds"></div>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px;opacity:.85"><input type="checkbox" id="lowq"> Faster graphics (for older phones)</label>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:6px;opacity:.85"><input type="checkbox" id="xmasq"> 🎄 Christmas (snow, snowmen, presents, Santa hat)</label>
 </div></div>
 <div class="panel" id="shop" hidden><div class="card"><h2>✨ Trails <small id="coinsShop" style="opacity:.8;font-size:15px"></small></h2><div class="shop" id="shopList"></div><div class="btns"><button class="btn" data-close>Back</button></div></div></div>
 <div class="panel" id="done" hidden><div class="card" style="text-align:center"><div id="doneText"></div><div class="btns" style="justify-content:center"><button class="btn pri" data-close>Keep playing</button><button class="btn" id="bMenu2">Menu</button></div></div></div>`);
@@ -202,7 +203,7 @@ h2{margin:0 0 10px;font:800 22px system-ui}
       if ((hudT -= 1) > 0) return; hudT = 6;
       const s = stageAt();
       $('top').innerHTML = `<b>Stage ${Math.min(s + 1, N)} / ${N}</b><small>${esc(worldOf(s).name)}${WORLDS.length > 1 ? ` · world ${wIndex(s) + 1}` : ''}</small>`;
-      $('stats').innerHTML = `<span>⏱ ${fmt(run.t)}</span><span>💀 ${run.deaths}</span><span>🪙 ${SV.coins}</span>`;
+      $('stats').innerHTML = `<span>⏱ ${fmt(run.t)}</span><span>💀 ${run.deaths}</span><span>${W.xmas ? '🎁' : '🪙'} ${SV.coins}</span>`;
       if (F) { const list = [{ name: 'You', stage: s }].concat(F.list().map(o => ({ name: o.name, stage: o.t.stage || 0 }))).sort((a, b) => b.stage - a.stage); $('room').innerHTML = `<b>🌐 Room ${F.net.room ? F.net.room.code : ''}</b>` + list.slice(0, 12).map((p, i) => `<div>${i + 1}. ${SJFriends.esc(p.name)} — ${p.stage + 1}</div>`).join(''); }
     }
 
@@ -225,6 +226,8 @@ h2{margin:0 0 10px;font:800 22px system-ui}
     $('bKeys').onclick = () => { $('keys').hidden = !$('keys').hidden; };
     $('bLook').onclick = () => { location.href = '../sj-avatar/'; };
     $('lowq').checked = !!SV.low; if (R) { R.quality = SV.low ? 'low' : 'high'; R.scale = SV.low ? 0.65 : 1; }
+    $('xmasq').checked = Obby3D.xmasOn();
+    $('xmasq').onchange = () => { try { localStorage.setItem('sjobby.xmas', $('xmasq').checked ? 'on' : 'off'); } catch {} if (W) W.xmas = $('xmasq').checked; };
     $('lowq').onchange = () => { SV.low = $('lowq').checked; store.set(SV); if (R) { R.quality = SV.low ? 'low' : 'high'; R.scale = SV.low ? 0.65 : 1; } };
     function renderShop() {
       $('coinsShop').textContent = `🪙 ${SV.coins}`;
