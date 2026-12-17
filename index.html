@@ -1533,7 +1533,7 @@ body.file-drag .drop-hint { display: grid; }
 .dev-auto i:nth-child(3) { left: 74%; width: 12%; top: 34px; height: 30px; border-radius: 5px; border: 2px solid #222; background: var(--surface-2); }
 @container (max-width: 600px) {
   .settings.mac .set-nav { width: 58px; padding: 10px 6px; }
-  .settings.mac .set-search, .settings.mac .set-sep { display: none; }
+  .settings.mac .set-search, .settings.mac .set-sep, .settings.mac .set-grp { display: none; }
   .settings.mac .set-nav button { justify-content: center; padding: 6px 0; }
   .settings.mac .set-nav button .set-ic { display: grid !important; }
   .settings.mac .set-main { padding: 14px; }
@@ -1595,7 +1595,7 @@ body.file-drag .drop-hint { display: grid; }
 :root[data-device="mobile"] .wdg { max-width: calc(100vw - 20px); }
 :root[data-device="mobile"] #sys-menu, :root[data-device="mobile"] #cal-pop { left: 8px !important; right: 8px !important; top: 36px !important; bottom: auto !important; width: auto !important; margin: 0 !important; transform: none !important; border-radius: 22px !important; max-height: calc(100vh - 100px); overflow-y: auto; }
 :root[data-device="mobile"] .settings.mac .set-nav { width: 62px; padding: 10px 6px; }
-:root[data-device="mobile"] .settings.mac .set-search, :root[data-device="mobile"] .settings.mac .set-sep, :root[data-device="mobile"] .settings.mac .set-nav button > span:not(.set-ic), :root[data-device="mobile"] .settings.mac .set-user > div { display: none; }
+:root[data-device="mobile"] .settings.mac .set-search, :root[data-device="mobile"] .settings.mac .set-sep, :root[data-device="mobile"] .settings.mac .set-grp, :root[data-device="mobile"] .settings.mac .set-nav button > span:not(.set-ic), :root[data-device="mobile"] .settings.mac .set-user > div { display: none; }
 :root[data-device="mobile"] .settings.mac .set-nav button { justify-content: center; padding: 8px 0; }
 :root[data-device="mobile"] .settings.mac .set-ic { width: 32px; height: 32px; border-radius: 9px; }
 :root[data-device="mobile"] .settings.mac .set-ic svg { width: 18px; height: 18px; }
@@ -3815,6 +3815,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 :root[data-device="mobile"] .settings.mac.m-list .set-nav { display: flex !important; width: 100% !important; padding: 10px 12px !important; border-right: 0 !important; }
 :root[data-device="mobile"] .settings.mac.m-list .set-col { display: none !important; }
 :root[data-device="mobile"] .settings.mac.m-list .set-search, :root[data-device="mobile"] .settings.mac.m-list .set-user { display: flex !important; }
+:root[data-device="mobile"] .settings.mac.m-list:not(.simple) .set-grp, :root[data-device="mobile"] .settings.mac.m-list .set-grp:not([data-adv]) { display: block !important; margin-left: 12px; }
 :root[data-device="mobile"] .settings.mac.m-list .set-nav button > span:not(.set-ic) { display: inline !important; }
 :root[data-device="mobile"] .settings.mac.m-list .set-nav button { justify-content: flex-start !important; padding: 11px 10px !important; font-size: 15px; gap: 14px; }
 :root[data-device="mobile"] .settings.mac.m-list .set-nav .set-more { display: block !important; }
@@ -5526,6 +5527,10 @@ body { letter-spacing: var(--tw-letter, normal); }
 .srvupd-box svg { width: 56px; height: 56px; }
 .srvupd-box b { font-size: 17px; }
 .srvupd-msg { font-size: 13px; opacity: .8; }
+.set-grp { margin: 10px 10px 3px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--text-3); flex: none; text-transform: none; }
+.set-grp:first-of-type { margin-top: 2px; }
+.settings.simple .set-nav .set-grp[data-adv] { display: none !important; }
+.srch-hit.sel { background: var(--active); box-shadow: inset 3px 0 0 var(--accent); }
 </style>
 </head>
 <body>
@@ -12759,7 +12764,10 @@ const SETTINGS_COLORS = { home: '#ff9500', browser: '#0a84ff', files: '#f5b83d',
   panel: '#8e8e93', display: '#ff9500', device: '#34c759', notifications: '#ff3b30', accessibility: '#0071e3', tuning: '#636366', extras: '#bf5af2', linux: '#e95420', studio: '#ff2d55', shortcuts: '#8e8e93',
   appicons: '#ffcc00', desktopapp: '#64d2ff', offline: '#34c759', boot: '#ff453a', privacy: '#0a84ff', account: '#30d158', reset: '#ff9f0a', about: '#8e8e93' };
 const SETTINGS_GROUP_BREAKS = ['windows', 'panel', 'tuning', 'boot', 'account'];
+/** Sidebar group names (the first section of each group → its heading). */
+const SETTINGS_GROUPS = { home: 'Personalize', windows: 'Desktop', panel: 'System', tuning: 'Advanced', boot: 'Startup & Privacy', account: 'Account' };
 const SETTINGS_INDEX = [
+  { label: 'Tab disguise', keys: 'tab cloak disguise britannica encyclopedia new tab title history hide name icon favicon stealth', section: 'privacy', icon: 'lock' },
   { label: 'Apply update (restart the server)', keys: 'update apply restart server reload new version upgrade', section: 'about', icon: 'reload' },
   { label: 'Hold Alt for Gemini', keys: 'gemini google ai assistant siri alt hold voice talk microphone antigravity', section: 'startmenu', icon: 'sparkle' },
   { label: 'Install SanjivramOS for offline use', keys: 'offline install cache pwa home screen add app download save no internet', section: 'offline', icon: 'download' },
@@ -12900,7 +12908,7 @@ Apps.register({
       <nav class="set-nav">
         <label class="set-search">${svg('search')}<input type="search" placeholder="Search" spellcheck="false" autocomplete="off"></label>
         <div class="set-user" data-sec-go="account"><div class="avatar lg"></div><div><b class="su-name"></b><small>Local account</small></div></div>
-        ${SETTINGS_SECTIONS.filter(([id]) => id !== 'computer' || SanjServer.native).map(([id, l, ic]) => `${SETTINGS_GROUP_BREAKS.includes(id) ? '<div class="set-sep"></div>' : ''}<button data-sec="${id}" title="${l}"${SETTINGS_ADVANCED.includes(id) ? ' data-adv' : ''}><span class="set-ic" style="--ic:${SETTINGS_COLORS[id] || '#8e8e93'}">${svg(ic)}</span><span>${l}</span></button>`).join('')}
+        ${SETTINGS_SECTIONS.filter(([id]) => id !== 'computer' || SanjServer.native).map(([id, l, ic], i, all) => `${SETTINGS_GROUPS[id] ? (() => { const grp = []; for (let j = i; j < all.length && (j === i || !SETTINGS_GROUPS[all[j][0]]); j++) grp.push(all[j][0]); return `${SETTINGS_GROUP_BREAKS.includes(id) ? '<div class="set-sep"></div>' : ''}<div class="set-grp"${grp.every(g => SETTINGS_ADVANCED.includes(g)) ? ' data-adv' : ''}>${SETTINGS_GROUPS[id]}</div>`; })() : ''}<button data-sec="${id}" title="${l}"${SETTINGS_ADVANCED.includes(id) ? ' data-adv' : ''}><span class="set-ic" style="--ic:${SETTINGS_COLORS[id] || '#8e8e93'}">${svg(ic)}</span><span>${l}</span></button>`).join('')}
         <button class="set-more" data-xs="settings-all"><span class="m-more">Show all settings…</span><span class="m-less">Show fewer settings</span></button>
       </nav>
       <div class="set-col">
@@ -12912,6 +12920,7 @@ Apps.register({
     const row = (label, desc, control) => `<div class="set-row"><div class="set-text"><div class="set-label">${label}</div>${desc ? `<div class="set-desc">${desc}</div>` : ''}</div>${control}</div>`;
     const sw = key => `<button class="switch" data-set-toggle="${key}" aria-label="${key}"></button>`;
     const stack = (...rows) => `<div class="set-card set-stack">${rows.join('')}</div>`;
+    const disguiseRow = () => row('Tab disguise', 'What the browser tab and your browsing history call SanjivramOS. Saved only on this device.', `<select class="input disguise-sel">${[['britannica', 'Encyclopedia Britannica'], ['newtab', 'New Tab'], ['off', 'Off (SanjivramOS)']].map(([v, l]) => `<option value="${v}"${(window.SJDisguise ? SJDisguise.key : 'off') === v || (v === 'off' && !(window.SJDisguise && SJDisguise.on()) && (window.SJDisguise && SJDisguise.key) === 'off') ? ' selected' : ''}>${l}</option>`).join('')}</select>`);
     const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-set-str="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
     const sel = (key, opts) => `<select class="input" data-set-select="${key}">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`;
     const sels = (key, opts) => `<select class="input" data-set-select-str="${key}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`;
@@ -13278,7 +13287,7 @@ Apps.register({
           row('Preview boot', 'Restart to see the boot screen (windows close).', `<button class="btn boot-preview">${svg('reload')}Restart</button>`))}
         <h3 class="cust-h">When you sign in</h3>
         ${stack(row('Restore my windows', 'Reopen the apps you had open last time.', sw('restoreSession')),
-          row('Tab disguise', 'What the browser tab and your browsing history call SanjivramOS. Saved only on this device.', `<select class="input disguise-sel">${[['britannica', 'Encyclopedia Britannica'], ['newtab', 'New Tab'], ['off', 'Off (SanjivramOS)']].map(([v, l]) => `<option value="${v}"${(window.SJDisguise ? SJDisguise.key : 'off') === v || (v === 'off' && !(window.SJDisguise && SJDisguise.on()) && (window.SJDisguise && SJDisguise.key) === 'off') ? ' selected' : ''}>${l}</option>`).join('')}</select>`),
+          disguiseRow(),
           row('Open in an about:blank or blob tab', 'SanjivramOS opens inside a blank tab (the address bar shows about:blank or a blob: link). Saved only on this device, never in your account.', `<select class="input cloak-sel">${[['off', 'Off'], ['blank', 'about:blank'], ['blob', 'Blob tab']].map(([v, l]) => `<option value="${v}"${(() => { try { return (localStorage.getItem('sjlocal.cloak') || 'off') === v; } catch { return v === 'off'; } })() ? ' selected' : ''}>${l}</option>`).join('')}</select>`))}
         <div class="set-card">
           ${row('Startup apps', 'These open automatically every time you sign in.', `<span class="cust-presets"><select class="input su-app-pick">${appOpts().map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select><button class="btn primary su-app-add">${svg('plus')}Add</button></span>`)}
@@ -13439,6 +13448,7 @@ Apps.register({
           row('How long they stay', '', seg('toastTime', [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long'], ['sticky', 'Very long']])),
           row('Test', 'Send a test notification.', `<button class="btn test-toast">${svg('bell')}Send test</button>`))}`,
       privacy: () => `<h2>Lock & Privacy</h2>
+        ${stack(disguiseRow())}
         <div class="set-card">
           <div class="set-label">Lock screen PIN</div>
           <div class="set-desc">${Settings.get('lockPin') ? 'A PIN is set. You’ll be asked for it when you unlock.' : 'No PIN — anyone can click to sign in.'} The PIN is stored in this browser only and keeps casual snoopers out; it is not encryption.</div>
@@ -13530,11 +13540,29 @@ Apps.register({
           if (n.tagName === 'H3') { head = n.textContent.trim(); return; }
           const l = n.querySelector(':scope > .set-text .set-label, :scope > .set-text > div > .set-label'), d = n.querySelector('.set-desc');
           const lt = l ? l.textContent.trim() : ''; if (!lt) return;
-          out.push({ sec: id, label: lt, desc: d ? d.textContent.trim() : '', head, icon });
+          out.push({ sec: id, label: lt, desc: d ? d.textContent.trim() : '', head, icon, opts: [...n.querySelectorAll('option, .seg button')].map(o => o.textContent.trim()).join(' ') });
         });
       });
       SETTINGS_INDEX.forEach(x => out.push({ sec: x.section, label: x.label, desc: '', head: '', keys: x.keys, icon: x.icon }));
+      // everything a search compares against, worked out once (not on every key press)
+      const secName = id => (SETTINGS_SECTIONS.find(x => x[0] === id) || [, id])[1];
+      out.forEach(x => { x.ll = x.label.toLowerCase(); x.hay = (x.label + ' ' + x.desc + ' ' + x.head + ' ' + (x.keys || '') + ' ' + (x.opts || '') + ' ' + secName(x.sec)).toLowerCase(); x.toks = [...new Set(x.hay.split(/[^a-z0-9]+/).filter(t => t.length > 2))]; });
       return out;
+    };
+    // Build the index while nothing else is happening, so the first search is instant; refresh it quietly after settings change.
+    const idle = f => (window.requestIdleCallback || (g => setTimeout(g, 30)))(f, { timeout: 1500 });
+    const warmIndex = () => { if (!searchIdx && win.body.isConnected) idle(() => { if (!searchIdx) searchIdx = buildIndex(); }); };
+    setTimeout(warmIndex, 700);
+    /** Typo-tolerant word match: 0 = exact, 1 = close (one or two letters off), -1 = no. */
+    const lev = (a, b, max) => { if (Math.abs(a.length - b.length) > max) return max + 1; let prev = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const cur = [i]; let best = i; for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < best) best = cur[j]; } if (best > max) return max + 1; prev = cur; } return prev[b.length]; };
+    const SYN = { cloak: 'disguise', hide: 'disguise', tab: 'disguise', colour: 'color', color: 'colour', background: 'wallpaper', bg: 'wallpaper', picture: 'wallpaper', taskbar: 'panel', bar: 'panel', password: 'pin', dark: 'theme', light: 'theme', font: 'text', big: 'size', small: 'size', mute: 'sound', volume: 'sound', update: 'restart', see: 'transparency', glass: 'transparency', blur: 'transparency', startup: 'boot', login: 'lock', signin: 'lock', keys: 'shortcuts', keyboard: 'shortcuts' };
+    const wordHit = (w, x) => {
+      if (x.hay.includes(w)) return 0;
+      if (SYN[w] && x.hay.includes(SYN[w])) return 1;
+      if (w.length < 4) return -1;
+      const k = w.length >= 7 ? 2 : 1;
+      for (const t of x.toks) if (lev(w, t, k) <= k || (t.length > w.length && lev(w, t.slice(0, w.length), k) <= k)) return 1;
+      return -1;
     };
     /** "Ask Claude": describe a setting in your own words; Claude finds it (and can change it) from a catalog of every control. */
     let aiCat = null, aiUndo = null;
@@ -13603,19 +13631,20 @@ ${cat}`;
       query = q.trim().toLowerCase();
       if (!query) { $$('[data-sec]', win.body).forEach(b => b.classList.remove('nohit')); render(); return; }
       if (!searchIdx) searchIdx = buildIndex();
-      const words = query.split(/\s+/), secName = id => (SETTINGS_SECTIONS.find(x => x[0] === id) || [, id])[1];
+      const words = query.split(/\s+/).filter(Boolean), secName = id => (SETTINGS_SECTIONS.find(x => x[0] === id) || [, id])[1];
       const seen = new Set(), hits = [];
       searchIdx.forEach(x => {
-        const hay = (x.label + ' ' + x.desc + ' ' + x.head + ' ' + (x.keys || '') + ' ' + secName(x.sec)).toLowerCase();
-        if (!words.every(w => hay.includes(w))) return;
+        let fuzzy = 0;
+        for (const w of words) { const m = wordHit(w, x); if (m < 0) return; fuzzy += m; }
         const k = x.sec + '|' + x.label; if (seen.has(k)) return; seen.add(k);
-        const ll = x.label.toLowerCase(), score = (ll.startsWith(query) ? 0 : ll.includes(query) ? 1 : words.every(w => ll.includes(w)) ? 2 : 3) + (x.isSec ? -.5 : 0);
+        const ll = x.ll, score = (ll.startsWith(query) ? 0 : ll.includes(query) ? 1 : words.every(w => ll.includes(w)) ? 2 : 3) + (x.isSec ? -.5 : 0) + fuzzy * 1.5;
         hits.push(Object.assign({ score }, x));
       });
       hits.sort((a, b) => a.score - b.score);
       const bySec = new Map(); hits.slice(0, 80).forEach(x => { if (!bySec.has(x.sec)) bySec.set(x.sec, []); bySec.get(x.sec).push(x); });
       $$('[data-sec]', win.body).forEach(b => { b.classList.toggle('nohit', !bySec.has(b.dataset.sec)); b.classList.remove('on'); });
       titleEl.textContent = 'Search';
+      // the best result comes first (sections keep the order of their best hit)
       main.scrollTop = 0;
       clearTimeout(main._aiT);
       if (!bySec.size && words.length >= 2 && ClaudeQuick.ready()) { const asked = query; main._aiT = setTimeout(() => { if (query === asked) askSettings(q.trim()); }, 1100); }
@@ -13629,13 +13658,24 @@ ${cat}`;
       const r = $$('.set-row', main).find(n => { const l = n.querySelector('.set-label'); return l && l.textContent.trim() === label; });
       if (r) { r.scrollIntoView({ block: 'center' }); r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); }
     };
-    searchIn.addEventListener('input', () => { clearTimeout(searchIn._t); searchIn._t = setTimeout(() => runSearch(searchIn.value), 120); });
+    searchIn.addEventListener('input', () => { clearTimeout(searchIn._t); searchIn._t = setTimeout(() => runSearch(searchIn.value), searchIdx ? 40 : 120); });
+    searchIn.addEventListener('focus', warmIndex);
+    win.search = q => { searchIn.value = q; runSearch(q); };   // also used by tests
+    // ↑ ↓ pick a result, Enter opens it, Esc clears
+    const selHit = d => { const hs = $$('.srch-hit', main); if (!hs.length) return; let i = hs.findIndex(h => h.classList.contains('sel')); hs.forEach(h => h.classList.remove('sel')); i = i < 0 ? (d > 0 ? 0 : hs.length - 1) : (i + d + hs.length) % hs.length; hs[i].classList.add('sel'); hs[i].scrollIntoView({ block: 'nearest' }); };
     searchIn.addEventListener('keydown', e => {
       if (e.key === 'Escape') { searchIn.value = ''; runSearch(''); }
-      if (e.key === 'Enter') { const f = $('.srch-hit', main); if (f) openHit(f.dataset.hitSec, f.dataset.hitLabel); else if (searchIn.value.trim()) askSettings(searchIn.value.trim()); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); selHit(e.key === 'ArrowDown' ? 1 : -1); }
+      if (e.key === 'Enter') { const f = $('.srch-hit.sel', main) || $('.srch-hit', main); if (f) openHit(f.dataset.hitSec, f.dataset.hitLabel); else if (searchIn.value.trim()) askSettings(searchIn.value.trim()); }
     });
-    win.body.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchIn.focus(); searchIn.select(); } });
-    Bus.on('settings', () => { searchIdx = null; });
+    win.body.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchIn.focus(); searchIn.select(); return; }
+      // just start typing anywhere in Settings to search (or press /)
+      const t = e.target, typing = t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .xterm');
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '/' || /^[a-z0-9]$/i.test(e.key))) { if (e.key === '/') e.preventDefault(); searchIn.focus(); if (e.key === '/') searchIn.select(); }
+    });
+    // keep the old index until the new one is ready, and only rebuild once things settle down
+    let idxT = 0; Bus.on('settings', () => { if (!searchIdx) return; clearTimeout(idxT); idxT = setTimeout(() => idle(() => { if (win.body.isConnected) searchIdx = buildIndex(); }), 1500); });
     /** Reflect the current settings in the visible controls without rebuilding them. */
     const sync = () => {
       const name = Settings.get('username'), on = (b, v) => b.classList.toggle('on', v);
