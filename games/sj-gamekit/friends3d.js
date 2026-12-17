@@ -36,7 +36,7 @@
           o.walk += dt * 11 * Math.min(1, o.t.spd || 0);
         }
       },
-      draw(R, extra, keep) { for (const o of others.values()) { if (o.t.dead || (keep && !keep(o))) continue; R.person(o.look, o.x, o.y, o.z, o.yaw, Object.assign({ walk: o.walk, speed: Math.min(1, o.t.spd || 0), groundY: o.t.gy == null ? o.y : o.t.gy }, extra ? extra(o) : {})); } },
+      draw(R, extra, keep) { for (const o of others.values()) { if (o.t.dead || (keep && !keep(o))) continue; R.person(o.look, o.x, o.y, o.z, o.yaw, Object.assign({ walk: o.walk, speed: Math.min(1, o.t.spd || 0), groundY: o.t.gy == null ? o.y : o.t.gy, slide: o.t.sl || 0 }, extra ? extra(o) : {})); } },
       /** name tags as DOM labels over each character */
       tags(R, box, keep) {
         if (!box) return;

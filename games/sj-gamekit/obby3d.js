@@ -147,6 +147,10 @@
       for (const c of chunks.values()) { if (!near(c, P.x, P.y, P.z, 2)) continue; for (const ob of c.dyn) if ((ob.k === 'coin' || ob.k === 'power') && !ob.taken && Math.abs((ob.b[0] + ob.b[3]) / 2 - P.x) < 0.9 && Math.abs((ob.b[2] + ob.b[5]) / 2 - P.z) < 0.9 && P.y + 1 > ob.b[1] - 0.6 && P.y < ob.b[4] + 0.4) { ob.taken = true; if (ob.k === 'coin') { o.onCoin && o.onCoin(ob); GL3D.tone(988, 0.06, 'square', 0.04); setTimeout(() => GL3D.tone(1319, 0.1, 'square', 0.04), 70); } else { o.onPower && o.onPower(ob); GL3D.tone(500, 0.3, 'square', 0.05, 1200); } } }
       if ((!W.god && !md('god') && deadly(P.x, P.y, P.z)) || (!fly && P.y < (W.killY != null ? W.killY : W.spawn[1] - 30))) die();
       P.yaw += Math.atan2(Math.sin(P.face - P.yaw), Math.cos(P.face - P.yaw)) * Math.min(1, dt * 14);
+      P.slideA = (P.slideA || 0) + ((P.slideT > 0 ? 1 : 0) - (P.slideA || 0)) * Math.min(1, dt * (P.slideT > 0 ? 18 : 9));   // slide pose blends in fast, out a bit slower
+      if (P.slideA < 0.01) P.slideA = 0;
+      W.dust = W.dust || []; if (P.slideT > 0 && P.ground && Math.random() < 0.8) W.dust.push([P.x + (Math.random() - 0.5) * 0.5, P.y + 0.08, P.z + (Math.random() - 0.5) * 0.5, 1]);
+      for (const d of W.dust) { d[3] -= dt * 2.2; d[1] += dt * 0.5; } if (W.dust.length) W.dust = W.dust.filter(d => d[3] > 0).slice(-40);
       P.air = P.ground ? 0 : P.air + dt;
       if (W.trail && Math.hypot(P.vx, P.vz) > 1) { W.trailPts.push([P.x, P.y + 0.3, P.z, 1]); if (W.trailPts.length > 40) W.trailPts.shift(); }
       for (const t of W.trailPts) t[3] -= dt * 1.6; W.trailPts = W.trailPts.filter(t => t[3] > 0);
@@ -159,7 +163,7 @@
       const hs = Math.hypot(P.vx, P.vz);
       if (inp.slide && P.ground && !(P.slideT > 0)) {   // works from a standstill too (in the direction you're pushing / facing)
         const d = hs > 1 ? [P.vx / hs, P.vz / hs] : ml > 0.1 ? [mx / ml, mz / ml] : [-Math.sin(P.face), -Math.cos(P.face)], v = Math.max(hs, 9.5);
-        P.slideT = 0.8; P.slideV = [d[0] * v, d[1] * v]; P.h = 0.9; ev.push('slide'); GL3D.noise(0.4, 0.04, 1200);
+        P.slideT = 0.8; P.slideV = [d[0] * v, d[1] * v]; P.face = Math.atan2(-d[0], -d[1]); P.h = 0.9; ev.push('slide'); GL3D.noise(0.4, 0.04, 1200);
       }
       if (P.slideT > 0) { P.slideT -= dt; const k = Math.max(0.55, P.slideT / 0.8); P.vx = P.slideV[0] * k; P.vz = P.slideV[1] * k; if (P.slideT <= 0) { if (inBox(P.x, P.y + 1.3, P.z)) P.slideT = 0.05; else P.h = 1.8; } return; }
       if (ml > 0.3) {   // a ledge in front: vault it from the ground, mantle it from the air
@@ -182,7 +186,7 @@
       } else if (P.ground) P.wallT = 0;
     }
     function die() { if (P.dead > 0) return; P.dead = 0.6; P.vx = P.vy = P.vz = 0; W.deathAt = [P.x, P.y, P.z]; GL3D.tone(200, 0.3, 'sawtooth', 0.06, 70); o.onDie && o.onDie(); }
-    function respawn() { P.climb = null; P.slideT = 0; P.h = 1.8; P.wallT = 0; P.x = W.spawn[0]; P.y = W.spawn[1] + 0.05; P.z = W.spawn[2]; P.vx = P.vy = P.vz = 0; P.on = null; W.trailPts = []; for (const ob of objs) if (ob.k === 'vanish') { ob.touched = false; ob.vis = 1; ob.t = 0; } }
+    function respawn() { P.climb = null; P.slideT = 0; P.slideA = 0; P.h = 1.8; P.wallT = 0; P.x = W.spawn[0]; P.y = W.spawn[1] + 0.05; P.z = W.spawn[2]; P.vx = P.vy = P.vz = 0; P.on = null; W.trailPts = []; for (const ob of objs) if (ob.k === 'vanish') { ob.touched = false; ob.vis = 1; ob.t = 0; } }
     W.die = die; W.respawn = respawn;
     W.place = (x, y, z) => { P.x = x; P.y = y; P.z = z; P.vx = P.vy = P.vz = 0; W.spawn = [x, y, z]; };
 
@@ -190,9 +194,10 @@
     W.camera = (inp, dt) => {
       const fp = GL3D.view.fp;
       W.cam.yaw -= inp.lookX * 0.0042; W.cam.pitch = clamp(W.cam.pitch - inp.lookY * 0.0036, fp ? -1.45 : -1.25, fp ? 1.3 : 0.5);
-      if (fp) { P.face = W.cam.yaw; return { eye: [P.x, P.y + 1.62, P.z], yaw: W.cam.yaw, pitch: W.cam.pitch, fov: 1.25, far: 260, fp: true }; }
+      const dip = (P.slideA || 0);
+      if (fp) { P.face = W.cam.yaw; return { eye: [P.x, P.y + 1.62 - 0.85 * dip, P.z], yaw: W.cam.yaw, pitch: W.cam.pitch, fov: 1.25, far: 260, fp: true }; }
       if (inp.wheel) W.cam.dist = clamp(W.cam.dist + inp.wheel * 0.7, 3, 14);
-      const tgt = [P.x, P.y + 1.4, P.z], f = dirOf(W.cam.yaw, W.cam.pitch), d = W.cam.dist;
+      const tgt = [P.x, P.y + 1.4 - 0.55 * dip, P.z], f = dirOf(W.cam.yaw, W.cam.pitch), d = W.cam.dist;
       return { eye: [tgt[0] - f[0] * d, tgt[1] - f[1] * d + 0.5, tgt[2] - f[2] * d], yaw: W.cam.yaw, pitch: W.cam.pitch - 0.06, fov: 1.15, far: 260 };
     };
 
@@ -213,8 +218,9 @@
       if (extra) extra(R);
       // you
       if (cam.fp) {}
-      else if (P.dead <= 0) R.person(o.look ? o.look() : null, P.x, P.y, P.z, P.yaw, { walk: P.ground ? P.walk : 0, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 5), groundY: groundBelow(), swing: !P.ground && P.jumps === 2 ? Math.min(1, P.air * 3) : 0 });
+      else if (P.dead <= 0) R.person(o.look ? o.look() : null, P.x, P.y, P.z, P.yaw, { walk: P.ground ? P.walk : 0, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 5), groundY: groundBelow(), slide: P.slideA || 0, swing: !P.ground && P.jumps === 2 ? Math.min(1, P.air * 3) : 0 });
       else for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28, k = 0.6 - P.dead; R.cube(M.chain(M.T(W.deathAt[0] + Math.cos(a) * k * 3, W.deathAt[1] + 1 + Math.sin(i) * k, W.deathAt[2] + Math.sin(a) * k * 3), M.S(0.25)), '#f8fafc', 1, 0.6); }
+      if (W.dust) for (const d of W.dust) R.glow([d[0], d[1], d[2]], 0.25 + (1 - d[3]) * 0.45, [0.82, 0.8, 0.76], d[3] * 0.5);
       if (W.trail) for (const t of W.trailPts) R.glow([t[0], t[1], t[2]], 0.35 + t[3] * 0.3, typeof W.trail === 'function' ? W.trail(t) : W.trail, t[3] * 0.8);
       R.end();
       if (cam.fp) { if (P.dead <= 0) R.viewModel(cam, { walk: P.walk, speed: P.ground ? Math.min(1, Math.hypot(P.vx, P.vz) / 5) : 0, sleeve: (o.look && o.look() && o.look().shirt) || '#3b82f6', skin: (o.look && o.look() && o.look().skin) || '#f8c9a0' }); }
@@ -232,7 +238,7 @@
         snowman(b[0] + 0.7, b[4], b[2] + 0.7); xtree(b[3] - 0.8, b[4], b[5] - 0.8);
       }
       // Santa hat on you
-      if (P.dead <= 0 && !cam.fp) { const hx = P.x, hy = P.y + 1.78, hz = P.z; R.cube(M.chain(M.T(hx, hy, hz), M.RY(P.yaw), M.S(0.5, 0.1, 0.5)), '#f8fafc'); R.cube(M.chain(M.T(hx, hy + 0.17, hz), M.RY(P.yaw), M.S(0.4, 0.26, 0.4)), '#dc2626'); R.cube(M.chain(M.T(hx, hy + 0.36, hz + 0.05), M.RY(P.yaw), M.RX(0.4), M.S(0.24, 0.2, 0.24)), '#dc2626'); R.cube(M.chain(M.T(hx, hy + 0.47, hz + 0.12), M.S(0.14)), '#f8fafc', 1, 0.3); }
+      if (P.dead <= 0 && !cam.fp) { const sa = P.slideA || 0, Hd = M.chain(M.T(P.x, P.y - 0.52 * sa, P.z), M.RY(P.yaw), M.T(0, 0.8, 0), M.RX(sa * 1.05), M.T(0, 0.98, 0)); R.cube(M.chain(Hd, M.S(0.5, 0.1, 0.5)), '#f8fafc'); R.cube(M.chain(Hd, M.T(0, 0.17, 0), M.S(0.4, 0.26, 0.4)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.36, 0.05), M.RX(0.4), M.S(0.24, 0.2, 0.24)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.47, 0.12), M.S(0.14)), '#f8fafc', 1, 0.3); }
     }
     function snowman(x, y, z) {
       R.cube(M.chain(M.T(x, y + 0.35, z), M.S(0.7)), '#f8fafc', 1, 0.15); R.cube(M.chain(M.T(x, y + 0.95, z), M.S(0.52)), '#f8fafc', 1, 0.15); R.cube(M.chain(M.T(x, y + 1.4, z), M.S(0.38)), '#f8fafc', 1, 0.15);
