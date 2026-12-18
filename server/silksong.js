@@ -22,6 +22,7 @@ const TYPES = { '.js': 'text/javascript', '.json': 'application/json', '.css': '
 
 export function initSilksong(DATA) {
   DIR = path.join(DATA, '.silksong'); FILES = path.join(DIR, 'files'); OLD = path.join(DIR, 'old');
+  try { if (installed()) patchShell(); } catch {}
 }
 const installed = () => { try { const j = JSON.parse(fs.readFileSync(path.join(DIR, 'installed.json'), 'utf8')); return j.v === VERSION ? j : null; } catch { return null; } };
 const sizeOf = f => { try { return fs.statSync(f).size; } catch { return -1; } };
@@ -71,6 +72,20 @@ async function download(f, signal) {
   }
   throw lastErr || new Error('Download failed: ' + f.rel);
 }
+// In the Game Stash sandbox, Cache Storage is a stand-in that keeps nothing. The port saves every bundle there and
+// reads it straight back, gets nothing, and gives up (stuck at 97%). With no Cache Storage at all it uses its own
+// in-memory fallback instead — so hide it before the port's scripts run.
+const PATCH_MARK = '<!--sj-nocaches-->';
+function patchShell() {
+  for (const name of ['index.html', 'local.html']) {
+    const f = path.join(FILES, name); let h; try { h = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    if (h.includes(PATCH_MARK)) continue;
+    const tag = PATCH_MARK + '<script>try{Object.defineProperty(window,"caches",{value:undefined,configurable:true,writable:true})}catch(e){}try{if(navigator.serviceWorker)Object.defineProperty(navigator,"serviceWorker",{value:undefined,configurable:true})}catch(e){}</script>';
+    const m = /<head[^>]*>/i.exec(h); h = m ? h.slice(0, m.index + m[0].length) + tag + h.slice(m.index + m[0].length) : tag + h;
+    fs.writeFileSync(f, h);
+  }
+}
+export function silksongPatch() { if (DIR) patchShell(); }
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const it = items[i++]; await fn(it); } })); }
 
 // progress is also written to a file, so another server process (e.g. after a restart) shows it instead of starting twice
@@ -90,6 +105,7 @@ async function install() {
     job.phase = 'download';
     await pool(list.filter(x => !x.build), 4, async x => { job.file = x.rel; await download(x, ctrl.signal); });
     await pool(list.filter(x => x.build), 2, async x => { job.file = x.rel; await download(x, ctrl.signal); });
+    patchShell();
     // the port also looks for the Addressables settings/catalog in a same-origin /aa-meta/ folder
     fs.mkdirSync(path.join(FILES, 'aa-meta'), { recursive: true });
     for (const f of ['settings.json', 'catalog.bin', 'catalog.hash']) { const src = path.join(FILES, 'StreamingAssets/aa', f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(FILES, 'aa-meta', f)); }
