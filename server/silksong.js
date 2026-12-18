@@ -90,6 +90,9 @@ async function install() {
     job.phase = 'download';
     await pool(list.filter(x => !x.build), 4, async x => { job.file = x.rel; await download(x, ctrl.signal); });
     await pool(list.filter(x => x.build), 2, async x => { job.file = x.rel; await download(x, ctrl.signal); });
+    // the port also looks for the Addressables settings/catalog in a same-origin /aa-meta/ folder
+    fs.mkdirSync(path.join(FILES, 'aa-meta'), { recursive: true });
+    for (const f of ['settings.json', 'catalog.bin', 'catalog.hash']) { const src = path.join(FILES, 'StreamingAssets/aa', f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(FILES, 'aa-meta', f)); }
     fs.rmSync(OLD, { recursive: true, force: true });
     let bytes = 0; const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else bytes += fs.statSync(f).size; } }; walk(FILES);
     fs.writeFileSync(path.join(DIR, 'installed.json'), JSON.stringify({ v: VERSION, at: Date.now(), bytes }));
