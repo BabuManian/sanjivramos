@@ -12937,10 +12937,10 @@ Apps.register({
         if (seq !== wpWebSeq || !box.isConnected) return;
         const pics = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map(p => ({ t: String(p.title || '').replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' '), i: (p.imageinfo || [])[0] })).filter(p => p.i && /jpe?g|png|webp/.test(p.i.mime || '') && p.i.width >= 1000 && p.i.width >= p.i.height * 1.15 && p.i.thumburl);
         if (!pics.length) { box.innerHTML = '<div class="wp-sres">No wide photos found online — try other words.</div>'; return; }
-        box.innerHTML = pics.slice(0, 24).map(p => { const w = Math.min(2560, p.i.width), big = p.i.width <= 2560 ? p.i.url : p.i.thumburl.replace(/\/\d+px-/, `/${w}px-`); return `<div class="wp-thumb wp-webpic" data-wpweb="${esc(big)}" title="${esc(p.t)} — Wikimedia Commons" style="background:url(&quot;${esc(p.i.thumburl)}&quot;) center / cover"><span>${esc(p.t.slice(0, 40))}</span></div>`; }).join('');
+        box.innerHTML = pics.slice(0, 24).map(p => { const big = p.i.width <= 1920 ? p.i.url : p.i.thumburl.replace(/\/\d+px-/, '/1920px-').replace(/\?.*$/, ''); return `<div class="wp-thumb wp-webpic" data-wpweb="${esc(big)}" title="${esc(p.t)} — Wikimedia Commons" style="background:url(&quot;${esc(p.i.thumburl)}&quot;) center / cover"><span>${esc(p.t.slice(0, 40))}</span></div>`; }).join('');
       }).catch(() => { if (seq === wpWebSeq && box.isConnected) box.innerHTML = '<div class="wp-sres">Couldn’t reach the web search right now.</div>'; });
     };
-    const wpRefresh = () => { const g = $('.wp-gridbox', main); if (!g) return; g.innerHTML = wpGrid(); $$('[data-wp]', g).forEach(b => b.classList.toggle('active', b.dataset.wp === Settings.get('wallpaper'))); if (typeof WpLazy !== 'undefined') WpLazy.observe(g); clearTimeout(wpWebT); if (wpQuery.trim()) wpWebT = setTimeout(wpWebSearch, 450); };
+    const wpRefresh = () => { const g = $('.wp-gridbox', main); if (!g) return; g.innerHTML = wpGrid(); $$('[data-wp]', g).forEach(b => b.classList.toggle('on', b.dataset.wp === Settings.get('wallpaper'))); if (typeof WpLazy !== 'undefined') WpLazy.observe(g); clearTimeout(wpWebT); if (wpQuery.trim()) wpWebT = setTimeout(wpWebSearch, 450); };
     win.body.innerHTML = `<div class="settings mac${Settings.get('settingsAll') ? '' : ' simple'}${deviceMode() === 'mobile' && !args.section ? ' m-list' : ''}">
       <nav class="set-nav">
         <label class="set-search">${svg('search')}<input type="search" placeholder="Search" spellcheck="false" autocomplete="off"></label>
@@ -13836,7 +13836,7 @@ ${cat}`;
       if ((el = pick('[data-set-dock]'))) { Settings.set('dockSize', el.dataset.setDock); return; }
       if ((el = pick('[data-accent]'))) { Settings.set('accent', el.dataset.accent); return; }
       if ((el = pick('[data-reset]'))) { Resetter.run(el.dataset.reset); return; }
-      if ((el = pick('[data-wpweb]'))) { Settings.set('dynamicWallpaper', false); Theme.setCustomWallpaper(el.dataset.wpweb); Toast.show('Wallpaper set', el.title.replace(/ — Wikimedia Commons$/, ''), 'image', 2200); return; }
+      if ((el = pick('[data-wpweb]'))) { Settings.set('dynamicWallpaper', false); Toast.show('Loading photo…', el.title.replace(/ — Wikimedia Commons$/, ''), 'image', 1800); Theme.setCustomWallpaper(el.dataset.wpweb); return; }
       if ((el = pick('[data-wp]'))) {
         if (el.dataset.wp === 'custom' && !Settings.get('customWallpaper')) { $('.wp-url', main).focus(); Toast.show('Add an image', 'Paste a URL below, or use Upload.', 'image', 2500); }
         else Settings.set('wallpaper', el.dataset.wp);
@@ -13875,7 +13875,7 @@ ${cat}`;
       if (pick('.open-shortcuts')) { WM.open('shortcuts'); return; }
       if (pick('.srvupd-go')) { SrvUpdate.apply(); return; }
       if ((el = pick('[data-sec-go]'))) { section = el.dataset.secGo; render(); return; }
-      if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; render(); return; }
+      if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; wpQuery = ''; render(); return; }
       if ((el = pick('[data-snip]'))) { const sn = CSS_SNIPPETS[+el.dataset.snip]; Settings.set('customCSS', ((Settings.get('customCSS') || '').trim() + `\n/* ${sn[0]} */\n${sn[1]}\n`).trim()); $('.css-ed', main).value = Settings.get('customCSS'); return; }
       if (pick('.css-clear')) { Settings.set('customCSS', ''); $('.css-ed', main).value = ''; return; }
       if ((el = pick('[data-gf]'))) { Settings.set('googleFont', el.dataset.gf); $('.gf-in', main).value = el.dataset.gf; return; }
