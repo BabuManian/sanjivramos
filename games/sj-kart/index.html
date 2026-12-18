@@ -102,7 +102,7 @@ body.touch #pos{bottom:104px}body.touch #spd{bottom:104px}
 .objc{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.objc span{background:rgba(255,255,255,.1);border-radius:999px;padding:3px 9px;font-size:13px}
 .aibox textarea{width:100%;background:rgba(0,0,0,.35);color:#fff;border:2px solid rgba(255,255,255,.15);border-radius:14px;padding:10px 12px;font:600 15px system-ui;resize:vertical;outline:0}.aibox textarea:focus{border-color:var(--y)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}.chip{background:rgba(255,255,255,.1);border-radius:999px;padding:5px 11px;font-size:12.5px}.chip:hover{background:rgba(253,224,71,.25)}.aist{opacity:.85}.ainote{margin:0;opacity:.9;font-style:italic}
-#pEdit{background:#0b1020}.ed{display:flex;flex-direction:column;width:100%;height:100%}
+#pEdit{background:#0b1020}body.editing .gl3d-fs{display:none!important}.ed{display:flex;flex-direction:column;width:100%;height:100%}
 .ed-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:rgba(15,18,40,.95);border-bottom:1px solid rgba(255,255,255,.1)}
 .ed-top input,.ed-top select{background:#1e1b4b;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:7px 9px;font-weight:700}.ed-top input#edName{width:170px}
 .eb{padding:8px 11px;border-radius:11px;background:rgba(255,255,255,.12);font-weight:800;font-size:13px;white-space:nowrap}.eb:hover{background:rgba(255,255,255,.2)}.eb.pri{background:linear-gradient(180deg,#facc15,#f59e0b);color:#3b1d00}.eb:disabled{opacity:.5}
@@ -486,7 +486,7 @@ function placeObjs(objs) {
     else if (ob.t === 'ramp') TK.ramps.push({ i, x: P[i][0], z: P[i][1], yaw: Math.atan2(-T[i][0], -T[i][1]), w: W[i] * 1.2 });
     else if (ob.t === 'arch') TK.arches.push({ i });
     else if (ob.t === 'tunnel') { TK.tunnels.push({ i, half: Math.max(4, ob.half) }); for (let d = -ob.half; d <= ob.half; d++) { const ii = (i + d + N) % N; TK.lim[ii] = Math.min(TK.lim[ii], W[ii] + 1.1); } }
-    else TK.obs.push({ t: ob.t, i, lat, x: ob.x, z: ob.z, y: hR[i], r: OBJ[ob.t].r || 1, ph: (n * 1.618) % 1 * 3.2, len: Math.min(W[i] * 0.85, 7.5), yaw: Math.atan2(-T[i][0], -T[i][1]), hitT: 0, kx: 0, kz: 0 });
+    else TK.obs.push({ t: ob.t, i, lat, x: ob.x, z: ob.z, y: hR[i], r: OBJ[ob.t].r || 1, ph: (n * 1.618) % 1 * 3.2, len: Math.min(W[i] * 0.6, 5.5), yaw: Math.atan2(-T[i][0], -T[i][1]), hitT: 0, kx: 0, kz: 0 });
   }
 }
 /** ground height: the road follows hR; the land blends into rolling hills away from it */
@@ -695,8 +695,8 @@ function aiInput(k) {
   // dodge obstacles coming up: pass on whichever side has more room
   for (const o of TK.obs) {
     const di = (o.i - k.idx + N) % N; if (di < 3 || di > 26 + k.v * 0.5 || o.hitT > 0) continue;
-    const r = (o.t === 'spinner' ? o.len : o.t === 'crusher' ? 3 : o.r) + 2.2; if (o.t === 'spinner' && Math.abs(line - o.lat) > r) continue;
-    if (Math.abs(line - o.lat) < r) { const wi = TK.W[o.i] * 0.88, left = o.lat - r, right = o.lat + r; line = (Math.abs(left) <= wi && (Math.abs(right) > wi || Math.abs(left - line) < Math.abs(right - line))) ? left : right; line = clamp(line, -wi, wi); }
+    const r = (o.t === 'spinner' ? o.len : o.t === 'crusher' ? 3 : o.r) + (o.t === 'spinner' ? 1.7 : 2.2); if (o.t === 'spinner' && Math.abs(line - o.lat) > r) continue;
+    if (Math.abs(line - o.lat) < r) { const wi = TK.W[o.i] * (o.t === 'spinner' ? 0.97 : 0.88), left = o.lat - r, right = o.lat + r; line = (Math.abs(left) <= wi && (Math.abs(right) > wi || Math.abs(left - line) < Math.abs(right - line))) ? left : right; line = clamp(line, -wi, wi); }
   }
   const tx = P[i][0] + Nr[i][0] * line, tz = P[i][1] + Nr[i][1] * line, want = Math.atan2(-(tx - k.x), -(tz - k.z));
   let steer = clamp(-angDiff(want, k.yaw) * 2.6, -1, 1);
@@ -1345,7 +1345,7 @@ function showResults() {
 
 /* ===================== menus ===================== */
 let mode = 'gp', lastOpts = null, gTab = 'driver';
-function hideAll() { document.querySelectorAll('.panel').forEach(p => p.hidden = true); }
+function hideAll() { document.querySelectorAll('.panel').forEach(p => p.hidden = true); document.body.classList.remove('editing'); }
 function showMenu() {
   hideAll(); $('pMenu').hidden = false; if (race) race.over = true; showroom = true; document.body.classList.remove('racing'); engine();
   $('ccSel').innerHTML = [50, 100, 150, 200].map(c => `<button class="btn${cc === c ? ' pri' : ''}" data-cc="${c}">${c}cc</button>`).join('');
@@ -1523,7 +1523,7 @@ const ED = { spec: null, sel: -1, tool: 'move', cam: { x: 0, z: 0, s: 1 }, undo:
 function blankSpec() { const pts = []; for (let k = 0; k < 10; k++) { const a = k / 10 * 6.2832, r = k % 2 ? 150 : 120; pts.push([Math.round(Math.cos(a) * r * 1.3), Math.round(Math.sin(a) * r * 0.8), k === 3 || k === 4 ? 8 : 0, 16]); } const sp = { v: 1, n: 'My Track', th: 'sunny', w: 16, laps: 3, pts, obj: [] }; sp.obj = autoObjects(sp, specPoly(sp), GL3D.rng(7), 0.6); return sp; }
 function openEditor(spec, from) {
   ED.spec = cleanSpec(spec || blankSpec()); if (spec && spec.id) ED.spec.id = spec.id; ED.sel = -1; ED.undo = []; ED.redo = []; ED.dirty = false; ED.from = from || 'tracks';
-  hideAll(); $('pEdit').hidden = false; showroom = true; document.body.classList.remove('racing');
+  hideAll(); $('pEdit').hidden = false; showroom = true; document.body.classList.remove('racing'); document.body.classList.add('editing');
   $('edName').value = ED.spec.n; $('edTh').innerHTML = THEME_KEYS.map(k => `<option value="${k}">${THEME_NAMES[k]}</option>`).join(''); $('edTh').value = ED.spec.th; $('edLaps').value = ED.spec.laps || 3;
   $('edTools').innerHTML = [['move', '✋', 'Move / select'], ['add', '➕', 'Add bend'], ['del', '➖', 'Remove bend'], ['erase', '🧽', 'Erase object']].map(([k, e, n]) => `<button class="et" data-tool="${k}" title="${n}"><span>${e}</span><small>${n}</small></button>`).join('') + '<i></i>' +
     Object.entries(OBJ).map(([k, o]) => `<button class="et" data-tool="o:${k}" title="${esc(o.tip)}"><span>${o.e}</span><small>${esc(o.n)}</small></button>`).join('');
@@ -1566,7 +1566,7 @@ function edPointer() {
   const c = $('edC');
   const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   c.addEventListener('pointerdown', e => {
-    c.setPointerCapture(e.pointerId); const [sx, sy] = pos(e); ED.ptrs.set(e.pointerId, [sx, sy]);
+    try { c.setPointerCapture(e.pointerId); } catch {} const [sx, sy] = pos(e); ED.ptrs.set(e.pointerId, [sx, sy]);
     if (ED.ptrs.size === 2) { const [a, b] = [...ED.ptrs.values()]; ED.drag = { pinch: true, d0: Math.hypot(a[0] - b[0], a[1] - b[1]), s0: ED.cam.s, c0: edS2W((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) }; return; }
     const [wx, wz] = edS2W(sx, sy), t = ED.tool;
     if (e.button === 1 || e.button === 2) { ED.drag = { pan: true, sx, sy, cx: ED.cam.x, cz: ED.cam.z }; return; }
@@ -1593,7 +1593,7 @@ function edTest() {
   const sp = cleanSpec(ED.spec); sp.id = ED.spec.id;
   gp = null; lastOpts = { cc, nAi: 5, laps: sp.laps || 3, items: 1, mirror: false, mode: 'race', spec: sp, track: specKey(sp), fromEditor: true }; startRace(lastOpts);
 }
-function backToEditor() { hideAll(); $('pEdit').hidden = false; showroom = true; document.body.classList.remove('racing'); if (race) race.over = true; engine(); edCheck(); }
+function backToEditor() { hideAll(); $('pEdit').hidden = false; document.body.classList.add('editing'); showroom = true; document.body.classList.remove('racing'); if (race) race.over = true; engine(); edCheck(); }
 function edSetup() {
   edPointer();
   $('edTools').onclick = e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); };
