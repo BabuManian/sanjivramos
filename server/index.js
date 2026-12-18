@@ -29,6 +29,7 @@ import { initMaker, makerApi } from './maker.js';
 import { ytApi } from './yt.js';
 import { initAi, aiApi } from './ai.js';
 import { initGemini, geminiApi } from './gemini.js';
+import { initSilksong, silksongApi } from './silksong.js';
 import { initNemotron, nemotronApi } from './nvidia.js';
 import { startAutosync } from './autosync.js';
 import { initCommunity, communityApi } from './community.js';
@@ -56,6 +57,7 @@ try { initSocial(DATA); } catch (e) { console.error('[social] off:', e.message);
 try { initMaker(DATA); } catch (e) { console.error('[maker] off:', e.message); }
 try { initAi(DATA); } catch (e) { console.error('[ai] off:', e.message); }
 try { initGemini(DATA); } catch (e) { console.error('[gemini] off:', e.message); }
+try { initSilksong(DATA); } catch (e) { console.error('[silksong] off:', e.message); }
 try { initNemotron(DATA); } catch (e) { console.error('[nemotron] off:', e.message); }
 try { initCommunity(DATA); } catch (e) { console.error('[community] off:', e.message); }
 try { initRequests(DATA, ROOT); } catch (e) { console.error('[requests] off:', e.message); }
@@ -253,6 +255,7 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), codex: shellOk(req), antigravity: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
     return;
   }
+  if (silksongApi(req, res, url)) return;
   if (gamesApi(req, res, url)) return;
   if (serveGame(req, res, url)) return;
   // A game's link to "its" home page must not open SanjivramOS inside the game.
