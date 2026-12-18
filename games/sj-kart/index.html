@@ -130,7 +130,7 @@ body.touch #pos{bottom:104px}body.touch #spd{bottom:104px}
   <h1 class="logo"><b>SANJI</b><br><i>KART</i></h1>
   <p class="sub">Drift through hills, glide off ramps, throw everything you’ve got — on your own or online with friends.</p>
   <div class="menu">
-    <button class="mb hot" data-m="gp"><span class="e">🏆</span><span><b>Grand Prix</b><small>4 races, points, a trophy — 16 cups</small></span></button>
+    <button class="mb hot" data-m="gp"><span class="e">🏆</span><span><b>Grand Prix</b><small>4 races, points, a trophy — 19 cups</small></span></button>
     <button class="mb" data-m="race"><span class="e">🏁</span><span><b>Versus</b><small>64 tracks, random tracks, your own and AI-made ones</small></span></button>
     <button class="mb" data-m="online"><span class="e">🌐</span><span><b>Online</b><small>Race or battle with friends</small></span></button>
     <button class="mb" data-m="battle"><span class="e">🎈</span><span><b>Balloon Battle</b><small>Pop everyone else’s balloons</small></span></button>
@@ -681,9 +681,16 @@ function myInput() {
 }
 function aiInput(k) {
   if (TK.arena) return aiBattle(k);
-  const { P, Nr, N, curv } = TK, ahead = Math.round(10 + k.v * 0.55), i = (k.idx + ahead) % N, hw = TK.W[i];
-  const c = curv[(k.idx + 15) % N];
-  let line = clamp(k.line * hw - Math.sign(c) * hw * 0.4 * clamp(Math.abs(c) / TK.cSharp, 0, 1), -hw * 0.75, hw * 0.75);
+  const { P, Nr, N, curv } = TK, ipm = N / TK.L;
+  let bend = 0; for (let d = 4; d < (20 + k.v * 1.1) * ipm; d += 3) bend = Math.max(bend, Math.abs(curv[(k.idx + d) % N]));
+  const hot = bend / Math.max(1e-4, TK.cSharp), near = Math.abs(curv[k.idx]) / Math.max(1e-4, TK.cSharp);
+  // look less far ahead in hairpins, or the target point sits across the grass on the inside
+  let ahead = Math.max(4, Math.round((11 + k.v * 0.62) * ipm / (1 + Math.max(0, near - 0.8) * 0.45)));
+  // never aim across the grass: shorten the look-ahead until the straight line to it stays on the road
+  for (let tries = 0; tries < 6 && ahead > 4; tries++) { const ti = (k.idx + ahead) % N, mi = (k.idx + (ahead >> 1)) % N, mx = (k.x + P[ti][0]) / 2, mz = (k.z + P[ti][1]) / 2, ml = (mx - P[mi][0]) * Nr[mi][0] + (mz - P[mi][1]) * Nr[mi][1]; if (Math.abs(ml) < TK.W[mi] * 0.8) break; ahead = Math.round(ahead * 0.72); }
+  const i = (k.idx + ahead) % N, hw = TK.W[i];
+  const c = curv[(k.idx + Math.round(15 * ipm * 1.4)) % N];
+  let line = clamp(k.line * hw - Math.sign(c) * hw * 0.4 * clamp(Math.abs(c) / TK.cSharp, 0, 1) / (1 + Math.max(0, near - 1) * 0.5), -hw * 0.75, hw * 0.75);
   if (!k.item && !k.held) { const bx = TK.boxes.find(b => b.t <= 0 && ((b.i - k.idx + N) % N) < 60 && ((b.i - k.idx + N) % N) > 8); if (bx) line = bx.lat; }
   // dodge obstacles coming up: pass on whichever side has more room
   for (const o of TK.obs) {
@@ -694,8 +701,10 @@ function aiInput(k) {
   const tx = P[i][0] + Nr[i][0] * line, tz = P[i][1] + Nr[i][1] * line, want = Math.atan2(-(tx - k.x), -(tz - k.z));
   let steer = clamp(-angDiff(want, k.yaw) * 2.6, -1, 1);
   if (k.ink > 0) steer += Math.sin(race.t * 7 + k.idx) * 0.4;
-  const drift = Math.abs(c) > TK.cSharp && k.v > 14 && (k.drift || Math.abs(steer) > 0.35);
-  return { steer: clamp(steer, -1, 1), gas: true, brake: false, drift, item: aiItem(k, c) };
+  const drift = Math.abs(c) > TK.cSharp && k.v > 14 && (k.drift ? steer * k.dDir > -0.25 && Math.abs(k.lat) < TK.W[k.idx] * 0.9 : Math.abs(steer) > 0.35);   // let go before the drift spins it onto the grass
+  // ease off before hairpins instead of sailing into the grass
+  const slow = hot > 1.1 && k.v > 37 - hot * 5.5 && k.boost <= 0, brake = hot > 2.2 && k.v > 30 - hot * 3 && !k.drift;
+  return { steer: clamp(steer, -1, 1), gas: !slow, brake, drift, item: aiItem(k, c) };
 }
 function aiItem(k, c) {
   if (!k.item || k.roll) return false;
