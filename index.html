@@ -863,7 +863,8 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 .vip-kb { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; font-size: 16px; }
 .vip-load { position: absolute; left: 0; top: 0; height: 2px; width: 0; background: #f59e0b; opacity: 0; transition: width 2s ease, opacity .3s; }
 .vip-load.on { width: 85%; opacity: 1; }
-.vip-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; background: var(--surface); color: var(--text); }
+.vip-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; padding: 20px; text-align: center; background: var(--surface); color: var(--text); overflow-y: auto; overscroll-behavior: contain; }
+.vip-over > .vpp { margin: auto 0; flex: none; }
 .vip-over[hidden] { display: none; } .vip-over small { color: var(--text-2); max-width: 460px; white-space: pre-wrap; }
 .vip-over .app-tile { width: 64px; height: 64px; }
 /* Web Browser people (profiles) */
@@ -874,6 +875,9 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 .vpp { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 560px; width: 100%; }
 .vpp > b { font-size: 20px; } .vpp-err { color: #ef4444; font-size: 12.5px; max-width: 420px; }
 .vpp-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.vpp-p[hidden] { display: none; }
+.vpp-find { width: min(320px, 100%); height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-3); color: var(--text); font: inherit; font-size: 14px; outline: none; }
+.vpp-find:focus { border-color: var(--vip-acc, #f59e0b); }
 .vpp-p { width: 104px; padding: 12px 6px 10px; border: none; border-radius: 14px; background: var(--surface-2); color: inherit; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 7px; }
 .vpp-p:hover { background: var(--hover); } .vpp-p.cur { outline: 2px solid #f59e0b; }
 .vpp-p .vpp-av { width: 56px; height: 56px; font-size: 24px; }
@@ -10427,7 +10431,7 @@ Apps.register({
       q('.vip-star').classList.toggle('on', !!cur && l.some(b => b.u === cur.url));
     };
     // ---------- people: each person has their own Chromium (sign-ins, cookies); guests leave nothing behind ----------
-    let people = [], maxPeople = 4, who = null, started = false, pendingUrl = null, pickerMode = null, pickerErr = '';
+    let people = [], maxPeople = 8, maxSaved = 200, ppFilter = '', who = null, started = false, pendingUrl = null, pickerMode = null, pickerErr = '';
     let form = null, formReturn = 'start', pendingSetup = null, autoDone = false;   // the sign-in / account form over the picker
     let wantPerson = args.person || null;
     const avatar = p => p && p.guest || (p && p.id === 'guest') ? `<span class="vpp-av" style="background:#64748b">${svg('user')}</span>`
@@ -10449,21 +10453,30 @@ Apps.register({
     // mode: 'start' (choose before browsing), 'switch' (this window changes person), 'newwin' (open a window for someone else)
     const showPicker = (mode, err = '') => {
       pickerMode = mode; pickerErr = err;
+      const typing = document.activeElement && document.activeElement.classList.contains('vpp-find') && over.contains(document.activeElement);
       const cur = who && who.id;
       over.hidden = false;
       over.innerHTML = `<div class="vpp">
         <b>${mode === 'newwin' ? 'Open a window for…' : 'Who’s browsing?'}</b>
         ${err ? `<div class="vpp-err">${esc(err)}</div>` : ''}
+        ${people.length > 8 ? `<input class="vpp-find" type="search" placeholder="Find a person (${people.length})" value="${esc(ppFilter)}" spellcheck="false" autocomplete="off">` : ''}
         <div class="vpp-grid">
           ${people.map(p => `<button class="vpp-p${mode === 'switch' && p.id === cur ? ' cur' : ''}" data-a="pp" data-id="${esc(p.id)}" title="${esc(p.name)} — right-click or long-press to rename or remove">${avatar(p)}<span>${esc(p.name)}</span><small class="${p.running ? '' : 'vpp-nolog'}">${p.running ? 'browsing now' : p.hasLogin ? '@' + esc(p.user) : 'No login yet'}</small></button>`).join('')}
           <button class="vpp-p" data-a="pp" data-id="guest" title="Nothing is saved — sign-ins and history are deleted when the window closes">${avatar({ guest: true })}<span>Guest</span><small></small></button>
-          ${people.length < 20 ? `<button class="vpp-p vpp-add" data-a="pp-add">${`<span class="vpp-av">${svg('plus')}</span>`}<span>Add person</span><small></small></button>` : ''}
+          ${people.length < maxSaved ? `<button class="vpp-p vpp-add" data-a="pp-add">${`<span class="vpp-av">${svg('plus')}</span>`}<span>Add person</span><small></small></button>` : ''}
         </div>
         <div class="vpp-foot">
           ${mode !== 'newwin' ? `<label><input type="checkbox" class="vpp-remember"${Store.get('vip.person', null) || mode === 'start' ? ' checked' : ''}> Remember on this device</label>` : ''}
           <span>Up to ${maxPeople} people can browse at once.</span>
           ${mode !== 'start' ? '<button class="btn" data-a="pp-cancel">Cancel</button>' : ''}
         </div></div>`;
+      // Lots of people: type to narrow the list (name or username).
+      const find = over.querySelector('.vpp-find');
+      if (find) {
+        const apply = () => { ppFilter = find.value; const t = ppFilter.trim().toLowerCase(); over.querySelectorAll('.vpp-grid .vpp-p[data-id]').forEach(b => { const p = personOf(b.dataset.id); b.hidden = !!t && b.dataset.id !== 'guest' && !(`${p.name || ''} ${p.user || ''}`.toLowerCase().includes(t)); }); };
+        find.addEventListener('input', apply); find.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { const b = [...over.querySelectorAll('.vpp-grid .vpp-p[data-id]')].find(x => !x.hidden && x.dataset.id !== 'guest'); if (b) b.click(); } });
+        apply(); if (typing) { find.focus(); find.setSelectionRange(find.value.length, find.value.length); } else if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => find.focus(), 30);
+      }
     };
     const hidePicker = () => { pickerMode = null; if (frameUrl) over.hidden = true; else if (started) overlay('Starting Web Browser…'); };
     const pickPerson = id => {
@@ -10628,7 +10641,7 @@ Apps.register({
         else if (m.type === 'status') { if (!frameUrl && !pickerMode) overlay(m.message); else Toast.show('Web Browser', m.message, 'info', 1800); }
         else if (m.type === 'ready') { over.querySelector('small') && (over.querySelector('small').textContent = m.version || ''); send({ type: 'ext-list' }); if (m.who) { who = m.who; paintWho(); } }
         else if (m.type === 'people') {
-          people = m.list || []; maxPeople = m.max || 4;
+          people = m.list || []; maxPeople = m.max || 8; maxSaved = m.maxPeople || 20;
           // Only the first list on each connection picks who starts; later lists just refresh an open picker (never a form).
           if (!autoDone) {
             autoDone = true;

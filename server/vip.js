@@ -39,7 +39,8 @@ const PROFILES_DIR = path.join(DATA, '.vip-profiles');
 const PFILE = path.join(PROFILES_DIR, 'profiles.json');
 const PCOLORS = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#0ea5e9', '#ef4444', '#8b5cf6', '#14b8a6', '#f97316', '#84cc16'];
 // Every Chromium uses a few hundred MB, so cap how many run at once on the phone (SANJIVRAM_BROWSER_MAX).
-const MAX_CHROMES = Math.max(1, Math.min(12, +process.env.SANJIVRAM_BROWSER_MAX || 4));
+const MAX_CHROMES = Math.max(1, Math.min(24, +process.env.SANJIVRAM_BROWSER_MAX || 8));
+const MAX_PEOPLE = 200;   // saved people (each only uses storage until they browse)
 function profiles() {
   let l = []; try { l = JSON.parse(fs.readFileSync(PFILE, 'utf8')).filter(p => p && /^[a-z0-9-]{1,40}$/.test(p.id)); } catch {}
   if (!l.some(p => p.id === 'main')) l.unshift({ id: 'main', name: 'Me', color: PCOLORS[0] });
@@ -81,12 +82,16 @@ function allSessions() { const s = []; for (const c of chromes.values()) s.push(
 /* ---------- one Chromium per person ---------- */
 const chromes = new Map();  // profile key → { proc, call(method, params, sessionId), ua, sessions, idleT, key }
 const choosing = new Set(); // windows still choosing who's browsing
+const evicted = new Map();  // idle browsers closed early to make room, until their Chromium has exited
 
 function launch(key, dir, temp = false) {
   const have = chromes.get(key);
   // A browser that's shutting down still holds its folder: wait for it instead of attaching to it.
   if (have && have.dying) return Promise.reject(new Error('That browser is still closing — try again in a moment.'));
   if (have) { clearTimeout(have.idleT); return have.ready; }
+  if (evicted.has(key)) return Promise.reject(new Error('That browser is still closing — try again in a moment.'));
+  // Full: first close a browser nobody has open any more (it was only waiting out its idle minutes).
+  if (chromes.size >= MAX_CHROMES) for (const o of chromes.values()) if (!o.sessions.size && !o.dying && o.key !== key) { clearTimeout(o.idleT); stopChrome(o); chromes.delete(o.key); evicted.set(o.key, o); if (chromes.size < MAX_CHROMES) break; }
   if (chromes.size >= MAX_CHROMES) return Promise.reject(new Error(`${MAX_CHROMES} people are already browsing — that's the most this phone runs at once. Close a browser window, or pick a person who's already browsing.`));
   const bin = chromiumPath();
   if (!bin) return Promise.reject(new Error('Chromium isn’t installed. In Termux: pkg install x11-repo && pkg install chromium'));
@@ -132,6 +137,7 @@ function launch(key, dir, temp = false) {
   proc.on('error', err => { for (const p of pending.values()) p.rej(err); });
   proc.on('exit', code => {
     if (chromes.get(key) === c) chromes.delete(key);
+    if (evicted.get(key) === c) evicted.delete(key);
     clearTimeout(c.idleT);
     for (const p of pending.values()) p.rej(new Error('Chromium stopped'));
     pending.clear();
@@ -316,7 +322,7 @@ const w2=c.write&&c.write.bind(c);if(w2)c.write=async items=>{try{for(const it o
         else if (m.method === 'Page.downloadWillBegin' || m.method === 'Browser.downloadWillBegin') send({ type: 'download', name: p.suggestedFilename, dir: chrome.dl });
       },
       exts() { send({ type: 'exts', list: extList() }); },
-      people() { send({ type: 'people', list: profileList(), max: MAX_CHROMES, me: who }); },
+      people() { send({ type: 'people', list: profileList(), max: MAX_CHROMES, maxPeople: MAX_PEOPLE, me: who }); },
       chromeGone(code, tail) { tabs.clear(); active = null; chrome = null; if (!closed) choosing.add(me); send({ type: 'crashed', message: `Chromium stopped${code ? ` (code ${code})` : ''}.`, detail: String(tail || '').split('\n').filter(l => !/dbus|DBus/.test(l)).slice(-3).join('\n') }); }
     };
     choosing.add(me); me.people();
@@ -436,7 +442,7 @@ const w2=c.write&&c.write.bind(c);if(w2)c.write=async items=>{try{for(const it o
             checkNewPass(m.pass);
             takenUser(user, null);
             const l = profiles();
-            if (l.length >= 20) throw new Error('That’s the most people (20)');
+            if (l.length >= MAX_PEOPLE) throw new Error(`That’s the most people (${MAX_PEOPLE})`);
             const p = { id: 'p-' + crypto.randomBytes(4).toString('hex'), name, color: PCOLORS[l.length % PCOLORS.length], user };
             setPass(p, m.pass);
             l.push(p); saveProfiles(l);
