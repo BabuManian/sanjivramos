@@ -10462,7 +10462,7 @@ Apps.register({
     };
     // ---------- people: each person has their own Chromium (sign-ins, cookies); guests leave nothing behind ----------
     let people = [], maxPeople = 8, maxSaved = 200, ppFilter = '', who = null, started = false, pendingUrl = null, pickerMode = null, pickerErr = '';
-    let form = null, formReturn = 'start', pendingSetup = null, autoDone = false;   // the sign-in / account form over the picker
+    let form = null, formReturn = 'start', pendingSetup = null, pendingNew = null, autoDone = false;   // the sign-in / account form over the picker
     let wantPerson = args.person || null;
     const avatar = p => p && p.guest || (p && p.id === 'guest') ? `<span class="vpp-av" style="background:#64748b">${svg('user')}</span>`
       : `<span class="vpp-av" style="background:${esc((p && p.color) || '#6366f1')}">${esc(([...String((p && p.name) || '?').trim()][0] || '?').toUpperCase())}</span>`;
@@ -10493,11 +10493,12 @@ Apps.register({
         <div class="vpp-grid">
           ${people.map(p => `<button class="vpp-p${mode === 'switch' && p.id === cur ? ' cur' : ''}" data-a="pp" data-id="${esc(p.id)}" title="${esc(p.name)} — right-click or long-press to rename or remove">${avatar(p)}<span>${esc(p.name)}</span><small class="${p.running ? '' : 'vpp-nolog'}">${p.running ? 'browsing now' : p.hasLogin ? '@' + esc(p.user) : 'No login yet'}</small></button>`).join('')}
           <button class="vpp-p" data-a="pp" data-id="guest" title="Nothing is saved — sign-ins and history are deleted when the window closes">${avatar({ guest: true })}<span>Guest</span><small></small></button>
-          ${people.length < maxSaved ? `<button class="vpp-p vpp-add" data-a="pp-add">${`<span class="vpp-av">${svg('plus')}</span>`}<span>Add person</span><small></small></button>` : ''}
+          ${people.length < maxSaved ? `<button class="vpp-p vpp-add" data-a="pp-add">${`<span class="vpp-av">${svg('plus')}</span>`}<span>Create account</span><small>new person</small></button>` : ''}
         </div>
         <div class="vpp-foot">
           ${mode !== 'newwin' ? `<label><input type="checkbox" class="vpp-remember"${Store.get('vip.person', null) || mode === 'start' ? ' checked' : ''}> Remember on this device</label>` : ''}
           <span>Up to ${maxPeople} people can browse at once.</span>
+          ${people.length < maxSaved ? '<button class="btn primary" data-a="pp-add">＋ Create account</button>' : ''}
           ${mode !== 'start' ? '<button class="btn" data-a="pp-cancel">Cancel</button>' : ''}
         </div></div>`;
       // Lots of people: type to narrow the list (name or username).
@@ -10556,9 +10557,9 @@ Apps.register({
         fields: [{ k: 'user', label: 'Username', ac: 'username', placeholder: 'letters, numbers, . _ -' }, { k: 'pass', label: 'Password', type: 'password', ac: 'new-password', placeholder: 'at least 6 characters' }, { k: 'pass2', label: 'Type the password again', type: 'password', ac: 'new-password' }],
         onOk: v => { if (v.pass !== v.pass2) return askSetup(id, 'The passwords don’t match.'); pendingSetup = { id, user: v.user, pass: v.pass }; send({ type: 'people-account', id, user: v.user, newPass: v.pass }); } });
     };
-    const askAdd = (err = '') => askForm({ title: 'Add a person', note: 'They get their own browser on this phone — their own sign-ins, cookies and history. They sign in with this username and password.', err, back: true, ok: 'Add person',
+    const askAdd = (err = '') => askForm({ title: 'Create a browser account', note: 'A new account gets its own browser — its own sign-ins, cookies, bookmarks and history. You sign in to it with this username and password.', err, back: true, ok: 'Create account',
       fields: [{ k: 'name', label: 'Name', placeholder: 'e.g. Sam' }, { k: 'user', label: 'Username', ac: 'username', placeholder: 'letters, numbers, . _ -' }, { k: 'pass', label: 'Password', type: 'password', ac: 'new-password', placeholder: 'at least 6 characters' }, { k: 'pass2', label: 'Type the password again', type: 'password', ac: 'new-password' }],
-      onOk: v => { if (v.pass !== v.pass2) return askAdd('The passwords don’t match.'); send({ type: 'people-add', name: v.name, user: v.user, pass: v.pass }); } });
+      onOk: v => { if (v.pass !== v.pass2) return askAdd('The passwords don’t match.'); pendingNew = { user: v.user, pass: v.pass, back: formReturn }; send({ type: 'people-add', name: v.name, user: v.user, pass: v.pass }); } });
     const askAccount = (p, err = '') => askForm({ title: 'Username & password', note: `For ${p.name}.${p.hasLogin ? ' Type their current password to change it.' : ''}`, err, back: true, ok: 'Save',
       fields: [{ k: 'user', label: 'Username', ac: 'username', value: p.user || '' }, ...(p.hasLogin ? [{ k: 'oldPass', label: 'Current password', type: 'password', ac: 'current-password' }] : []), { k: 'pass', label: p.hasLogin ? 'New password' : 'Password', type: 'password', ac: 'new-password', placeholder: 'at least 6 characters' }, { k: 'pass2', label: 'Type the password again', type: 'password', ac: 'new-password' }],
       onOk: v => { if (v.pass !== v.pass2) return askAccount(p, 'The passwords don’t match.'); send({ type: 'people-account', id: p.id, user: v.user, oldPass: v.oldPass, newPass: v.pass }); } });
@@ -10671,7 +10672,7 @@ Apps.register({
         else if (m.type === 'status') { if (!frameUrl && !pickerMode) overlay(m.message); else Toast.show('Web Browser', m.message, 'info', 1800); }
         else if (m.type === 'ready') { over.querySelector('small') && (over.querySelector('small').textContent = m.version || ''); send({ type: 'ext-list' }); if (m.who) { who = m.who; paintWho(); } }
         else if (m.type === 'people') {
-          people = m.list || []; maxPeople = m.max || 8; maxSaved = m.maxPeople || 20;
+          people = m.list || []; maxPeople = m.max || 8; maxSaved = m.maxPeople || 200;
           // Only the first list on each connection picks who starts; later lists just refresh an open picker (never a form).
           if (!autoDone) {
             autoDone = true;
@@ -10687,7 +10688,10 @@ Apps.register({
         else if (m.type === 'denied') { started = false; pendingSetup = null; askLogin(m.id, m.message); }
         else if (m.type === 'people-done') {
           const s = pendingSetup; pendingSetup = null; form = null;
+          const nw = pendingNew; pendingNew = null;
           if (s && s.id === m.id) startAs(s.id, { user: s.user, pass: s.pass });
+          else if (nw && m.id && nw.back === 'start') { Toast.show('Web Browser', 'Account created — signing you in', 'check', 1800); startAs(m.id, { user: nw.user, pass: nw.pass }); }
+          else if (nw && m.id) { showPicker(nw.back || 'switch'); Toast.show('Web Browser', (m.message || 'Account created') + ' — tap it to browse as them', 'check', 2600); }
           else { showPicker(formReturn || 'start'); if (m.message) Toast.show('People', m.message, 'check', 1800); }
         }
         else if (m.type === 'error') { extBusyMsg(''); if (pickerMode === 'form' && form) renderForm(m.message); else Toast.show('Web Browser', m.message, 'info', 3000); }
@@ -10835,6 +10839,7 @@ Apps.register({
       { label: 'New tab', icon: 'plus', hint: 'Ctrl+T', action: () => send({ type: 'newtab', url: home() }) },
       ...(appName ? [] : [
         { label: `Switch person${who ? ` (${who.name})` : ''}…`, icon: 'user', action: () => showPicker('switch') },
+        { label: 'Create an account…', icon: 'plus', action: () => { showPicker('switch'); askAdd(); } },
         { label: 'New window for someone else…', icon: 'plus', action: () => showPicker('newwin') }
       ]),
       { label: 'Find in page', icon: 'search', hint: 'Ctrl+F', action: () => { q('.vip-find').hidden = false; findIn.focus(); } },
