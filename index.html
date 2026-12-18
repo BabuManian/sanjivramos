@@ -17737,7 +17737,8 @@ const WIDGET_TYPES = {
   progress: { name: 'Time progress', icon: 'gauge', w: 250, h: 160 },
   moon: { name: 'Moon phase', icon: 'moon', w: 220, h: 120 },
   battery: { name: 'Battery', icon: 'power', w: 200, h: 120 },
-  counter: { name: 'Counter', icon: 'plus', w: 200, h: 140 }
+  counter: { name: 'Counter', icon: 'plus', w: 200, h: 140 },
+  newyear: { name: 'New Year countdown', icon: 'sparkle', w: 300, h: 150 }
 };
 const fmtClock = ms => { ms = Math.max(0, ms); const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(sec).padStart(2, '0'); };
 const moonPhase = d => {
@@ -17864,6 +17865,7 @@ const Widgets = {
       case 'moon': { const m = moonPhase(new Date()); return `<div class="wdg-moonbox"><span class="wdg-moon-e">${m.emoji}</span><div><b>${m.name}</b><small>${m.lit}% lit · day ${m.age} of 29</small></div></div>`; }
       case 'battery': return `<div class="wdg-h">${svg('power')}Battery</div><div class="wdg-batt"><i><u class="wdg-batt-fill"></u></i><b class="wdg-batt-p">—</b></div><div class="wdg-sub wdg-batt-s"></div>`;
       case 'counter': return `<input class="wdg-ct-label" value="${esc(w.label || 'Counter')}" maxlength="24" spellcheck="false"><div class="wdg-big wdg-ct-n">${w.n || 0}</div><div class="wdg-btns"><button data-wact="ct-dec">−</button><button data-wact="ct-inc">+</button><button data-wact="ct-reset">↺</button></div>`;
+      case 'newyear': return `<div class="wdg-h">🎆 <span class="wdg-ny-t">New Year</span><button class="wdg-edit" data-wact="ny-fire" title="Fireworks!">🎇</button></div><div class="wdg-ny">${['d', 'h', 'm', 's'].map(k => `<div><b data-ny="${k}">–</b><small>${{ d: 'days', h: 'hours', m: 'min', s: 'sec' }[k]}</small></div>`).join('')}</div><div class="wdg-sub wdg-ny-s"></div>`;
       case 'countdown': return `<input class="wdg-cd-label" value="${esc(w.label || 'Countdown')}" maxlength="30" spellcheck="false"><div class="wdg-cd"></div><input type="date" class="wdg-cd-date" value="${esc(w.date || '')}">`;
     }
     return '';
@@ -17940,6 +17942,16 @@ const Widgets = {
       const fill = $('.wdg-batt-fill', n); fill.style.width = (p == null ? 0 : p) + '%'; fill.style.background = p != null && p <= 20 ? '#ef4444' : b && b.charging ? '#22c55e' : 'var(--accent)';
       $('.wdg-batt-s', n).textContent = !b ? 'Battery info not available' : b.charging ? 'Charging ⚡' : 'On battery';
     });
+    $$('.wdg-newyear', this.el).forEach(n => {
+      const now = new Date(), y = now.getFullYear(), target = new Date(y + 1, 0, 1), ms = target - now, newDay = now.getMonth() === 0 && now.getDate() === 1;
+      const t = Math.max(0, Math.floor(ms / 1000)), v = { d: Math.floor(t / 86400), h: Math.floor(t / 3600) % 24, m: Math.floor(t / 60) % 60, s: t % 60 };
+      $('.wdg-ny-t', n).textContent = newDay ? `Happy ${y}!` : `${y + 1} in`;
+      for (const k in v) { const b = $(`[data-ny="${k}"]`, n); if (b) b.textContent = newDay ? '🎉' : String(v[k]).padStart(k === 'd' ? 1 : 2, '0'); }
+      n.classList.toggle('soon', !newDay && t <= 60); n.classList.toggle('party', newDay);
+      $('.wdg-ny-s', n).textContent = newDay ? 'Happy New Year! 🥳' : t <= 10 ? `${t}…` : v.d === 0 ? 'Tonight’s the night! 🥂' : v.d < 14 ? 'Almost there ✨' : `${v.d} sleeps until ${y + 1}`;
+    });
+    // midnight on New Year's Day: fireworks once (even without the widget)
+    { const now = new Date(); if (now.getMonth() === 0 && now.getDate() === 1 && now.getHours() === 0 && now.getMinutes() < 2 && Store.get('ny.fired', 0) !== now.getFullYear()) { Store.set('ny.fired', now.getFullYear()); Fireworks.run(40); Toast.show(`🎆 Happy New Year ${now.getFullYear()}!`, 'From SanjivramOS', 'sparkle', 8000); } }
     $$('.wdg-countdown', this.el).forEach(n => {
       const w = this.list().find(x => x.id === n.dataset.id), out = $('.wdg-cd', n);
       if (!w || !w.date) { out.textContent = 'Pick a date ↓'; return; }
