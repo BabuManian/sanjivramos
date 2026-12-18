@@ -106,7 +106,8 @@ function serveFile(req, res, rel) {
   try { file = path.join(FILES, path.normalize(decodeURIComponent(rel))); } catch { res.writeHead(400); res.end(); return; }
   if (!file.startsWith(FILES + path.sep)) { res.writeHead(403); res.end(); return; }
   let st; try { st = fs.statSync(file); } catch { st = null; }
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'range', 'access-control-expose-headers': 'content-length, content-range' };
+  const askH = String(req.headers['access-control-request-headers'] || '').replace(/[^\w ,-]/g, '').slice(0, 300);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-allow-headers': askH || 'range', 'access-control-expose-headers': 'content-length, content-range, accept-ranges, etag', 'access-control-max-age': '86400' };
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
   if (!st || !st.isFile()) { res.writeHead(404, cors); res.end('Not found'); return; }
   if (/\.html?$/i.test(file)) { serveUgsHtml(req, res, file); return; }   // sandboxed like every Game Stash game, with its storage shims
