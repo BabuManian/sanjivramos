@@ -21,6 +21,7 @@ const DK = 'maker.drafts';
 const loadDrafts = () => { try { return JSON.parse(localStorage.getItem(DK)) || {}; } catch { return {}; } };
 const saveDrafts = d => { try { localStorage.setItem(DK, JSON.stringify(d)); return true; } catch { toast('This device is out of storage space — export the game to a file.'); return false; } };
 const uid = () => Math.random().toString(36).slice(2, 10);
+let sprVer = 0, edLayer = null;   // editor cache version / cached level picture
 let draftId = null, game = null, li = 0, tool = 'pen', brush = '#', zoom = 1, undo = [], redo = [], dirty = false;
 function newDraft(template = 'platformer', example = true) {
   const g = example ? (template === '3d' ? E3.example() : E.exampleGame(template)) : { v: 1, title: 'My game', template, settings: { ...E.DEFAULT_SETTINGS, ...(template === 'topdown' ? { stomp: false, theme: 3 } : {}) }, sprites: {}, levels: [E.blankLevel(40, template === 'topdown' ? 14 : 15, template)] };
@@ -29,6 +30,7 @@ function newDraft(template = 'platformer', example = true) {
 function openDraft(id) { const d = loadDrafts()[id]; if (!d) return; draftId = id; game = d.data; li = 0; undo = []; redo = []; renderEditor(); show('create'); }
 let saveT = null;
 function persist() {
+  sprVer++;
   view3dSoon();
   clearTimeout(saveT);
   saveT = setTimeout(() => { const d = loadDrafts(); d[draftId] = { ...(d[draftId] || {}), data: game, updated: Date.now() }; saveDrafts(d); try { localStorage.setItem('maker.last', draftId); } catch {} }, 300);
@@ -199,7 +201,6 @@ function resize(dim, d) {
   if (!s.includes('P')) s = 'P' + s.slice(1);
   game.levels[li] = { ...lv, w: nw, h: nh, tiles: s, signs };
 }
-let edLayer = null;
 function drawEditor() {
   if (!game || $('v-create').hidden) return;
   const lv = L(), s = TS * zoom, W0 = lv.w * s, H0 = lv.h * s;
@@ -1047,12 +1048,11 @@ function renderModels(body, openId) {
     return;
   }
   body.innerHTML = `<div class="st-bar"><b>Your models</b><span class="sp"></span><select id="mdNewT"><option value="">＋ New model from…</option>${window.MakerModels.TEMPLATES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
-    <div class="md-cards">${ms.length ? ms.map(m => `<button class="md-card" data-mid="${esc(m.id)}"><canvas width="96" height="96" data-mc="${esc(m.id)}"></canvas><b>${esc(m.name)}</b><small>${Object.entries(game.sprites || {}).filter(([, sp]) => sp && sp.modelId === m.id).map(([ch]) => esc((E.TILES[ch] || [ch])[0])).join(', ') || 'not used yet'}</small></button>`).join('') : '<p class="st-note">Build little 3D models out of cubes, then use them as the look of any block — coins, enemies, walls, the goal… They show in 3D in 3D games and as a picture in 2D games.</p>'}</div>`;
-  body.querySelectorAll('[data-mc]').forEach(c => { const m = ms.find(x => x.id === c.dataset.mc); if (m) c.getContext('2d').drawImage(window.MakerModels.render2D(m, 'iso', 96), 0, 0); });
+    <div class="md-cards">${ms.length ? ms.map(m => `<button class="md-card" data-mid="${esc(m.id)}"><img width="96" height="96" alt="" data-mc="${esc(m.id)}"><b>${esc(m.name)}</b><small>${Object.entries(game.sprites || {}).filter(([, sp]) => sp && sp.modelId === m.id).map(([ch]) => esc((E.TILES[ch] || [ch])[0])).join(', ') || 'not used yet'}</small></button>`).join('') : '<p class="st-note">Build little 3D models out of cubes, then use them as the look of any block — coins, enemies, walls, the goal… They show in 3D in 3D games and as a picture in 2D games.</p>'}</div>`;
+  body.querySelectorAll('[data-mc]').forEach(c => { const m = ms.find(x => x.id === c.dataset.mc); if (m) c.src = window.MakerModels.render2D(m, 'iso', 96).toDataURL(); });
   body.onclick = e => { const c = e.target.closest('[data-mid]'); if (c) renderModels(body, c.dataset.mid); };
   $('mdNewT').onchange = e => { const t = e.target.value; if (!t) return; if (ms.length >= 40) { toast('That’s the most models for one game (40).'); return; } const base = t === 'blank' ? window.MakerModels.blank(12) : window.MakerModels.template(t, 12); const m = { id: uid(), name: (window.MakerModels.TEMPLATES.find(x => x[0] === t) || [, 'Model'])[1].replace(/^\S+\s/, ''), s: base.s, p: base.p, d: base.d }; game.models.push(m); persist(); renderModels(body, m.id); };
 }
-let sprVer = 0;
 function sprChanged() { sprVer++; iconCache.clear(); renderPalette(); drawEditor(); }
 function closeStudio() { if (studioEd && studioEd.destroy) studioEd.destroy(); studioEd = null; $('studio').hidden = true; document.body.classList.remove('studio-open'); renderPalette(); drawEditor(); }
 $('codeBtn').onclick = () => openStudio('code');
@@ -1060,5 +1060,5 @@ $('modelsBtn').onclick = () => openStudio('models');
 $('studioTabs').onclick = e => { const b = e.target.closest('[data-st]'); if (b) openStudio(b.dataset.st); };
 $('studioClose').onclick = closeStudio;
 $('studioPlay').onclick = () => { closeStudio(); $('testBtn').click(); };
-window.__maker = () => ({ openStudio, closeStudio, get game() { return game; }, get runner() { return runner; }, TEMPLATES, checkGame, songMaker, setTool, copySel, flipSel, pasteAt, lineCells, get sel() { return sel; }, set sel(v) { sel = v; }, get clip() { return clip; }, cleanGame, cleanLevel, claudeDialog, race, get game() { return game; }, get runner() { return runner; }, setCell, newDraft, startPlay, api, refreshMe, loadDrafts, get me() { return me; }, show, openGame, get v3() { return v3; }, view3dSync });
+window.__maker = () => ({ openStudio, closeStudio, newDraft, play, stopPlay, drawEditor, get game() { return game; }, get runner() { return runner; }, TEMPLATES, checkGame, songMaker, setTool, copySel, flipSel, pasteAt, lineCells, get sel() { return sel; }, set sel(v) { sel = v; }, get clip() { return clip; }, cleanGame, cleanLevel, claudeDialog, race, get game() { return game; }, get runner() { return runner; }, setCell, newDraft, startPlay, api, refreshMe, loadDrafts, get me() { return me; }, show, openGame, get v3() { return v3; }, view3dSync });
 })();

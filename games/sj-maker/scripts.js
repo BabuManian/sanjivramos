@@ -74,9 +74,11 @@ const B = {
   showv: { cat: 'vars', text: 'show %var on screen', args: [{ t: 'var', d: 'score' }], js: a => `api.showVar(${a[0]}, true);` },
   hidev: { cat: 'vars', text: 'hide %var', args: [{ t: 'var', d: 'score' }], js: a => `api.showVar(${a[0]}, false);` },
 };
+for (const o of [B]) Object.setPrototypeOf(o, null);
 const HAT_EVENT = { start: 'start', level: 'level', tick: 'tick', every: 'every', key: 'key', coin: 'coin', jumped: 'jump', hurt: 'hurt', kill: 'kill', touch: 'touch', win: 'win' };
 
 /* ---------- safe expressions: numbers, + - * / % ( ), comparisons not allowed, names from a whitelist ---------- */
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const NAMES = { x: 'S.x', y: 'S.y', vx: 'S.vx', vy: 'S.vy', coins: 'S.coins', lives: 'S.lives', time: 'S.time', level: 'S.level', gems: 'S.gems', keys: 'S.keys', pi: 'Math.PI' };
 const FUNCS = { random: 'R.rand', abs: 'Math.abs', round: 'Math.round', floor: 'Math.floor', ceil: 'Math.ceil', min: 'Math.min', max: 'Math.max', sin: 'Math.sin', cos: 'Math.cos', sqrt: 'Math.sqrt' };
 function expr(src, vars) {
@@ -99,8 +101,8 @@ function expr(src, vars) {
     if (t[1] === '+') return prim();
     if (t[0] === 'id') {
       const name = t[1].replace(/^\$/, '');
-      if (FUNCS[name] && eat('(')) { const a = []; if (!eat(')')) { do a.push(add()); while (eat(',')); eat(')'); } return FUNCS[name] + '(' + a.slice(0, 4).join(',') + ')'; }
-      if (NAMES[name] && !t[1].startsWith('$')) return NAMES[name];
+      if (own(FUNCS, name) && eat('(')) { const a = []; if (!eat(')')) { do a.push(add()); while (eat(',')); eat(')'); } return FUNCS[name] + '(' + a.slice(0, 4).join(',') + ')'; }
+      if (own(NAMES, name) && !t[1].startsWith('$')) return NAMES[name];
       if (t[1].startsWith('$') || (vars || []).includes(name)) return '(+V[' + JSON.stringify(name) + ']||0)';
       return '0';
     }
@@ -134,7 +136,7 @@ function stmts(list, vars, depth = 0) {
   if (!Array.isArray(list) || depth > 12) return '';
   let out = '';
   for (const b of list) {
-    const d = b && B[b.type]; if (!d || d.hat) continue;
+    const d = b && typeof b.type === 'string' && own(B, b.type) ? B[b.type] : null; if (!d || d.hat) continue;
     const a = (d.args || []).map((def, i) => argJs(def, b.args ? b.args[i] : def.d, vars));
     const pad = '  '.repeat(depth + 1);
     if (b.type === 'repeat') { const k = ++uidN; out += `${pad}for (let i${k} = 0, n${k} = Math.min(${a[0]}, 100000); i${k} < n${k}; i${k}++) {\n${stmts(b.body, vars, depth + 1)}${pad}  yield 0;\n${pad}}\n`; }
@@ -150,7 +152,7 @@ function compile(sc) {
   uidN = 0;
   const vars = (sc && sc.vars) || [], hs = [];
   for (const st of (sc && sc.stacks) || []) {
-    const h = st && st.hat && B[st.hat.type]; if (!h || !h.hat) continue;
+    const h = st && st.hat && typeof st.hat.type === 'string' && own(B, st.hat.type) ? B[st.hat.type] : null; if (!h || !h.hat) continue;
     const a = (h.args || []).map((def, i) => argJs(def, st.hat.args ? st.hat.args[i] : def.d, vars));
     const extra = st.hat.type === 'every' ? `, sec: ${a[0]}` : st.hat.type === 'key' ? `, key: ${a[0]}` : st.hat.type === 'touch' ? `, tile: ${a[0]}` : '';
     hs.push(`  { ev: ${JSON.stringify(HAT_EVENT[st.hat.type])}${extra}, fn: function* (api, S, V, R) {\n${stmts(st.body, vars, 1)}  } }`);
@@ -163,7 +165,7 @@ function toUserJs(sc) {
   const vars = (sc && sc.vars) || [], out = ['// Converted from blocks. game.* is the Game Maker API — see the list on the right.', ''];
   const conv = s => s.replace(/yield \((.*?)\);/g, 'await game.wait($1);').replace(/\bS\.(\w+)/g, 'game.$1').replace(/\(\+V\[("[\w]+")\]\|\|0\)/g, '(+game.vars[$1] || 0)').replace(/\bV\[/g, 'game.vars[').replace(/R\.rand/g, 'game.random').replace(/R\.fmt/g, 'String').replace(/\bapi\./g, 'game.').replace(/\n\s*yield 0;/g, '\n    await game.frame();');
   for (const st of (sc && sc.stacks) || []) {
-    const h = st && st.hat && B[st.hat.type]; if (!h || !h.hat) continue;
+    const h = st && st.hat && typeof st.hat.type === 'string' && own(B, st.hat.type) ? B[st.hat.type] : null; if (!h || !h.hat) continue;
     const a = (h.args || []).map((def, i) => argJs(def, st.hat.args ? st.hat.args[i] : def.d, vars));
     const body = conv(stmts(st.body, vars, 0));
     const head = st.hat.type === 'every' ? `game.every(${conv(a[0])}, async () => {` : st.hat.type === 'key' ? `game.on('key', async e => { if (e.key !== ${a[0]}) return;` : st.hat.type === 'touch' ? `game.on('touch', async e => { if (e.tile !== ${a[0]}) return;` : `game.on('${HAT_EVENT[st.hat.type]}', async () => {`;
@@ -180,7 +182,7 @@ function host(sc, api) {
 const R = { rand: (a = 1, b = 10) => { a = Math.ceil(Math.min(a, b)); b = Math.floor(Math.max(a, b)); return a + Math.floor(Math.random() * (b - a + 1)); }, fmt: v => (Math.round(v * 100) / 100).toString() };
 function blockHost(sc, api) {
   let hs = []; try { hs = new Function(compile(sc))(); } catch (e) { api.error('Blocks: ' + e.message); return null; }
-  const V = {}; for (const v of sc.vars || []) V[v] = 0;
+  const V = Object.create(null); for (const v of sc.vars || []) V[String(v)] = 0;
   let threads = [], everyT = hs.filter(h => h.ev === 'every').map(h => ({ h, left: Math.max(0.05, h.sec || 1) })), live = new Map();
   const spawn = (h, d) => { if (threads.length > 300) return; if ((h.ev === 'tick' || h.ev === 'every') && live.get(h)) return; const it = h.fn(api, api.S, V, R); const th = { it, wait: 0, h }; live.set(h, th); threads.push(th); run(th, 0); };
   const run = (th, dt) => {
@@ -240,7 +242,7 @@ function jsHost(sc, api) {
   try { w = new Worker('data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(WORKER_SRC)))); }
   catch (e) { api.error('JavaScript can’t run in this browser (' + e.message + ')'); return null; }
   const subs = new Set(), queue = []; let lastPong = performance.now(), pingT = 0, tickAcc = 0, dead = false, inflight = 0;
-  const V = {};
+  const V = Object.create(null);
   w.onmessage = ev => {
     const m = ev.data || {};
     if (m.t === 'sub') subs.add(m.e);
@@ -279,7 +281,7 @@ function fieldHtml(def, v, path, i, ctx) {
   if (def.t === 'color') return sel(COLORS.map(c => [c, { '#facc15': 'yellow', '#ef4444': 'red', '#22c55e': 'green', '#38bdf8': 'blue', '#a855f7': 'purple', '#ffffff': 'white', '#f97316': 'orange' }[c]]));
   if (def.t === 'var') return `<select ${dp}>${(ctx.vars.length ? ctx.vars : ['score']).map(n => `<option${n === val ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
   const w = Math.max(2, Math.min(18, String(val).length + 1));
-  return `<input ${dp} value="${esc(val)}" style="width:${w}ch" spellcheck="false" autocomplete="off"${def.t === 's' ? ' class="bk-s"' : ''}>`;
+  return `<input ${dp} value="${esc(val)}" style="width:calc(${w}ch + 18px)" spellcheck="false" autocomplete="off"${def.t === 's' ? ' class="bk-s"' : ''}>`;
 }
 function blockHtml(b, path, ctx) {
   const d = B[b.type]; if (!d) return '';
@@ -358,7 +360,7 @@ function editor(root, sc, ctx) {
     const nw = t.closest('[data-new]'); if (nw && !drag) { addNew(nw.dataset.new); render(); changed(); }
   });
   const setArg = (p, i, v) => { const ps = p.split('.'); const o = ps[ps.length - 1] === 'hat' ? sc.stacks[+ps[0]].hat : get(p); if (!o) return; o.args = o.args || []; o.args[i] = v; };
-  root.addEventListener('input', e => { const f = e.target.closest('[data-p]'); if (!f) return; setArg(f.dataset.p, +f.dataset.i, f.value); if (f.tagName === 'INPUT') f.style.width = Math.max(2, Math.min(18, f.value.length + 1)) + 'ch'; changed(); });
+  root.addEventListener('input', e => { const f = e.target.closest('[data-p]'); if (!f) return; setArg(f.dataset.p, +f.dataset.i, f.value); if (f.tagName === 'INPUT') f.style.width = `calc(${Math.max(2, Math.min(18, f.value.length + 1))}ch + 18px)`; changed(); });
   root.addEventListener('change', e => { const ex = e.target.closest('[data-act="example"]'); if (ex && ex.value) { sc.js = (sc.js.trim() ? sc.js.trimEnd() + '\n\n' : '') + JS_EXAMPLES[ex.value] + '\n'; render(); changed(); } });
   root.addEventListener('keydown', e => e.stopPropagation());
   function addNew(t) {

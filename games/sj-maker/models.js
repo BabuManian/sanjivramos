@@ -94,7 +94,7 @@ function editor(root, model, ctx) {
       <div class="md-row"><button data-act="undo">↶ Undo</button><button data-act="redo">↷ Redo</button></div>
       <div class="md-row"><select class="md-tpl"><option value="">Start from…</option>${TEMPLATES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select class="md-size">${[8, 10, 12, 16].map(n => `<option value="${n}"${n === m.s ? ' selected' : ''}>${n}³</option>`).join('')}</select></div>
       <div class="md-row"><button data-act="ai">✨ AI build</button><button data-act="clear">🧹 Clear</button></div>
-      <div class="md-prev"><canvas class="md-iso" width="96" height="96"></canvas><canvas class="md-front" width="96" height="96"></canvas></div>
+      <div class="md-prev"><img class="md-iso" width="96" height="96" alt="3D look"><img class="md-front" width="96" height="96" alt="Flat front"></div>
       <div class="md-use"></div>
       <p class="md-tip">Click a face to add a cube there · right-click removes · drag empty space to turn · scroll to zoom</p>
     </div>
@@ -105,7 +105,7 @@ function editor(root, model, ctx) {
   const snap = () => { undo.push(m.d); if (undo.length > 100) undo.shift(); redo = []; };
   const palHtml = () => { q('.md-pal').innerHTML = m.p.map((c, i) => `<button data-col="${i + 1}" style="background:${c}" class="${color === i + 1 ? 'on' : ''}" title="${c}"></button>`).join(''); };
   const setTool = t => { tool = t; root.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); };
-  function drawPrev() { const a = q('.md-iso').getContext('2d'), b = q('.md-front').getContext('2d'); a.clearRect(0, 0, 96, 96); b.clearRect(0, 0, 96, 96); a.drawImage(render2D(m, 'iso', 96), 0, 0); b.imageSmoothingEnabled = false; b.drawImage(render2D(m, 'front', 96), 0, 0); let n = 0; for (const ch of m.d) if (ch !== '0') n++; q('.md-stat').textContent = `${n} cubes · ${m.s}×${m.s}×${m.s}`; }
+  function drawPrev() { q('.md-iso').src = render2D(m, 'iso', 96).toDataURL(); q('.md-front').src = render2D(m, 'front', 96).toDataURL(); let n = 0; for (const ch of m.d) if (ch !== '0') n++; q('.md-stat').textContent = `${n} cubes · ${m.s}×${m.s}×${m.s}`; }
   function useHtml() { if (!ctx.useOn) return; q('.md-use').innerHTML = `<b>Use it as the look of</b><div class="md-row"><button class="md-tile" data-act="usepick">${ctx.usedOn ? ctx.usedOn(m.id) : 'a block…'}</button><select class="md-view2"><option value="iso">3D look</option><option value="front">Flat front</option></select></div>`; }
   function rebuild() {
     if (!R) return; if (mesh) R.free(mesh);
