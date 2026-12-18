@@ -314,7 +314,10 @@ export async function handleSocial(req, res, url) {
         saveModders();
         if (botIds.sanjivramos) try { addMessage(dmFor(u.id, botIds.sanjivramos).id, botIds.sanjivramos, 'text', b.on ? '👑 You’ve been given mods! Open any SanjivramOS game and press the 👑 button (or the ` key) for the mod menu.' : 'Your game mods were taken away.'); } catch {}
       }
-      return send(res, 200, { modders: [...modders()].map(id => userById(id)).filter(Boolean).map(u => ({ id: u.id, username: u.username, display: u.display })) });
+      // ?q= → accounts whose username or name matches (for the Give mods picker)
+      const sq = String(url.searchParams.get('q') || '').trim().replace(/^@/, '').slice(0, 40), mods = modders();
+      const matches = sq ? q(`SELECT * FROM users WHERE (username LIKE ? OR display LIKE ?) AND role NOT IN ('bot','owner') AND banned=0 ORDER BY (username LIKE ?) DESC, username LIMIT 12`, sq + '%', '%' + sq + '%', sq + '%').map(u => ({ id: u.id, username: u.username, display: u.display, avatar: u.avatar || null, mods: mods.has(u.id) })) : undefined;
+      return send(res, 200, { modders: [...mods].map(id => userById(id)).filter(Boolean).map(u => ({ id: u.id, username: u.username, display: u.display, avatar: u.avatar || null })), matches });
     }
     // first-run setup: accounts that were used before from this internet address (or this browser), so the setup
     // screen can offer "sign in to your old account?". Only names are returned — the password is still needed.
