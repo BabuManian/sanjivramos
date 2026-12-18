@@ -76,9 +76,17 @@ function template(name, s = 12) {
   else if (name === 'robot') { box(3, 0, 4, 4, 3, 6, P('#6366f1')); box(s - 5, 0, 4, s - 4, 3, 6, P('#6366f1')); box(2, 4, 3, s - 3, 8, 8, P('#9ca3af')); box(3, 9, 3, s - 4, 11, 8, P('#9ca3af')); box(4, 10, 3, 4, 10, 3, P('#ef4444')); box(s - 5, 10, 3, s - 5, 10, 3, P('#ef4444')); box(5, 6, 2, s - 6, 7, 2, P('#facc15')); }
   else if (name === 'crate') { box(0, 0, 0, s - 1, s - 1, s - 1, P('#92400e')); box(1, 1, 0, s - 2, s - 2, s - 1, P('#7c2d12')); for (let i = 1; i < s - 1; i++) { setV(m, i, i, 0, P('#92400e')); setV(m, i, s - 1 - i, 0, P('#92400e')); } box(1, 1, 1, s - 2, s - 2, s - 2, 0); }
   else if (name === 'heart') { for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const X = (x - c) / (c), Y = (y - c * 0.9) / c; if ((X * X + Y * Y - 0.6) ** 3 - X * X * Y * Y * Y <= 0) for (let z = (c - 1) | 0; z <= (c + 1) | 0; z++) setV(m, x, y, z, P('#ef4444')); } }
+  else if (name === 'car') { box(1, 1, 2, s - 2, 3, s - 3, P('#ef4444')); box(3, 4, 3, s - 4, 6, s - 4, P('#ef4444')); box(4, 4, 2, s - 5, 5, 2, P('#38bdf8') || P('#3b82f6')); for (const [x, z] of [[2, 2], [s - 3, 2], [2, s - 3], [s - 3, s - 3]]) box(x - 1, 0, z, x, 1, z, P('#111827')); box(1, 2, 1, 2, 2, 1, P('#facc15')); box(s - 3, 2, 1, s - 2, 2, 1, P('#facc15')); }
+  else if (name === 'house') { box(1, 0, 2, s - 2, 5, s - 3, P('#fcd5b5')); for (let k = 0; k < 4; k++) box(1 + k, 6 + k, 2, s - 2 - k, 6 + k, s - 3, P('#ef4444')); box(c - 1 | 0, 0, 1, (c + 1) | 0, 3, 1, P('#92400e')); box(2, 2, 1, 3, 3, 1, P('#3b82f6')); box(s - 4, 2, 1, s - 3, 3, 1, P('#3b82f6')); }
+  else if (name === 'ghost') { for (let y = 1; y < s; y++) for (let z = 0; z < s; z++) for (let x = 0; x < s; x++) if ((x - c) ** 2 + (z - c) ** 2 + Math.max(0, y - s * 0.55) ** 2 * 1.4 <= (c - 1) ** 2 && (y > 2 || (x + z) % 2)) setV(m, x, y, z, P('#ffffff')); box(3, 6, 1, 4, 8, 1, P('#111827')); box(s - 5, 6, 1, s - 4, 8, 1, P('#111827')); }
+  else if (name === 'star') { const pts = 5; for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const dx = x - c, dy = y - c, a = Math.atan2(dy, dx), r = Math.hypot(dx, dy), lim = c * (0.55 + 0.45 * Math.max(0, Math.cos(pts * (a - Math.PI / 2)))) ; if (r <= lim) for (let z = (c - 1) | 0; z <= (c + 1) | 0; z++) setV(m, x, y, z, P('#facc15')); } }
+  else if (name === 'chest') { box(1, 0, 2, s - 2, 4, s - 3, P('#92400e')); box(1, 5, 2, s - 2, 7, s - 3, P('#7c2d12')); box(1, 4, 2, s - 2, 4, s - 3, P('#facc15')); box(c - 1 | 0, 3, 1, (c + 1) | 0, 5, 1, P('#facc15')); }
+  else if (name === 'rocket') { for (let y = 1; y < s - 1; y++) for (let z = 0; z < s; z++) for (let x = 0; x < s; x++) { const r = y > s - 5 ? (s - 1 - y) * 0.9 : 2.6; if ((x - c) ** 2 + (z - c) ** 2 <= r * r) setV(m, x, y, z, y > s - 5 ? P('#ef4444') : P('#ffffff')); } box(c - 4 | 0, 1, c | 0, (c + 4) | 0, 3, c | 0, P('#ef4444')); box(c | 0, 1, c - 4 | 0, c | 0, 3, (c + 4) | 0, P('#ef4444')); box(c - 1 | 0, 6, 1, c | 0, 7, 1, P('#3b82f6')); box(c - 1 | 0, 0, c - 1 | 0, c | 0, 0, c | 0, P('#f97316')); }
+  else if (name === 'sword') { box(c | 0, 4, c | 0, c | 0, s - 1, c | 0, P('#9ca3af')); box((c | 0) - 1, 4, c | 0, (c | 0) + 1, s - 2, c | 0, P('#9ca3af')); box(2, 3, c | 0, s - 3, 3, c | 0, P('#facc15')); box(c | 0, 0, c | 0, c | 0, 2, c | 0, P('#92400e')); }
+  else if (name === 'cat') { box(2, 1, 3, s - 3, 5, s - 2, P('#f97316')); box(2, 5, 1, 6, 9, 5, P('#f97316')); box(2, 10, 1, 2, 10, 2, P('#f97316')); box(6, 10, 1, 6, 10, 2, P('#f97316')); box(3, 7, 0, 3, 7, 0, P('#111827')); box(5, 7, 0, 5, 7, 0, P('#111827')); box(4, 6, 0, 4, 6, 0, P('#ec4899')); box(s - 3, 5, s - 3, s - 3, 9, s - 3, P('#f97316')); for (const [x, z] of [[2, 3], [s - 4, 3], [2, s - 3], [s - 4, s - 3]]) box(x, 0, z, x + 1, 0, z, P('#f97316')); }
   return m;
 }
-const TEMPLATES = [['blank', '⬜ Empty'], ['cube', '🟪 Block'], ['tree', '🌳 Tree'], ['coin', '🪙 Coin'], ['slime', '🟢 Slime'], ['mushroom', '🍄 Mushroom'], ['robot', '🤖 Robot'], ['crate', '📦 Crate'], ['heart', '❤️ Heart']];
+const TEMPLATES = [['blank', '⬜ Empty'], ['cube', '🟪 Block'], ['tree', '🌳 Tree'], ['coin', '🪙 Coin'], ['slime', '🟢 Slime'], ['mushroom', '🍄 Mushroom'], ['robot', '🤖 Robot'], ['crate', '📦 Crate'], ['heart', '❤️ Heart'], ['car', '🚗 Car'], ['house', '🏠 House'], ['ghost', '👻 Ghost'], ['star', '⭐ Star'], ['chest', '🧰 Chest'], ['rocket', '🚀 Rocket'], ['sword', '🗡️ Sword'], ['cat', '🐱 Cat']];
 
 /* ---------- the editor ---------- */
 function editor(root, model, ctx) {
@@ -106,7 +114,7 @@ function editor(root, model, ctx) {
   const palHtml = () => { q('.md-pal').innerHTML = m.p.map((c, i) => `<button data-col="${i + 1}" style="background:${c}" class="${color === i + 1 ? 'on' : ''}" title="${c}"></button>`).join(''); };
   const setTool = t => { tool = t; root.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); };
   function drawPrev() { q('.md-iso').src = render2D(m, 'iso', 96).toDataURL(); q('.md-front').src = render2D(m, 'front', 96).toDataURL(); let n = 0; for (const ch of m.d) if (ch !== '0') n++; q('.md-stat').textContent = `${n} cubes · ${m.s}×${m.s}×${m.s}`; }
-  function useHtml() { if (!ctx.useOn) return; q('.md-use').innerHTML = `<b>Use it as the look of</b><div class="md-row"><button class="md-tile" data-act="usepick">${ctx.usedOn ? ctx.usedOn(m.id) : 'a block…'}</button><select class="md-view2"><option value="iso">3D look</option><option value="front">Flat front</option></select></div>`; }
+  function useHtml() { if (!ctx.useOn) return; q('.md-use').innerHTML = `<b>Use it as the look of</b><div class="md-row"><button class="md-tile" data-act="usepick">${ctx.usedOn ? ctx.usedOn(m.id) : 'a block…'}</button><select class="md-view2"><option value="iso">3D look</option><option value="front">Flat front</option></select></div><div class="md-row"><select class="md-anim"><option value="none">No animation</option><option value="bob">Bob up & down</option><option value="spin">Spin</option><option value="pulse">Pulse</option><option value="wobble">Wobble</option></select></div>`; }
   function rebuild() {
     if (!R) return; if (mesh) R.free(mesh);
     const a = [], s = m.s;
@@ -175,7 +183,7 @@ function editor(root, model, ctx) {
     else if (k === 'redo' && redo.length) { undo.push(m.d); m.d = redo.pop(); rebuild(); save(); }
     else if (k === 'clear') { snap(); m.d = '0'.repeat(m.s ** 3); rebuild(); save(); }
     else if (k === 'lup' || k === 'ldn') { layer = k === 'lup' ? (layer < 0 ? -1 : layer + 1 >= m.s ? -1 : layer + 1) : (layer < 0 ? m.s - 1 : Math.max(0, layer - 1)); q('.md-ln').textContent = layer < 0 ? 'all' : 'layer ' + (layer + 1); }
-    else if (k === 'usepick' && ctx.useOn) ctx.useOn(m.id, q('.md-view2').value, () => useHtml());
+    else if (k === 'usepick' && ctx.useOn) ctx.useOn(m.id, q('.md-view2').value, () => useHtml(), q('.md-anim').value);
     else if (k === 'ai') {
       if (!ctx.askAI) return; const want = prompt('Describe a small 3D model (a castle tower, a red car, a cat…):', ''); if (!want) return;
       q('.md-stat').textContent = '✨ Building…';

@@ -162,6 +162,9 @@ function drawSprite(g, spr, x, y, s, flip) {
 // Default look of each tile (original simple art).
 function drawTile(g, ch, x, y, s, sprites, t = 0, opts = {}) {
   const spr = sprites && sprites[ch];
+  if (spr && spr.vox && spr.anim && spr.anim !== 'none') { const k = t || performance.now() / 1000, cx = x + s / 2, cy = y + s / 2; g.save(); g.translate(cx, cy);
+    if (spr.anim === 'bob') g.translate(0, Math.sin(k * 3 + x * .01) * s * .08); else if (spr.anim === 'spin') g.scale(Math.cos(k * 3), 1); else if (spr.anim === 'pulse') { const p = 1 + Math.sin(k * 5) * .08; g.scale(p, p); } else if (spr.anim === 'wobble') g.rotate(Math.sin(k * 4) * .15);
+    drawSprite(g, spr, -s / 2, -s / 2, s, opts.flip); g.restore(); return; }
   if (spr && (spr.px || spr.emoji || spr.vox)) { drawSprite(g, spr, x, y, s, opts.flip); return; }
   const r = (a, b, w, h, c) => { g.fillStyle = c; g.fillRect(x + a * s, y + b * s, w * s, h * s); };
   const circ = (cx, cy, rad, c) => { g.fillStyle = c; g.beginPath(); g.arc(x + cx * s, y + cy * s, rad * s, 0, 7); g.fill(); };
@@ -955,12 +958,22 @@ function run(cv, game, o = {}) {
     spawn(ch, x, y) { ch = String(ch || 'E')[0]; if (!ENTS.has(ch) || ents.length > 600) return; mkEnt(ch, Math.floor(tnum(x)), Math.floor(tnum(y))); },
     explode(x, y) { explode(Math.floor(tnum(x)), Math.floor(tnum(y))); },
     rainCoins(n) { n = Math.max(0, Math.min(40, Math.round(tnum(n)))); for (let k = 0; k < n; k++) { const x = Math.floor(P.x / TS) + Math.round((Math.random() - .5) * 14), y = Math.max(0, Math.floor(P.y / TS) - 3 - Math.floor(Math.random() * 4)); if (x >= 0 && x < L.w && at(x, y) === '.') mkEnt('C', x, y); } },
+    power(k) { if (k === 'wings') pw.wings = true; else if (k === 'blaster') pw.blaster = true; else if (k === 'magnet') P.magnet = 15; else if (k === 'feather') P.feather = 15; else if (k === 'light') P.light = 20; else if (k === 'shield') P.shield = true; else if (k === 'star') P.star = 8; sfx('power'); },
+    doubleJump(on) { set.doubleJump = on !== false && on !== 'false'; },
+    giveKeys(n) { keys = Math.max(0, Math.min(99, keys + Math.round(tnum(n)))); },
+    toCheckpoint() { spawnPlayer(); P.inv = .6; },
+    broadcast(name) { name = String(name).replace(/[^\w ]/g, '').trim().slice(0, 24); if (SC && name && (fx.msgDepth || 0) < 8) { fx.msgDepth = (fx.msgDepth || 0) + 1; try { SC.emit('msg', { name }); } finally { fx.msgDepth--; } } },
+    setWeather(w) { weather = ['', 'rain', 'snow', 'fog', 'leaves', 'embers'].includes(w) ? w : ''; wx = []; },
+    setDark(n) { dark = Math.max(0, Math.min(3, Math.round(tnum(n)))); },
+    setTheme(n) { set.theme = Math.max(0, Math.min(THEMES.length - 1, Math.round(tnum(n)))); },
+    confetti() { const cols = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#a855f7', '#f97316']; for (let i = 0; i < 70; i++) parts.push({ x: P.x + 12, y: P.y, vx: (Math.random() - .5) * 520, vy: -Math.random() * 520, t: 1.1, c: cols[i % cols.length] }); sfx('win'); },
+    addTime(n) { n = tnum(n); if (set.win === 'survive') surviveLeft = Math.max(0, surviveLeft - n); else if (set.timer) timeLeft = Math.max(0, timeLeft + n); },
     showVar(k, on) { k = String(k).replace(/[^\w]/g, '').slice(0, 24); if (!k) return; if (on === false || on === 'false') fx.shown.delete(k); else if (fx.shown.size < 6) fx.shown.add(k); },
     error(msg) { o.onScriptError ? o.onScriptError(msg) : console.warn('[script]', msg); },
     log(msg) { o.onScriptLog ? o.onScriptLog(msg) : console.log('[script]', msg); },
     cmd(c) { const fn = Array.isArray(c) && typeof c[0] === 'string' && Object.prototype.hasOwnProperty.call(CMDS, c[0]) ? api[c[0]] : null; if (fn) fn(...c.slice(1, 5)); },
   };
-  const CMDS = { say: 1, setPlayer: 1, movePlayer: 1, setVel: 1, jump: 1, setGravity: 1, setSpeed: 1, setJump: 1, star: 1, shield: 1, hurt: 1, addCoins: 1, addLives: 1, sound: 1, shake: 1, flash: 1, win: 1, lose: 1, goLevel: 1, setTile: 1, spawn: 1, explode: 1, rainCoins: 1, showVar: 1 };
+  const CMDS = { say: 1, setPlayer: 1, movePlayer: 1, setVel: 1, jump: 1, setGravity: 1, setSpeed: 1, setJump: 1, star: 1, shield: 1, hurt: 1, addCoins: 1, addLives: 1, sound: 1, shake: 1, flash: 1, win: 1, lose: 1, goLevel: 1, setTile: 1, spawn: 1, explode: 1, rainCoins: 1, showVar: 1, power: 1, doubleJump: 1, giveKeys: 1, toCheckpoint: 1, broadcast: 1, setWeather: 1, setDark: 1, setTheme: 1, confetti: 1, addTime: 1 };
   let lastTouch = '';
   const onKeyScript = e => { if (SC && state === 'play' && !e.repeat) SC.emit('key', { key: e.code }); };
   let SC = null;

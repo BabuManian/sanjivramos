@@ -1029,7 +1029,7 @@ function openStudio(tab) {
   const body = $('studioBody');
   if (tab === 'code') {
     if (game.template === '3d') { body.innerHTML = '<div class="st-note">🧱 Code works in 2D games (platformer and top-down) for now. Your models work in 3D games too!</div>'; }
-    else studioEd = window.MakerScripts.editor(body, game.scripts, { tiles: E.TILE_ORDER.map(ch => [ch, (E.TILES[ch] || [ch])[0]]), tileIcon: tileIconHtml, onChange: () => persist(), pickTile: cb => tilePicker(cb), askAI: studioAI });
+    else studioEd = window.MakerScripts.editor(body, game.scripts, { tiles: E.TILE_ORDER.map(ch => [ch, (E.TILES[ch] || [ch])[0]]), tileIcon: tileIconHtml, onChange: () => persist(), pickTile: cb => tilePicker(cb), askAI: studioAI, themes: E.THEMES.map(t => t.name) });
   } else renderModels(body);
 }
 function renderModels(body, openId) {
@@ -1043,7 +1043,7 @@ function renderModels(body, openId) {
       onChange(nm) { Object.assign(m, { name: nm.name, s: nm.s, p: nm.p.slice(), d: nm.d }); for (const sp of Object.values(game.sprites || {})) if (sp && sp.modelId === m.id) sp.vox = { s: m.s, p: m.p.slice(), d: m.d }; persist(); sprChanged(); },
       askAI: studioAI,
       usedOn: id => { const chs = Object.entries(game.sprites || {}).filter(([, sp]) => sp && sp.modelId === id).map(([ch]) => ch); return chs.length ? chs.map(tileIconHtml).join(', ') + ' (change…)' : 'Pick a block…'; },
-      useOn(id, view, done) { tilePicker(ch => { game.sprites = game.sprites || {}; game.sprites[ch] = { vox: { s: m.s, p: m.p.slice(), d: m.d }, view, modelId: id }; persist(); sprChanged(); toast(`${(E.TILES[ch] || [ch])[0]} now looks like “${m.name}”${game.template === '3d' && !E.SOLID.has(ch) ? ' (in 3D games models show on solid blocks)' : ''}`); done(); }); },
+      useOn(id, view, done, anim) { tilePicker(ch => { game.sprites = game.sprites || {}; game.sprites[ch] = { vox: { s: m.s, p: m.p.slice(), d: m.d }, view, modelId: id, anim: anim && anim !== 'none' ? anim : undefined }; persist(); sprChanged(); toast(`${(E.TILES[ch] || [ch])[0]} now looks like “${m.name}”${game.template === '3d' && !E.SOLID.has(ch) ? ' (in 3D games models show on solid blocks)' : ''}`); done(); }); },
     });
     return;
   }

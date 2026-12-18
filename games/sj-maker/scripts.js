@@ -14,6 +14,8 @@ const KEYS = [['KeyQ', 'Q'], ['KeyE', 'E'], ['KeyR', 'R'], ['KeyF', 'F'], ['KeyG
 const SOUNDS = ['coin', 'jump', 'hit', 'power', 'win', 'hurt', 'pop'];
 const OPS = [['=', '=='], ['≠', '!='], ['<', '<'], ['>', '>'], ['≤', '<='], ['≥', '>=']];
 const ENEMIES = [['E', 'Walker'], ['F', 'Flyer'], ['e', 'Slime'], ['Y', 'Hopper'], ['Q', 'Shooter'], ['A', 'Spiky ball'], ['C', 'Coin'], ['H', 'Heart'], ['$', 'Gem'], ['K', 'Key'], ['+', 'Star']];
+const WEATHER = [['', 'clear'], ['rain', 'rain'], ['snow', 'snow'], ['fog', 'fog'], ['leaves', 'falling leaves'], ['embers', 'embers']];
+const POWERS = [['wings', 'wings (double jump)'], ['blaster', 'blaster'], ['magnet', 'coin magnet'], ['feather', 'feather (float)'], ['light', 'lantern'], ['shield', 'shield'], ['star', 'star']];
 const COLORS = ['#facc15', '#ef4444', '#22c55e', '#38bdf8', '#a855f7', '#ffffff', '#f97316'];
 
 /* ---------- the blocks ---------- */
@@ -35,6 +37,7 @@ const B = {
   kill: { cat: 'events', hat: 1, text: 'when an enemy is defeated' },
   touch: { cat: 'events', hat: 1, text: 'when the player touches %tile', args: [{ t: 'tile', d: 'G' }] },
   win: { cat: 'events', hat: 1, text: 'when the player wins' },
+  recv: { cat: 'events', hat: 1, text: 'when I receive %name', args: [{ t: 'name', d: 'boss' }] },
   // player
   go: { cat: 'player', text: 'move player to x %n y %n', args: [{ t: 'n', d: '2' }, { t: 'n', d: '2' }], js: a => `api.setPlayer(${a[0]}, ${a[1]});` },
   move: { cat: 'player', text: 'move player by x %n y %n', args: [{ t: 'n', d: '1' }, { t: 'n', d: '0' }], js: a => `api.movePlayer(${a[0]}, ${a[1]});` },
@@ -46,6 +49,10 @@ const B = {
   star: { cat: 'player', text: 'make player invincible for %n s', args: [{ t: 'n', d: '5' }], js: a => `api.star(${a[0]});` },
   shield: { cat: 'player', text: 'give the player a shield', js: () => `api.shield();` },
   ouch: { cat: 'player', text: 'hurt the player', js: () => `api.hurt();` },
+  power: { cat: 'player', text: 'give power-up %power', args: [{ t: 'power', d: 'wings' }], js: a => `api.power(${a[0]});` },
+  dj: { cat: 'player', text: 'double jump %onoff', args: [{ t: 'onoff', d: 'on' }], js: a => `api.doubleJump(${a[0]});` },
+  keyg: { cat: 'player', text: 'give %n keys', args: [{ t: 'n', d: '1' }], js: a => `api.giveKeys(${a[0]});` },
+  cpb: { cat: 'player', text: 'send player back to the checkpoint', js: () => `api.toCheckpoint();` },
   // game
   say: { cat: 'game', text: 'say %s for %n s', args: [{ t: 's', d: 'Hello!' }, { t: 'n', d: '2' }], js: a => `api.say(${a[0]}, ${a[1]});` },
   coins: { cat: 'game', text: 'give %n coins', args: [{ t: 'n', d: '1' }], js: a => `api.addCoins(${a[0]});` },
@@ -53,6 +60,12 @@ const B = {
   sound: { cat: 'game', text: 'play sound %sound', args: [{ t: 'sound', d: 'coin' }], js: a => `api.sound(${a[0]});` },
   shake: { cat: 'game', text: 'shake the screen', js: () => `api.shake(0.4);` },
   flash: { cat: 'game', text: 'flash the screen %color', args: [{ t: 'color', d: '#ffffff' }], js: a => `api.flash(${a[0]});` },
+  send: { cat: 'game', text: 'send message %name', args: [{ t: 'name', d: 'boss' }], js: a => `api.broadcast(${a[0]});` },
+  weather: { cat: 'game', text: 'set weather to %weather', args: [{ t: 'weather', d: 'snow' }], js: a => `api.setWeather(${a[0]});` },
+  dark: { cat: 'game', text: 'set darkness to %n (0–3)', args: [{ t: 'n', d: '2' }], js: a => `api.setDark(${a[0]});` },
+  theme: { cat: 'game', text: 'change background to %theme', args: [{ t: 'theme', d: '1' }], js: a => `api.setTheme(${a[0]});` },
+  confetti: { cat: 'game', text: 'confetti! 🎉', js: () => `api.confetti();` },
+  time: { cat: 'game', text: 'add %n seconds to the timer', args: [{ t: 'n', d: '10' }], js: a => `api.addTime(${a[0]});` },
   winb: { cat: 'game', text: 'win the level', js: () => `api.win(); return;` },
   lose: { cat: 'game', text: 'game over', js: () => `api.lose(); return;` },
   golevel: { cat: 'game', text: 'go to level %n', args: [{ t: 'n', d: '2' }], js: a => `api.goLevel(${a[0]}); return;` },
@@ -67,6 +80,7 @@ const B = {
   forever: { cat: 'control', c: 1, text: 'forever' },
   if: { cat: 'control', c: 1, text: 'if %n %op %n', args: [{ t: 'n', d: 'coins' }, { t: 'op', d: '>' }, { t: 'n', d: '10' }] },
   ifelse: { cat: 'control', c: 2, text: 'if %n %op %n', args: [{ t: 'n', d: 'lives' }, { t: 'op', d: '<' }, { t: 'n', d: '2' }] },
+  chance: { cat: 'control', c: 1, text: 'with %n % chance', args: [{ t: 'n', d: '50' }] },
   stop: { cat: 'control', text: 'stop this script', js: () => `return;` },
   // variables
   setv: { cat: 'vars', text: 'set %var to %n', args: [{ t: 'var', d: 'score' }, { t: 'n', d: '0' }], js: a => `V[${a[0]}] = (${a[1]});` },
@@ -75,7 +89,7 @@ const B = {
   hidev: { cat: 'vars', text: 'hide %var', args: [{ t: 'var', d: 'score' }], js: a => `api.showVar(${a[0]}, false);` },
 };
 for (const o of [B]) Object.setPrototypeOf(o, null);
-const HAT_EVENT = { start: 'start', level: 'level', tick: 'tick', every: 'every', key: 'key', coin: 'coin', jumped: 'jump', hurt: 'hurt', kill: 'kill', touch: 'touch', win: 'win' };
+const HAT_EVENT = { recv: 'msg', start: 'start', level: 'level', tick: 'tick', every: 'every', key: 'key', coin: 'coin', jumped: 'jump', hurt: 'hurt', kill: 'kill', touch: 'touch', win: 'win' };
 
 /* ---------- safe expressions: numbers, + - * / % ( ), comparisons not allowed, names from a whitelist ---------- */
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -128,6 +142,11 @@ function argJs(def, v, vars) {
     case 'var': return JSON.stringify(String(v || 'score').replace(/[^\w]/g, '').slice(0, 24) || 'score');
     case 'enemy': return JSON.stringify(pick(v, ENEMIES.map(e => e[0]), 'E'));
     case 'color': return JSON.stringify(/^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff');
+    case 'name': return JSON.stringify(String(v || 'go').replace(/[^\w ]/g, '').trim().slice(0, 24) || 'go');
+    case 'weather': return JSON.stringify(pick(v, WEATHER.map(w => w[0]), ''));
+    case 'power': return JSON.stringify(pick(v, POWERS.map(w => w[0]), 'wings'));
+    case 'onoff': return v === 'off' ? 'false' : 'true';
+    case 'theme': return String(Math.max(0, Math.min(40, Math.round(+v || 0))));
   }
   return '0';
 }
@@ -141,6 +160,7 @@ function stmts(list, vars, depth = 0) {
     const pad = '  '.repeat(depth + 1);
     if (b.type === 'repeat') { const k = ++uidN; out += `${pad}for (let i${k} = 0, n${k} = Math.min(${a[0]}, 100000); i${k} < n${k}; i${k}++) {\n${stmts(b.body, vars, depth + 1)}${pad}  yield 0;\n${pad}}\n`; }
     else if (b.type === 'forever') out += `${pad}while (true) {\n${stmts(b.body, vars, depth + 1)}${pad}  yield 0;\n${pad}}\n`;
+    else if (b.type === 'chance') out += `${pad}if (Math.random() * 100 < ${a[0]}) {\n${stmts(b.body, vars, depth + 1)}${pad}}\n`;
     else if (b.type === 'if') out += `${pad}if (${a[0]} ${a[1]} ${a[2]}) {\n${stmts(b.body, vars, depth + 1)}${pad}}\n`;
     else if (b.type === 'ifelse') out += `${pad}if (${a[0]} ${a[1]} ${a[2]}) {\n${stmts(b.body, vars, depth + 1)}${pad}} else {\n${stmts(b.else, vars, depth + 1)}${pad}}\n`;
     else out += pad + d.js(a) + '\n';
@@ -154,7 +174,7 @@ function compile(sc) {
   for (const st of (sc && sc.stacks) || []) {
     const h = st && st.hat && typeof st.hat.type === 'string' && own(B, st.hat.type) ? B[st.hat.type] : null; if (!h || !h.hat) continue;
     const a = (h.args || []).map((def, i) => argJs(def, st.hat.args ? st.hat.args[i] : def.d, vars));
-    const extra = st.hat.type === 'every' ? `, sec: ${a[0]}` : st.hat.type === 'key' ? `, key: ${a[0]}` : st.hat.type === 'touch' ? `, tile: ${a[0]}` : '';
+    const extra = st.hat.type === 'every' ? `, sec: ${a[0]}` : st.hat.type === 'key' ? `, key: ${a[0]}` : st.hat.type === 'touch' ? `, tile: ${a[0]}` : st.hat.type === 'recv' ? `, name: ${a[0]}` : '';
     hs.push(`  { ev: ${JSON.stringify(HAT_EVENT[st.hat.type])}${extra}, fn: function* (api, S, V, R) {\n${stmts(st.body, vars, 1)}  } }`);
   }
   return `"use strict";\nreturn [\n${hs.join(',\n')}\n];`;
@@ -168,7 +188,7 @@ function toUserJs(sc) {
     const h = st && st.hat && typeof st.hat.type === 'string' && own(B, st.hat.type) ? B[st.hat.type] : null; if (!h || !h.hat) continue;
     const a = (h.args || []).map((def, i) => argJs(def, st.hat.args ? st.hat.args[i] : def.d, vars));
     const body = conv(stmts(st.body, vars, 0));
-    const head = st.hat.type === 'every' ? `game.every(${conv(a[0])}, async () => {` : st.hat.type === 'key' ? `game.on('key', async e => { if (e.key !== ${a[0]}) return;` : st.hat.type === 'touch' ? `game.on('touch', async e => { if (e.tile !== ${a[0]}) return;` : `game.on('${HAT_EVENT[st.hat.type]}', async () => {`;
+    const head = st.hat.type === 'every' ? `game.every(${conv(a[0])}, async () => {` : st.hat.type === 'key' ? `game.on('key', async e => { if (e.key !== ${a[0]}) return;` : st.hat.type === 'touch' ? `game.on('touch', async e => { if (e.tile !== ${a[0]}) return;` : st.hat.type === 'recv' ? `game.on('msg', async e => { if (e.name !== ${a[0]}) return;` : `game.on('${HAT_EVENT[st.hat.type]}', async () => {`;
     out.push(head + '\n' + body + '});', '');
   }
   return out.join('\n');
@@ -193,7 +213,7 @@ function blockHost(sc, api) {
   };
   return {
     V, kind: 'blocks',
-    emit(ev, d = {}) { for (const h of hs) if (h.ev === ev && (ev !== 'key' || h.key === d.key) && (ev !== 'touch' || h.tile === d.tile)) spawn(h, d); },
+    emit(ev, d = {}) { for (const h of hs) if (h.ev === ev && (ev !== 'key' || h.key === d.key) && (ev !== 'touch' || h.tile === d.tile) && (ev !== 'msg' || h.name === d.name)) spawn(h, d); },
     tick(dt) {
       for (const h of hs) if (h.ev === 'tick') spawn(h);
       for (const e of everyT) { e.left -= dt; if (e.left <= 0) { e.left += Math.max(0.05, e.h.sec || 1); spawn(e.h); } }
@@ -219,7 +239,7 @@ const game = {
   getTile(x, y) { x = Math.floor(num(x)); y = Math.floor(num(y)); return grid && x >= 0 && y >= 0 && x < gw && y < gh ? grid[y * gw + x] : '#'; },
   log(...a) { postMessage({ t: 'log', m: a.map(v => typeof v === 'object' ? JSON.stringify(v) : String(v)).join(' ').slice(0, 300) }); },
 };
-for (const name of ['say', 'setPlayer', 'movePlayer', 'setVel', 'jump', 'setGravity', 'setSpeed', 'setJump', 'star', 'shield', 'hurt', 'addCoins', 'addLives', 'sound', 'shake', 'flash', 'win', 'lose', 'goLevel', 'setTile', 'spawn', 'explode', 'rainCoins', 'showVar'])
+for (const name of ['say', 'setPlayer', 'movePlayer', 'setVel', 'jump', 'setGravity', 'setSpeed', 'setJump', 'star', 'shield', 'hurt', 'addCoins', 'addLives', 'sound', 'shake', 'flash', 'win', 'lose', 'goLevel', 'setTile', 'spawn', 'explode', 'rainCoins', 'showVar', 'power', 'doubleJump', 'giveKeys', 'toCheckpoint', 'broadcast', 'setWeather', 'setDark', 'setTheme', 'confetti', 'addTime'])
   game[name] = (...a) => { send([name, ...a.slice(0, 4).map(v => typeof v === 'number' || typeof v === 'boolean' ? v : String(v).slice(0, 200))]); if (name === 'setTile' && grid) { const x = Math.floor(num(a[0])), y = Math.floor(num(a[1])); if (x >= 0 && y >= 0 && x < gw && y < gh) grid[y * gw + x] = String(a[2])[0] || '.'; } };
 const fire = (e, d) => { for (const f of H[e] || []) { try { const r = f(d || {}); if (r && r.catch) r.catch(err => postMessage({ t: 'err', m: String(err && err.message || err) })); } catch (err) { postMessage({ t: 'err', m: String(err && err.message || err) }); } } };
 onmessage = ev => {
@@ -278,6 +298,10 @@ function fieldHtml(def, v, path, i, ctx) {
   if (def.t === 'sound') return sel(SOUNDS.map(s => [s, s]));
   if (def.t === 'op') return sel(OPS.map(([n, k]) => [k, n]));
   if (def.t === 'enemy') return sel(ENEMIES);
+  if (def.t === 'weather') return sel(WEATHER);
+  if (def.t === 'power') return sel(POWERS);
+  if (def.t === 'onoff') return sel([['on', 'on'], ['off', 'off']]);
+  if (def.t === 'theme') return sel((ctx.themes || ['Theme']).map((n, i) => [String(i), n]));
   if (def.t === 'color') return sel(COLORS.map(c => [c, { '#facc15': 'yellow', '#ef4444': 'red', '#22c55e': 'green', '#38bdf8': 'blue', '#a855f7': 'purple', '#ffffff': 'white', '#f97316': 'orange' }[c]]));
   if (def.t === 'var') return `<select ${dp}>${(ctx.vars.length ? ctx.vars : ['score']).map(n => `<option${n === val ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
   const w = Math.max(2, Math.min(18, String(val).length + 1));
@@ -301,12 +325,15 @@ const HELP = [
   ['Player', `game.setPlayer(x, y) · game.movePlayer(dx, dy)\ngame.setVel(vx, vy) · game.jump(power)\ngame.setGravity(×) · game.setSpeed(×) · game.setJump(×)\ngame.star(seconds) · game.shield() · game.hurt()`],
   ['Game', `game.say(text, seconds) · game.addCoins(n) · game.addLives(n)\ngame.sound('coin'|'jump'|'hit'|'power'|'win'|'hurt'|'pop')\ngame.shake(0.4) · game.flash('#fff')\ngame.win() · game.lose() · game.goLevel(n)\ngame.showVar('score', true) · game.log(...)`],
   ['World', `game.setTile(x, y, '#') · game.spawn('E', x, y)\ngame.explode(x, y) · game.rainCoins(5)`],
+  ['More', `game.power('wings'|'blaster'|'magnet'|'feather'|'light'|'shield'|'star')\ngame.doubleJump(true) · game.giveKeys(1) · game.toCheckpoint()\ngame.setWeather('rain'|'snow'|'fog'|'leaves'|'embers'|'')\ngame.setDark(0-3) · game.setTheme(n) · game.confetti() · game.addTime(10)\ngame.broadcast('name') + game.on('msg', e => e.name === 'name')`],
 ];
 const JS_EXAMPLES = {
   'Double coins': `// every coin is worth 2\ngame.on('coin', () => game.addCoins(1));`,
   'Low gravity zone': `// float when you're on the right half of the level\ngame.on('tick', () => {\n  game.setGravity(game.x > 30 ? 0.35 : 1);\n});`,
   'Score + timer': `game.vars.score = 0;\ngame.showVar('score', true);\ngame.on('coin', () => game.vars.score += 10);\ngame.on('kill', () => game.vars.score += 50);\ngame.every(1, () => { if (game.time > 60) game.say('Hurry up!', 1); });`,
   'Build a bridge (key B)': `game.on('key', e => {\n  if (e.key !== 'KeyQ') return;\n  for (let i = 1; i <= 5; i++) game.setTile(Math.floor(game.x) + i, Math.floor(game.y) + 1, '=');\n  game.sound('power');\n});`,
+  'Snow day': `game.on('start', () => { game.setWeather('snow'); game.say('Snow day! ❄️', 2); });\ngame.on('coin', () => { if (game.coins % 10 === 0) game.confetti(); });`,
+  'Messages': `game.on('touch', e => { if (e.tile === 'X') game.broadcast('checkpoint'); });\ngame.on('msg', e => { if (e.name === 'checkpoint') { game.say('Saved!', 1); game.confetti(); } });`,
   'Boss wave': `game.on('level', async () => {\n  game.say('Here they come!', 2);\n  for (let i = 0; i < 5; i++) {\n    await game.wait(2);\n    game.spawn('E', game.x + 6, game.y - 3);\n  }\n});`,
 };
 function editor(root, sc, ctx) {
