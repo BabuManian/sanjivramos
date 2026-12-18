@@ -1444,6 +1444,11 @@ body.file-drag .drop-hint { display: grid; }
 .swatch.custom { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); overflow: hidden; }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
 .wp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin-top: 12px; }
+.wp-searchrow { position: relative; display: flex; align-items: center; margin-bottom: 10px; }
+.wp-searchrow > svg { position: absolute; left: 12px; width: 16px; height: 16px; opacity: .6; pointer-events: none; }
+.wp-searchrow .wp-search { flex: 1; padding-left: 36px; }
+.wp-sres { grid-column: 1 / -1; font-size: 12.5px; color: var(--text-2); margin-top: 12px; }
+.wp-web { margin-top: 6px; } .wp-web .wp-sres { margin-top: 0; }
 .wp-thumb { position: relative; aspect-ratio: 16 / 10; border-radius: 8px; border: 2px solid transparent; cursor: pointer; overflow: hidden; background-size: cover !important; background-position: center !important; transition: transform .15s var(--ease); }
 .wp-thumb:hover { transform: scale(1.03); }
 .wp-thumb.on { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .3); }
@@ -12918,6 +12923,24 @@ Apps.register({
   width: 900, height: 620, minWidth: 340, singleton: true, keywords: 'theme wallpaper accent preferences personalize reset account layout display sound privacy', aliases: ['preferences', 'control'],
   launch(win, args) {
     let section = SETTINGS_SECTIONS.some(x => x[0] === args.section) ? args.section : 'home', wpCat = 'All';
+    // Wallpaper search: filters every built-in wallpaper by name/category (all categories), and can look for photos online.
+    let wpQuery = '', wpWebT = 0, wpWebSeq = 0;
+    const wpList = () => { const t = wpQuery.trim().toLowerCase(); if (!t) return WALLPAPERS.filter(w => wpCat === 'All' || w.cat === wpCat); const words = t.split(/\s+/); return WALLPAPERS.filter(w => { const hay = `${w.name || ''} ${w.cat || ''} ${w.id || ''}${w.live ? ' live animated' : ''}`.toLowerCase(); return words.every(x => hay.includes(x)); }); };
+    const wpGrid = () => { const l = wpList(); return `<div class="wp-grid">${l.map(w => `<div class="wp-thumb" data-wp="${w.id}"${w.id === Settings.get('wallpaper') && !w.gen ? ` style="background:${esc(w.css)}"` : ' data-lazywp'}>${w.live ? '<i class="wp-live">LIVE</i>' : ''}<span>${esc(w.name)}</span></div>`).join('')}
+            ${wpQuery.trim() ? '' : '<div class="wp-thumb custom-thumb" data-wp="custom" title="Custom image"><span>Custom image</span></div>'}</div>
+          ${wpQuery.trim() ? `<div class="wp-sres">${l.length ? `${l.length} built-in match${l.length === 1 ? '' : 'es'}` : 'No built-in wallpapers match'} — photos from the web for “${esc(wpQuery.trim())}”:</div><div class="wp-grid wp-web"><div class="wp-sres">Searching…</div></div>` : ''}`; };
+    const wpWebSearch = () => {
+      const q = wpQuery.trim(), box = $('.wp-web', main); if (!q || !box) return;
+      const seq = ++wpWebSeq;
+      const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=40&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=360&gsrsearch=' + encodeURIComponent(`${q} filetype:bitmap`);
+      fetch(api).then(r => r.json()).then(j => {
+        if (seq !== wpWebSeq || !box.isConnected) return;
+        const pics = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map(p => ({ t: String(p.title || '').replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' '), i: (p.imageinfo || [])[0] })).filter(p => p.i && /jpe?g|png|webp/.test(p.i.mime || '') && p.i.width >= 1000 && p.i.width >= p.i.height * 1.15 && p.i.thumburl);
+        if (!pics.length) { box.innerHTML = '<div class="wp-sres">No wide photos found online — try other words.</div>'; return; }
+        box.innerHTML = pics.slice(0, 24).map(p => { const w = Math.min(2560, p.i.width), big = p.i.width <= 2560 ? p.i.url : p.i.thumburl.replace(/\/\d+px-/, `/${w}px-`); return `<div class="wp-thumb wp-webpic" data-wpweb="${esc(big)}" title="${esc(p.t)} — Wikimedia Commons" style="background:url(&quot;${esc(p.i.thumburl)}&quot;) center / cover"><span>${esc(p.t.slice(0, 40))}</span></div>`; }).join('');
+      }).catch(() => { if (seq === wpWebSeq && box.isConnected) box.innerHTML = '<div class="wp-sres">Couldn’t reach the web search right now.</div>'; });
+    };
+    const wpRefresh = () => { const g = $('.wp-gridbox', main); if (!g) return; g.innerHTML = wpGrid(); $$('[data-wp]', g).forEach(b => b.classList.toggle('active', b.dataset.wp === Settings.get('wallpaper'))); if (typeof WpLazy !== 'undefined') WpLazy.observe(g); clearTimeout(wpWebT); if (wpQuery.trim()) wpWebT = setTimeout(wpWebSearch, 450); };
     win.body.innerHTML = `<div class="settings mac${Settings.get('settingsAll') ? '' : ' simple'}${deviceMode() === 'mobile' && !args.section ? ' m-list' : ''}">
       <nav class="set-nav">
         <label class="set-search">${svg('search')}<input type="search" placeholder="Search" spellcheck="false" autocomplete="off"></label>
@@ -13360,9 +13383,9 @@ Apps.register({
           row('Recent files', 'Show recently edited notes.', sw('menuRecent')))}`,
       wallpaper: () => `<h2>Wallpaper</h2>
         <div class="set-card">
+          <div class="wp-searchrow">${svg('search')}<input class="input wp-search" type="search" placeholder="Search ${WALLPAPERS.length} wallpapers and photos online — try “beach”, “space”, “mountains”…" value="${esc(wpQuery)}" spellcheck="false" autocomplete="off"></div>
           <div class="wp-cats">${[...(typeof WALLPAPER_CATS !== 'undefined' ? WALLPAPER_CATS : ['All', 'SanjivramOS', 'Nature', 'Space', 'Abstract', 'Minimal', 'Retro', 'Scenes', 'Gradients', 'Patterns', 'Solid']), 'GitHub'].filter((c, i, a) => a.indexOf(c) === i).map(c => `<button class="btn sm${c === wpCat ? ' primary' : ''}" data-wpcat="${c}">${c} <small>${c === 'All' ? WALLPAPERS.length : WALLPAPERS.filter(w => w.cat === c).length}</small></button>`).join('')}<span class="tb-spacer"></span><button class="btn sm wp-random">${svg('sparkle')}Random photo</button></div>
-          <div class="wp-grid">${WALLPAPERS.filter(w => wpCat === 'All' || w.cat === wpCat).map(w => `<div class="wp-thumb" data-wp="${w.id}"${w.id === Settings.get('wallpaper') && !w.gen ? ` style="background:${esc(w.css)}"` : ' data-lazywp'}>${w.live ? '<i class="wp-live">LIVE</i>' : ''}<span>${esc(w.name)}</span></div>`).join('')}
-            <div class="wp-thumb custom-thumb" data-wp="custom" title="Custom image"><span>Custom image</span></div></div>
+          <div class="wp-gridbox">${wpGrid()}</div>
           <div class="set-row" style="margin-top:12px;flex-wrap:nowrap">
             <input class="input wp-url" style="flex:1" placeholder="Image URL — https://…, data:image/… or blob:…" spellcheck="false">
             <button class="btn primary wp-apply">${svg('image')}Apply</button>
@@ -13813,6 +13836,7 @@ ${cat}`;
       if ((el = pick('[data-set-dock]'))) { Settings.set('dockSize', el.dataset.setDock); return; }
       if ((el = pick('[data-accent]'))) { Settings.set('accent', el.dataset.accent); return; }
       if ((el = pick('[data-reset]'))) { Resetter.run(el.dataset.reset); return; }
+      if ((el = pick('[data-wpweb]'))) { Settings.set('dynamicWallpaper', false); Theme.setCustomWallpaper(el.dataset.wpweb); Toast.show('Wallpaper set', el.title.replace(/ — Wikimedia Commons$/, ''), 'image', 2200); return; }
       if ((el = pick('[data-wp]'))) {
         if (el.dataset.wp === 'custom' && !Settings.get('customWallpaper')) { $('.wp-url', main).focus(); Toast.show('Add an image', 'Paste a URL below, or use Upload.', 'image', 2500); }
         else Settings.set('wallpaper', el.dataset.wp);
@@ -13928,6 +13952,7 @@ ${cat}`;
     });
     win.body.addEventListener('input', e => {
       const t = e.target;
+      if (t.classList.contains('wp-search')) { wpQuery = t.value; wpRefresh(); return; }
       if (t.classList.contains('accent-custom')) Settings.set('accent', t.value);
       if (t.dataset.setRange) { Settings.set(t.dataset.setRange, +t.value); const em = t.parentElement.querySelector('em'); if (em && t.dataset.unit != null) em.textContent = t.value + t.dataset.unit; }
       if (t.dataset.setColor) Settings.set(t.dataset.setColor, t.value);
