@@ -42,7 +42,7 @@
       if (!R) { for (const c of chunks.values()) c.dirty = false; return; }
       for (const c of chunks.values()) if (c.dirty) {
         const a = [];
-        for (const ob of c.stat) { const b = ob.b; pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.col || (ob.k === 'kill' ? '#ef4444' : ob.k === 'ice' ? '#bae6fd' : '#94a3b8')); if ((ob.k === 'solid' || ob.k === 'fake' || ob.k === 'ice') && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, ob.trim || shade(ob.col || '#94a3b8', 0.18)); }
+        for (const ob of c.stat) { const b = ob.b; if (ob.vox && window.MakerModels) { for (const v of MakerModels.boxes(ob.vox, b)) pushBox(a, v[0], v[1], v[2], v[3], v[4], v[5], v[6]); continue; } pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.col || (ob.k === 'kill' ? '#ef4444' : ob.k === 'ice' ? '#bae6fd' : '#94a3b8')); if ((ob.k === 'solid' || ob.k === 'fake' || ob.k === 'ice') && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, ob.trim || shade(ob.col || '#94a3b8', 0.18)); }
         if (c.mesh) R.gl.deleteBuffer(c.mesh.b);
         c.mesh = a.length ? R.mesh(a) : null; c.dirty = false;
       }

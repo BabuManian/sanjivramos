@@ -199,16 +199,26 @@ function resize(dim, d) {
   if (!s.includes('P')) s = 'P' + s.slice(1);
   game.levels[li] = { ...lv, w: nw, h: nh, tiles: s, signs };
 }
+let edLayer = null;
 function drawEditor() {
   if (!game || $('v-create').hidden) return;
-  const lv = L(), s = TS * zoom;
-  ed.width = lv.w * s; ed.height = lv.h * s;
+  const lv = L(), s = TS * zoom, W0 = lv.w * s, H0 = lv.h * s;
+  if (ed.width !== W0 || ed.height !== H0) { ed.width = W0; ed.height = H0; }
   eg.imageSmoothingEnabled = false;
-  E.drawBackground(eg, game.settings.theme, ed.width, ed.height, 0, 0);
-  if (game.template === 'topdown') { eg.fillStyle = 'rgba(0,0,0,.25)'; eg.fillRect(0, 0, ed.width, ed.height); }
-  for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) { const c = lv.tiles[y * lv.w + x]; if (c !== '.') E.drawTile(eg, c, x * s, y * s, s, game.sprites, 0); if (c !== 'N' && E.TALK.has(c) && (lv.signs || {})[y * lv.w + x]) { eg.font = `${Math.round(s * .45)}px system-ui`; eg.fillText('💬', x * s + s * .55, y * s + s * .35); } }
-  eg.strokeStyle = showGrid ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,0)'; eg.lineWidth = 1;
-  eg.beginPath(); for (let x = 0; x <= lv.w; x++) { eg.moveTo(x * s + .5, 0); eg.lineTo(x * s + .5, ed.height); } for (let y = 0; y <= lv.h; y++) { eg.moveTo(0, y * s + .5); eg.lineTo(ed.width, y * s + .5); } eg.stroke();
+  // the level is drawn once into a cache and redrawn only when it changes — hovering and painting just add overlays
+  const lkey = [li, zoom, game.settings.theme, game.template, sprVer, showGrid, lv.w, lv.h, JSON.stringify(lv.signs || {}), lv.tiles].join('|');
+  if (!edLayer || edLayer.key !== lkey) {
+    const c = edLayer && edLayer.c.width === W0 && edLayer.c.height === H0 ? edLayer.c : Object.assign(document.createElement('canvas'), { width: W0, height: H0 }), lg = c.getContext('2d');
+    lg.imageSmoothingEnabled = false; lg.clearRect(0, 0, W0, H0);
+    E.drawBackground(lg, game.settings.theme, W0, H0, 0, 0);
+    if (game.template === 'topdown') { lg.fillStyle = 'rgba(0,0,0,.25)'; lg.fillRect(0, 0, W0, H0); }
+    for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) { const c = lv.tiles[y * lv.w + x]; if (c !== '.') E.drawTile(lg, c, x * s, y * s, s, game.sprites, 0); if (c !== 'N' && E.TALK.has(c) && (lv.signs || {})[y * lv.w + x]) { lg.font = `${Math.round(s * .45)}px system-ui`; lg.fillText('💬', x * s + s * .55, y * s + s * .35); } }
+    lg.strokeStyle = showGrid ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,0)'; lg.lineWidth = 1;
+    lg.beginPath(); for (let x = 0; x <= lv.w; x++) { lg.moveTo(x * s + .5, 0); lg.lineTo(x * s + .5, H0); } for (let y = 0; y <= lv.h; y++) { lg.moveTo(0, y * s + .5); lg.lineTo(W0, y * s + .5); } lg.stroke();
+
+    edLayer = { key: lkey, c };
+  }
+  eg.clearRect(0, 0, W0, H0); eg.drawImage(edLayer.c, 0, 0);
   if (!showGrid) { /* grid hidden: redraw tiles area without lines is handled by skipping the stroke above */ }
   if (sel) { eg.save(); eg.setLineDash([6, 4]); eg.strokeStyle = '#22d3ee'; eg.lineWidth = 2; eg.strokeRect(sel[0] * s + 1, sel[1] * s + 1, (sel[2] - sel[0] + 1) * s - 2, (sel[3] - sel[1] + 1) * s - 2); eg.fillStyle = 'rgba(34,211,238,.08)'; eg.fillRect(sel[0] * s, sel[1] * s, (sel[2] - sel[0] + 1) * s, (sel[3] - sel[1] + 1) * s); eg.restore(); }
   if (tool === 'paste' && clip && hoverCell) { eg.globalAlpha = .55; for (let y = 0; y < clip.h; y++) for (let x = 0; x < clip.w; x++) { const c = clip.t[y * clip.w + x]; if (c !== '.' && c !== 'P') E.drawTile(eg, c, (hoverCell[0] + x) * s, (hoverCell[1] + y) * s, s, game.sprites, 0); } eg.globalAlpha = 1; eg.strokeStyle = '#22d3ee'; eg.lineWidth = 2; eg.strokeRect(hoverCell[0] * s, hoverCell[1] * s, clip.w * s, clip.h * s); }
@@ -533,6 +543,7 @@ function play(gameData, ctx = {}) {
   $('pc').style.display = d3 ? 'none' : ''; $('viewPlay').style.display = d3 ? '' : 'none';
   runner = (d3 ? (o => E3.run($('play'), gameData, o)) : (o => E.run($('pc'), gameData, o)))({
     sfx, countdown: ctx.race ? 3 : 0, startLevel: ctx.startLevel || 0,
+    onScriptError: msg => { toast('⚠ ' + msg); console.warn('[game script]', msg); }, onScriptLog: msg => console.log('[game script]', msg),
     hud: (l, r, b) => { $('hLeft').textContent = l; $('hRight').textContent = r; $('banner').textContent = b; },
     sign: txt => { $('sign').hidden = !txt; if (txt) $('sign').textContent = txt; },
     onWin: st => finished(true, st), onLose: st => finished(false, st),
@@ -995,5 +1006,59 @@ refreshMe().then(() => {
   if (q.get('join')) race(null);
 });
 if (q.get('view')) show(q.get('view'));
-window.__maker = () => ({ TEMPLATES, checkGame, songMaker, setTool, copySel, flipSel, pasteAt, lineCells, get sel() { return sel; }, set sel(v) { sel = v; }, get clip() { return clip; }, cleanGame, cleanLevel, claudeDialog, race, get game() { return game; }, get runner() { return runner; }, setCell, newDraft, startPlay, api, refreshMe, loadDrafts, get me() { return me; }, show, openGame, get v3() { return v3; }, view3dSync });
+
+/* ---------------- Code (blocks + JavaScript) and Models studio ---------------- */
+let studioEd = null;
+const studioAI = prompt => askGemini(prompt, 'You write code and data for Game Maker, a kids-friendly 2D/3D game maker. Follow the requested format exactly.', 'gemini:');
+function tilePicker(cb, only) {
+  const list = E.TILE_ORDER.filter(ch => ch !== 'P' && (!only || only(ch)) && !(E.NOT_IN[game.template] || new Set()).has(ch));
+  dialog(`<h2>Pick a block</h2><div class="tp-grid">${list.map(ch => `<button data-ch="${esc(ch)}" title="${esc((E.TILES[ch] || [ch])[0])}"><span class="tp-ic" data-ic="${esc(ch)}"></span><small>${esc((E.TILES[ch] || [ch])[0])}</small></button>`).join('')}</div><div class="row"><button id="tpCancel">Cancel</button></div>`);
+  $('dlgCard').querySelectorAll('[data-ic]').forEach(s => s.replaceWith(tileIcon(s.dataset.ic)));
+  $('dlgCard').onclick = e => { const b = e.target.closest('[data-ch]'); if (b) { closeDialog(); cb(b.dataset.ch); } };
+  $('tpCancel').onclick = closeDialog;
+}
+const tileIconHtml = ch => { const im = tileIcon(ch); return `<img src="${im.src}" alt="" width="20" height="20"> ${esc((E.TILES[ch] || [ch])[0])}`; };
+function openStudio(tab) {
+  if (!game) return;
+  game.scripts = game.scripts || { mode: 'blocks', stacks: [], js: '', vars: ['score'] };
+  game.models = game.models || [];
+  $('studio').hidden = false; document.body.classList.add('studio-open');
+  $('studioTabs').querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === tab));
+  if (studioEd && studioEd.destroy) studioEd.destroy(); studioEd = null;
+  const body = $('studioBody');
+  if (tab === 'code') {
+    if (game.template === '3d') { body.innerHTML = '<div class="st-note">🧱 Code works in 2D games (platformer and top-down) for now. Your models work in 3D games too!</div>'; }
+    else studioEd = window.MakerScripts.editor(body, game.scripts, { tiles: E.TILE_ORDER.map(ch => [ch, (E.TILES[ch] || [ch])[0]]), tileIcon: tileIconHtml, onChange: () => persist(), pickTile: cb => tilePicker(cb), askAI: studioAI });
+  } else renderModels(body);
+}
+function renderModels(body, openId) {
+  const ms = game.models;
+  if (openId) {
+    const m = ms.find(x => x.id === openId); if (!m) return renderModels(body);
+    body.innerHTML = `<div class="st-bar"><button id="mdBack">← All models</button><span class="sp"></span><button id="mdDel" class="danger">🗑 Delete model</button></div><div id="mdHost"></div>`;
+    $('mdBack').onclick = () => renderModels(body);
+    $('mdDel').onclick = () => { if (!confirm(`Delete “${m.name}”? Blocks using it go back to their normal look.`)) return; for (const [ch, sp] of Object.entries(game.sprites || {})) if (sp && sp.modelId === m.id) delete game.sprites[ch]; game.models = game.models.filter(x => x !== m); persist(); renderPalette(); drawEditor(); renderModels(body); };
+    studioEd = window.MakerModels.editor($('mdHost'), m, {
+      onChange(nm) { Object.assign(m, { name: nm.name, s: nm.s, p: nm.p.slice(), d: nm.d }); for (const sp of Object.values(game.sprites || {})) if (sp && sp.modelId === m.id) sp.vox = { s: m.s, p: m.p.slice(), d: m.d }; persist(); sprChanged(); },
+      askAI: studioAI,
+      usedOn: id => { const chs = Object.entries(game.sprites || {}).filter(([, sp]) => sp && sp.modelId === id).map(([ch]) => ch); return chs.length ? chs.map(tileIconHtml).join(', ') + ' (change…)' : 'Pick a block…'; },
+      useOn(id, view, done) { tilePicker(ch => { game.sprites = game.sprites || {}; game.sprites[ch] = { vox: { s: m.s, p: m.p.slice(), d: m.d }, view, modelId: id }; persist(); sprChanged(); toast(`${(E.TILES[ch] || [ch])[0]} now looks like “${m.name}”${game.template === '3d' && !E.SOLID.has(ch) ? ' (in 3D games models show on solid blocks)' : ''}`); done(); }); },
+    });
+    return;
+  }
+  body.innerHTML = `<div class="st-bar"><b>Your models</b><span class="sp"></span><select id="mdNewT"><option value="">＋ New model from…</option>${window.MakerModels.TEMPLATES.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
+    <div class="md-cards">${ms.length ? ms.map(m => `<button class="md-card" data-mid="${esc(m.id)}"><canvas width="96" height="96" data-mc="${esc(m.id)}"></canvas><b>${esc(m.name)}</b><small>${Object.entries(game.sprites || {}).filter(([, sp]) => sp && sp.modelId === m.id).map(([ch]) => esc((E.TILES[ch] || [ch])[0])).join(', ') || 'not used yet'}</small></button>`).join('') : '<p class="st-note">Build little 3D models out of cubes, then use them as the look of any block — coins, enemies, walls, the goal… They show in 3D in 3D games and as a picture in 2D games.</p>'}</div>`;
+  body.querySelectorAll('[data-mc]').forEach(c => { const m = ms.find(x => x.id === c.dataset.mc); if (m) c.getContext('2d').drawImage(window.MakerModels.render2D(m, 'iso', 96), 0, 0); });
+  body.onclick = e => { const c = e.target.closest('[data-mid]'); if (c) renderModels(body, c.dataset.mid); };
+  $('mdNewT').onchange = e => { const t = e.target.value; if (!t) return; if (ms.length >= 40) { toast('That’s the most models for one game (40).'); return; } const base = t === 'blank' ? window.MakerModels.blank(12) : window.MakerModels.template(t, 12); const m = { id: uid(), name: (window.MakerModels.TEMPLATES.find(x => x[0] === t) || [, 'Model'])[1].replace(/^\S+\s/, ''), s: base.s, p: base.p, d: base.d }; game.models.push(m); persist(); renderModels(body, m.id); };
+}
+let sprVer = 0;
+function sprChanged() { sprVer++; iconCache.clear(); renderPalette(); drawEditor(); }
+function closeStudio() { if (studioEd && studioEd.destroy) studioEd.destroy(); studioEd = null; $('studio').hidden = true; document.body.classList.remove('studio-open'); renderPalette(); drawEditor(); }
+$('codeBtn').onclick = () => openStudio('code');
+$('modelsBtn').onclick = () => openStudio('models');
+$('studioTabs').onclick = e => { const b = e.target.closest('[data-st]'); if (b) openStudio(b.dataset.st); };
+$('studioClose').onclick = closeStudio;
+$('studioPlay').onclick = () => { closeStudio(); $('testBtn').click(); };
+window.__maker = () => ({ openStudio, closeStudio, get game() { return game; }, get runner() { return runner; }, TEMPLATES, checkGame, songMaker, setTool, copySel, flipSel, pasteAt, lineCells, get sel() { return sel; }, set sel(v) { sel = v; }, get clip() { return clip; }, cleanGame, cleanLevel, claudeDialog, race, get game() { return game; }, get runner() { return runner; }, setCell, newDraft, startPlay, api, refreshMe, loadDrafts, get me() { return me; }, show, openGame, get v3() { return v3; }, view3dSync });
 })();

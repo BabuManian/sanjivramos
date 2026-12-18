@@ -144,6 +144,7 @@ const DEFAULT_SETTINGS = { gravity: 1, speed: 2, jump: 2, doubleJump: false, liv
 /* ---------------- drawing ---------------- */
 const spriteCache = new Map();
 function spriteCanvas(spr) {
+  if (spr.vox && window.MakerModels) return MakerModels.render2D(spr.vox, spr.view || 'iso', 64);
   const key = spr.px || ('e' + spr.emoji);
   if (spriteCache.has(key)) return spriteCache.get(key);
   const c = document.createElement('canvas');
@@ -154,14 +155,14 @@ function spriteCanvas(spr) {
 }
 function drawSprite(g, spr, x, y, s, flip) {
   const c = spriteCanvas(spr);
-  g.save(); g.imageSmoothingEnabled = !spr.px;
+  g.save(); g.imageSmoothingEnabled = !spr.px && !(spr.vox && spr.view === 'front');
   if (flip) { g.translate(x + s, y); g.scale(-1, 1); g.drawImage(c, 0, 0, s, s); } else g.drawImage(c, x, y, s, s);
   g.restore();
 }
 // Default look of each tile (original simple art).
 function drawTile(g, ch, x, y, s, sprites, t = 0, opts = {}) {
   const spr = sprites && sprites[ch];
-  if (spr && (spr.px || spr.emoji)) { drawSprite(g, spr, x, y, s, opts.flip); return; }
+  if (spr && (spr.px || spr.emoji || spr.vox)) { drawSprite(g, spr, x, y, s, opts.flip); return; }
   const r = (a, b, w, h, c) => { g.fillStyle = c; g.fillRect(x + a * s, y + b * s, w * s, h * s); };
   const circ = (cx, cy, rad, c) => { g.fillStyle = c; g.beginPath(); g.arc(x + cx * s, y + cy * s, rad * s, 0, 7); g.fill(); };
   switch (ch) {
@@ -438,7 +439,8 @@ function run(cv, game, o = {}) {
   const tnt = new Map(), PICK = new Set(['C', 'K', 'H', '$', '+', 'j', 's', 'b', '0', 'Â', 'Ê', 'Î', 'ý']);
   const ENEMY = new Set(['E', 'F', 'e', 'Y', 'Q', 'A', 'i', 'ï', 'Ç', 'Ø', 'Ü', 'ð']), STOMP = new Set(['E', 'F', 'Y', 'ï', 'Ç', 'Ø', 'Ü']), KILLABLE = new Set(['E', 'F', 'Z', 'e', 'Y', 'Q', '%', 'ï', 'Ç', 'Ø', 'Ü', 'Ö', 'ð']), SHOOTABLE = new Set(['E', 'F', 'e', 'Y', 'Q', 'ï', 'Ç', 'Ø', 'Ü', 'Ö', 'ð']);
   const input = { l: false, r: false, u: false, d: false, a: false, b: false, aPressed: false, bPressed: false };
-  const GRAV = 1500 * set.gravity, SPEED = [0, 120, 170, 230][set.speed] || 170, JUMPV = ([0, 450, 560, 670][set.jump] || 560) * Math.sqrt(set.gravity), ESPD = [0, 40, 65, 100][set.enemySpeed] || 65;
+  let GRAV = 1500 * set.gravity, SPEED = [0, 120, 170, 230][set.speed] || 170, JUMPV = ([0, 450, 560, 670][set.jump] || 560) * Math.sqrt(set.gravity), ESPD = [0, 40, 65, 100][set.enemySpeed] || 65;
+  const BASE = { GRAV, SPEED, JUMPV };
   const at = (x, y) => (x < 0 || x >= L.w || y < 0 || y >= L.h) ? (top ? '#' : (y < 0 ? '.' : (x < 0 || x >= L.w ? '#' : '.'))) : grid[y * L.w + x];
   const solidAt = (x, y) => { const c = at(x, y); if (c === 'R') return !sw; if (c === 'U') return sw; if (top && (c === '>' || c === '<')) return false; if (c === '}') return Math.floor(t / 2) % 2 === 0; return SOLID.has(c) && !(c === 'B' && crumbleGone(x, y)); };
   const crumble = new Map();
@@ -482,6 +484,7 @@ function run(cv, game, o = {}) {
     cp = { x: ps.x * TS + 4, y: ps.y * TS + (top ? 4 : 2) };
     spawnPlayer();
     o.onLevel && o.onLevel(i);
+    if (SC) { SC.emit('level', { level: i + 1 }); }
     banner(game.levels.length > 1 ? `Level ${i + 1}` : '', 1.2);
   }
   function spawnPlayer() { P = { magnet: 0, feather: 0, light: 0, star: 0, shield: false, plat: null, x: cp.x, y: cp.y, w: 24, h: top ? 24 : 30, vx: 0, vy: 0, on: false, face: 1, jumps: 0, inv: 1, anim: 0, boost: 0, cdShot: 0, tp: 0 }; }
@@ -492,6 +495,7 @@ function run(cv, game, o = {}) {
     if (!force && P.shield) { P.shield = false; P.inv = 1.2; sfx('pop'); burst(P.x + 12, P.y + 14, '#38bdf8'); banner('🛡️ Shield broke!', .8); return; }
     deaths++; sfx('hurt'); burst(P.x + 12, P.y + 14, '#ef4444');
     if (lives !== Infinity) lives--;
+    SC && SC.emit('hurt');
     if (lives <= 0) { state = 'lose'; o.onLose && o.onLose({ level: li, deaths, time: totalT }); return; }
     spawnPlayer(); P.inv = 1.2;
   }
@@ -542,7 +546,7 @@ function run(cv, game, o = {}) {
     if (at(x, y) === '{') { grid[k] = '.'; sfx('hit'); burst(x * TS + 16, y * TS + 16, '#b45309'); return; }
     if (at(x, y) === '9') { lightTNT(x, y, .6); return; }
     if (at(x, y) !== '?' || used.has(k)) return;
-    used.add(k); coins++; sfx('coin'); parts.push({ x: x * TS + 16, y: y * TS - 8, vx: 0, vy: -260, t: .5, c: '#facc15' }); burst(x * TS + 16, y * TS, '#fde68a');
+    used.add(k); coins++; sfx('coin'); SC && SC.emit('coin'); parts.push({ x: x * TS + 16, y: y * TS - 8, vx: 0, vy: -260, t: .5, c: '#facc15' }); burst(x * TS + 16, y * TS, '#fde68a');
   }
   function bossHit(e) {
     if (e.inv > 0) return; e.hp--; e.inv = .8; sfx('hit'); burst(e.x + e.w / 2, e.y + 10, '#ef4444');
@@ -555,6 +559,7 @@ function run(cv, game, o = {}) {
     if (state !== 'play') return;
     if (storyHold) { if (input.aPressed || input.bPressed) { storyHold = null; sfx('power'); } input.aPressed = input.bPressed = false; return; }
     levelT += dt; totalT += dt;
+    if (SC) { scTick(dt); if (state !== 'play') return; }
     if (set.win === 'survive') { surviveLeft -= dt; if (surviveLeft <= 0) return levelDone(); }
     P.magnet = Math.max(0, P.magnet - dt); P.feather = Math.max(0, P.feather - dt); P.light = Math.max(0, P.light - dt); frozenE = Math.max(0, frozenE - dt);
     for (const [k, v] of tnt) { const nv = v - dt; if (nv <= 0) { tnt.delete(k); explode(k % L.w, Math.floor(k / L.w)); } else tnt.set(k, nv); }
@@ -582,9 +587,9 @@ function run(cv, game, o = {}) {
       if (!onLadder) P.climb = false;
       if (P.climb) { P.vx *= .6; P.vy = ((input.d ? 1 : 0) - (input.a ? 1 : 0)) * 140; P.jumps = 0; input.aPressed = false; if (input.a || input.d) P.anim += dt * 10; }
       else if (input.aPressed) {
-        if (inWater) { P.vy = -JUMPV * .55; sfx('jump'); }
-        else if (P.on || P.coyote > 0) { P.vy = -JUMPV * (onHoney ? .6 : 1); P.on = false; P.coyote = 0; P.jumps = 1; sfx('jump'); }
-        else if ((set.doubleJump || pw.wings) && P.jumps < 2) { P.vy = -JUMPV * .9; P.jumps = 2; sfx('jump'); burst(P.x + 12, P.y + P.h, '#fff'); }
+        if (inWater) { P.vy = -JUMPV * .55; sfx('jump'); SC && SC.emit('jump'); }
+        else if (P.on || P.coyote > 0) { P.vy = -JUMPV * (onHoney ? .6 : 1); P.on = false; P.coyote = 0; P.jumps = 1; sfx('jump'); SC && SC.emit('jump'); }
+        else if ((set.doubleJump || pw.wings) && P.jumps < 2) { P.vy = -JUMPV * .9; P.jumps = 2; sfx('jump'); SC && SC.emit('jump'); burst(P.x + 12, P.y + P.h, '#fff'); }
       }
       if (!P.climb) { if (!input.a && P.vy < -JUMPV * .4 && !inWater) P.vy = -JUMPV * .4; // variable jump height
       P.vy = Math.min(inWater ? 120 : P.feather > 0 ? 260 : 900, P.vy + GRAV * (inWater ? .25 : 1) * (P.feather > 0 ? .45 : 1) * dt); }
@@ -761,7 +766,7 @@ function run(cv, game, o = {}) {
         e.flip = e.vx > 0; e.anim += dt * (scared ? 16 : 6); continue;
       }
       if (!overl(P, e, 4)) continue;
-      if (e.k === 'C') { e.alive = false; coins++; sfx('coin'); }
+      if (e.k === 'C') { e.alive = false; coins++; sfx('coin'); SC && SC.emit('coin'); }
       else if (e.k === 'K') { e.alive = false; keys++; sfx('power'); banner('Got a key!', .8); }
       else if (e.k === 'H') { e.alive = false; if (lives !== Infinity) lives++; sfx('power'); }
       else if (e.k === '$') { e.alive = false; gems++; sfx('coin'); burst(e.x + 16, e.y + 16, '#22d3ee'); }
@@ -807,6 +812,7 @@ function run(cv, game, o = {}) {
   function levelDone() {
     sfx('win');
     if (li + 1 < game.levels.length) { loadLevel(li + 1); return; }
+    SC && SC.emit('win');
     state = 'win'; o.onWin && o.onWin({ ms: Math.round(totalT * 1000), coins, deaths });
   }
   function draw() {
@@ -820,7 +826,8 @@ function run(cv, game, o = {}) {
     cam.x += (tx - cam.x) * .15; cam.y += (ty - cam.y) * .15;
     cam.x = L.w * TS <= vw ? (L.w * TS - vw) / 2 : Math.max(0, Math.min(L.w * TS - vw, cam.x));
     cam.y = L.h * TS <= vh ? (L.h * TS - vh) : Math.max(0, Math.min(L.h * TS - vh, cam.y));
-    g.setTransform(dpr * sc, 0, 0, dpr * sc, -cam.x * sc * dpr, -cam.y * sc * dpr);
+    const shx = fx.shake > 0 ? (Math.random() - .5) * 14 * fx.shake : 0, shy = fx.shake > 0 ? (Math.random() - .5) * 14 * fx.shake : 0;
+    g.setTransform(dpr * sc, 0, 0, dpr * sc, (-cam.x * sc + shx) * dpr, (-cam.y * sc + shy) * dpr);
     const x0 = Math.max(0, Math.floor(cam.x / TS)), x1 = Math.min(L.w - 1, Math.ceil((cam.x + vw) / TS)), y0 = Math.max(0, Math.floor(cam.y / TS)), y1 = Math.min(L.h - 1, Math.ceil((cam.y + vh) / TS));
     if (top) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, L.w * TS, L.h * TS); }
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -854,9 +861,10 @@ function run(cv, game, o = {}) {
     for (const [k] of tnt) if (Math.floor(t * 10) % 2) { g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect((k % L.w) * TS, Math.floor(k / L.w) * TS, TS, TS); }
     mood(W, H, sc, dpr, x0, x1, y0, y1);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (fx.flash > 0) { g.globalAlpha = Math.min(.7, fx.flash); g.fillStyle = fx.flashCol; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     if (bannerT > 0) { bannerT -= 1 / 60; }
     const goalTxt = set.win === 'survive' ? `⏳ ${Math.ceil(surviveLeft)}s` : set.win === 'coins' ? `🪙 ${coins - (totalCoinsBefore())}/${totalCoins}` : set.win === 'enemies' ? `👾 ${ents.filter(e => KILLABLE.has(e.k) && e.alive).length} left` : `🪙 ${coins}`;
-    o.hud && o.hud(`${lives === Infinity ? '' : '❤️ ' + lives + '  '}${goalTxt}${gems ? '  💎 ' + gems : ''}${keys ? '  🔑 ' + keys : ''}${P.shield ? '  🛡️' : ''}${P.star > 0 ? '  ⭐ ' + Math.ceil(P.star) : ''}${pw.blaster && !set.shoot ? '  🔫' : ''}`, `${game.levels.length > 1 ? `Level ${li + 1}/${game.levels.length}  ` : ''}⏱ ${set.timer ? Math.ceil(timeLeft) : totalT.toFixed(1)}`, bannerT > 0 && !storyHold ? bannerTxt : '');
+    o.hud && o.hud(`${lives === Infinity ? '' : '❤️ ' + lives + '  '}${goalTxt}${gems ? '  💎 ' + gems : ''}${keys ? '  🔑 ' + keys : ''}${P.shield ? '  🛡️' : ''}${P.star > 0 ? '  ⭐ ' + Math.ceil(P.star) : ''}${pw.blaster && !set.shoot ? '  🔫' : ''}${SC ? [...fx.shown].map(k => `  ${k}: ${SC.V[k] == null ? 0 : typeof SC.V[k] === 'number' ? Math.round(SC.V[k] * 100) / 100 : SC.V[k]}`).join('') : ''}`, `${game.levels.length > 1 ? `Level ${li + 1}/${game.levels.length}  ` : ''}⏱ ${set.timer ? Math.ceil(timeLeft) : totalT.toFixed(1)}`, bannerT > 0 && !storyHold ? bannerTxt : '');
     o.sign && o.sign(signTxt);
   }
   const LIGHTS = { x: 3.4, 'ê': 3.4, 'ñ': 2.6, '2': 2.2, L: 1.9, G: 2.4, X: 1.4, W: 0, '+': 0 };
@@ -914,10 +922,66 @@ function run(cv, game, o = {}) {
     draw();
     raf = requestAnimationFrame(frame);
   }
+
+  /* ---- scripts (blocks or JavaScript) ---- */
+  const fx = { shake: 0, flash: 0, flashCol: '#fff', shown: new Set() };
+  const tnum = v => { v = +v; return Number.isFinite(v) ? v : 0; };
+  const mkEnt = (ch, x, y) => { const e = { k: ch, x: x * TS, y: y * TS, w: TS, h: TS, sx: x * TS, sy: y * TS, vx: 0, vy: 0, alive: true, hp: 1, tile: -1, anim: 0, cd: 1 + Math.random() }; if (ch === 'E' || ch === 'e') e.vx = -ESPD; else if (ch === 'F') e.vy = -ESPD; else if (ch === 'A') { e.vx = ESPD * 1.6; e.w = e.h = 28; } ents.push(e); if (ch === 'C') totalCoins++; return e; };
+  const SCRIPT_TILE = ch => ch === '.' || (TILES[ch] && ch !== 'P');
+  const api = {
+    S: { get x() { return (P.x + P.w / 2) / TS; }, get y() { return (P.y + P.h / 2) / TS; }, get vx() { return P.vx / TS; }, get vy() { return P.vy / TS; }, get coins() { return coins; }, get lives() { return lives === Infinity ? 99 : lives; }, get time() { return totalT; }, get level() { return li + 1; }, get gems() { return gems; }, get keys() { return keys; } },
+    snapshot() { const S = api.S; return { x: S.x, y: S.y, vx: S.vx, vy: S.vy, coins, lives: S.lives, time: totalT, level: li + 1, gems, keys }; },
+    gridSnap() { return { g: grid.join(''), w: L.w, h: L.h }; },
+    say(t, sec) { banner(String(t).slice(0, 120), Math.max(.3, Math.min(20, tnum(sec) || 2))); },
+    setPlayer(x, y) { P.x = tnum(x) * TS - P.w / 2; P.y = tnum(y) * TS - P.h / 2; P.vx = P.vy = 0; },
+    movePlayer(dx, dy) { P.x += tnum(dx) * TS; P.y += tnum(dy) * TS; },
+    setVel(vx, vy) { P.vx = tnum(vx) * TS; P.vy = tnum(vy) * TS; P.on = false; },
+    jump(p) { P.vy = -JUMPV * Math.max(0, Math.min(4, tnum(p) || 1)); P.on = false; },
+    setGravity(m) { GRAV = BASE.GRAV * Math.max(0, Math.min(5, tnum(m))); },
+    setSpeed(m) { SPEED = BASE.SPEED * Math.max(0.1, Math.min(5, tnum(m) || 1)); },
+    setJump(m) { JUMPV = BASE.JUMPV * Math.max(0.1, Math.min(4, tnum(m) || 1)); },
+    star(sec) { P.star = Math.max(0, Math.min(120, tnum(sec))); },
+    shield() { P.shield = true; },
+    hurt() { hurt(true); },
+    addCoins(n) { coins = Math.max(0, coins + Math.round(tnum(n))); },
+    addLives(n) { if (lives !== Infinity) lives = Math.max(0, Math.min(99, lives + Math.round(tnum(n)))); if (lives <= 0) { state = 'lose'; o.onLose && o.onLose({ level: li, deaths, time: totalT }); } },
+    sound(n) { sfx(['coin', 'jump', 'hit', 'power', 'win', 'hurt', 'pop'].includes(n) ? n : 'pop'); },
+    shake(s) { fx.shake = Math.max(fx.shake, Math.min(2, tnum(s) || .4)); },
+    flash(c) { fx.flash = .6; fx.flashCol = /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff'; },
+    win() { if (state === 'play') levelDone(); },
+    lose() { if (state === 'play') { state = 'lose'; o.onLose && o.onLose({ level: li, deaths, time: totalT }); } },
+    goLevel(n) { const k = Math.max(1, Math.min(game.levels.length, Math.round(tnum(n)))) - 1; if (state === 'play') loadLevel(k); },
+    setTile(x, y, ch) { x = Math.floor(tnum(x)); y = Math.floor(tnum(y)); ch = String(ch || '.')[0]; if (x < 0 || y < 0 || x >= L.w || y >= L.h || !SCRIPT_TILE(ch)) return; if (ENTS.has(ch)) { mkEnt(ch, x, y); return; } grid[y * L.w + x] = ch; },
+    spawn(ch, x, y) { ch = String(ch || 'E')[0]; if (!ENTS.has(ch) || ents.length > 600) return; mkEnt(ch, Math.floor(tnum(x)), Math.floor(tnum(y))); },
+    explode(x, y) { explode(Math.floor(tnum(x)), Math.floor(tnum(y))); },
+    rainCoins(n) { n = Math.max(0, Math.min(40, Math.round(tnum(n)))); for (let k = 0; k < n; k++) { const x = Math.floor(P.x / TS) + Math.round((Math.random() - .5) * 14), y = Math.max(0, Math.floor(P.y / TS) - 3 - Math.floor(Math.random() * 4)); if (x >= 0 && x < L.w && at(x, y) === '.') mkEnt('C', x, y); } },
+    showVar(k, on) { k = String(k).replace(/[^\w]/g, '').slice(0, 24); if (!k) return; if (on === false || on === 'false') fx.shown.delete(k); else if (fx.shown.size < 6) fx.shown.add(k); },
+    error(msg) { o.onScriptError ? o.onScriptError(msg) : console.warn('[script]', msg); },
+    log(msg) { o.onScriptLog ? o.onScriptLog(msg) : console.log('[script]', msg); },
+    cmd(c) { const fn = Array.isArray(c) && typeof c[0] === 'string' && Object.prototype.hasOwnProperty.call(CMDS, c[0]) ? api[c[0]] : null; if (fn) fn(...c.slice(1, 5)); },
+  };
+  const CMDS = { say: 1, setPlayer: 1, movePlayer: 1, setVel: 1, jump: 1, setGravity: 1, setSpeed: 1, setJump: 1, star: 1, shield: 1, hurt: 1, addCoins: 1, addLives: 1, sound: 1, shake: 1, flash: 1, win: 1, lose: 1, goLevel: 1, setTile: 1, spawn: 1, explode: 1, rainCoins: 1, showVar: 1 };
+  let lastTouch = '';
+  const onKeyScript = e => { if (SC && state === 'play' && !e.repeat) SC.emit('key', { key: e.code }); };
+  let SC = null;
+  try { SC = window.MakerScripts && !o.preview ? MakerScripts.host(game.scripts, api) : null; } catch (e) { api.error(e.message); }
+  if (SC) addEventListener('keydown', onKeyScript);
+  function scTick(dt) {
+    fx.shake = Math.max(0, fx.shake - dt); fx.flash = Math.max(0, fx.flash - dt * 1.6);
+    // touching a block: the one you stand in, or stand on
+    const cx = Math.floor((P.x + P.w / 2) / TS), cy = Math.floor((P.y + P.h / 2) / TS), under = top ? '.' : at(cx, Math.floor((P.y + P.h + 2) / TS));
+    const here = at(cx, cy), tch = here !== '.' ? here : under !== '.' ? under : '';
+    if (tch && tch !== lastTouch) SC.emit('touch', { tile: tch, x: cx, y: cy });
+    lastTouch = tch;
+    for (const e of ents) if (!e.alive && !e._gone) { e._gone = true; if (KILLABLE.has(e.k)) SC.emit('kill', { k: e.k }); }
+    SC.tick(dt);
+  }
   loadLevel(li);
+  if (SC) SC.emit('start');
   raf = requestAnimationFrame(frame);
   return {
-    input, stop() { stopped = true; cancelAnimationFrame(raf); },
+    input, stop() { stopped = true; cancelAnimationFrame(raf); if (SC) { SC.stop(); removeEventListener('keydown', onKeyScript); } },
+    get scripts() { return SC; }, api,
     restartLevel() { lives = set.lives || Infinity; state = 'play'; loadLevel(li); },
     get state() { return state; }, get level() { return li; }, get player() { return P; }, get time() { return totalT; },
     debug: { get dark() { return dark; }, get weather() { return weather; }, get story() { return storyHold; }, get grid() { return grid; }, get frozenE() { return frozenE; }, tnt, ents: () => ents, set, step: dt => update(dt), skipLevel: () => levelDone(), get coins() { return coins; }, get gems() { return gems; }, get lives() { return lives; }, get sign() { return signTxt; }, get sw() { return sw; } },

@@ -56,6 +56,8 @@
       for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
         const ch = L.tiles[y * L.w + x], x0 = x * T, z0 = y * T, x1 = x0 + T, z1 = z0 + T, cx = x0 + T / 2, cz = z0 + T / 2, chunk = Math.floor(y / 6);
         const floor = (top = 0, col) => W.add({ k: 'solid', b: [x0, top - 1, z0, x1, top, z1], col: col || ((x + y) % 2 ? '#7c9a5e' : '#86a868'), chunk });
+        { const spr = game.sprites && game.sprites[ch];   // a block with a model look: a solid block built from the model's cubes
+          if (spr && spr.vox && window.MakerModels && MakerEngine.SOLID.has(ch)) { floor(); W.add({ k: 'solid', b: [x0, 0, z0, x1, T, z1], vox: spr.vox, chunk, trim: false }); continue; } }
         switch (ch) {
           case 'O': break;
           case '#': W.add({ k: 'solid', b: [x0, -1, z0, x1, 1.2, z1], col: TILE_COL['#'], chunk }); break;
