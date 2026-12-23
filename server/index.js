@@ -23,6 +23,7 @@ import { serveGame, gameRedirect, installedGames, gamesApi } from './games.js';
 import { parseSpec, runGui, exportDesktop, removeDesktop, readJson, scanApps, iconFileOk, sysInfo, distros, NATIVE, listXWins, xwinOp, setXMargins } from './linuxapps.js';
 import { spawn } from 'node:child_process';
 import { ensureDesktop } from './vnc.js';
+import { handleSelkiesHttp, handleSelkiesUpgrade, isSelkiesPath, selkiesInstalled } from './selkies.js';
 import { initSocial, handleSocial, socialUpgrade, ipBan, bannedPage, noteVisit, claudeGate, terminalGate, socialSignedIn } from './social.js';
 import { playUpgrade, playApi, startLan } from './play.js';
 import { initMaker, makerApi } from './maker.js';
@@ -217,6 +218,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/tt/')) { ttApi(req, res, url, shellOk(req)).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/yt/')) { ytApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   // Files: the native file manager for this machine (and Linux files as wallpapers).
+  if (isSelkiesPath(url)) { handleSelkiesHttp(req, res, url, shellOk(req)).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/linux-fs/')) { handleFiles(req, res, url, shellOk(req), readJson); return; }
   // Linux apps from the App Store: start a GUI app on the desktop, or add/remove an app in the Linux desktop's menus.
   // OS restore points (sanjsh "restore", or the /os-restore/ page).
@@ -252,7 +254,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/sanjivram-server.json') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), codex: shellOk(req), antigravity: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
+    res.end(JSON.stringify({ app: 'SanjivramOS', httpsPort: HTTPS_PORT && httpsUp ? HTTPS_PORT : 0, native: NATIVE && shellOk(req) && isLocalBrowser(req), localTerminal: shellOk(req) && localTerminal(req), linuxUser: NATIVE && isLocalBrowser(req) ? linuxUser() : null, shell: shellOk(req), claude: shellOk(req), codex: shellOk(req), antigravity: shellOk(req), slander: shellOk(req), vip: shellOk(req) && !!chromiumPath(), files: shellOk(req), desktop: shellOk(req), selkies: shellOk(req) && selkiesInstalled(), linuxApps: shellOk(req), android: shellOk(req), games: installedGames() }));
     return;
   }
   if (silksongApi(req, res, url)) return;
@@ -372,6 +374,13 @@ server.on('upgrade', (req, socket, head) => {
     try { same = new URL(req.headers.origin).host === req.headers.host; } catch {}
     if (!authorized(req) || !same) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     if (url.pathname === '/social') socialUpgrade(req, socket, head); else playUpgrade(req, socket, head);
+    return;
+  }
+  if (isSelkiesPath(url)) {   // Selkies stream for the Linux windows: same rules as noVNC
+    let sameSite = false;
+    try { sameSite = new URL(req.headers.origin).host === req.headers.host; } catch {}
+    if (!shellOk(req) || !sameSite) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
+    handleSelkiesUpgrade(req, socket, head, url);
     return;
   }
   if (url.pathname === '/shell' || url.pathname === '/claude' || url.pathname === '/codex' || url.pathname === '/antigravity' || url.pathname === '/vip' || vnc) {

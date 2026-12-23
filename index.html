@@ -1889,6 +1889,11 @@ body.file-drag .drop-hint { display: grid; }
 .lx-start { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
 .lx-start .app-tile { width: 64px; height: 64px; }
 .lx-start small { color: var(--text-2); max-width: 420px; line-height: 1.45; }
+.selk-wrap { position: relative; width: 100%; height: 100%; background: #111; }
+.selk-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: #bbb; font-size: 14px; }
+.selk-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; opacity: 0; transition: opacity .2s; }
+.selk-frame.on { opacity: 1; }
+.selk-setup .selk-log { width: min(520px, 100%); max-height: 160px; overflow: auto; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font: 11.5px/1.45 ui-monospace, monospace; text-align: left; white-space: pre-wrap; }
 .lx-start .st-progress { width: 220px; }
 .lx-spin > div { width: 35% !important; animation: lxSlide 1.2s ease-in-out infinite; }
 @keyframes lxSlide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
@@ -11733,8 +11738,8 @@ Apps.register({
   }
 });
 
-/* ---------------- Apps: Linux (noVNC) & scrcpy ---------------- */
-/** Shows one of the server's VNC displays through noVNC. `path` picks the display; `bare` hides noVNC's side panel. */
+/* ---------------- Apps: Linux (Selkies) & scrcpy ---------------- */
+/** Shows one of the server's X displays through Selkies (noVNC only as a fallback). `path` picks the display; `bare` hides the side menu. */
 function launchVnc(win, { path, title, bare }) {
   if (SanjServer.native) {   // SanjivramOS Linux: no VNC — apps are real windows on this screen
     win.body.innerHTML = `<div class="lx-start">${tile('penguin', 'linear-gradient(135deg,#fdba74,#ea580c)')}<b>Linux apps open as real windows here</b><small>On SanjivramOS Linux there’s no remote desktop to show: every Linux app gets its own fast, native window, with a button in the dock.</small><span class="cust-presets"><button class="btn primary" data-open-app="linuxapps">${svg('penguin')}Linux Apps</button><button class="btn" data-open-app="terminal">${svg('terminal')}Terminal</button></span></div>`;
@@ -11747,12 +11752,66 @@ function launchVnc(win, { path, title, bare }) {
       : 'Open SanjivramOS from its server (in Termux: <code>sanjivramos</code>) to use this app.'}</div></div>`;
     return;
   }
-  // The path goes in the URL every time: noVNC remembers settings per site, so the two apps would otherwise share one.
-  win.body.innerHTML = `<iframe title="${esc(title)}" style="width:100%;height:100%;border:0;display:block;background:#1e1c1b" src="${SanjServer.base.pathname}vendor/novnc17/vnc.html?path=${path}&autoconnect=true&reconnect=true&reconnect_delay=800${/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? '&compression=0&quality=9' : '&compression=2&quality=6'}" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>`;
-  const f = $('iframe', win.body);
-  if (bare) f.addEventListener('load', () => { try { f.contentDocument.head.appendChild(Object.assign(f.contentDocument.createElement('style'), { textContent: '#noVNC_control_bar_anchor,#noVNC_control_bar_handle{display:none!important}' })); } catch {} });
-  win.onFocus = () => setTimeout(() => { try { f.contentWindow.focus(); } catch {} }, 0);
+  const noVnc = () => {   // old viewer, kept only as a fallback when Selkies can't be installed
+    win.body.innerHTML = `<iframe title="${esc(title)}" style="width:100%;height:100%;border:0;display:block;background:#1e1c1b" src="${SanjServer.base.pathname}vendor/novnc17/vnc.html?path=${path}&autoconnect=true&reconnect=true&reconnect_delay=800${/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? '&compression=0&quality=9' : '&compression=2&quality=6'}" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>`;
+    const f = $('iframe', win.body);
+    if (bare) f.addEventListener('load', () => { try { f.contentDocument.head.appendChild(Object.assign(f.contentDocument.createElement('style'), { textContent: '#noVNC_control_bar_anchor,#noVNC_control_bar_handle{display:none!important}' })); } catch {} });
+    win.onFocus = () => setTimeout(() => { try { f.contentWindow.focus(); } catch {} }, 0);
+  };
+  // Selkies: the display streamed over a WebSocket (pixelflux JPEG/H.264), served by the SanjivramOS server under /selkies/<name>/.
+  const name = { vnc: 'desktop', apps: 'apps', firefox: 'firefox', scrcpy: 'scrcpy' }[path] || 'apps';
+  // Selkies lets one window control a display at a time (a new one kicks the old off), and Firefox and the Linux
+  // apps share display :3, so the other windows on the same display wait with a "show it here" button.
+  const disp = name === 'firefox' ? 'apps' : name;
+  const show = () => {
+    for (const [id, o] of SELK_ACTIVE) if (o.disp === disp && id !== win.id) { SELK_ACTIVE.delete(id); o.pause(); }
+    SELK_ACTIVE.set(win.id, { disp, pause });
+    win.body.innerHTML = `<div class="selk-wrap"><div class="selk-wait"><span class="spinner"></span>Starting the Linux display…</div><iframe class="selk-frame" title="${esc(title)}" src="${SanjServer.base.pathname}selkies/${name}/" allow="clipboard-read; clipboard-write; fullscreen; autoplay; gamepad; keyboard-map" allowfullscreen></iframe></div>`;
+    const f = $('iframe', win.body);
+    f.addEventListener('load', () => f.classList.add('on'));
+    // `bare`: no Selkies side menu, just the app (scrcpy's Selkies has it switched off on the server already).
+    if (bare) f.addEventListener('load', () => { try { f.contentDocument.head.appendChild(Object.assign(f.contentDocument.createElement('style'), { textContent: SELK_BARE_CSS })); } catch {} });
+    win.onFocus = () => setTimeout(() => { try { f.contentWindow.focus(); } catch {} }, 0);
+  };
+  function pause() {
+    if (!WM.wins.has(win.id)) return;
+    win.onFocus = null;
+    win.body.innerHTML = `<div class="lx-start selk-paused">${tile('workspaces', 'linear-gradient(135deg,#60a5fa,#1d4ed8)')}<b>Showing in another window</b><small>This Linux display is open in another SanjivramOS window. Only one window can show it at a time.</small><span class="cust-presets"><button class="btn primary" data-selk="here">${svg('workspaces')}Show it here</button></span></div>`;
+  }
+  win.onClose = (prev => () => { SELK_ACTIVE.delete(win.id); if (prev) prev(); })(win.onClose);
+  win.body.addEventListener('click', e => {
+    const b = e.target.closest('[data-selk]'); if (!b) return;
+    if (b.dataset.selk === 'here') show(); else if (b.dataset.selk === 'install') start(); else noVnc();
+  });
+  if (SanjServer.selkies) return show();
+  // First use: Selkies lives in the proot Ubuntu, so install it there once (a minute or two).
+  const card = (msg, log = '', btns = '') => {
+    win.body.innerHTML = `<div class="lx-start selk-setup">${tile('workspaces', 'linear-gradient(135deg,#60a5fa,#1d4ed8)')}<b>Linux windows now stream with Selkies</b><small>${msg}</small>${log ? `<pre class="selk-log">${esc(log)}</pre>` : ''}<span class="cust-presets">${btns}</span></div>`;
+  };
+  const api = (p, o) => fetch(new URL('selkies/' + p, SanjServer.base), { cache: 'no-store', ...o }).then(r => r.json());
+  const poll = async () => {
+    if (!WM.wins.has(win.id)) return;
+    let st; try { st = await api('status'); } catch { st = {}; }
+    if (st.installed) { SanjServer.selkies = true; return show(); }
+    const i = st.install;
+    if (i && i.state === 'failed') {
+      card('Selkies couldn’t be installed. You can try again, or use the old noVNC viewer for now.', (i.log || []).join('\n'), `<button class="btn primary" data-selk="install">${svg('reload')}Try again</button><button class="btn" data-selk="novnc">Use noVNC</button>`);
+      return;
+    }
+    card('Installing Selkies into the Ubuntu Linux on this phone. This happens once and takes a minute or two.', (i && i.log || ['Starting…']).join('\n'));
+    setTimeout(poll, 2000);
+  };
+  const start = async () => { card('Starting the install…'); try { await api('install', { method: 'POST' }); } catch {} poll(); };
+  api('status').then(st => {
+    if (st.installed) { SanjServer.selkies = true; return show(); }
+    if (st.install && st.install.state === 'running') return poll();
+    card('Selkies is much smoother than noVNC: it sends the Linux screen as a video-style stream. It runs in the Ubuntu Linux on this phone and needs a one-time download (about 100 MB).', '', `<button class="btn primary" data-selk="install">${svg('download')}Install Selkies</button><button class="btn" data-selk="novnc">Use noVNC this time</button>`);
+  }).catch(() => noVnc());
 }
+/** Hides Selkies' dashboard chrome for `bare` windows (single Linux apps that should look like a plain window). */
+const SELK_BARE_CSS = '#dashboard-root{display:none!important}';
+/** Selkies windows streaming right now: window id → { disp, pause }. */
+const SELK_ACTIVE = new Map();
 /** Keeps a window's content at the phone's screen shape: sized once the phone is known, and again after each resize. */
 function phoneShape(win) {
   let ratio = 0, busy = false, t;
@@ -11790,10 +11849,10 @@ Apps.register({
     WM.fullscreen(win);   // still inside the click that opened the app, which browsers require for fullscreen
   }
 });
-/** The Linux desktop (Fluxbox or XFCE) running on the SanjivramOS server, shown through noVNC. */
+/** The Linux desktop (Fluxbox or XFCE) running on the SanjivramOS server, streamed with Selkies. */
 Apps.register({
   id: 'novnc', name: 'Linux', icon: 'app-linuxvm', color: 'linear-gradient(135deg,#3d3846,#241f31)',
-  width: 1100, height: 700, minWidth: 420, keywords: 'vnc novnc desktop linux termux xfce fluxbox remote x11', aliases: ['linux', 'vnc', 'novnc', 'desktop', 'xfce', 'fluxbox'],
+  width: 1100, height: 700, minWidth: 420, keywords: 'selkies vnc novnc desktop linux termux xfce fluxbox remote x11 stream', aliases: ['linux', 'vnc', 'novnc', 'desktop', 'xfce', 'fluxbox'],
   launch(win) { launchVnc(win, { path: 'vnc', title: 'Termux desktop' }); }
 });
 /** Firefox on the XFCE desktop: connecting to this display starts the desktop and Firefox if they aren't running. */
@@ -13284,7 +13343,7 @@ Apps.register({
         ${stack(
           row('Desktop apps open in', 'Each app in its own window, or all in one desktop window.', seg('lxGuiWindow', [['each', 'Own window'], ['shared', 'One shared window']])),
           row('Maximize desktop apps', '', sw('lxMaxGui')),
-          row('Hide noVNC’s side panel', '', sw('lxBare')),
+          row('Hide the Selkies side menu', '', sw('lxBare')),
           row('Keep terminal apps open when they end', 'So you can read their last output.', sw('lxHold')),
           row('New apps run in', 'The default for App Store → Make a Linux App.', sels('lxDefaultDistro', [['', 'Termux']].concat(distros.map(x => [x, x])))))}
         <h3 class="cust-h">Linux desktop</h3>
@@ -21577,7 +21636,7 @@ const SanjServer = {
     try {
       const r = await fetch(new URL('sanjivram-server.json', this.base), { cache: 'no-store' });
       const j = r.ok ? await r.json() : {};
-      this.server = j.app === 'SanjivramOS'; this.native = !!j.native; this.localTerminal = !!j.localTerminal; this.linuxUser = j.linuxUser || null; this.httpsPort = +j.httpsPort || 0; this.shell = !!j.shell; this.claude = !!j.claude; this.codex = !!j.codex; this.antigravity = !!j.antigravity; this.vip = !!j.vip; this.slander = !!j.slander; this.files = !!j.files; this.desktop = !!j.desktop; this.games = j.games || [];
+      this.server = j.app === 'SanjivramOS'; this.native = !!j.native; this.localTerminal = !!j.localTerminal; this.linuxUser = j.linuxUser || null; this.httpsPort = +j.httpsPort || 0; this.shell = !!j.shell; this.claude = !!j.claude; this.codex = !!j.codex; this.antigravity = !!j.antigravity; this.vip = !!j.vip; this.slander = !!j.slander; this.files = !!j.files; this.desktop = !!j.desktop; this.selkies = !!j.selkies; this.games = j.games || [];
     } catch { this.server = false; }
     Bus.emit('server'); return this.server;
   }
@@ -22014,7 +22073,7 @@ const WEB_CATALOG = [
 const STORE_COLORS = ['linear-gradient(135deg,#fdba74,#ea580c)', 'linear-gradient(135deg,#7dd3fc,#0369a1)', 'linear-gradient(135deg,#86efac,#15803d)', 'linear-gradient(135deg,#c4b5fd,#6d28d9)', 'linear-gradient(135deg,#f9a8d4,#be185d)', 'linear-gradient(135deg,#5eead4,#0f766e)'];
 
 /* ---- Linux apps: made in the App Store, they run a command on the SanjivramOS server (Termux or a proot-distro Linux).
-   CLI apps open in a terminal window; GUI apps start on the VNC desktop and open in a noVNC window. ---- */
+   CLI apps open in a terminal window; GUI apps start on the X desktop and open in a Selkies window. ---- */
 const LX_DISTROS = [['', 'Termux (this phone)'], ['debian', 'Debian (proot-distro)'], ['ubuntu', 'Ubuntu (proot-distro)'], ['alpine', 'Alpine (proot-distro)'],
   ['archlinux', 'Arch Linux (proot-distro)'], ['fedora', 'Fedora (proot-distro)'], ['void', 'Void (proot-distro)'], ['opensuse', 'openSUSE (proot-distro)']];
 const LX_X11 = 'pkg install -y x11-repo && pkg install -y';
@@ -22278,7 +22337,7 @@ Apps.register({
             : `<input class="input" data-lx-iq placeholder="Search ${lxIconNames.length} icons" spellcheck="false">
                <div class="lx-icons">${lxIconNames.map(k => `<button class="lx-ic${on(lx.icon, k)}" data-lx-icon="${k}" data-k="${k}" title="${k}">${svg(k)}</button>`).join('')}</div>`;
         return `<h2 class="st-h">Linux Apps <span class="st-badge">New</span></h2>
-          <p class="st-lead">Turn any Linux program into a SanjivramOS app with its own icon. <b>Terminal</b> apps open in a terminal window; <b>Desktop</b> apps open on the Linux desktop (Fluxbox/XFCE) in a noVNC window. They run on the phone, in Termux or in a proot-distro Linux.</p>
+          <p class="st-lead">Turn any Linux program into a SanjivramOS app with its own icon. <b>Terminal</b> apps open in a terminal window; <b>Desktop</b> apps open on the Linux desktop (Fluxbox/XFCE) in a Selkies window. They run on the phone, in Termux or in a proot-distro Linux.</p>
           ${SanjServer.shell ? '' : `<div class="wa-notice lx-warn">${svg('info')}<span>Linux apps need the phone shell. In Termux: <code>sanjivramos shell on</code>, <code>sanjivramos restart</code>. You can still make apps now.</span></div>`}
           ${mine.length ? `<div class="st-sub">Your Linux apps <span class="st-badge">${mine.length}</span></div>${grid(mine)}` : ''}
           <div class="st-sub">${lx.id ? `Edit “${esc(lx.name)}”` : 'Make a Linux App'}</div>
@@ -22294,7 +22353,7 @@ Apps.register({
               <label class="lx-f"><span>Description <i>optional</i></span><input class="input" data-lx="desc" maxlength="120" value="${esc(lx.desc)}"></label>
               ${lx.mode === 'cli'
                 ? `<label class="lx-chk"><input type="checkbox" data-lx-check="hold"${lx.hold !== false ? ' checked' : ''}>Keep the window open when the program ends</label>`
-                : `<label class="lx-chk"><input type="checkbox" data-lx-check="bare"${lx.bare ? ' checked' : ''}>Hide noVNC’s side panel</label>`}
+                : `<label class="lx-chk"><input type="checkbox" data-lx-check="bare"${lx.bare ? ' checked' : ''}>Hide the Selkies side menu</label>`}
               <label class="lx-chk"><input type="checkbox" data-lx-check="menu"${lx.menu ? ' checked' : ''}>Also add it to the Linux desktop’s own app menu (with its icon)</label>
             </div>
             <div class="lx-right">

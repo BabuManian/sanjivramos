@@ -44,13 +44,15 @@ async function vncSocket(name) {
   return s;
 }
 
+/** An X lock file left by a crashed server names a pid that's gone: that display isn't running. */
+const lockAlive = f => { try { const pid = parseInt(fs.readFileSync(f, 'utf8'), 10); if (!pid) return false; process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 /** Makes sure a display is running (default: the apps display :3), starting it if needed. */
 const DISPLAY_NO = { desktop: 1, scrcpy: 2, apps: 3, firefox: 3 };
 export async function ensureDesktop(name = 'apps') {
   // Already running? Look for its X socket rather than opening and dropping a VNC connection: TigerVNC counts
   // dropped connections as failed logins and blacklists 127.0.0.1 after a few, so noVNC then "fails to connect".
   const n = DISPLAY_NO[name], tmp = process.env.TMPDIR || path.join(process.env.PREFIX || '', 'tmp');
-  if (n && fs.existsSync(path.join(tmp, '.X11-unix', 'X' + n)) && fs.existsSync(path.join(tmp, `.X${n}-lock`))) return true;
+  if (n && fs.existsSync(path.join(tmp, '.X11-unix', 'X' + n)) && lockAlive(path.join(tmp, `.X${n}-lock`))) return true;
   const s = await vncSocket(name);
   if (s) s.destroy();
   return !!s;
@@ -86,4 +88,12 @@ export function handleVncPort(req, socket, head, port, onIdle) {
     ws.on('message', d => vnc.write(d));
     ws.on('close', () => vnc.destroy());
   });
+}
+
+/** Selkies windows: brings a display up and, for scrcpy/Firefox, reruns their start command so a closed one comes back. */
+export async function kickDisplay(name) {
+  const ok = await ensureDesktop(name);
+  const t = TARGETS[name];
+  if (ok && t && t.always && CMD && !starting[name]) spawn(CMD, [t.start], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+  return ok;
 }
