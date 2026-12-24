@@ -36,15 +36,17 @@ button.on{background:#db2777}
       <div class="row"><label>Mode</label><button class="m on" data-m="cpu">vs CPU</button><button class="m" data-m="local">2 players</button><button class="m" data-m="online">🌐 Online</button></div>
       <div class="row" id="botRow"><label>CPU rivals</label><button class="b" data-b="1">1</button><button class="b" data-b="2">2</button><button class="b on" data-b="3">3</button></div>
       <div class="row" id="lvlRow"><label>CPU skill</label><button class="s" data-s="0">Easy</button><button class="s on" data-s="1">Normal</button><button class="s" data-s="2">Hard</button></div>
-      <div class="row"><label>Arena</label><button class="a on" data-a="0">Garden</button><button class="a" data-a="1">Factory</button><button class="a" data-a="2">Ice</button></div>
+      <div class="row" style="flex-wrap:wrap"><label>Arena</label><button class="a" data-a="0">Garden</button><button class="a" data-a="1">Factory</button><button class="a" data-a="2">Ice Lake</button><button class="a" data-a="3">Catacombs</button><button class="a" data-a="4">Ring Rooms</button><button class="a" data-a="5">Spike Hall</button><button class="a" data-a="6">Gatehouse</button><button class="a" data-a="7">Reactor</button></div>
       <div class="row"><label>Wins</label><button class="w" data-w="1">1</button><button class="w on" data-w="3">3</button><button class="w" data-w="5">5</button></div>
       <div class="row"><button class="pri" id="go">Play ▶</button></div>
       <div class="hint">P1: WASD / arrows + Space to bomb. 2-player: P2 uses arrows + Enter (P1 then WASD + Space). Online: 2–4 friends, empty seats filled by CPU. Touch: d-pad + 💣.</div>
     </div></div>
   </div>
 </div>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp="fit"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
+<script src="arenas.js"></script>
 <script>
 (() => {
 'use strict';
@@ -61,11 +63,7 @@ const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d'
 const GW = 15, GH = 13, T = 48;
 cv.width = GW * T; cv.height = GH * T;
 const COLS = ['#f472b6', '#38bdf8', '#a3e635', '#fbbf24'], NAMES = ['Pink', 'Blue', 'Lime', 'Gold'];
-const ARENAS = [
-  { floor: ['#4d7c0f', '#538a10'], wall: '#365314', wallTop: '#4d7c0f', crate: '#a16207', crateLine: '#713f12' },
-  { floor: ['#3f3f46', '#45454e'], wall: '#18181b', wallTop: '#52525b', crate: '#b45309', crateLine: '#78350f' },
-  { floor: ['#bae6fd', '#c7ecfd'], wall: '#0369a1', wallTop: '#38bdf8', crate: '#e0f2fe', crateLine: '#7dd3fc', ice: true },
-];
+const ARENAS = BlastArenas, NAMES_A = ARENAS.map(a => a.name);
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 let opts = { m: 'cpu', b: 3, s: 1, a: 0, w: 3 };
 try { Object.assign(opts, JSON.parse(localStorage.getItem('blast.opts')) || {}); } catch {}
@@ -78,13 +76,8 @@ function newMatch(nPlayers, humans, arena, toWin) {
   newRound();
 }
 function newRound() {
-  const grid = [];
-  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-    let c = 0;
-    if (x === 0 || y === 0 || x === GW - 1 || y === GH - 1 || (x % 2 === 0 && y % 2 === 0)) c = 1;
-    else if (rnd() < .72) c = 2;
-    grid.push(c);
-  }
+  const grid = [], A = ARENAS[S.arena] || ARENAS[0];
+  for (let i = 0; i < GW * GH; i++) { const c = A.f[i]; grid.push(c === '#' ? 1 : c === '+' && rnd() < (A.fill || .82) ? 2 : 0); }
   const starts = [[1, 1], [GW - 2, GH - 2], [GW - 2, 1], [1, GH - 2]];
   for (const [sx, sy] of starts) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
     const x = sx + dx, y = sy + dy; if (x > 0 && y > 0 && x < GW - 1 && y < GH - 1 && grid[y * GW + x] === 2) grid[y * GW + x] = 0;
@@ -95,9 +88,24 @@ function newRound() {
   S.grid = grid; S.hidden = items; S.items = {};
   S.players = Array.from({ length: S.n }, (_, i) => ({ id: i, x: starts[i][0], y: starts[i][1], tx: starts[i][0], ty: starts[i][1], p: 1, alive: true, bombs: 1, range: 2, speed: 4, kick: false, dir: 'down', want: null, bomb: false, out: 0 }));
   S.bombs = []; S.flames = []; S.t = 0; S.round++; S.phase = 'ready'; S.phaseT = 2; S.sudden = 0; S.kills = [];
-  S.timeLeft = 120;
+  S.timeLeft = A.time || 90; S.ring = null;
 }
-const at = (x, y) => S.grid[y * GW + x];
+const DOOR = 6, tile = (x, y) => (ARENAS[S.arena] || ARENAS[0]).f[y * GW + x];
+/* doors shut for half of every six seconds (two sets, taking turns); one with somebody in it waits */
+const doorShut = (x, y, t = S.t) => ((t + ((x + y) % 2) * DOOR / 2) % DOOR) < DOOR / 2 && !S.players.some(p => p.alive && ((p.x === x && p.y === y) || (p.tx === x && p.ty === y))) && !S.bombs.some(b => b.x === x && b.y === y);
+/* spikes: 0 = down, 1 = about to rise, 2 = up */
+const spike = (x, y, t = S.t) => { const u = (t + ((x * 3 + y) % 4) * .9) % 3.6; return u < .8 ? 2 : u > 2.9 ? 1 : 0; };
+const at = (x, y) => { const c = S.grid[y * GW + x]; return c === 0 && tile(x, y) === 'D' && doorShut(x, y) ? 1 : c; };
+const BELT = { '<': 'left', '>': 'right', '^': 'up', v: 'down' }, isRing = c => c >= '1' && c <= '9';
+/* walking one way from a tile: every tile you cross (ice keeps you going) and where you end up */
+function walk(x, y, d, pl) {
+  const [dx, dy] = DIRS[d], out = []; let nx = x + dx, ny = y + dy;
+  if (!walkable(nx, ny, pl)) return null;
+  out.push([nx, ny]);
+  while (tile(nx, ny) === '~' && walkable(nx + dx, ny + dy, pl) && out.length < 14) { nx += dx; ny += dy; out.push([nx, ny]); }
+  if (isRing(tile(nx, ny)) && !bombAt(GW - 1 - nx, GH - 1 - ny)) { nx = GW - 1 - nx; ny = GH - 1 - ny; if (S.grid[ny * GW + nx] === 0) out.push([nx, ny]); }
+  return out;
+}
 const bombAt = (x, y) => S.bombs.find(b => b.x === x && b.y === y);
 function walkable(x, y, pl) {
   if (x < 0 || y < 0 || x >= GW || y >= GH) return false;
@@ -111,6 +119,7 @@ function stepSim(dt, inputs) {
   if (S.phase !== 'play') return;
   S.t += dt; S.timeLeft = Math.max(0, S.timeLeft - dt);
   if (S.timeLeft <= 0) suddenDeath(dt);
+  for (const b of S.bombs) { const w = BELT[tile(b.x, b.y)]; if (w && !b.slide && (b.bt = (b.bt || 0) + dt) > .5) { b.bt = 0; const [dx, dy] = DIRS[w], nx = b.x + dx, ny = b.y + dy; if (at(nx, ny) === 0 && !bombAt(nx, ny) && !S.players.some(p => p.alive && p.tx === nx && p.ty === ny)) { b.x = nx; b.y = ny; } } }
   for (const pl of S.players) {
     if (!pl.alive) continue;
     const inp = inputs[pl.id] || {};
@@ -118,10 +127,14 @@ function stepSim(dt, inputs) {
     // movement: tile to tile
     if (pl.p >= 1) {
       pl.x = pl.tx; pl.y = pl.ty;
-      const d = inp.dir;
+      const here = tile(pl.x, pl.y); let d = inp.dir; pl.ride = 0;
+      if (pl.moved && isRing(here)) { const rx = GW - 1 - pl.x, ry = GH - 1 - pl.y; if (!bombAt(rx, ry) && S.grid[ry * GW + rx] === 0) { pl.x = pl.tx = rx; pl.y = pl.ty = ry; S.ev = (S.ev || []).concat({ t: 'ring' }); } }
+      if (pl.moved && here === '~' && walkable(pl.x + DIRS[pl.dir][0], pl.y + DIRS[pl.dir][1])) d = pl.dir;   // no brakes on ice
+      else if (!d && BELT[here]) { d = BELT[here]; pl.ride = 1; }
+      pl.moved = false;
       if (d) {
         pl.dir = d; const [dx, dy] = DIRS[d], nx = pl.x + dx, ny = pl.y + dy;
-        if (walkable(nx, ny)) { pl.tx = nx; pl.ty = ny; pl.p = 0; pl.fx = pl.x; pl.fy = pl.y; }
+        if (walkable(nx, ny)) { pl.tx = nx; pl.ty = ny; pl.p = 0; pl.fx = pl.x; pl.fy = pl.y; pl.moved = true; }
         else { const b = bombAt(nx, ny); if (b && pl.kick && !b.slide) { b.slide = d; } }
       }
       // items
@@ -135,7 +148,7 @@ function stepSim(dt, inputs) {
       }
     }
     if (pl.p < 1) {
-      pl.p = Math.min(1, pl.p + pl.speed * dt);
+      pl.p = Math.min(1, pl.p + (pl.ride ? 2.6 : pl.speed) * dt);
       if (pl.p >= 1) { pl.x = pl.tx; pl.y = pl.ty; }
     }
   }
@@ -160,7 +173,8 @@ function stepSim(dt, inputs) {
     if (!pl.alive) continue;
     const cx = pl.p > .5 ? pl.tx : pl.x, cy = pl.p > .5 ? pl.ty : pl.y;
     const f = S.flames.find(f => f.x === cx && f.y === cy);
-    if (f || at(cx, cy) === 1) { pl.alive = false; pl.out = S.t; S.ev = (S.ev || []).concat({ t: 'die', p: pl.id, by: f ? f.o : -1 }); if (f) S.kills.push({ by: f.o, b: f.b, v: pl.id }); }
+    const sp = tile(cx, cy) === 'T' && spike(cx, cy) === 2;
+    if (f || sp || S.grid[cy * GW + cx] === 1) { pl.alive = false; pl.out = S.t; S.ev = (S.ev || []).concat({ t: 'die', p: pl.id, by: f ? f.o : -1 }); if (f) S.kills.push({ by: f.o, b: f.b, v: pl.id }); }
   }
   const alive = S.players.filter(p => p.alive);
   if (alive.length <= 1) {
@@ -171,7 +185,7 @@ function stepSim(dt, inputs) {
 }
 function placeBomb(pl) {
   const x = pl.p > .5 ? pl.tx : pl.x, y = pl.p > .5 ? pl.ty : pl.y;
-  if (bombAt(x, y) || S.bombs.filter(b => b.o === pl.id).length >= pl.bombs || at(x, y) !== 0) return;
+  if (bombAt(x, y) || S.bombs.filter(b => b.o === pl.id).length >= pl.bombs || at(x, y) !== 0 || isRing(tile(x, y))) return;
   S.bombs.push({ x, y, t: 2.4, o: pl.id, r: pl.range, id: Math.random() });
   S.ev = (S.ev || []).concat({ t: 'place' });
 }
@@ -213,7 +227,7 @@ function spiral() {
     for (let x = x1; x >= x0; x--) out.push([x, y1]); y1--;
     for (let y = y1; y >= y0; y--) out.push([x0, y]); x0++;
   }
-  return out.filter(([x, y]) => !(x % 2 === 0 && y % 2 === 0));
+  return out.filter(([x, y]) => S.grid[y * GW + x] !== 1);
 }
 
 /* ---------------- CPU ---------------- */
@@ -221,31 +235,30 @@ function dangerMap(extra) {
   const d = new Float32Array(GW * GH).fill(99);
   const bombs = (extra ? S.bombs.concat(extra) : S.bombs).map(b => ({ x: b.x, y: b.y, r: b.r, t: b.t }));
   for (let pass = 0; pass < 4; pass++) for (const b of bombs) for (const [x, y] of blastCells(b.x, b.y, b.r)) { const o = bombs.find(q => q !== b && q.x === x && q.y === y); if (o && o.t > b.t) o.t = b.t; }
+  for (const b of bombs.slice()) { let { x, y } = b; for (let i = 0; i < 4 && i * .5 < b.t && BELT[tile(x, y)]; i++) { const [dx, dy] = DIRS[BELT[tile(x, y)]]; if (at(x + dx, y + dy) !== 0) break; x += dx; y += dy; bombs.push({ ...b, x, y }); } }   // a bomb on a belt will be somewhere else when it goes off
   for (const b of bombs) for (const [x, y] of blastCells(b.x, b.y, b.r)) d[y * GW + x] = Math.min(d[y * GW + x], b.t);
   for (const f of S.flames) d[f.y * GW + f.x] = 0;
   return d;
 }
 function bfs(pl, goal, danger, maxD = 30, strict = false) {
   const sx = pl.p >= 1 ? pl.x : pl.tx, sy = pl.p >= 1 ? pl.y : pl.ty;
-  const prev = new Map(), q = [[sx, sy, 0]]; prev.set(sy * GW + sx, null);
+  const prev = new Map(), how = new Map(), q = [[sx, sy, 0]]; prev.set(sy * GW + sx, null);
   while (q.length) {
     const [x, y, dist] = q.shift();
     if (goal(x, y, dist)) { // walk back for first step
       let k = y * GW + x, first = null;
       while (prev.get(k) != null) { first = k; k = prev.get(k); }
       if (first == null) return { dir: null, dist };
-      const fx = first % GW, fy = Math.floor(first / GW);
-      return { dir: Object.keys(DIRS).find(d => DIRS[d][0] === fx - sx && DIRS[d][1] === fy - sy), dist, x, y };
+      return { dir: how.get(first), dist, x, y };
     }
     if (dist >= maxD) continue;
-    for (const [dx, dy] of Object.values(DIRS)) {
-      const nx = x + dx, ny = y + dy, k = ny * GW + nx;
-      if (prev.has(k) || !walkable(nx, ny, pl)) continue;
-      const arrive = (dist + 1) / pl.speed;
-      if (danger && danger[k] < 99 && danger[k] - arrive < .5 && danger[k] - arrive > -0.7) continue;
-      if (danger && danger[k] === 0) continue;
-      if (strict && danger[k] < 99) continue;
-      prev.set(k, y * GW + x); q.push([nx, ny, dist + 1]);
+    for (const w in DIRS) {
+      const cells = walk(x, y, w, pl); if (!cells) continue;
+      const [nx, ny] = cells[cells.length - 1], k = ny * GW + nx; if (prev.has(k)) continue;
+      if (cells.some(([a, b], i) => { const c = b * GW + a, arrive = (dist + 1 + i) / pl.speed, last = i === cells.length - 1;
+        if (tile(a, b) === 'T' && [-.2, 0, .3].some(o => spike(a, b, S.t + arrive + o) === 2)) return true;
+        return danger && danger[c] < 99 && (danger[c] === 0 || (danger[c] - arrive < .5 && danger[c] - arrive > -.7) || (strict && last)); })) continue;
+      prev.set(k, y * GW + x); how.set(k, w); q.push([nx, ny, dist + cells.length]);
     }
   }
   return null;
@@ -254,8 +267,11 @@ function cpuInput(pl) {
   const skill = S.skill ?? 1, inp = { dir: null, bomb: false };
   if (!pl.alive || pl.p < 1) return { dir: pl.lastIn ? pl.lastIn.dir : null, bomb: false };
   const dm = dangerMap(), here = pl.y * GW + pl.x;
-  if (dm[here] < 99) {
-    const r = bfs(pl, (x, y) => dm[y * GW + x] >= 99, dm);
+  if (skill && S.timeLeft < 4) (S.ring || (S.ring = spiral())).slice(0, [0, 6, 14][skill]).forEach(([x, y], i) => { const k = y * GW + x; dm[k] = Math.min(dm[k], Math.max(0, S.timeLeft) + i * .35 + .2); });   // where the walls come down next
+  const gap = o => Math.abs(o.x - pl.x) + Math.abs(o.y - pl.y), foes = S.players.filter(o => o !== pl && o.alive).sort((a, b) => gap(a) - gap(b));
+  const rest = (x, y) => tile(x, y) !== 'T' && !BELT[tile(x, y)];   // somewhere you can stand still
+  if (dm[here] < 99 || !rest(pl.x, pl.y)) {
+    const r = bfs(pl, (x, y) => dm[y * GW + x] >= 99 && rest(x, y), dm) || bfs(pl, (x, y, d) => d > 0 && dm[y * GW + x] >= 99, dm);
     inp.dir = r ? r.dir : null; pl.lastIn = inp; return inp;
   }
   if (Math.random() < [0.35, .12, 0][skill]) { pl.lastIn = inp; return inp; }
@@ -266,15 +282,20 @@ function cpuInput(pl) {
   if ((near(pl.x, pl.y) || enemyInBlast) && mine < pl.bombs) {
     const fake = { x: pl.x, y: pl.y, t: 2.4, r: pl.range };
     const dm2 = dangerMap([fake]);
-    const esc = bfs(pl, (x, y) => dm2[y * GW + x] >= 99, dm2, 8);
-    if (esc && esc.dist <= 5) { inp.bomb = true; inp.dir = esc.dir; pl.lastIn = inp; return inp; }
+    const esc = bfs(pl, (x, y) => dm2[y * GW + x] >= 99 && rest(x, y), dm2, 9);
+    // Hard: hold the bomb unless it breaks a crate, or really shuts somebody in
+    const foe = S.players.find(o => o !== pl && o.alive && Math.abs(o.x - pl.x) + Math.abs(o.y - pl.y) <= pl.range + 1), shut = foe && !bfs(foe, (x, y) => dm2[y * GW + x] >= 99, dm2, 8);
+    if (esc && esc.dist <= (skill === 2 ? 5 : 6) && (skill < 2 || near(pl.x, pl.y) || shut || Math.random() < .5)) { inp.bomb = true; inp.dir = esc.dir; pl.lastIn = inp; return inp; }
   }
   // go for items, then enemies (hard), then crates
   let r = bfs(pl, (x, y) => !!S.items[y * GW + x], dm, 10, true);
-  if (!r && skill >= 1) { const foe = S.players.find(o => o !== pl && o.alive); if (foe && skill === 2) r = bfs(pl, (x, y) => blastCells(x, y, pl.range).some(([a, b]) => a === foe.x && b === foe.y), dm, 20, true); }
+  // Normal hunts once it has a decent bomb, Hard goes for whoever is nearest and tries to cut them off
+  const strong = pl.range + pl.bombs >= [99, 6, 4][skill] || S.timeLeft < 40;
+  if (!r && skill && strong) for (const foe of foes) { const [dx, dy] = DIRS[foe.dir], ax = foe.x + (skill === 2 ? dx : 0), ay = foe.y + (skill === 2 ? dy : 0); r = bfs(pl, (x, y) => rest(x, y) && blastCells(x, y, pl.range).some(([a, b]) => (a === foe.x && b === foe.y) || (a === ax && b === ay)), dm, 22, true); if (r) break; }
+  if (r && !r.dir && skill && strong && mine < pl.bombs) { const dm2 = dangerMap([{ x: pl.x, y: pl.y, t: 2.4, r: pl.range }]), esc = bfs(pl, (x, y) => dm2[y * GW + x] >= 99 && rest(x, y), dm2, 9); if (esc && esc.dist <= 5) { inp.bomb = true; inp.dir = esc.dir; pl.lastIn = inp; return inp; } }
   if (!r) r = bfs(pl, (x, y, d) => d > 0 && near(x, y), dm, 30, true);
   if (!r) { const foe = S.players.find(o => o !== pl && o.alive); if (foe) r = bfs(pl, (x, y) => Math.abs(x - foe.x) + Math.abs(y - foe.y) <= 2, dm, 40, true); }
-  if (r && r.dir) { const [dx, dy] = DIRS[r.dir], k = (pl.y + dy) * GW + pl.x + dx; if (dm[k] < 99) r = null; }
+  if (r && r.dir) { const c = walk(pl.x, pl.y, r.dir, pl), e = c && c[c.length - 1]; if (!e || dm[e[1] * GW + e[0]] < 99) r = null; }
   inp.dir = r ? r.dir : null;
   pl.lastIn = inp;
   return inp;
@@ -317,13 +338,13 @@ if (matchMedia('(pointer:coarse)').matches) { $('pad').hidden = false; $('bombBt
 let net = null, mode = 'cpu', mySlot = 0, netInputs = {}, snapT = 0, lastSent = '', slotOf = {};
 async function goOnline() {
   if (!window.SJNet) { $('msg').textContent = 'Online needs SanjivramOS'; return; }
-  try { net = await SJNet.lobby({ game: 'blast', gameName: 'Blast Arena', max: 4, min: 2, maps: ['Garden', 'Factory', 'Ice'], modes: ['First to 3', 'First to 1', 'First to 5'] }); }
+  try { net = await SJNet.lobby({ game: 'blast', gameName: 'Blast Arena', max: 4, min: 2, maps: NAMES_A, modes: ['First to 3', 'First to 1', 'First to 5'] }); }
   catch { setMode('cpu'); return; }
   mode = 'online';
   const players = net.players();
   players.forEach((m, i) => { slotOf[m.id] = i; });
   mySlot = slotOf[net.me.id] ?? 0;
-  const arena = Math.max(0, ['Garden', 'Factory', 'Ice'].indexOf(net.room.map));
+  const arena = Math.max(0, NAMES_A.indexOf(net.room.map));
   const toWin = +((net.room.mode || '').match(/\d/) || [3])[0];
   rnd = Math.random;
   if (net.isHost) {
@@ -378,6 +399,7 @@ function frame(now) {
 }
 function evFx(e) {
   if (e.t === 'boom') sfx('boom');
+  else if (e.t === 'ring') sfx('power');
   else if (e.t === 'place') sfx('pop');
   else if (e.t === 'item') sfx('coin');
   else if (e.t === 'die') sfx('hurt');
@@ -389,7 +411,7 @@ function evFx(e) {
 }
 function matchOver() {
   const best = Math.max(...S.wins), w = S.wins.indexOf(best), me = mode === 'online' ? mySlot : 0;
-  if (w === me && mode === 'cpu') { if (S.n >= 4) kit && kit.unlock('match'); if (S.skill === 2) kit && kit.unlock('hard'); kit && kit.score(S.wins[me] * 100 + S.n * 10, 'match'); }
+  if (w === me && mode === 'cpu') { if (S.n >= 4) kit && kit.unlock('match'); if (S.skill === 2) kit && kit.unlock('hard'); kit && kit.score(S.wins[me] * 100 + S.n * 10, 'match'); if (opts.a === S.arena && opts.a < ARENAS.length - 1) { opts.a++; try { localStorage.setItem('blast.opts', JSON.stringify(opts)); } catch {} } }   // a win takes you to the next arena
   if (mode === 'online') { // rematch automatically with the same seats
     setTimeout(() => { if (net && net.isHost && S && S.phase === 'done') { const o = S; newMatch(o.n, o.humans, o.arena, o.toWin); S.skill = 1; S.names = o.names; } }, 6000);
     return;
@@ -399,11 +421,19 @@ function matchOver() {
 
 /* ---------------- draw ---------------- */
 const ITEM_ICON = { b: '💣', r: '🔥', s: '👟', k: '🦶' };
+function drawTile(A, x, y, px, py) {
+  const c = tile(x, y), m = T / 2;
+  if (c === '~') { g.fillStyle = (x + y) % 2 ? '#bae6fd' : '#c7ecfd'; g.fillRect(px, py, T, T); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(px + 8, py + 18); g.lineTo(px + 20, py + 8); g.moveTo(px + 26, py + 38); g.lineTo(px + 40, py + 26); g.stroke(); }
+  else if (BELT[c]) { g.fillStyle = '#1f2937'; g.fillRect(px, py, T, T); g.save(); g.beginPath(); g.rect(px, py, T, T); g.clip(); g.translate(px + m, py + m); g.rotate({ '>': 0, v: 1, '<': 2, '^': 3 }[c] * Math.PI / 2); g.strokeStyle = '#facc15'; g.lineWidth = 4; const o = (performance.now() / 1000 * 60) % 24; for (let i = -2; i < 3; i++) { g.beginPath(); g.moveTo(i * 24 + o - 8, -11); g.lineTo(i * 24 + o, 0); g.lineTo(i * 24 + o - 8, 11); g.stroke(); } g.restore(); }
+  else if (c === 'T') { const u = spike(x, y); g.fillStyle = u === 2 ? '#7f1d1d' : u ? '#b91c1c' : 'rgba(0,0,0,.35)'; g.fillRect(px + 4, py + 4, T - 8, T - 8); g.fillStyle = u === 2 ? '#f1f5f9' : '#1f2937'; for (const [a, b] of [[14, 16], [34, 16], [14, 36], [34, 36]]) { g.beginPath(); if (u === 2) { g.moveTo(px + a - 7, py + b + 5); g.lineTo(px + a, py + b - 13); g.lineTo(px + a + 7, py + b + 5); } else g.arc(px + a, py + b, 3.5, 0, 7); g.fill(); } }
+  else if (c === 'D') { if (doorShut(x, y)) { g.fillStyle = '#7f1d1d'; g.fillRect(px + 2, py + 2, T - 4, T - 4); g.fillStyle = '#fca5a5'; for (let i = 0; i < 4; i++) g.fillRect(px + 7 + i * 10, py + 6, 4, T - 12); } else { g.fillStyle = doorShut(x, y, S.t + .7) ? '#fca5a5' : '#22c55e'; g.fillRect(px, py, 5, T); g.fillRect(px + T - 5, py, 5, T); } }
+  else if (isRing(c)) { const t = performance.now() / 400; g.strokeStyle = ['#22d3ee', '#fb7185', '#facc15'][c - 1]; g.lineWidth = 4; g.beginPath(); g.arc(px + m, py + m, 17, 0, 7); g.stroke(); g.lineWidth = 2; for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(px + m, py + m, 11 - i * 5, t + i * 2, t + i * 2 + 4); g.stroke(); } }
+}
 function draw() {
   const A = ARENAS[S.arena] || ARENAS[0];
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
     const c = S.grid[y * GW + x], px = x * T, py = y * T;
-    g.fillStyle = A.floor[(x + y) % 2]; g.fillRect(px, py, T, T);
+    g.fillStyle = A.floor[(x + y) % 2]; g.fillRect(px, py, T, T); if (c !== 1) drawTile(A, x, y, px, py);
     if (c === 1) { g.fillStyle = A.wall; g.fillRect(px, py, T, T); g.fillStyle = A.wallTop; g.fillRect(px + 3, py + 3, T - 6, T - 12); }
     else if (c === 2) { g.fillStyle = A.crate; g.fillRect(px + 3, py + 3, T - 6, T - 6); g.strokeStyle = A.crateLine; g.lineWidth = 3; g.strokeRect(px + 6, py + 6, T - 12, T - 12); g.beginPath(); g.moveTo(px + 6, py + 6); g.lineTo(px + T - 6, py + T - 6); g.stroke(); }
   }
@@ -433,6 +463,11 @@ function draw() {
     g.fillStyle = '#111'; for (const s of [-1, 1]) { g.beginPath(); g.arc(x + dx * 8 + s * (dy ? 6 : 3), y - bob - 4 + dy * 4 + (dx ? s * 4 : 0), 2.4, 0, 7); g.fill(); }
     if (mode === 'online' && pl.id === mySlot || mode !== 'online' && pl.id === 0) { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - T * .55 - bob); g.lineTo(x - 6, y - T * .7 - bob); g.lineTo(x + 6, y - T * .7 - bob); g.fill(); }
   }
+  if (A.f.includes('R')) {   // tunnel roofs: dark, except near you and near fire
+    const me = S.players[mode === 'online' ? mySlot : 0];
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (tile(x, y) === 'R' && S.grid[y * GW + x] !== 1) { let l = me && me.alive ? Math.hypot(me.x - x, me.y - y) : 1; for (const f of S.flames) l = Math.min(l, Math.hypot(f.x - x, f.y - y)); g.fillStyle = `rgba(5,5,12,${Math.max(.12, Math.min(.86, (l - .5) * .26))})`; g.fillRect(x * T, y * T, T, T); }
+  }
+  if (S.phase === 'ready') { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, GH * T - 46, GW * T, 46); g.fillStyle = '#fff'; g.font = '600 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(A.name + ': ' + A.tip, GW * T / 2, GH * T - 22); }
   // HUD
   $('pls').innerHTML = S.players.map(pl => `<span class="pl${pl.alive ? '' : ' dead'}"><i style="background:${COLS[pl.id]}"></i>${esc(S.names[pl.id])} ${'★'.repeat(S.wins[pl.id])}</span>`).join(' ');
   const tl = Math.ceil(S.timeLeft);
@@ -478,7 +513,7 @@ setInterval(() => { if (S && S.players) { const me = S.players[mode === 'online'
 renderOpts();
 const q = new URLSearchParams(location.search);
 if (q.get('join') || q.get('online')) { opts.m = 'online'; setMode('online'); }
-window.__blast = () => ({ S, mode, setMode, cpuInput, stepSim, newMatch, keys, touch, opts, get net() { return net; } });
+window.__blast = () => ({ show: () => { menuOpen = true; draw(); }, hideMenu,  S, mode, setMode, cpuInput, stepSim, newMatch, keys, touch, opts, get net() { return net; } });
 requestAnimationFrame(frame);
 })();
 </script>

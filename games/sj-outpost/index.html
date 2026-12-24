@@ -22,6 +22,7 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer}
 .view .trk{position:absolute;left:14px;bottom:14px;width:118px;height:118px;border-radius:50%;background:rgba(2,20,12,.55);border:1px solid rgba(74,222,128,.35)}
 .view .who{position:absolute;right:14px;bottom:14px;font-weight:800;font-size:13px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.45)}
 .view .down{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(127,29,29,.35);font-weight:800;font-size:22px;text-shadow:0 2px 8px #000}
+@media (max-width:520px){.view .obj{max-width:calc(100% - 140px);font-size:13px}.view .bars{width:96px}}
 #split{position:fixed;z-index:4;background:#0f172a;pointer-events:none;display:none}
 .panel{position:fixed;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.82)}
 .panel[hidden]{display:none}
@@ -48,6 +49,7 @@ h2{margin:0 0 10px;font:700 26px system-ui}
 <div class="panel" id="menu"><div class="card">
   <h1>SIGNAL LOST</h1>
   <p class="sub">Kestrel Base, Antarctica. Day 4 of the storm. The relief crew lost contact with the station after the drill team brought up something from 3 km under the ice.<br>You’re the relief crew. Get the generators running, call for evac, and get out.</p>
+  <div class="btns" id="sites"></div><p class="sub" id="siteRule" style="margin:2px 0 8px"></p>
   <div class="btns" id="pc"><button class="btn on" data-p="1">1 player</button><button class="btn" data-p="2">2 players · split screen</button></div>
   <div class="btns" id="dc"><button class="btn" data-d="0">Easy</button><button class="btn on" data-d="1">Normal</button><button class="btn" data-d="2">Whiteout (hard)</button></div>
   <div class="btns"><button class="btn pri" id="go">Start</button><button class="btn" id="bOnline">🌐 Online co-op</button></div>
@@ -59,8 +61,10 @@ h2{margin:0 0 10px;font:700 26px system-ui}
 <div class="panel" id="log" hidden><div class="card"><h3 id="logT"></h3><div id="logB"></div><div class="btns" style="justify-content:flex-end"><button class="btn" id="logX">Close</button></div></div></div>
 <div class="panel" id="over" hidden><div class="card"><div id="overText"></div><div class="btns"><button class="btn pri" id="again">Play again</button><button class="btn" id="toMenu">Menu</button></div></div></div>
 
+<script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 (() => {
@@ -101,13 +105,38 @@ const HALF = 62, BLD = [
   { id: 'store', n: 'Storage', r: [-34, -6, -22, 6], h: 3.0, col: '#57534e', doors: [['e', 2]] },
 ];
 const PAD = [0, 50];
+/* Four stations. Every building keeps its inside and moves as one piece (off), the pad moves too, and each site has its own ground:
+   gap = a crevasse you can only cross on bridges, ice = a frozen lake that slides and cracks, rock = walls of ice, roof = tunnels */
+const BASE = BLD.map(b => b.r.slice()), SITES = [
+  { name: 'Kestrel Station', rule: 'The yard is open. Walk, do not run.', off: {}, pad: [0, 50] },
+  { name: 'The Crevasse', rule: 'Three bridges cross the split. The middle one is quick, and it groans.', off: { lab: [22, 2], genA: [-4, -14], genB: [2, -8], comms: [6, 12], garage: [-54, -26], genC: [2, 8], store: [58, 14] }, pad: [-12, 48], gap: [[-62, -20, -44, -15], [-40, -20, -3, -15], [3, -20, 38, -15], [42, -20, 62, -15]], creak: [-3, -21, 3, -14] },
+  { name: 'Lake Vostok', rule: 'The middle is frozen water. You slide on it, and running cracks it.', off: { lab: [-36, 0], genA: [96, 6], genB: [-90, 38], genC: [82, 14], comms: [-34, 18], garage: [22, -36], store: [-20, 26], quarters: [0, 0] }, pad: [48, 6], lake: [[0, -26, 21, 13], [0, 23, 22, 11]] },
+  { name: 'The Ridge', rule: 'Ice walls and tunnels. It is black in there, and they wait round corners.', off: { lab: [-28, 0], genA: [6, 62], genB: [2, 40], genC: [84, 12], comms: [-26, 14], garage: [22, -36], store: [-22, -26] }, pad: [-46, 6],
+    rock: [[-62, 13, -30, 16], [-24, 13, -13, 16], [-7, 13, 22, 16], [28, 13, 50, 16], [-30, -34, -27, -14], [-16, -34, -13, -12], [-13, -24, 14, -21], [14, -40, 17, -21], [14, -12, 17, 5], [17, -12, 50, -9], [-30, 16, -27, 40], [22, 16, 25, 24], [22, 30, 25, 48], [-10, 22, -7, 44], [-52, -10, -38, -7]], roof: [[-30, 8, -7, 13], [14, -21, 34, -12], [25, 16, 50, 21]] },
+];
+let site = 0, SI = SITES[0];
+// whole path-grid steps (1.5 m), so doors stay open for the crawlers
+const offOf = id => (SI.off[id] || [0, 0]).map(v => Math.round(v / 1.5) * 1.5), way = (x, z) => ((z < -18 ? 'north' : z > 18 ? 'south' : '') + (x < -18 ? (Math.abs(z) > 18 ? '-' : '') + 'west' : x > 18 ? (Math.abs(z) > 18 ? '-' : '') + 'east' : '')) || 'centre', homeOf = (x, z) => BLD.findIndex((b, i) => x > BASE[i][0] - 5 && x < BASE[i][2] + 5 && z > BASE[i][1] - 1 && z < BASE[i][3] + 1);
+const moved = (x, z) => { const i = homeOf(x, z), d = i < 0 ? [0, 0] : offOf(BLD[i].id); return [x + d[0], z + d[1]]; };
+const onLake = (x, z) => !!SI.lake && !inside(x, z) && SI.lake.some(l => Math.hypot((x - l[0]) / l[2], (z - l[1]) / l[3]) < 1);
+const inRect = (l, x, z) => !!l && l.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
 let boxes, hash, navW, nav, meshes = [null, null], poles = [];
 function buildWorld(seed) {
+  SI = SITES[site]; PAD[0] = SI.pad[0]; PAD[1] = SI.pad[1]; BLD.forEach((b, i) => { const d = offOf(b.id); b.r = [BASE[i][0] + d[0], BASE[i][1] + d[1], BASE[i][2] + d[0], BASE[i][3] + d[1]]; });
   const rnd = G3.rng(seed), a = [];
   boxes = [];
   const box = (x0, y0, z0, x1, y1, z1, col, solid = true) => { pushBox(a, x0, y0, z0, x1, y1, z1, col); if (solid) boxes.push([x0, y0, z0, x1, y1, z1]); };
+  /* a Blender model in the same box (same collision), or the plain box */
+  const prop = (n, x0, y0, z0, x1, y1, z1, col, o) => { if (window.GL3DModels && GL3DModels.fit(a, n, x0, y0, z0, x1, y1, z1, Object.assign({ tint: col }, o))) { boxes.push([x0, y0, z0, x1, y1, z1]); return true; } box(x0, y0, z0, x1, y1, z1, col); return false; };
   // snow ground (vertex-coloured squares)
-  for (let x = -HALF; x < HALF; x += 4) for (let z = -HALF; z < HALF; z += 4) { const n = (Math.sin(x * 0.31 + z * 0.17) + Math.sin(x * 0.07 - z * 0.23)) * 0.02; pushBox(a, x, -0.3, z, x + 4, 0, z + 4, [0.82 + n, 0.86 + n, 0.92 + n]); }
+  for (let x = -HALF; x < HALF; x += 4) for (let z = -HALF; z < HALF; z += 4) { const n = (Math.sin(x * 0.31 + z * 0.17) + Math.sin(x * 0.07 - z * 0.23)) * 0.02; if (SI.gap && z < -12 && z + 4 > -20) continue; const lk = onLake(x + 2, z + 2); pushBox(a, x, -0.3, z, x + 4, lk ? -0.02 : 0, z + 4, lk ? [0.36 + n, 0.55 + n, 0.68 + n] : [0.82 + n, 0.86 + n, 0.92 + n]); }
+  if (SI.gap) {   // the split: dark walls going down, blocked for walking, open to look across
+    for (const [z0, z1] of [[-22, -20], [-15, -12]]) pushBox(a, -HALF, -0.3, z0, HALF, 0, z1, [0.82, 0.86, 0.92]);
+    for (const g of SI.gap) { pushBox(a, g[0], -9, g[1] - 0.4, g[2], 0, g[1], '#7aa7c7'); pushBox(a, g[0], -9, g[3], g[2], 0, g[3] + 0.4, '#5b89ab'); pushBox(a, g[0], -9.2, g[1], g[2], -9, g[3], '#07111c'); boxes.push([g[0], 0, g[1], g[2], 1.1, g[3]]); }
+    for (const [x0, x1, c] of [[-44, -40, '#64748b'], [-3, 3, '#b9d9ec'], [38, 42, '#64748b']]) { pushBox(a, x0, -0.5, -20.4, x1, 0.02, -14.6, c); for (const x of [x0, x1]) pushBox(a, x - 0.06, 0, -20.4, x + 0.06, 1, -14.6, '#475569'); }
+  }
+  if (SI.rock) for (const r of SI.rock) { box(r[0], 0, r[1], r[2], 4.6, r[3], [0.55, 0.68, 0.78]); const lx = r[2] - r[0] > r[3] - r[1]; for (let k = lx ? r[0] : r[1]; k < (lx ? r[2] : r[3]) - 1; k += 3) { const h = 5 + rnd() * 3; if (lx) pushBox(a, k, 4.4, r[1] - 0.4, k + 2.4, h, r[3] + 0.4, [0.72, 0.82, 0.9]); else pushBox(a, r[0] - 0.4, 4.4, k, r[2] + 0.4, h, k + 2.4, [0.72, 0.82, 0.9]); } }
+  if (SI.roof) for (const r of SI.roof) pushBox(a, r[0], 3.6, r[1], r[2], 4.6, r[3], [0.4, 0.55, 0.66]);
   // perimeter fence
   for (const s of [-1, 1]) { box(-HALF, 0, s * HALF - 0.15, HALF, 2.2, s * HALF + 0.15, '#334155'); box(s * HALF - 0.15, 0, -HALF, s * HALF + 0.15, 2.2, HALF, '#334155'); }
   // buildings
@@ -129,34 +158,38 @@ function buildWorld(seed) {
     b.c = [(x0 + x1) / 2, (z0 + z1) / 2];
   }
   // interiors
-  const Q = BLD.find(b => b.id === 'quarters');
-  for (const x of [-8, -4, 4, 8]) { box(x - 0.9, 0, -6.6, x + 0.9, 0.6, -4.6, '#334155'); pushBox(a, x - 0.85, 0.6, -6.55, x + 0.85, 0.7, -4.65, '#94a3b8'); }
-  box(-2, 0, 1, 2, 0.8, 3, '#475569');
-  const L = BLD.find(b => b.id === 'lab');
-  box(-14, 0, -50, -6, 0.95, -48.6, '#e2e8f0'); box(-2, 0, -50, 6, 0.95, -48.6, '#e2e8f0');
-  box(-5, 0, -46, -1, 1.2, -42, '#0f172a'); pushBox(a, -4.6, 1.2, -45.6, -1.4, 3.3, -42.4, [0.5, 0.75, 0.9]);   // the ice core chamber
-  for (const g of BLD.filter(b => b.gen)) { const [cx, cz] = g.c; box(cx - 2, 0, cz - 1.4, cx + 2, 1.8, cz + 1.4, '#3f3f46'); pushBox(a, cx - 1.6, 1.8, cz - 1, cx + 1.6, 2.1, cz + 1, '#52525b'); g.genAt = [cx, cz]; }
-  const C = BLD.find(b => b.id === 'comms'); box(39, 0, 27, 41.5, 1.0, 33, '#1e293b'); pushBox(a, 39.1, 1.0, 27.4, 41.4, 1.6, 32.6, '#0f172a');
-  const Gg = BLD.find(b => b.id === 'garage'); box(22, 0, -13, 30, 1.6, -8, '#9a3412'); box(22.5, 1.6, -12.5, 27, 2.5, -8.5, '#7c2d12');
-  const St = BLD.find(b => b.id === 'store'); for (let i = 0; i < 5; i++) box(-33.5 + i * 2.2, 0, -5.5, -32 + i * 2.2, 1.2 + (i % 2) * 0.8, -3.8, '#78716c');
+  let D = [0, 0]; const prop0 = prop, propAt = (id) => { D = offOf(id); }, propD = (n, x0, y0, z0, x1, y1, z1, col, op) => prop0(n, x0 + D[0], y0, z0 + D[1], x1 + D[0], y1, z1 + D[1], col, op), pushD = (x0, y0, z0, x1, y1, z1, c) => pushBox(a, x0 + D[0], y0, z0 + D[1], x1 + D[0], y1, z1 + D[1], c);
+  propAt('quarters');
+  for (const x of [-8, -4, 4, 8]) { if (!propD('bed', x - 0.9, 0, -6.6, x + 0.9, 0.9, -4.6, '#3b6ea5', { face: 's' })) pushD(x - 0.85, 0.6, -6.55, x + 0.85, 0.7, -4.65, '#94a3b8'); }
+  propD('table_set', -2, 0, 1, 2, 1.1, 3, '#475569');
+  propAt('lab');
+  for (const x of [-14, -11.33, -8.66]) propD('counter', x, 0, -50, x + 2.66, 0.95, -48.6, '#e2e8f0', { face: 's' }); for (const x of [-2, 0.66, 3.33]) propD('console', x, 0, -50, x + 2.66, 1.3, -48.6, '#e2e8f0', { face: 's' });
+  if (!propD('ice_core', -5, 0, -46, -1, 3.3, -42, '#0f172a')) pushD(-4.6, 1.2, -45.6, -1.4, 3.3, -42.4, [0.5, 0.75, 0.9]);   // the ice core chamber
+  for (const g of BLD.filter(b => b.gen)) { const [cx, cz] = g.c; if (!prop('generator', cx - 2, 0, cz - 1.4, cx + 2, 2.05, cz + 1.4, '#b45309')) pushBox(a, cx - 1.6, 1.8, cz - 1, cx + 1.6, 2.1, cz + 1, '#52525b'); g.genAt = [cx, cz]; }
+  propAt('comms'); let cons = 1; for (const z of [27, 29, 31]) cons = propD('console', 39, 0, z, 41.5, 1.6, z + 2, '#1e293b', { face: 'e' }) && cons; if (!cons) pushD(39.1, 1.0, 27.4, 41.4, 1.6, 32.6, '#0f172a');
+  propAt('garage'); if (!propD('snowcat', 22, 0, -13, 30, 2.7, -8, '#c2410c')) box(22.5 + D[0], 1.6, -12.5 + D[1], 27 + D[0], 2.5, -8.5 + D[1], '#7c2d12');
+  propAt('store'); for (let i = 0; i < 5; i++) propD(i % 2 ? 'shelf' : 'crate_supply', -33.5 + i * 2.2, 0, -5.5, -32 + i * 2.2, 1.2 + (i % 2) * 0.8, -3.8, '#78716c');
   // radio mast by comms
-  for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) box(46 + dx - 0.08, 0, 32 + dz - 0.08, 46 + dx + 0.08, 16, 32 + dz + 0.08, '#94a3b8');
-  for (let y = 2; y < 16; y += 2.5) pushBox(a, 45.3, y, 31.3, 46.7, y + 0.1, 32.7, '#94a3b8');
+  propAt('comms'); const mx = 46 + D[0], mz = 32 + D[1];
+  const mast = GL3DModels.push(a, 'mast', mx, 0, mz); if (mast) boxes.push([mx - 0.7, 0, mz - 0.7, mx + 0.7, 16, mz + 0.7]);
+  else for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) box(mx + dx - 0.08, 0, mz + dz - 0.08, mx + dx + 0.08, 16, mz + dz + 0.08, '#94a3b8');
+  if (!mast) for (let y = 2; y < 16; y += 2.5) pushD(45.3, y, 31.3, 46.7, y + 0.1, 32.7, '#94a3b8');
   // helipad
   pushBox(a, PAD[0] - 8, 0, PAD[1] - 8, PAD[0] + 8, 0.12, PAD[1] + 8, '#334155'); pushBox(a, PAD[0] - 0.5, 0.12, PAD[1] - 4, PAD[0] + 0.5, 0.14, PAD[1] + 4, '#facc15'); pushBox(a, PAD[0] - 3, 0.12, PAD[1] - 0.5, PAD[0] + 3, 0.14, PAD[1] + 0.5, '#facc15');
   // yard clutter: containers, fuel tanks, crates, drifts
-  const inB = (x, z, m) => BLD.some(b => x > b.r[0] - m && x < b.r[2] + m && z > b.r[1] - m && z < b.r[3] + m) || Math.hypot(x - PAD[0], z - PAD[1]) < 12 || Math.hypot(x, z - 10) < 6 || Math.hypot(x - 46, z - 32) < 4;
+  const inB = (x, z, m) => BLD.some(b => x > b.r[0] - m && x < b.r[2] + m && z > b.r[1] - m && z < b.r[3] + m) || Math.hypot(x - PAD[0], z - PAD[1]) < 12 || Math.hypot(x, z - 10) < 6 || Math.hypot(x - mx, z - mz) < 4 || onLake(x, z) || (SI.gap && z > -26 && z < -9) || (SI.rock && [...SI.rock, ...SI.roof].some(r => x > r[0] - 5 && x < r[2] + 5 && z > r[1] - 5 && z < r[3] + 5));
   for (let i = 0; i < 70; i++) {
     const x = -HALF + 6 + rnd() * (HALF * 2 - 12), z = -HALF + 6 + rnd() * (HALF * 2 - 12); if (inB(x, z, 5)) continue;
     const k = rnd();
-    if (k < 0.25) { const lx = rnd() < 0.5; const w = lx ? 6 : 2.4, d = lx ? 2.4 : 6; box(x - w / 2, 0, z - d / 2, x + w / 2, 2.5, z + d / 2, ['#b91c1c', '#1d4ed8', '#15803d', '#a16207'][(rnd() * 4) | 0]); }
-    else if (k < 0.45) { box(x - 1.1, 0, z - 1.1, x + 1.1, 1.8, z + 1.1, '#e5e7eb'); pushBox(a, x - 1.12, 0.6, z - 1.12, x + 1.12, 0.8, z + 1.12, '#dc2626'); }
-    else if (k < 0.75) { const s = 0.5 + rnd() * 0.4; box(x - s, 0, z - s, x + s, s * 2, z + s, '#92400e'); }
+    if (k < 0.25) { const lx = rnd() < 0.5; const w = lx ? 6 : 2.4, d = lx ? 2.4 : 6; prop('container', x - w / 2, 0, z - d / 2, x + w / 2, 2.5, z + d / 2, ['#b91c1c', '#1d4ed8', '#15803d', '#a16207'][(rnd() * 4) | 0], { face: lx ? 'n' : 'e' }); }
+    else if (k < 0.45) { if (!prop('tank', x - 1.1, 0, z - 1.1, x + 1.1, 1.8, z + 1.1, '#e5e7eb')) pushBox(a, x - 1.12, 0.6, z - 1.12, x + 1.12, 0.8, z + 1.12, '#dc2626'); }
+    else if (k < 0.75) { const s = 0.5 + rnd() * 0.4; prop(k < 0.6 ? 'crate' : 'crate_supply', x - s, 0, z - s, x + s, s * 2, z + s, '#92400e'); }
+    else if (k > 0.88 && GL3DModels.push(a, 'rock_snow', x, -0.15, z, { s: 1 + rnd(), ry: rnd() * 6 })) boxes.push([x - 0.8, 0, z - 0.7, x + 0.8, 1, z + 0.7]);
     else pushBox(a, x - 2 - rnd() * 2, 0, z - 1, x + 2 + rnd() * 2, 0.35 + rnd() * 0.3, z + 1, '#f1f5f9');
   }
   // light poles along the paths (they light up with power)
   poles = [];
-  for (const [x, z, g] of [[0, 14, 0], [0, 26, 0], [0, 38, 0], [-20, -16, 1], [-34, -24, 1], [14, -22, 2], [30, -30, 2], [-14, 18, 3], [-30, 28, 3], [16, 16, 0], [26, 24, 0], [0, -20, 1], [-6, -32, 1]]) { box(x - 0.12, 0, z - 0.12, x + 0.12, 5.5, z + 0.12, '#475569'); pushBox(a, x - 0.4, 5.5, z - 0.25, x + 0.4, 5.7, z + 0.25, '#e2e8f0'); poles.push({ p: [x, 5.3, z], g }); }
+  for (const [x, z, g] of [[0, 14, 0], [0, 26, 0], [0, 38, 0], [-20, -16, 1], [-34, -24, 1], [14, -22, 2], [30, -30, 2], [-14, 18, 3], [-30, 28, 3], [16, 16, 0], [26, 24, 0], [0, -20, 1], [-6, -32, 1]]) { if (site && (boxes.some(b => x > b[0] - 0.6 && x < b[3] + 0.6 && z > b[2] - 0.6 && z < b[5] + 0.6) || Math.hypot(x - PAD[0], z - PAD[1]) < 9)) continue; if (GL3DModels.push(a, 'pole_light', x, 0, z)) boxes.push([x - 0.12, 0, z - 0.12, x + 0.12, 5.5, z + 0.12]); else { box(x - 0.12, 0, z - 0.12, x + 0.12, 5.5, z + 0.12, '#475569'); pushBox(a, x - 0.4, 5.5, z - 0.25, x + 0.4, 5.7, z + 0.25, '#e2e8f0'); } poles.push({ p: [x, 5.3, z], g }); }
   // spatial hash for collisions
   hash = new Map();
   boxes.forEach((b, i) => { for (let gx = Math.floor(b[0] / 8); gx <= Math.floor(b[3] / 8); gx++) for (let gz = Math.floor(b[2] / 8); gz <= Math.floor(b[5] / 8); gz++) { const k = gx * 1000 + gz; if (!hash.has(k)) hash.set(k, []); hash.get(k).push(b); } });
@@ -189,7 +222,7 @@ const LOGS = [
   { id: 'l2', at: [-10, -49.3], b: 'lab', t: 'LOG 2 — Dr. Hanna Lind', x: 'The organism in core 7 is alive. Cold-adapted, eyeless, extremely sensitive to vibration. Footsteps. Engines. Voices. It reacts to light — it hates it. A bright beam stops it dead for seconds at a time.' },
   { id: 'l3', at: [2, -49.3], b: 'lab', t: 'LOG 3 — Dr. Hanna Lind', x: 'Core 7 is empty. The glass is broken outward. Daniels is missing. There are scratches in the vents. If you read this: walk, don’t run. They hear running. Flares kept them back in the corridor.' },
   { id: 'l4', at: [-31, 0], b: 'store', t: 'LOG 4 — Mechanic Ruiz', x: 'Cut power to all three gens so they couldn’t hear the hum. Big mistake — no power, no radio. A, B, C. You have to restart each one by hand, and it’s LOUD. Takes a few seconds. Have someone watch your back.' },
-  { id: 'l5', at: [40.2, 34], b: 'comms', t: 'LOG 5 — Radio operator Chen', x: 'Mast needs all three gens. When the board lights up, hold the transmit key until McMurdo answers. They’ll send a bird to the pad south of quarters. It takes a while. A long while.' },
+  { id: 'l5', at: [40.2, 34], b: 'comms', t: 'LOG 5 — Radio operator Chen', x: 'Mast needs all three gens. When the board lights up, hold the transmit key until McMurdo answers. They’ll send a bird to the pad. It takes a while. A long while.' },
   { id: 'l6', at: [26, -6], b: 'garage', t: 'LOG 6 — Unknown', x: 'there are more of them every night. they come out of the snow when the lights come on. they come for the noise. pilot won’t wait. RUN FOR THE PAD' },
 ];
 /* ================= state ================= */
@@ -200,6 +233,7 @@ function start(players, d, seed) {
   nP = players; diff = d;
   if (nP === 2) makeR(1);
   seed = seed == null ? (F ? F.seed : (Math.random() * 1e9) | 0) : seed;
+  if (F) site = seed % SITES.length;
   buildWorld(seed);
   const rnd = G3.rng(seed + 1);
   S = { t: 0, gens: {}, signal: 0, phase: 'gens', evacT: 0, heli: null, read: new Set(), seed, spawnT: 30, kills: 0, over: false };
@@ -209,7 +243,7 @@ function start(players, d, seed) {
   for (let i = 0; i < [3, 4, 5][d] + (nP - 1); i++) spawnCrawler(...spots[i % spots.length]);
   // supplies
   const sup = [['bat', -6, 2.5], ['flare', 6, -2], ['bat', -11, -45], ['flare', 4, -45], ['flare', -30, -2], ['bat', -26, 3], ['med', 0, -3], ['med', 36, 30], ['flare', 30, -6], ['bat', 20, -4], ['med', -44, -30], ['flare', 44, -38], ['bat', -38, 40]];
-  for (const [k, x, z] of sup) pickups.push({ k, x, z, taken: false, id: k + x + '_' + z });
+  for (const [k, bx, bz] of sup) { const [x, z] = moved(bx, bz); pickups.push({ k, x, z, taken: false, id: k + x + '_' + z }); }
   snow = Array.from({ length: coarse ? 60 : 140 }, () => [rnd() * 30 - 15, rnd() * 12, rnd() * 30 - 15, 0.6 + rnd()]);
   layout(); $('menu').hidden = true; $('over').hidden = true; running = true; uiOpen = false;
   $('touch').classList.toggle('on', IN.touch && nP === 1);
@@ -278,9 +312,9 @@ function nearestUse(p) {
   for (const q of PL) if (q !== p && q.down && !q.dead && Math.hypot(q.x - p.x, q.z - p.z) < 2) return { k: 'revive', label: 'Hold to revive', hold: 3, q };
   if (F) for (const o of F.list()) if (o.t.down && Math.hypot(o.x - p.x, o.z - p.z) < 2) return { k: 'reviveNet', label: `Hold to revive ${o.name}`, hold: 3, o };
   for (const b of BLD) if (b.gen && !S.gens[b.gen] && near(b.genAt[0], b.genAt[1], 3.2)) return { k: 'gen', label: `Hold to restart generator ${b.gen}`, hold: [3.5, 4.5, 5.5][diff], g: b.gen };
-  for (const l of LOGS) if (near(l.at[0], l.at[1], 2.2)) return { k: 'log', label: S.read.has(l.id) ? 'Read the log again' : 'Read the station log', l };
-  if (S.phase === 'radio' && near(40.2, 30, 2.6)) return { k: 'radio', label: 'Hold to transmit', hold: 7 };
-  if (S.phase === 'gens' && near(40.2, 30, 2.6)) return { k: 'none', label: `Radio is dead (${Object.keys(S.gens).length}/3 generators)` };
+  for (const l of LOGS) if (near(...moved(l.at[0], l.at[1]), 2.2)) return { k: 'log', label: S.read.has(l.id) ? 'Read the log again' : 'Read the station log', l };
+  if (S.phase === 'radio' && near(...moved(40.2, 30), 2.6)) return { k: 'radio', label: 'Hold to transmit', hold: 7 };
+  if (S.phase === 'gens' && near(...moved(40.2, 30), 2.6)) return { k: 'none', label: `Radio is dead (${Object.keys(S.gens).length}/3 generators)` };
   for (const it of pickups) if (!it.taken && near(it.x, it.z, 1.8)) return { k: 'pick', label: { bat: 'Take the battery', flare: 'Take flares', med: 'Take the medkit' }[it.k], it };
   if (S.phase === 'board' && Math.hypot(p.x - PAD[0], p.z - PAD[1]) < 7) return { k: 'board', label: 'Get on the helicopter!' };
   return null;
@@ -336,7 +370,11 @@ function updPlayer(p, dt, inp) {
   const run = inp.run && p.stam > 5 && !p.crouch && ml > 0.1, outside = !inside(p.x, p.z);
   const sp = (p.crouch ? 1.7 : run ? 6.2 : 3.4) * (outside ? 0.92 : 1) * (p.hp < 35 ? 0.85 : 1);
   if (ml > 0.05) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); p.walk += dt * (run ? 11 : 7); }
-  p.vx = mx * sp; p.vz = mz * sp;
+  if (onLake(p.x, p.z)) {   // ice: you keep sliding, and running splits it with a crack every crawler hears
+    const q = Math.min(1, dt * 1.7); p.vx += (mx * sp * 1.15 * (ml > 0.05 ? 1 : 0) - p.vx) * q; p.vz += (mz * sp * 1.15 * (ml > 0.05 ? 1 : 0) - p.vz) * q;
+    if (run) { p.crack = (p.crack || 0) + dt; if (p.crack > 1.5) { p.crack = 0; p.noise = 34; G3.noise(0.5, 0.12, 2600); say(p.i, 'The ice cracks!', 1.5); } }
+  } else { p.vx = mx * sp; p.vz = mz * sp; }
+  if (SI.creak && ml > 0.1 && inRect([SI.creak], p.x, p.z) && S.t > (S.creakT || 0)) { S.creakT = S.t + 1.4; p.noise = Math.max(p.noise, p.crouch ? 9 : 26); G3.tone(70, 0.7, 'sawtooth', 0.05, 45); }
   p.stam = clamp(p.stam + (run ? -16 : 12) * dt, 0, 100);
   if (run) p.noise = Math.max(p.noise, 16); else if (ml > 0.1 && !p.crouch) p.noise = Math.max(p.noise, 6);
   if (ml > 0.1 && Math.floor(p.walk / Math.PI) !== Math.floor((p.walk - dt * 8) / Math.PI)) G3.noise(0.06, p.crouch ? 0.006 : run ? 0.035 : 0.016, outside ? 900 : 1800);
@@ -444,7 +482,7 @@ function updWorld(dt) {
 function end(won) {
   running = false; S.over = true; if (document.pointerLockElement) document.exitPointerLock(); stopWind();
   const tm = `${Math.floor(S.t / 60)}:${String(Math.floor(S.t % 60)).padStart(2, '0')}`;
-  if (won) { kit && kit.unlock('evac'); if (diff === 2) kit && kit.unlock('hard'); if (nP === 2) kit && kit.unlock('split'); kit && kit.score(Math.round(S.t), ['easy', 'normal', 'whiteout'][diff] + (nP === 2 ? '-2p' : '')); }
+  if (won) { if (!F) { const k = Math.min(SITES.length - 1, site + 1); if (k > openSites()) try { localStorage.setItem('sj-outpost-open', k); } catch {} } kit && kit.unlock('evac'); if (diff === 2) kit && kit.unlock('hard'); if (nP === 2) kit && kit.unlock('split'); kit && kit.score(Math.round(S.t), ['easy', 'normal', 'whiteout'][diff] + (nP === 2 ? '-2p' : '')); }
   $('overText').innerHTML = won ? `<h2>Wheels up.</h2><p class="sub">The helicopter lifts into the white. Below you, the lights of Kestrel Base flicker and go out one by one — and something pale moves between the buildings, listening to your engine fade away.<br><br>Escaped in ${tm} · logs ${S.read.size}/${LOGS.length}</p>` : `<h2>Signal lost.</h2><p class="sub">The storm covers your tracks by morning.<br><br>Generators ${Object.keys(S.gens).length}/3 · time ${tm}</p>`;
   $('over').hidden = false;
 }
@@ -496,14 +534,14 @@ function renderView(i, now) {
   for (const fl of flares) { const k = 0.8 + Math.random() * 0.3; lights.push({ p: [fl.x, fl.y + 0.3, fl.z], c: [1.6 * k, 0.25 * k, 0.15 * k], r: 12 }); }
   if (S.heli) lights.push({ p: [PAD[0], S.heli.y + 1, PAD[1]], c: [1, 1, 1], r: 18 });
   const flash = p.light && p.bat > 0 && !p.down ? { p: [eye[0] + f[0] * 0.2, eye[1] - 0.15, eye[2] + f[2] * 0.2], d: f, c: [1.3, 1.3, 1.25].map(v => v * (p.bat < 15 && Math.random() < 0.12 ? 0.3 : 1)), range: 24 } : null;
-  const vis = out ? [2, [18, 15, 11][diff]] : [3, 38];
+  const dark = inRect(SI.roof, p.x, p.z), gust = site === 2 ? 1 - 0.35 * Math.max(0, Math.sin(S.t * 0.21)) : 1, vis = dark ? [1, 9] : out ? [2, [18, 15, 11][diff] * gust] : [3, 38];
   R.begin({ eye, yaw: p.yaw, pitch: p.pitch, fov: 1.2, far: 120 }, { sky: out ? '#9aa6b4' : '#0b1018', fog: vis, fogCol: out ? '#aab5c3' : '#0b1018', sun: [0.3, 1, 0.2], sunCol: [0.16, 0.17, 0.2], amb: out ? [0.32, 0.34, 0.38] : [0.07, 0.07, 0.09], hemi: [[1.05, 1.08, 1.15], [0.75, 0.78, 0.85]], spec: 0.2, rim: 0, lights, flash });
   R.draw(meshes[i]);
   // pickups
-  for (const it of pickups) if (!it.taken) { const y = 0.35 + Math.sin(now * 0.003 + it.x) * 0.06; const col = { bat: '#facc15', flare: '#ef4444', med: '#f8fafc' }[it.k]; R.cube(M.chain(M.T(it.x, y, it.z), M.RY(now * 0.001), M.S(0.32, 0.22, 0.22)), col, 1, 0.45); if (it.k === 'med') R.cube(M.chain(M.T(it.x, y, it.z), M.RY(now * 0.001), M.S(0.34, 0.06, 0.1)), '#dc2626', 1, 0.6); R.glow([it.x, y, it.z], 0.45, G3.hex(col), 0.25); }
+  for (const it of pickups) if (!it.taken) { const y = 0.35 + Math.sin(now * 0.003 + it.x) * 0.06; const col = { bat: '#facc15', flare: '#ef4444', med: '#f8fafc' }[it.k]; if (GL3DModels.draw(R, it.k === 'bat' ? 'battery' : it.k === 'med' ? 'medkit' : 'fuse', M.chain(M.T(it.x, y, it.z), M.RY(now * 0.001), M.S(1.15)), { tint: col, emit: 0.35 })) { R.glow([it.x, y, it.z], 0.45, G3.hex(col), 0.25); continue; } R.cube(M.chain(M.T(it.x, y, it.z), M.RY(now * 0.001), M.S(0.32, 0.22, 0.22)), col, 1, 0.45); if (it.k === 'med') R.cube(M.chain(M.T(it.x, y, it.z), M.RY(now * 0.001), M.S(0.34, 0.06, 0.1)), '#dc2626', 1, 0.6); R.glow([it.x, y, it.z], 0.45, G3.hex(col), 0.25); }
   // generators run lights; logs glow green
   for (const b of BLD) if (b.gen) { const on = S.gens[b.gen]; R.glow([b.genAt[0], 2.3, b.genAt[1]], 0.5, on ? [0.3, 1, 0.4] : [1, 0.2, 0.1], 0.7); if (on) R.cube(M.chain(M.T(b.genAt[0], 2.0 + Math.sin(now * 0.05) * 0.01, b.genAt[1]), M.S(3.0, 0.08, 1.8)), '#22c55e', 1, 0.4); }
-  for (const l of LOGS) { R.box(l.at[0] - 0.25, 0.9, l.at[1] - 0.18, l.at[0] + 0.25, 1.25, l.at[1] + 0.18, '#020617'); R.glow([l.at[0], 1.1, l.at[1]], 0.35, S.read.has(l.id) ? [0.2, 0.5, 0.3] : [0.3, 1, 0.5], 0.5); }
+  for (const l of LOGS) { const at = moved(l.at[0], l.at[1]); R.box(at[0] - 0.25, 0.9, at[1] - 0.18, at[0] + 0.25, 1.25, at[1] + 0.18, '#020617'); R.glow([at[0], 1.1, at[1]], 0.35, S.read.has(l.id) ? [0.2, 0.5, 0.3] : [0.3, 1, 0.5], 0.5); }
   R.glow([46, 16.5, 32], 0.8, S.phase === 'gens' ? [0.4, 0.05, 0.05] : [1, 0.15, 0.1], (Math.sin(now * 0.006) > 0 ? 1 : 0.2));
   // flares
   for (const fl of flares) { R.cube(M.chain(M.T(fl.x, fl.y, fl.z), M.S(0.06, 0.06, 0.3)), '#dc2626', 1, 1); R.glow([fl.x, fl.y + 0.1, fl.z], 1.2 + Math.random() * 0.3, [1, 0.3, 0.15], 0.9); }
@@ -511,9 +549,11 @@ function renderView(i, now) {
   for (const c of crawlers) {
     const d = Math.hypot(c.x - p.x, c.z - p.z); if (d > 70) continue;
     const b = M.chain(M.T(c.x, 0, c.z), M.RY(c.yaw)), sk = c.stun > 0 ? Math.sin(now * 0.05) * 0.06 : 0, pale = c.stun > 0 ? [0.75, 0.85, 1] : [0.86, 0.84, 0.8];
+    if (!GL3DModels.draw(R, 'crawler', M.chain(b, M.T(sk, 0.42, 0)), { tint: pale })) {
     R.cube(M.chain(b, M.T(sk, 0.65, 0), M.RX(-0.15), M.S(0.55, 0.32, 1.15)), pale);
     R.cube(M.chain(b, M.T(0, 0.75, -0.72), M.S(0.36, 0.3, 0.42)), pale);
     R.cube(M.chain(b, M.T(0, 0.66, -0.95), M.S(0.3, 0.06, 0.1)), [0.35, 0.05, 0.05]);
+    }
     for (let k = 0; k < 4; k++) { const sx = k % 2 ? 0.3 : -0.3, sz = k < 2 ? -0.35 : 0.4, ph = Math.sin(c.walk + k * 1.7) * 0.5;
       R.cube(M.chain(b, M.T(sx, 0.75, sz), M.RZ(sx > 0 ? -0.9 : 0.9), M.RX(ph), M.T(0, 0.35, 0), M.S(0.09, 0.75, 0.09)), pale);
       R.cube(M.chain(b, M.T(sx * 2.6, 0.95 + Math.max(0, ph) * 0.2, sz + ph * 0.25), M.RZ(sx > 0 ? 0.5 : -0.5), M.T(0, -0.5, 0), M.S(0.07, 1.0, 0.07)), pale); }
@@ -523,7 +563,7 @@ function renderView(i, now) {
   for (const q of PL) if (q !== p && !q.dead) { R.person({ shirt: [ORANGE, BLUE][q.i], shirt2: '#f8fafc', pants: '#1e293b', hat: 6, hatColor: [ORANGE, BLUE][q.i] }, q.x, q.down ? -0.8 : 0, q.z, q.yaw, { walk: q.walk, speed: Math.min(1, Math.hypot(q.vx, q.vz) / 3), hold: q.light ? '#e5e7eb' : null }); if (q.light && q.bat > 0) R.glow([q.x + dirOf(q.yaw)[0] * 0.5, 1.4, q.z + dirOf(q.yaw)[2] * 0.5], 0.5, [1, 1, 0.9], 0.6); }
   if (F) F.draw(R, o => ({ hold: o.t.lit ? '#e5e7eb' : null }), o => !o.t.dead);
   // helicopter
-  if (S.heli) { const y = S.heli.y, b = M.T(PAD[0], y, PAD[1]); R.cube(M.chain(b, M.T(0, 1.2, 0), M.S(3, 2.2, 6)), '#b91c1c'); R.cube(M.chain(b, M.T(0, 1.5, 5.5), M.S(0.6, 0.6, 6)), '#b91c1c'); R.cube(M.chain(b, M.T(0, 1.4, -2.6), M.S(2.6, 1.2, 1.2)), '#93c5fd', 0.7); R.cube(M.chain(b, M.T(0, 2.6, 0), M.RY(now * 0.03), M.S(13, 0.08, 0.5)), '#1f2937'); R.cube(M.chain(b, M.T(0, 2.6, 0), M.RY(now * 0.03 + 1.57), M.S(13, 0.08, 0.5)), '#1f2937'); for (const sx of [-1.4, 1.4]) R.cube(M.chain(b, M.T(sx, -0.1, 0), M.S(0.15, 0.15, 5)), '#1f2937'); R.glow([PAD[0], y + 3, PAD[1]], 1.2, [1, 0.2, 0.2], Math.sin(now * 0.01) > 0 ? 0.8 : 0.1); }
+  if (S.heli) { const y = S.heli.y, b = M.T(PAD[0], y, PAD[1]); if (GL3DModels.draw(R, 'helicopter', b, { tint: '#b91c1c' })) GL3DModels.draw(R, 'rotor', M.chain(b, M.T(0, 3.05, 0), M.RY(now * 0.03)), {}); else { R.cube(M.chain(b, M.T(0, 1.2, 0), M.S(3, 2.2, 6)), '#b91c1c'); R.cube(M.chain(b, M.T(0, 1.5, 5.5), M.S(0.6, 0.6, 6)), '#b91c1c'); R.cube(M.chain(b, M.T(0, 1.4, -2.6), M.S(2.6, 1.2, 1.2)), '#93c5fd', 0.7); R.cube(M.chain(b, M.T(0, 2.6, 0), M.RY(now * 0.03), M.S(13, 0.08, 0.5)), '#1f2937'); R.cube(M.chain(b, M.T(0, 2.6, 0), M.RY(now * 0.03 + 1.57), M.S(13, 0.08, 0.5)), '#1f2937'); for (const sx of [-1.4, 1.4]) R.cube(M.chain(b, M.T(sx, -0.1, 0), M.S(0.15, 0.15, 5)), '#1f2937'); R.glow([PAD[0], y + 3, PAD[1]], 1.2, [1, 0.2, 0.2], Math.sin(now * 0.01) > 0 ? 0.8 : 0.1); } }
   // blowing snow around the camera (outside)
   if (out) { const wx = now * 0.004; for (const s of snow) { const x = p.x + ((s[0] + wx * s[3] * 3) % 30 + 30) % 30 - 15, y = ((s[1] - now * 0.0015 * s[3]) % 12 + 12) % 12, z = p.z + ((s[2] + wx) % 30 + 30) % 30 - 15; R.box(x - 0.025, y - 0.025, z - 0.025, x + 0.025, y + 0.025, z + 0.025, '#ffffff', 1, 1); } }
   R.end();
@@ -534,9 +574,9 @@ function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = 0.1;
   const gens = Object.keys(S.gens).length;
   let o, h;
-  if (S.phase === 'gens') { o = `Restart the generators (${gens}/3)`; h = ['A', 'B', 'C'].filter(g => !S.gens[g]).map(g => 'Gen ' + g + ' ' + ({ A: '(north-west)', B: '(north-east)', C: '(south-west)' })[g]).join(' · '); }
+  if (S.phase === 'gens') { o = `Restart the generators (${gens}/3)`; h = ['A', 'B', 'C'].filter(g => !S.gens[g]).map(g => 'Gen ' + g + ' ' + '(' + way(...BLD.find(b => b.gen === g).c) + ')').join(' · '); }
   else if (S.phase === 'radio') { o = 'Call for evac from Comms'; h = 'The blue building to the south-east. Hold to transmit.'; }
-  else if (S.phase === 'evac') { o = `Survive until the helicopter arrives — ${Math.ceil(S.evacT)}s`; h = 'The helipad is south of the living quarters. They are coming for the noise.'; }
+  else if (S.phase === 'evac') { o = `Survive until the helicopter arrives — ${Math.ceil(S.evacT)}s`; h = `The helipad is ${way(...PAD)}. They are coming for the noise.`; }
   else { o = 'Get to the helipad!'; h = 'South of the living quarters.'; }
   for (let i = 0; i < PL.length; i++) {
     const p = PL[i], v = VIEWS[i]; const bld = inside(p.x, p.z);
@@ -576,6 +616,9 @@ function frame(now) {
   hud(dt);
   if (F && RS[0]) { const p = PL[0]; F.send({ x: p.x, y: p.down ? -0.8 : 0, z: p.z, gy: 0, yaw: p.yaw, spd: Math.min(1, Math.hypot(p.vx, p.vz) / 3), lit: p.light ? 1 : 0, cr: p.crouch ? 1 : 0, down: p.down && !p.dead ? 1 : 0, dead: p.dead ? 1 : 0, label: p.down ? 'DOWN' : '' }); F.update(dt); F.tags(RS[0], $('tags'), o => !o.t.dead); }
 }
+function openSites() { try { return Math.min(SITES.length - 1, +localStorage.getItem('sj-outpost-open') || 0); } catch { return 0; } }
+function siteMenu() { $('sites').innerHTML = SITES.map((s, i) => `<button class="btn${i === site ? ' on' : ''}" data-s="${i}" ${i > openSites() ? 'disabled style="opacity:.45"' : ''}>${i > openSites() ? '🔒 ' : ''}${i + 1}. ${s.name}</button>`).join(''); $('siteRule').textContent = SITES[site].rule; }
+$('sites').onclick = e => { const b = e.target.closest('[data-s]'); if (b && !b.disabled) { site = +b.dataset.s; siteMenu(); } }; site = openSites(); siteMenu();
 let pickP = 1, pickD = 1;
 document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { pickP = +b.dataset.p; document.querySelectorAll('[data-p]').forEach(x => x.classList.toggle('on', x === b)); });
 document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { pickD = +b.dataset.d; diff = pickD; document.querySelectorAll('[data-d]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -587,7 +630,7 @@ $('toMenu').onclick = () => { $('over').hidden = true; $('menu').hidden = false;
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 requestAnimationFrame(frame);
 window.GL3D && GL3D.fullscreenButton();
-window.__outpost = { start, act, nearestUse, updPlayer, updCrawlers, updWorld, navPath, navLos, hurt, get S() { return S; }, get PL() { return PL; }, get crawlers() { return crawlers; }, get flares() { return flares; }, get pickups() { return pickups; }, BLD, LOGS, boxesAt, inside, step: (dt, inps) => { S.t += dt; PL.forEach((p, i) => updPlayer(p, dt, (inps && inps[i]) || { mx: 0, mz: 0, lx: 0, ly: 0 })); updCrawlers(dt); updWorld(dt); }, render: () => { for (let i = 0; i < nP; i++) renderView(i, performance.now()); } };
+window.__outpost = { set site(v) { site = v; }, SITES, BLD, PAD, LOGS, moved, onLake, get nav() { return [nav, navW, HALF]; }, siteMenu, start, act, nearestUse, updPlayer, updCrawlers, updWorld, navPath, navLos, hurt, get S() { return S; }, get PL() { return PL; }, get crawlers() { return crawlers; }, get flares() { return flares; }, get pickups() { return pickups; }, BLD, LOGS, boxesAt, inside, step: (dt, inps) => { S.t += dt; PL.forEach((p, i) => updPlayer(p, dt, (inps && inps[i]) || { mx: 0, mz: 0, lx: 0, ly: 0 })); updCrawlers(dt); updWorld(dt); }, render: () => { for (let i = 0; i < nP; i++) renderView(i, performance.now()); } };
 })();
 </script>
 </body></html>

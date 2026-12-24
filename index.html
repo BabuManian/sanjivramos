@@ -25,6 +25,26 @@
     apply() { const v = this.get(), slow = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!(navigator.connection && navigator.connection.saveData) || this.slowFps();
       document.documentElement.dataset.motion2 = v === 'off' || (v === 'auto' && slow) ? 'off' : 'on'; } };
   window.SJMotion2 = M2; M2.apply();
+  // Performance mode (per device, shared with the games through localStorage 'sj.perf'): auto | low | high. Low-End Mode drops blur, live
+  // wallpapers, desktop snow and big shadows here, and particles, shadows and model detail in the games (sj-gamekit/fx.js).
+  const PF = { get() { try { const v = localStorage.getItem('sj.perf'); return v === 'low' || v === 'high' ? v : 'auto'; } catch { return 'auto'; } },
+    weak: () => (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3 || M2.slowFps(),
+    low() { const v = this.get(); return v === 'low' || (v === 'auto' && this.weak()); },
+    apply() { document.documentElement.dataset.perf = this.low() ? 'low' : 'full'; },
+    set(v) { try { localStorage.setItem('sj.perf', v); } catch {} this.apply(); document.querySelectorAll('.perf-sel').forEach(x => { x.value = v; }); try { Bus.emit('settings', { key: 'perf' }); Theme.apply(); } catch {} } };
+  window.SJPerf = PF; PF.apply();
+  // New Year 2027 look: 'ny2027' | 'classic' | not set = automatic (26 December to 7 January: the boot screen and the games dress up).
+  const NYS = { get() { try { return localStorage.getItem('sj.theme') || 'auto'; } catch { return 'auto'; } },
+    season() { const d = new Date(), m = d.getMonth(), n = d.getDate(); return (m === 11 && n >= 26) || (m === 0 && n <= 7); },
+    active() { const v = this.get(); return v === 'ny2027' || (v !== 'classic' && this.season()); },
+    set(v) { try { if (v === 'auto') localStorage.removeItem('sj.theme'); else localStorage.setItem('sj.theme', v); } catch {} this.apply(); },
+    apply() { document.documentElement.toggleAttribute('data-ny', this.active()); } };
+  window.SJNewYear = NYS; NYS.apply();
+  document.addEventListener('change', e => {
+    const c = e.target.classList; if (!c) return;
+    if (c.contains('perf-sel')) { PF.set(e.target.value); try { Toast.show('Performance: ' + ({ auto: 'Auto', low: 'Low-End Mode', high: 'Full quality' })[e.target.value], PF.low() ? 'Lighter effects on this device, in the games too.' : 'All effects are on for this device.', 'gauge'); } catch {} }
+    if (c.contains('ny-sel')) { try { NewYear.set(e.target.value); } catch {} }
+  });
   document.addEventListener('change', e => {
     if (!e.target.classList || !e.target.classList.contains('motion2-sel')) return;
     try { localStorage.setItem('sjlocal.motion2', e.target.value); } catch {}
@@ -213,6 +233,10 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 :root[data-icons="comic"] .app-tile, .ic-prev[data-icons="comic"].ic-prev.ic-prev .app-tile { background: var(--tile); border-radius: 24%; box-shadow: inset 0 0 0 3px #111, 4px 4px 0 #111; filter: none; }
 :root[data-icons="comic"] .app-tile .g, .ic-prev[data-icons="comic"].ic-prev.ic-prev .app-tile .g { display: block; stroke: #111; stroke-width: 2.6; }
 :root[data-icons="comic"] .app-tile .art, .ic-prev[data-icons="comic"].ic-prev.ic-prev .app-tile .art { display: none; }
+:root[data-icons="ny27"] .app-tile, .ic-prev[data-icons="ny27"].ic-prev.ic-prev .app-tile { background: radial-gradient(circle at 74% 20%, rgba(139,233,253,.5), transparent 34%), linear-gradient(160deg, rgba(20,31,74,.5), rgba(6,10,28,.82)), var(--tile); border-radius: 28%; box-shadow: inset 0 0 0 1.5px #e9c46a, 0 3px 9px rgba(0,0,0,.4); filter: none; }
+:root[data-icons="ny27"] .app-tile .g, .ic-prev[data-icons="ny27"].ic-prev.ic-prev .app-tile .g { display: block; stroke: #fdf0cd; }
+:root[data-icons="ny27"] .app-tile .art, .ic-prev[data-icons="ny27"].ic-prev.ic-prev .app-tile .art { display: none; }
+:root[data-icons="ny27"] .app-tile::after, .ic-prev[data-icons="ny27"].ic-prev.ic-prev .app-tile::after { content: ""; position: absolute; right: -5%; top: -7%; width: 34%; height: 34%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 0 12 8 20 10 12 12 10 20 8 12 0 10 8 8Z' fill='%23ffe9b0' stroke='%23a87a1f' stroke-width='.7'/%3E%3C/svg%3E") center / contain no-repeat; }
 :root[data-icons="gold"] .app-tile, .ic-prev[data-icons="gold"].ic-prev.ic-prev .app-tile { background: radial-gradient(circle at 30% 25%, #27272a, #09090b); border-radius: 26%; box-shadow: inset 0 0 0 1.5px #d4a017, 0 3px 10px rgba(0,0,0,.5); filter: none; }
 :root[data-icons="gold"] .app-tile .g, .ic-prev[data-icons="gold"].ic-prev.ic-prev .app-tile .g { display: block; stroke: #facc15; filter: drop-shadow(0 0 2px rgba(250,204,21,.5)); }
 :root[data-icons="gold"] .app-tile .art, .ic-prev[data-icons="gold"].ic-prev.ic-prev .app-tile .art { display: none; }
@@ -683,6 +707,44 @@ body.wm-busy iframe, body.wm-busy webview { pointer-events: none !important; }
 :root.xmas #panel { box-shadow: inset 0 -3px 0 0 transparent; background-image: repeating-linear-gradient(135deg, rgba(225,29,72,.0) 0 10px, rgba(225,29,72,.0) 10px 20px); }
 :root.xmas #panel::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: repeating-linear-gradient(135deg, #e11d48 0 8px, #fff 8px 16px); opacity: .9; }
 @media (prefers-reduced-motion: reduce) { #xmas-lights .b { animation: none; } }
+/* New Year 2027 (Settings festive = 'ny'): champagne gold and ice blue on midnight navy. Opacity and transform only, so it stays cheap. */
+#ny-lights { position: absolute; left: 0; right: 0; top: 0; height: 30px; pointer-events: none; overflow: hidden; }
+#ny-lights svg { width: 100%; height: 100%; display: block; }
+#ny-lights .b { animation: nyTw 2.4s ease-in-out infinite; } #ny-lights .b:nth-child(3n) { animation-delay: -.8s; } #ny-lights .b:nth-child(3n+1) { animation-delay: -1.6s; }
+@keyframes nyTw { 50% { opacity: .35; } }
+#ny-deco { position: absolute; left: 14px; bottom: 8px; pointer-events: none; }
+#ny-deco .bal { animation: nyBob 5s ease-in-out infinite; } #ny-deco .bal:nth-child(2) { animation-delay: -1.3s; } #ny-deco .bal:nth-child(3) { animation-delay: -2.6s; } #ny-deco .bal:nth-child(4) { animation-delay: -3.7s; }
+@keyframes nyBob { 50% { transform: translateY(-7px); } }
+#ny-count { position: absolute; right: 14px; top: 32px; padding: 5px 13px; border-radius: 99px; background: rgba(8,14,36,.86); color: #f8e3b0; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(244,213,141,.55), 0 2px 10px rgba(0,0,0,.3); }
+#ny-count[hidden], #ny-deco[hidden] { display: none; }
+#ny-count.phone { top: 5px; right: auto; left: 50%; transform: translateX(-50%); padding: 3px 11px; font-size: 11.5px; background: #0a1130; }
+@media (max-width: 600px) { #ny-deco { transform: scale(.62); transform-origin: left bottom; } }
+:root.newyear .titlebar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none; z-index: 1; background: linear-gradient(90deg, transparent, #f4d58d 25%, #8be9fd 60%, #f4d58d 85%, transparent); }
+:root.newyear #panel::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, #f4d58d, #8be9fd, #f4d58d); opacity: .85; pointer-events: none; }
+:root.newyear #dock-inner { box-shadow: inset 0 0 0 1px rgba(244,213,141,.5), 0 6px 22px rgba(0,0,0,.35); }
+:root.newyear .toast { box-shadow: inset 3px 0 0 #f4d58d, 0 8px 26px rgba(0,0,0,.4); }
+:root.newyear .toast-ico { color: #f4d58d; }
+:root.newyear .wdg-newyear { background: linear-gradient(160deg, #0b1330, #16204a); color: #fdf3d7; box-shadow: inset 0 0 0 1px rgba(244,213,141,.6), 0 6px 20px rgba(0,0,0,.35); }
+:root.newyear .wdg-newyear .wdg-ny b { color: #f4d58d; }
+:root.newyear .win.opening::after, :root.newyear .win.open-anim::after { content: none; }
+/* phone: tool rows that are wider than the screen scroll sideways instead of being cut off */
+@media (max-width: 600px) { [data-app="markdown"] .toolbar, [data-app="piano"] .toolbar, [data-app="drums"] .toolbar { overflow-x: auto; scrollbar-width: none; } [data-app="markdown"] .toolbar > *, [data-app="piano"] .toolbar > *, [data-app="drums"] .toolbar > * { flex-shrink: 0; } }
+/* Festive start-up screen: shown whenever the New Year look is on, or by itself from 26 December to 7 January */
+.boot-ny { display: none; }
+:root[data-ny] #boot { background: radial-gradient(ellipse at 50% 115%, #24356e 0, #0f1a40 38%, #060a1c 75%); }
+:root[data-ny] .boot-logo { color: #f4d58d; filter: none; }
+:root[data-ny] .boot-name span { color: #f4d58d; }
+:root[data-ny] #boot-bar { background: linear-gradient(90deg, #f4d58d, #8be9fd); }
+:root[data-ny] .boot-ny { display: block; font-size: 15px; font-weight: 600; color: #f8e3b0; margin-top: -8px; }
+:root[data-ny] .boot-ny i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0; animation: nyBurst 2.6s ease-out infinite; }
+@keyframes nyBurst { 0% { transform: rotate(var(--a)) translateX(0) scale(1); opacity: 0; } 12% { opacity: 1; } 70%, 100% { transform: rotate(var(--a)) translateX(var(--d)) scale(.3); opacity: 0; } }
+:root[data-boot-style="minimal"] .boot-ny { display: none; }
+@media (prefers-reduced-motion: reduce) { #ny-lights .b, #ny-deco .bal, .boot-ny i { animation: none !important; } }
+/* Low-End Mode: no see-through blur, no large soft shadows, no endless decoration animations */
+:root[data-perf="low"] *, :root[data-perf="low"] *::before, :root[data-perf="low"] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root[data-perf="low"] .win { box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+:root[data-perf="low"] .app-tile, :root[data-perf="low"] .app-tile * { filter: none !important; }
+:root[data-perf="low"] #xmas-lights .b, :root[data-perf="low"] #xmas-deco .xd-arm, :root[data-perf="low"] #ny-lights .b, :root[data-perf="low"] #ny-deco .bal { animation: none; }
 #panel {
   position: fixed; top: 0; left: 0; right: 0; height: var(--panel-h); z-index: 10000;
   display: flex; align-items: center; padding: 0 4px; background: var(--panel-bg); color: #f2f0ee;
@@ -5575,6 +5637,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 <div id="boot">
   <div class="boot-logo" id="boot-logo"></div>
   <div class="boot-name">sanjivram<span>!</span>_os</div>
+  <div class="boot-ny" id="boot-ny"></div>
   <div class="boot-track"><div id="boot-bar"></div></div>
   <div id="boot-status">Starting up…</div>
   <div id="boot-log"></div>
@@ -5680,6 +5743,8 @@ body { letter-spacing: var(--tw-letter, normal); }
     <button class="qs" data-qs="dnd"><span class="qs-ico"></span><span><b>Do Not Disturb</b><small class="qs-sub"></small></span></button>
     <button class="qs" data-qs="focus"><span class="qs-ico"></span><span><b>Focus Mode</b><small class="qs-sub"></small></span></button>
     <button class="qs" data-qs="saver"><span class="qs-ico"></span><span><b>Power Saver</b><small class="qs-sub"></small></span></button>
+    <button class="qs" data-qs="perf"><span class="qs-ico"></span><span><b>Low-End Mode</b><small class="qs-sub"></small></span></button>
+    <button class="qs" data-qs="ny"><span class="qs-ico"></span><span><b>New Year 2027</b><small class="qs-sub"></small></span></button>
   </div>
   <div class="sys-sep"></div>
   <button class="sys-item" data-sys="settings"><span class="si"></span>Settings<span class="sys-batt" id="sys-batt"></span></button>
@@ -6313,6 +6378,7 @@ const city = seed => {
   return o;
 };
 const WALLPAPERS = [
+  { id: 'ny2027', name: 'New Year 2027', cat: 'Live', live: 'ny27', get css() { return lazyCss(this, () => { const burst = (x, y, r, c, n = 14) => { let o = ''; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, q = k => `${(x + Math.cos(a) * r * k).toFixed(0)} ${(y + Math.sin(a) * r * k).toFixed(0)}`; o += `M${q(.35)}L${q(1)}`; } return `<path d='${o}' stroke='${c}' stroke-width='3' stroke-linecap='round' opacity='.75'/>`; }; return svgWallpaper(`<defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#050919'/><stop offset='.6' stop-color='#101c46'/><stop offset='1' stop-color='#2a3a78'/></linearGradient><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fff3cf'/><stop offset='1' stop-color='#d9a441'/></linearGradient></defs><rect width='1600' height='900' fill='url(#s)'/>${stars(110, 27, 520)}${burst(380, 210, 120, '#f4d58d')}${burst(1240, 170, 100, '#8be9fd')}${burst(800, 170, 56, '#ffe9b0', 10)}<text x='800' y='415' text-anchor='middle' font-family='Georgia,serif' font-size='170' font-weight='700' letter-spacing='14' fill='url(#g)' opacity='.9'>2027</text>${city(27)}`); }); } },
   { id: 'christmas', name: 'Christmas Village', cat: 'Live', live: 'xmas', css: 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 1600 1000%27 preserveAspectRatio=%27xMidYMid slice%27%3E%3Cdefs%3E%3ClinearGradient id=%27s%27 x1=%270%27 y1=%270%27 x2=%270%27 y2=%271%27%3E%3Cstop offset=%270%27 stop-color=%27%23050b1f%27/%3E%3Cstop offset=%27.55%27 stop-color=%27%2313284a%27/%3E%3Cstop offset=%271%27 stop-color=%27%232a4a6b%27/%3E%3C/linearGradient%3E%3CradialGradient id=%27m%27 cx=%27.5%27 cy=%27.5%27 r=%27.5%27%3E%3Cstop offset=%270%27 stop-color=%27%23fff8e1%27/%3E%3Cstop offset=%27.6%27 stop-color=%27%23fdf3c7%27 stop-opacity=%27.9%27/%3E%3Cstop offset=%271%27 stop-color=%27%23fdf3c7%27 stop-opacity=%270%27/%3E%3C/radialGradient%3E%3CradialGradient id=%27w%27 cx=%27.5%27 cy=%27.5%27 r=%27.5%27%3E%3Cstop offset=%270%27 stop-color=%27%23ffcf70%27/%3E%3Cstop offset=%271%27 stop-color=%27%23ff9a3c%27 stop-opacity=%270%27/%3E%3C/radialGradient%3E%3Cg id=%27t%27%3E%3Cpath d=%27M0-120L-34-55h16L-50 5h20L-68 70h136L30 5h20L18-55h16Z%27 fill=%27%230d3b2a%27/%3E%3Cpath d=%27M0-120L-34-55h16L-50 5h20L-68 70H0Z%27 fill=%27%230a3022%27/%3E%3Cpath d=%27M-30-50q30 12 60 0M-44 10q44 16 88 0%27 stroke=%27%23f1f5f9%27 stroke-width=%275%27 fill=%27none%27 opacity=%27.85%27/%3E%3Crect x=%27-9%27 y=%2770%27 width=%2718%27 height=%2722%27 fill=%27%233b2412%27/%3E%3C/g%3E%3Cg id=%27h%27%3E%3Crect x=%27-70%27 y=%27-60%27 width=%27140%27 height=%2790%27 fill=%27%235b2a1e%27/%3E%3Cpath d=%27M-86-56L0-120 86-56Z%27 fill=%27%23e2e8f0%27/%3E%3Crect x=%27-44%27 y=%27-34%27 width=%2730%27 height=%2730%27 fill=%27%23ffd27a%27/%3E%3Crect x=%2714%27 y=%27-34%27 width=%2730%27 height=%2730%27 fill=%27%23ffd27a%27/%3E%3Crect x=%27-12%27 y=%27-8%27 width=%2724%27 height=%2738%27 fill=%27%233a1a10%27/%3E%3Ccircle cx=%27-29%27 cy=%27-19%27 r=%2744%27 fill=%27url(%23w)%27 opacity=%27.55%27/%3E%3Ccircle cx=%2729%27 cy=%27-19%27 r=%2744%27 fill=%27url(%23w)%27 opacity=%27.55%27/%3E%3C/g%3E%3Cg id=%27sm%27%3E%3Cpath d=%27M-34-150l14 40M34-150l-14 40%27 stroke=%27none%27/%3E%3Cpath d=%27M-34-72L-78-104M-84-110l6 6M34-72L80-108%27 stroke=%27%235b3a1e%27 stroke-width=%275%27 stroke-linecap=%27round%27 fill=%27none%27/%3E%3Ccircle r=%2746%27 fill=%27%23f8fafc%27 stroke=%27%23cbd5e1%27 stroke-width=%273%27/%3E%3Ccircle cy=%27-66%27 r=%2734%27 fill=%27%23f8fafc%27 stroke=%27%23cbd5e1%27 stroke-width=%273%27/%3E%3Ccircle cy=%27-118%27 r=%2725%27 fill=%27%23f8fafc%27 stroke=%27%23cbd5e1%27 stroke-width=%273%27/%3E%3Crect x=%27-30%27 y=%27-96%27 width=%2760%27 height=%2710%27 rx=%274%27 fill=%27%23dc2626%27/%3E%3Crect x=%2712%27 y=%27-92%27 width=%2710%27 height=%2730%27 rx=%273%27 fill=%27%23dc2626%27/%3E%3Ccircle cx=%27-9%27 cy=%27-124%27 r=%273.5%27 fill=%27%23111827%27/%3E%3Ccircle cx=%279%27 cy=%27-124%27 r=%273.5%27 fill=%27%23111827%27/%3E%3Cpath d=%27M0-116l26 6-26 4z%27 fill=%27%23f97316%27/%3E%3Cpath d=%27M-12-106q12 8 24 0%27 stroke=%27%23111827%27 stroke-width=%272.5%27 fill=%27none%27/%3E%3Ccircle cy=%27-72%27 r=%274%27 fill=%27%23111827%27/%3E%3Ccircle cy=%27-56%27 r=%274%27 fill=%27%23111827%27/%3E%3Ccircle cy=%27-14%27 r=%274.5%27 fill=%27%23111827%27/%3E%3Crect x=%27-30%27 y=%27-148%27 width=%2760%27 height=%278%27 fill=%27%23111827%27/%3E%3Crect x=%27-20%27 y=%27-182%27 width=%2740%27 height=%2736%27 fill=%27%23111827%27/%3E%3Crect x=%27-20%27 y=%27-158%27 width=%2740%27 height=%277%27 fill=%27%23dc2626%27/%3E%3C/g%3E%3C/defs%3E%3Crect width=%271600%27 height=%271000%27 fill=%27url(%23s)%27/%3E%3Cg fill=%27%23fff%27%3E%3Ccircle cx=%27120%27 cy=%2790%27 r=%271.6%27/%3E%3Ccircle cx=%27260%27 cy=%27170%27 r=%271.2%27/%3E%3Ccircle cx=%27420%27 cy=%2760%27 r=%271.8%27/%3E%3Ccircle cx=%27610%27 cy=%27140%27 r=%271.1%27/%3E%3Ccircle cx=%27760%27 cy=%2750%27 r=%271.5%27/%3E%3Ccircle cx=%27900%27 cy=%27190%27 r=%271.2%27/%3E%3Ccircle cx=%271010%27 cy=%2780%27 r=%271.7%27/%3E%3Ccircle cx=%271180%27 cy=%27160%27 r=%271.3%27/%3E%3Ccircle cx=%271330%27 cy=%2770%27 r=%271.6%27/%3E%3Ccircle cx=%271490%27 cy=%27130%27 r=%271.2%27/%3E%3Ccircle cx=%27340%27 cy=%27280%27 r=%271%27/%3E%3Ccircle cx=%271240%27 cy=%27300%27 r=%271.1%27/%3E%3Ccircle cx=%27560%27 cy=%27250%27 r=%271.3%27/%3E%3Ccircle cx=%271450%27 cy=%27260%27 r=%271%27/%3E%3C/g%3E%3Ccircle cx=%271250%27 cy=%27190%27 r=%27120%27 fill=%27url(%23m)%27 opacity=%27.5%27/%3E%3Ccircle cx=%271250%27 cy=%27190%27 r=%2758%27 fill=%27%23fdf6d8%27/%3E%3Cpath d=%27M0 640Q260 540 520 610T1040 590 1600 600V1000H0Z%27 fill=%27%23c9d8ea%27/%3E%3Cpath d=%27M0 700Q300 620 640 690T1250 660 1600 690V1000H0Z%27 fill=%27%23e4edf7%27/%3E%3Cuse href=%27%23t%27 x=%27170%27 y=%27600%27 transform=%27scale(1)%27/%3E%3Cuse href=%27%23t%27 x=%27300%27 y=%27640%27/%3E%3Cuse href=%27%23t%27 x=%271380%27 y=%27610%27/%3E%3Cuse href=%27%23t%27 x=%271500%27 y=%27650%27/%3E%3Cuse href=%27%23t%27 x=%27980%27 y=%27630%27/%3E%3Cuse href=%27%23h%27 x=%27640%27 y=%27700%27/%3E%3Cuse href=%27%23h%27 x=%27860%27 y=%27690%27/%3E%3Cpath d=%27M0 790Q400 720 800 780T1600 760V1000H0Z%27 fill=%27%23f5f9fd%27/%3E%3Cuse href=%27%23t%27 x=%2790%27 y=%27770%27/%3E%3Cuse href=%27%23t%27 x=%271520%27 y=%27780%27/%3E%3Cg transform=%27translate(470 740)%27%3E%3Cpath d=%27M0-150L-60-30h25L-80 60h30L-100 140h200L50 60h30L35-30h25Z%27 fill=%27%2314532d%27/%3E%3Cpath d=%27M-50-20q50 20 100 0M-72 70q72 24 144 0%27 stroke=%27%23f8fafc%27 stroke-width=%276%27 fill=%27none%27/%3E%3Ccircle cx=%27-25%27 cy=%270%27 r=%277%27 fill=%27%23ef4444%27/%3E%3Ccircle cx=%2728%27 cy=%27-8%27 r=%277%27 fill=%27%23facc15%27/%3E%3Ccircle cx=%27-40%27 cy=%2790%27 r=%278%27 fill=%27%233b82f6%27/%3E%3Ccircle cx=%2742%27 cy=%2796%27 r=%278%27 fill=%27%23ef4444%27/%3E%3Ccircle cx=%275%27 cy=%2740%27 r=%277%27 fill=%27%23facc15%27/%3E%3Cpath d=%27M0-176l9 18 20 3-15 14 4 20-18-10-18 10 4-20-15-14 20-3Z%27 fill=%27%23fde047%27/%3E%3Crect x=%27-14%27 y=%27140%27 width=%2728%27 height=%2726%27 fill=%27%233b2412%27/%3E%3C/g%3E%3Cg transform=%27translate(1300 905)%27%3E%3Cuse href=%27%23sm%27/%3E%3C/g%3E%3Cg transform=%27translate(250 930) scale(.7)%27%3E%3Cuse href=%27%23sm%27/%3E%3C/g%3E%3Cg transform=%27translate(410 925)%27%3E%3Crect x=%27-26.0%27 y=%27-44%27 width=%2752%27 height=%2744%27 fill=%27%23dc2626%27/%3E%3Crect x=%27-5%27 y=%27-44%27 width=%2710%27 height=%2744%27 fill=%27%23facc15%27/%3E%3Crect x=%27-26.0%27 y=%27-26.4%27 width=%2752%27 height=%279%27 fill=%27%23facc15%27/%3E%3Cpath d=%27M0 -44q-16-18-22-4q10 8 22 4q16-18 22-4q-10 8-22 4z%27 fill=%27%23facc15%27/%3E%3C/g%3E%3Cg transform=%27translate(530 928)%27%3E%3Crect x=%27-30.0%27 y=%27-38%27 width=%2760%27 height=%2738%27 fill=%27%2316a34a%27/%3E%3Crect x=%27-5%27 y=%27-38%27 width=%2710%27 height=%2738%27 fill=%27%23f8fafc%27/%3E%3Crect x=%27-30.0%27 y=%27-22.8%27 width=%2760%27 height=%279%27 fill=%27%23f8fafc%27/%3E%3Cpath d=%27M0 -38q-16-18-22-4q10 8 22 4q16-18 22-4q-10 8-22 4z%27 fill=%27%23f8fafc%27/%3E%3C/g%3E%3Cg transform=%27translate(470 940)%27%3E%3Crect x=%27-20.0%27 y=%27-30%27 width=%2740%27 height=%2730%27 fill=%27%232563eb%27/%3E%3Crect x=%27-5%27 y=%27-30%27 width=%2710%27 height=%2730%27 fill=%27%23f472b6%27/%3E%3Crect x=%27-20.0%27 y=%27-18.0%27 width=%2740%27 height=%279%27 fill=%27%23f472b6%27/%3E%3Cpath d=%27M0 -30q-16-18-22-4q10 8 22 4q16-18 22-4q-10 8-22 4z%27 fill=%27%23f472b6%27/%3E%3C/g%3E%3Cg transform=%27translate(585 935)%27%3E%3Crect x=%27-17.0%27 y=%27-28%27 width=%2734%27 height=%2728%27 fill=%27%23a855f7%27/%3E%3Crect x=%27-5%27 y=%27-28%27 width=%2710%27 height=%2728%27 fill=%27%23facc15%27/%3E%3Crect x=%27-17.0%27 y=%27-16.8%27 width=%2734%27 height=%279%27 fill=%27%23facc15%27/%3E%3Cpath d=%27M0 -28q-16-18-22-4q10 8 22 4q16-18 22-4q-10 8-22 4z%27 fill=%27%23facc15%27/%3E%3C/g%3E%3C/svg%3E") center/cover no-repeat, #0b1730' },
   { id: 'pop-peaks', name: 'Peaks', get css() { return lazyCss(this, () => svgWallpaper(`<defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#2a1b3d'/><stop offset='.55' stop-color='#c2577a'/><stop offset='1' stop-color='#f6a05c'/></linearGradient></defs><rect width='1600' height='900' fill='url(#s)'/>${stars(70, 3, 360)}<circle cx='1150' cy='470' r='120' fill='#ffd27a'/>${ridge(560, 260, 11, '#7a3b63')}${ridge(640, 220, 23, '#4d2c55')}${ridge(720, 160, 37, '#2f6a78')}${ridge(800, 120, 51, '#1d4652')}${ridge(860, 60, 67, '#142f38')}`)); } },
   { id: 'pop-dunes', name: 'Dunes', get css() { return lazyCss(this, () => svgWallpaper(`<defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fbd38d'/><stop offset='1' stop-color='#f6865b'/></linearGradient></defs><rect width='1600' height='900' fill='url(#s)'/><circle cx='420' cy='360' r='150' fill='#fff2c4' opacity='.9'/><path d='M0 560 C300 470 520 620 820 540 S1350 450 1600 520 L1600 900 L0 900Z' fill='#ef7a4b'/><path d='M0 660 C260 600 560 720 900 640 S1400 600 1600 650 L1600 900 L0 900Z' fill='#d45a37'/><path d='M0 760 C380 700 700 820 1050 750 S1450 720 1600 760 L1600 900 L0 900Z' fill='#a8402a'/>`)); } },
@@ -6473,7 +6539,15 @@ if ((Settings.data.dockV || 0) < 2) {
 
 /** Colour schemes. "dark"/"light" are the native Pop palettes from the stylesheet; the rest
  *  override the theme variables. p = palette: bg0 (deepest/panel) … bg3 (raised), fg … fg3. */
+/** Copy buttons on the code blocks of a chat answer (Claude, Codex and Antigravity chats). */
+const addCopyButtons = d => $$('pre', d).forEach(pre => {
+  if (pre.querySelector('.cl-copy')) return;
+  const b = document.createElement('button'); b.className = 'cl-copy'; b.innerHTML = svg('copy'); b.title = 'Copy';
+  b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(pre.innerText.replace(/\n?$/, '')).then(() => Toast.show('Copied', '', 'check', 1200)).catch(() => {}); };
+  pre.appendChild(b);
+});
 const SCHEMES = [
+  { id: 'ny2027', name: 'New Year 2027', base: 'dark', accent: '#f4d58d', wallpaper: 'ny2027', p: { bg0: '#060a1c', bg1: '#0d1431', bg2: '#141d42', bg3: '#26315f', fg: '#fbf6e9', fg2: '#cdd5ee', fg3: '#8f9bc4' } },
   { id: 'christmas', name: 'Christmas', base: 'dark', accent: '#e11d48', wallpaper: 'christmas', p: { bg0: '#06140d', bg1: '#0b2016', bg2: '#10291d', bg3: '#1d3f2e', fg: '#f7fbf8', fg2: '#cfe3d6', fg3: '#8fb09d' } },
   { id: 'dark', name: 'Pop Dark', base: 'dark', accent: '#faa41a', native: true, p: { bg0: '#111010', bg1: '#282625', bg2: '#333130', bg3: '#43403e', fg: '#f2f0ee' } },
   { id: 'light', name: 'Pop Light', base: 'light', accent: '#faa41a', native: true, p: { bg0: '#1b1a19', bg1: '#ebe9e7', bg2: '#fbfaf9', bg3: '#e2dfdc', fg: '#2b2826' } },
@@ -6729,6 +6803,7 @@ const ICON_STYLES = [
   { id: 'ink', name: 'Ink', desc: 'Pop artwork in black & white', isNew: true },
   { id: 'aurora', name: 'Aurora', desc: 'Glowing diagonal gradients', isNew: true },
   { id: 'holo', name: 'Holographic', desc: 'Shimmering rainbow foil', isNew: true },
+  { id: 'ny27', name: 'New Year 2027', desc: 'Midnight tiles with a champagne-gold rim and a spark', isNew: true },
   { id: 'xmas', name: 'Christmas', desc: 'Snow on top, holly, candy-cane rims and Santa hats', isNew: true },
   { id: 'metal', name: 'Brushed Metal', desc: 'Silver plates, engraved symbols', isNew: true },
   { id: 'wood', name: 'Woodland', desc: 'Carved wooden blocks', isNew: true },
@@ -8103,7 +8178,7 @@ const Panel = {
     $('#notif-clear').addEventListener('click', () => { NotifHistory.length = 0; this.renderNotifs(); });
 
     // System menu
-    const QS_ICONS = { wifi: 'wifi', dark: 'moon', tile: 'tiles', hint: 'hint', night: 'nightlight', dnd: 'bellOff', focus: 'focus', saver: 'leafBolt' };
+    const QS_ICONS = { wifi: 'wifi', dark: 'moon', tile: 'tiles', hint: 'hint', night: 'nightlight', dnd: 'bellOff', focus: 'focus', saver: 'leafBolt', perf: 'gauge', ny: 'sparkle' };
     $$('.qs', $('#sys-menu')).forEach(b => { $('.qs-ico', b).innerHTML = svg(QS_ICONS[b.dataset.qs]); });
     const SI = { settings: 'settings', lock: 'lock', restart: 'reload', shutdown: 'power', logout: 'logout' };
     $$('.sys-item', $('#sys-menu')).forEach(b => { $('.si', b).innerHTML = svg(SI[b.dataset.sys]); });
@@ -8118,7 +8193,9 @@ const Panel = {
           night: () => Settings.set('nightLight', !Settings.get('nightLight')),
           dnd: () => Settings.set('dnd', !Settings.get('dnd')),
           focus: () => { this.closePops(); FocusMode.toggle(); },
-          saver: () => Settings.set('powerSaver', !Settings.get('powerSaver'))
+          saver: () => Settings.set('powerSaver', !Settings.get('powerSaver')),
+          perf: () => SJPerf.set(SJPerf.low() ? 'high' : 'low'),
+          ny: () => NewYear.toggle()
         })[q.dataset.qs]();
         this.syncSys();
         return;
@@ -8229,6 +8306,8 @@ const Panel = {
     set('dnd', !!Settings.get('dnd'), Settings.get('dnd') ? 'Banners hidden' : 'Off');
     set('focus', FocusMode.on, FocusMode.on ? 'On' : 'Off');
     set('saver', !!Settings.get('powerSaver'), Settings.get('powerSaver') ? 'Effects off' : 'Off');
+    set('perf', SJPerf.low(), SJPerf.low() ? (SJPerf.get() === 'auto' ? 'On (auto)' : 'On') : 'Off');
+    set('ny', SJNewYear.get() === 'ny2027', SJNewYear.get() === 'ny2027' ? 'On' : SJNewYear.active() ? 'Games only' : 'Off');
     $('#sys-batt').textContent = this.battery ? `${Math.round(this.battery.level * 100)}%${this.battery.charging ? ' ⚡' : ''}` : '';
   },
   renderCal() {
@@ -8789,6 +8868,11 @@ const Session = {
   state: 'boot', // boot | lock | desktop | power | off
   init() {
     $('#boot-logo').innerHTML = LOGO;
+    if (SJNewYear.active()) {   // bursts of sparks around the logo; they stop with the boot screen
+      const y = new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear(), n = SJPerf.low() ? 0 : 12; let o = '';
+      [[22, 24, '#f4d58d'], [78, 20, '#8be9fd'], [64, 78, '#ffe9b0']].forEach(([x, t, c], k) => { for (let i = 0; i < n; i++) o += `<i style="left:${x}%;top:${t}%;color:${c};--a:${i * 360 / n}deg;--d:${70 + k * 14}px;animation-delay:${k * .7}s"></i>`; });
+      $('#boot-ny').innerHTML = (new Date().getMonth() === 0 ? `Happy New Year ${y}!` : `Counting down to ${y}`) + o;
+    }
     $('#power-on').innerHTML = svg('power');
     $('#lock').addEventListener('click', e => { if (!e.target.closest('#lock-pin, #lock-acct, #lock-pass')) this.login(); });
     Account.wireLock();
@@ -8826,13 +8910,13 @@ const Session = {
     bar.style.width = '0%';
     clearInterval(this._bt);
     this._bt = setInterval(() => {
-      p = style === 'skip' ? 100 : Math.min(100, p + Math.random() * 9 + 3);
+      p = style === 'skip' ? 100 : Math.min(100, p + Math.random() * 12 + 7);
       bar.style.width = p + '%';
       if (style === 'verbose') for (const end = p >= 100 ? BOOT_LINES.length : Math.min(BOOT_LINES.length - 1, li + 1); li < end; li++) log.insertAdjacentHTML('beforeend', `[${(li * .0731).toFixed(6).padStart(12)}] ${BOOT_LINES[li].replace('%s', esc(osn))}\n`);
       status.textContent = msgs[Math.min(msgs.length - 1, Math.floor(p / 21))];
       if (p >= 100) {
         clearInterval(this._bt);
-        setTimeout(() => { boot.classList.add('hidden'); if (Settings.get('setupDone')) this.showLock(); else if (!Setup.auto()) Setup.show(); }, 380);
+        setTimeout(() => { boot.classList.add('hidden'); setTimeout(() => { $('#boot-ny').textContent = ''; }, 700); if (Settings.get('setupDone')) this.showLock(); else if (!Setup.auto()) Setup.show(); }, 380);
       }
     }, 110);
   },
@@ -9092,7 +9176,7 @@ document.addEventListener('contextmenu', e => {
 const GAME_CATS = new Set(['Games', 'Consoles', 'Seraph Games', 'Game Stash']);
 /* sub-categories inside Games / Every Game (Applications menu): SanjivramOS's own games by kind, then where the rest come from */
 const SJ_GAME_SUBS = [
-  ['🧗 Obby & Parkour', 'obby lava rooftop tower trollobby rainbow candyobby spaceobby snowobby'],
+  ['🧗 Obby & Parkour', 'obby lava rooftop tower trollobby rainbow candyobby spaceobby snowobby nyobby'],
   ['🗺️ 3D Adventure', 'lantern storm manor outpost hollow hollowknight avatar tung'],
   ['🏎️ Racing & Sports', 'kart racer slopes stuntwheels soccer hockey minigolf archery'],
   ['⚔️ Action & Battle', 'arena shooter tanks skybrawl stickfight battle clash orbit blast'],
@@ -9477,13 +9561,8 @@ Apps.register({
     const md = t => { const d = document.createElement('div'); d.className = 'cl-md'; d.innerHTML = renderMarkdown(t || ''); decorate(d); return d; };
     const openPath = fp => { fp = String(fp).trim().replace(/^~(?=\/|$)/, '/data/data/com.termux/files/home'); if (!fp.startsWith('/')) fp = (cwdIn.value || '~').replace(/^~(?=\/|$)/, '/data/data/com.termux/files/home').replace(/\/$/, '') + '/' + fp.replace(/^\.\//, ''); WM.open(ED_CODE_EXT.test(fp) ? 'codestudio' : 'notepad', { path: fp.replace(/:(\d+)(:\d+)?$/, '') }); };
     const linkPaths = d => $$('code', d).forEach(c => { if (c.closest('pre')) return; const t = c.textContent.trim(); if (/^(~|\.{0,2}\/|[\w.-]+\/)[\w.\/@ +-]*\.[A-Za-z0-9]{1,8}(:\d+)?$/.test(t) || (/^[\w.-]+\.[A-Za-z0-9]{1,6}$/.test(t) && ED_TEXT_EXT.test(t))) { c.classList.add('cl-path'); c.title = 'Open ' + t; c.onclick = () => openPath(t); } });
-    const decorate = d => { linkPaths(d); decorate2(d); };
-    const decorate2 = d => $$('pre', d).forEach(pre => {
-      if (pre.querySelector('.cl-copy')) return;
-      const b = document.createElement('button'); b.className = 'cl-copy'; b.innerHTML = svg('copy'); b.title = 'Copy';
-      b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(pre.innerText.replace(/\n?$/, '')).then(() => Toast.show('Copied', '', 'check', 1200)).catch(() => {}); };
-      pre.appendChild(b);
-    });
+    const decorate = d => { linkPaths(d); addCopyButtons(d); };
+
     const toolSummary = (name, inp = {}) => {
       const dm = /^mcp__sjdesktop__(.+)$/.exec(name || '');
       if (dm) { const d = inp.app || inp.action || inp.text || inp.kind || inp.theme_pack || inp.layout || inp.wallpaper || inp.scheme || inp.keys || inp.title || inp.command || inp.window_id || (inp.settings ? Object.keys(inp.settings).join(', ') : '') || '';
@@ -9972,7 +10051,7 @@ Apps.register({
       if (m.role === 'user') { const e = h('<div class="cl-msg user"><div class="cl-bubble"></div></div>'); $('.cl-bubble', e).textContent = m.text; return e; }
       if (m.role === 'activity') { const e = h(`<details class="cl-tool"><summary>${svg('terminal')}<span></span><em>Codex</em></summary><pre></pre></details>`); $('summary span', e).textContent = m.title; $('pre', e).textContent = m.text; return e; }
       if (m.role === 'error') return h(`<div class="cl-err">${svg('info')}<span>${esc(m.text)}</span></div>`);
-      const e = h(`<div class="cl-msg bot"><div class="cl-av">${svg('sparkle')}</div><div class="cl-body"><div class="cl-md">${renderMarkdown(m.text || '')}</div></div></div>`); if (typeof decorate === 'function') decorate($('.cl-md', e)); return e;
+      const e = h(`<div class="cl-msg bot"><div class="cl-av">${svg('sparkle')}</div><div class="cl-body"><div class="cl-md">${renderMarkdown(m.text || '')}</div></div></div>`); addCopyButtons($('.cl-md', e)); return e;
     };
     const paint = () => { log.innerHTML = ''; if (!chat.msgs.length) log.appendChild(h(`<div class="cl-welcome"><div class="cl-logo">${tile('sparkle', 'linear-gradient(135deg,#19c37d,#0e8a63)')}</div><h2>What can I help you build?</h2><p>Codex runs on this PC and can read or change files in the selected project folder. Choose the access level above before sending a request.</p></div>`)); chat.msgs.forEach(m => log.appendChild(renderMessage(m))); q('.cl-title').textContent = chat.title; win.setTitle(chat.title === 'New chat' ? 'ChatGPT Codex' : `${chat.title} — ChatGPT Codex`); log.scrollTop = log.scrollHeight; renderList(); };
     const newChat = () => { if (busy) stop(); chat = CodexChats.fresh(); paint(); input.focus(); };
@@ -10037,7 +10116,7 @@ Apps.register({
       if (m.role === 'user') { const e = h('<div class="cl-msg user"><div class="cl-bubble"></div></div>'); $('.cl-bubble', e).textContent = m.text; return e; }
       if (m.role === 'activity' || m.role === 'thought') { const e = h(`<details class="cl-tool${m.err ? ' err' : ''}${m.role === 'thought' ? ' ag-thought' : ''}"><summary>${svg(m.role === 'thought' ? 'sparkle' : 'terminal')}<span></span><em>${m.role === 'thought' ? 'Thinking' : m.err ? 'Error' : 'Antigravity'}</em></summary><pre></pre></details>`); $('summary span', e).textContent = m.title; $('pre', e).textContent = m.text; return e; }
       if (m.role === 'error') return h(`<div class="cl-err">${svg('info')}<span>${esc(m.text)}</span></div>`);
-      const e = h(`<div class="cl-msg bot"><div class="cl-av">${av}</div><div class="cl-body"><div class="cl-md">${renderMarkdown(m.text || '')}</div></div></div>`); if (typeof decorate === 'function') decorate($('.cl-md', e)); return e;
+      const e = h(`<div class="cl-msg bot"><div class="cl-av">${av}</div><div class="cl-body"><div class="cl-md">${renderMarkdown(m.text || '')}</div></div></div>`); addCopyButtons($('.cl-md', e)); return e;
     };
     const paint = () => { log.innerHTML = ''; if (!chat.msgs.length) log.appendChild(h(`<div class="cl-welcome"><div class="cl-logo">${tile(ANTIGRAVITY_ICON, '#111318')}</div><h2>What should we build?</h2><p>Antigravity is Google’s coding agent. It works in its own Linux sandbox in Google’s cloud: it can write and run code, search the web, and make files you can save to this phone (folder button above). Each request uses your Gemini API quota.</p></div>`)); chat.msgs.forEach(m => log.appendChild(renderMessage(m))); q('.cl-title').textContent = chat.title; win.setTitle(chat.title === 'New chat' ? 'Antigravity' : `${chat.title} — Antigravity`); envLabel(); log.scrollTop = log.scrollHeight; renderList(); };
     const add = m => { chat.msgs.push(m); log.appendChild(renderMessage(m)); log.scrollTop = log.scrollHeight; return m; };
@@ -13355,6 +13434,7 @@ Apps.register({
         </div>`;
       },
       themes: () => `<h2>Themes</h2>
+        ${stack(row('New Year 2027', 'Midnight navy, champagne gold and ice blue on the desktop and in every game. Off brings your own look back. Automatic only dresses up the boot screen and the games, from 26 December to 7 January.', `<select class="input ny-sel">${[['auto', 'Automatic'], ['ny2027', 'On'], ['classic', 'Off (classic)']].map(([v, l]) => `<option value="${v}"${SJNewYear.get() === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`))}
         <div class="set-card">
           ${row('Theme packs', `${THEME_PACKS.length} looks. One click changes colours, wallpaper, layout, window style, sounds and more. Your apps and files aren’t touched.`, `<span class="cust-presets"><button class="btn primary theme-random">${svg('sparkle')}Surprise me</button><button class="btn theme-undo"${Themes._undo ? '' : ' disabled'}>${svg('reload')}Undo</button></span>`)}
           <div class="pack-tools"><div class="seg"><button data-pack-filter="all">All</button><button data-pack-filter="dark">${svg('moon')}Dark</button><button data-pack-filter="light">${svg('sun')}Light</button><button data-pack-filter="live">${svg('sparkle')}Animated</button></div>
@@ -13550,6 +13630,7 @@ Apps.register({
           row('Night Light', 'Warmer colours that are easier on the eyes at night.', sw('nightLight')),
           row('Volume', 'System sounds and the Music Player.', `<input type="range" min="0" max="100" data-set-range="volume" class="set-range">`),
           row('Mute', 'Silence all sounds.', sw('muted')),
+          row('Performance mode', 'Low-End Mode turns off blur, live wallpapers, desktop snow and big shadows, and lowers particles, shadows and detail in the games. Auto picks it on slow devices. Saved on this device only.', `<select class="input perf-sel">${[['auto', 'Auto'], ['low', 'Low-End Mode'], ['high', 'Full quality']].map(([v, l]) => `<option value="${v}"${SJPerf.get() === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`),
           row('Power saver', 'Turns off live wallpapers, blur and animations to save battery.', sw('powerSaver')),
           row('Auto power saver', 'Turns Power saver on by itself at 20% battery, and off again when you plug in.', sw('autoSaver')),
           row('Test sound', '', `<button class="btn test-sound">${svg('volume')}Play</button>`))}
@@ -17628,7 +17709,27 @@ Sound.ui = function (ev) {
 };
 
 /* ---- Animated scenes: shared by the screensaver and live wallpapers ---- */
-const SCENES = [['xmas', 'Christmas snow'], ['stars', 'Starfield'], ['bubbles', 'Bubbles'], ['aurora', 'Aurora'], ['matrix', 'Digital rain'], ['snow', 'Snowfall'], ['fireflies', 'Fireflies'], ['rain', 'Rain'], ['gradient', 'Colour flow']];
+const SCENES = [['ny27', 'New Year fireworks'], ['xmas', 'Christmas snow'], ['stars', 'Starfield'], ['bubbles', 'Bubbles'], ['aurora', 'Aurora'], ['matrix', 'Digital rain'], ['snow', 'Snowfall'], ['fireflies', 'Fireflies'], ['rain', 'Rain'], ['gradient', 'Colour flow']];
+/** New Year fireworks: rockets rise and burst in gold, ice blue and white. A fixed pool of sparks, about one rocket every 2 seconds. */
+function newYearScene(ctx, W, H, overlay) {
+  const R = Math.random, POOL = 220, sp = Array.from({ length: POOL }, () => ({ l: 0, x: 0, y: 0, vx: 0, vy: 0, c: '' })), C = ['#f4d58d', '#ffe9b0', '#8be9fd', '#ffffff', '#e9c46a'];
+  const dust = Array.from({ length: 34 }, () => ({ x: R() * W, y: R() * H, r: .8 + R() * 1.8, d: R() * 6 })), k = Math.max(.6, Math.min(1.4, H / 900));
+  let at = 0, next = 12, t = 0; const rockets = [];
+  const spark = (x, y, vx, vy, l, c) => { const p = sp[at = (at + 1) % POOL]; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.l = l; p.c = c; };
+  return () => {
+    t++;
+    if (overlay) ctx.clearRect(0, 0, W, H); else { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#050919'); g.addColorStop(1, '#22316a'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+    if (--next <= 0) { next = 30 + R() * 45; if (rockets.length < 3) rockets.push({ x: W * (.12 + R() * .76), y: H * .86, vy: -(13 + R() * 5) * k, top: H * (.12 + R() * .3) }); }
+    for (const p of dust) { p.y -= .35; if (p.y < -4) { p.y = H + 4; p.x = R() * W; } ctx.globalAlpha = .2 + .35 * Math.abs(Math.sin(t / 26 + p.d)); ctx.fillStyle = '#f4d58d'; ctx.fillRect(p.x, p.y, p.r, p.r); }
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i]; r.y += r.vy; r.vy *= .985; ctx.globalAlpha = .9; ctx.fillStyle = '#ffe9b0'; ctx.fillRect(r.x - 1, r.y, 2, 12 * k);
+      if (r.y < r.top || r.vy > -3) { rockets.splice(i, 1); const c = C[R() * C.length | 0], c2 = C[R() * C.length | 0], n = 46, v = (4 + R() * 2.4) * k; for (let j = 0; j < n; j++) { const a = j / n * 6.2832, q = v * (j % 2 ? 1 : .6); spark(r.x, r.y, Math.cos(a) * q, Math.sin(a) * q, 34 + R() * 12, j % 2 ? c : c2); } }
+    }
+    ctx.lineCap = 'round'; ctx.lineWidth = 2 * k;
+    for (const p of sp) { if (p.l <= 0) continue; p.l--; p.vx *= .955; p.vy = p.vy * .955 + .055 * k; p.x += p.vx; p.y += p.vy; ctx.globalAlpha = Math.min(1, p.l / 18); ctx.strokeStyle = p.c; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  };
+}
 /** Christmas snow: tiny flakes in three depths, big six-armed crystals that turn, gusts of wind, snow piling up at the bottom. */
 function xmasScene(ctx, W, H, overlay) {
   const R = Math.random, s = Math.max(0.6, Math.min(1.6, W / 1200));
@@ -17668,6 +17769,7 @@ function xmasScene(ctx, W, H, overlay) {
 function makeScene(style, ctx, W, H, overlay) {
   if (typeof GEN_SCENES !== 'undefined' && GEN_SCENES[style]) return GEN_SCENES[style](ctx, W, H);   // v18 live wallpapers
   if (style.startsWith('al:')) return AutoLive.make(style, ctx, W, H);   // v21: a regular wallpaper's own animation
+  if (style === 'ny27') return newYearScene(ctx, W, H, overlay);
   let t = 0, parts = [];
   const R = Math.random, clear = (bg, a = 1) => { if (overlay) { ctx.clearRect(0, 0, W, H); return; } ctx.globalAlpha = a; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; };
   if (style === 'stars') parts = Array.from({ length: 400 }, () => ({ x: (R() - .5) * W, y: (R() - .5) * H, z: R() * W }));
@@ -17826,10 +17928,10 @@ const DeskSnow = {
     addEventListener('pointermove', e => { if (!this.on) return; const r = this.cv.getBoundingClientRect(); this.mouse = { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() }; }, { passive: true });
     addEventListener('resize', () => this.size());
     document.addEventListener('visibilitychange', () => this.kick());
-    Bus.on('settings', ({ key }) => { if (key === 'deskSnow') this.apply(); });
+    Bus.on('settings', ({ key }) => { if (['deskSnow', 'powerSaver', 'perf'].includes(key)) this.apply(); });
     this.apply();
   },
-  apply() { this.on = Settings.get('deskSnow') !== false; this.cv.hidden = !this.on; if (this.on) { this.size(); this.kick(); } else cancelAnimationFrame(this.raf); },
+  apply() { this.on = Settings.get('deskSnow') !== false && !Settings.get('powerSaver') && !SJPerf.low(); this.cv.hidden = !this.on; if (this.on) { this.size(); this.kick(); } else { cancelAnimationFrame(this.raf); clearTimeout(this.nap); } },
   size() {
     const r = $('#desktop').getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
     if (!r.width) return;
@@ -17844,7 +17946,7 @@ const DeskSnow = {
   local(e) { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; },
   pileAt(x) { const p = this.pile; if (!p) return 0; const i = clamp(x / this.COL, 0, p.length - 1), a = Math.floor(i); return p[a] + (p[Math.min(p.length - 1, a + 1)] - p[a]) * (i - a); },
   addPile(x, amt, spread = 3) { const p = this.pile, c = Math.round(x / this.COL); for (let d = -spread; d <= spread; d++) { const i = c + d; if (i >= 0 && i < p.length) p[i] = clamp(p[i] + amt * (1 - Math.abs(d) / (spread + 1)), 0, 64); } },
-  kick() { cancelAnimationFrame(this.raf); if (!this.on || document.hidden) return; this.last = performance.now(); this.raf = requestAnimationFrame(t => this.frame(t)); },
+  kick() { cancelAnimationFrame(this.raf); clearTimeout(this.nap); if (!this.on || document.hidden) return; this.last = performance.now(); this.raf = requestAnimationFrame(t => this.frame(t)); },
   manAt(x, y) { for (let k = this.men.length - 1; k >= 0; k--) { const m = this.men[k], mx = m.f * this.W, base = this.H - this.pileAt(mx); let yy = base; for (const r of m.s) { yy -= r * 0.85; if (Math.hypot(x - mx, y - yy) < r + 4) return k; yy -= r * 0.85; } } return -1; },
   down(e) {
     if (!this.on || e.button !== 0 || e.target !== $('#icons')) return;
@@ -17871,7 +17973,10 @@ const DeskSnow = {
   puff(x, y, n, big) { for (let i = 0; i < n; i++) this.puffs.push({ x, y, vx: (Math.random() - 0.5) * (big ? 420 : 160), vy: -Math.random() * (big ? 420 : 180), r: 1.5 + Math.random() * (big ? 4 : 2.5), life: 0.6 + Math.random() * 0.5 }); },
   save() { Store.set('desk.snowmen', this.men.map(m => ({ f: +m.f.toFixed(4), s: m.s.map(r => Math.round(r)), hat: m.hat, sc: m.sc }))); },
   frame(now) {
+    // nobody can see it (lock screen, or a maximized window on top): look again in a moment instead of drawing
+    if (Session.state !== 'desktop' || WM.list().some(w => w.maximized && !w.minimized)) { this.nap = setTimeout(() => this.kick(), 400); return; }
     this.raf = requestAnimationFrame(t => this.frame(t));
+    if (now - this.last < 15) return;   // 60 a second is plenty for snow, also on a 120 Hz screen
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     if (!this.W) this.size();
     const { W, H } = this, g = this.g, m = this.mouse && now - this.mouse.t < 1500 ? this.mouse : null;
@@ -17954,10 +18059,10 @@ const Fireworks = {
   run(sec = 14) {
     if (this.cv) { this.until = performance.now() + sec * 1000; return; }
     const cv = this.cv = h('<canvas id="fireworks" aria-hidden="true"></canvas>'); document.body.appendChild(cv);
-    const g = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), parts = [], rockets = []; let last = performance.now(), next = 0;
+    const g = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), parts = [], rockets = [], MAX = SJPerf.low() ? 160 : 700; let last = performance.now(), next = 0;
     this.until = last + sec * 1000;
     const fit = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; }; fit(); addEventListener('resize', fit);
-    const boom = (x, y) => { const hue = Math.random() * 360, n = 70 + (Math.random() * 50) | 0, ring = Math.random() < 0.3; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, s = ring ? 230 : 60 + Math.random() * 230; parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1.2 + Math.random() * 0.8, c: `hsl(${hue + Math.random() * 40},100%,${60 + Math.random() * 20}%)` }); } };
+    const boom = (x, y) => { if (parts.length > MAX) return; const hue = NewYear.on ? (Math.random() < .6 ? 38 : 188) : Math.random() * 360, n = SJPerf.low() ? 32 : 70 + (Math.random() * 50) | 0, ring = Math.random() < 0.3; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, s = ring ? 230 : 60 + Math.random() * 230; parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1.2 + Math.random() * 0.8, c: `hsl(${hue + Math.random() * 40},100%,${60 + Math.random() * 20}%)` }); } };
     const step = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       if (now < this.until && now > next) { next = now + 250 + Math.random() * 550; rockets.push({ x: innerWidth * (0.15 + Math.random() * 0.7), y: innerHeight, vy: -(innerHeight * (0.9 + Math.random() * 0.5)), t: 0.75 + Math.random() * 0.4 }); }
@@ -18247,6 +18352,7 @@ const THEME_PACKS = [
   { id: 'neon', name: 'Midnight Neon', desc: 'Synthwave colours, glass title bars, a starfield.', sw: ['#ff3d81', '#1a1033', '#06b6d4'], s: { scheme: 'synthwave', theme: 'dark', lastDark: 'synthwave', accent: '#ff3d81', wallpaper: 'synthwave', iconStyle: 'circle', winTitlebar: 'glass', winShadow: 'strong', dockIndicator: 'line', liveWallpaper: 'stars', liveOverlay: true, soundTheme: 'glass' } },
   { id: 'paper', name: 'Paper', desc: 'Bright, airy and soft-cornered.', sw: ['#2563eb', '#ffffff', '#e5e7eb'], s: { scheme: 'paper', theme: 'light', accent: '#2563eb', wallpaper: 'polar', winShadow: 'soft', winRadius: 14, winTitlebar: 'surface', deskLabel: 'pill' } },
   { id: 'retro', name: 'Retro 95', desc: 'Grey taskbar, square windows, chunky sounds.', sw: ['#000080', '#c0c0c0', '#008080'], s: { layout: 'retro', scheme: 'light', theme: 'light', accent: '#1084d0', wallpaper: 'retro', iconStyle: 'color', font: 'system', winRadius: 0, winShadow: 'none', blur: false, soundTheme: 'retro', winAnim: 'none' } },
+  { id: 'ny2027', name: 'New Year 2027', desc: 'Midnight navy, champagne gold and ice blue: fireworks over the city, golden lights, a live countdown and festive games.', sw: ['#f4d58d', '#0d1431', '#8be9fd'], s: { festive: 'ny', scheme: 'ny2027', theme: 'dark', lastDark: 'ny2027', accent: '#f4d58d', wallpaper: 'ny2027', iconStyle: 'ny27', winTitlebar: 'tint', soundTheme: 'glass' } },
   { id: 'christmas', name: 'Christmas', desc: 'Pine green and berry red, a snowy village, falling snowflakes, twinkling lights and snow on every window.', sw: ['#e11d48', '#0b2016', '#22c55e'], s: { festive: 'xmas', scheme: 'christmas', theme: 'dark', lastDark: 'christmas', accent: '#e11d48', wallpaper: 'christmas', liveWallpaper: 'xmas', liveOverlay: true, winTitlebar: 'tint', iconStyle: 'xmas' } },
   { id: 'nordic', name: 'Nordic Snow', desc: 'Nord colours, GNOME layout and gentle snowfall.', sw: ['#88c0d0', '#2e3440', '#eceff4'], s: { layout: 'gnome', scheme: 'nord', theme: 'dark', lastDark: 'nord', accent: '#88c0d0', wallpaper: 'nord', iconStyle: 'mono', liveWallpaper: 'snow', liveOverlay: true, winTitlebar: 'tint' } },
   { id: 'forest', name: 'Firefly Forest', desc: 'Everforest greens and drifting fireflies.', sw: ['#a7c080', '#2d353b', '#dbbc7f'], s: { layout: 'elementary', scheme: 'everforest', theme: 'dark', lastDark: 'everforest', accent: '#a7c080', wallpaper: 'pines', liveWallpaper: 'fireflies', liveOverlay: true, soundTheme: 'marimba' } },
@@ -18330,10 +18436,51 @@ const THEME_PACKS = [
   { id: 'bubblegum', name: 'Bubblegum', desc: 'Pastel pink and mint, playful and bright.', sw: ['#ff8fb8', '#ffc2d9', '#a0e7e5'], s: { scheme: 'light', theme: 'light', accent: '#ff5c9a', wallpaper: 'g-chevron-30', winRadius: 18, winShadow: 'soft' } },
   { id: 'aqua', name: 'Aqua', desc: 'Deep teal water with a bright aqua accent.', sw: ['#00a6a6', '#00303f', '#b8fff2'], s: { scheme: 'dark', theme: 'dark', accent: '#00d1c1', wallpaper: 'g-sunburst-33', winRadius: 12, winShadow: 'soft' } }
 ];
+/** New Year 2027: the switch (Settings → Themes, quick settings) and the desktop decorations. Turning it on remembers the look you had;
+    turning it off (or picking another theme) goes back to classic. The games read the same choice from localStorage 'sj.theme'. */
+var NewYear = {   // var: Theme.apply() can run before this line
+  on: false,
+  set(v) {
+    const look = Settings.get('festive') === 'ny', pack = THEME_PACKS.find(p => p.id === 'ny2027');
+    SJNewYear.set(v);
+    if (v === 'ny2027' && !look) { Store.set('ny.before', Themes.snapshot('Before New Year')); Themes.apply(pack.s); Toast.show('🎆 New Year 2027', 'Midnight and gold everywhere, in the games too.', 'sparkle'); if (!SJPerf.low()) Fireworks.run(3); }
+    if (v !== 'ny2027' && look) { const b = Store.get('ny.before', null); Themes.apply(b ? b.s : {}); if (b) for (const k of ['custom', 'customScheme']) if (b.s[k] !== undefined) Settings.set(k, b.s[k]); Store.remove('ny.before'); SJNewYear.set(v); Toast.show('Your look is back', v === 'auto' ? 'The games still dress up from 26 December to 7 January.' : 'New Year 2027 is off, in the games too.', 'palette'); }
+    document.querySelectorAll('.ny-sel').forEach(x => { x.value = v; });
+    Bus.emit('settings', { key: 'newyear' });
+  },
+  toggle() { this.set(SJNewYear.get() === 'ny2027' ? 'classic' : 'ny2027'); },
+  /** Called by Festive.set for every theme change, so choosing the pack or another theme keeps the switch and the games in step. */
+  deco(on) {
+    if (on && SJNewYear.get() !== 'ny2027') SJNewYear.set('ny2027'); else if (!on && SJNewYear.get() === 'ny2027') SJNewYear.set('classic');   // also when the look was changed on another device
+    document.documentElement.classList.toggle('newyear', on);
+    if (on === this.on) return; this.on = on;
+    clearInterval(this._t); removeEventListener('resize', this._r);
+    if (!on) { for (const id of ['ny-lights', 'ny-deco', 'ny-count']) { const el = document.getElementById(id); if (el) el.remove(); } return; }
+    this.draw(); this._r = () => this.draw(); addEventListener('resize', this._r); this._t = setInterval(() => { if (!document.hidden) this.count(); }, 1000);
+  },
+  box(id) { let el = document.getElementById(id); if (!el) { const d = document.getElementById('desktop'); if (!d) return null; el = document.createElement('div'); el.id = id; el.setAttribute('aria-hidden', 'true'); const l = document.getElementById('ny-lights'); if (l) l.after(el); else d.prepend(el); } return el; },   // under the windows, the counter above the lights
+  draw() {
+    const el = this.box('ny-lights'); if (!el) return;
+    const w = innerWidth, n = Math.max(7, Math.round(w / 58)), C = ['#f4d58d', '#8be9fd', '#fff3cf']; let wire = 'M0 3', b = '';
+    for (let i = 0; i < n; i++) { const x0 = i * w / n, x1 = (i + 1) * w / n, x = (x0 + x1) / 2, c = C[i % 3]; wire += ` Q${x} 17 ${x1} 3`; b += i % 2 ? `<circle class="b" cx="${x}" cy="17" r="5" fill="${c}"/>` : `<path class="b" d="M${x} 9l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z" fill="${c}"/>`; }
+    el.innerHTML = `<svg viewBox="0 0 ${w} 30" preserveAspectRatio="none"><path d="${wire}" stroke="#c9a24b" stroke-width="1.3" fill="none"/>${b}</svg>`;
+    const d = this.box('ny-deco'), bal = (x, ch, c, e) => `<g class="bal"><path d="M${x} 96q-5 24 2 54" stroke="#c9a24b" stroke-width="1.4" fill="none"/><ellipse cx="${x}" cy="58" rx="25" ry="33" fill="${c}"/><ellipse cx="${x - 9}" cy="43" rx="6" ry="10" fill="#fff" opacity=".45"/><path d="M${x - 5} 97h10l-5-7z" fill="${e}"/><text x="${x}" y="72" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="36" fill="#0d1431">${ch}</text></g>`;
+    if (d) d.innerHTML = `<svg viewBox="0 0 240 160" width="240" height="160">${bal(32, '2', '#f4d58d', '#d9a441')}${bal(88, '0', '#bdeffb', '#6fcbe0')}${bal(144, '2', '#f4d58d', '#d9a441')}${bal(200, '7', '#bdeffb', '#6fcbe0')}</svg>`;
+    this.count();
+  },
+  count() {
+    const el = this.box('ny-count'); if (!el) return;
+    const phone = deviceMode() === 'mobile', d0 = document.getElementById('ny-deco'); el.hidden = !phone && !!document.querySelector('.wdg-newyear'); el.classList.toggle('phone', phone); if (d0) d0.toggleAttribute('hidden', phone);   // the countdown widget already shows it; on a phone the corner belongs to the dock
+    const now = new Date(), y = now.getFullYear(), first = now.getMonth() === 0 && now.getDate() <= 7, s = Math.max(0, Math.floor((new Date(y + 1, 0, 1) - now) / 1000)), d = Math.floor(s / 86400), z = n => String(n).padStart(2, '0');
+    const text = first ? `🎆 Happy New Year ${y}!` : `🎆 ${y + 1} in ${d ? d + 'd ' : ''}${z(Math.floor(s / 3600) % 24)}:${z(Math.floor(s / 60) % 60)}:${z(s % 60)}`;
+    if (el.textContent !== text) el.textContent = text;
+  }
+};
 /** Christmas decorations: a string of twinkling lights under the top bar, snow on windows and the dock. */
 var Festive = {   // var: Theme.apply() can run before this line
   on: false,
   set(kind) {
+    NewYear.deco(kind === 'ny');
     const on = kind === 'xmas'; document.documentElement.classList.toggle('xmas', on);
     if (on === this.on) return; this.on = on;
     if (on) { this.draw(); this.deco(); this._r = () => this.draw(); window.addEventListener('resize', this._r); this._cd = setInterval(() => this.countdown(), 60e3); }
@@ -18604,12 +18751,13 @@ const Personal = {
     opt('deskSize', g('deskIconSize'), 'm'); opt('deskIcons', g('deskIcons') ? null : '0'); opt('deskLabel', g('deskLabel'), 'shadow');
     opt('widgetStyle', g('widgetStyle'), 'glass');
     // Appearance
-    opt('blur', g('blur') && !g('powerSaver') ? null : 'off'); opt('scroll', g('scrollbars'), 'auto');
+    const lite = g('powerSaver') || SJPerf.low();
+    opt('blur', g('blur') && !lite ? null : 'off'); opt('scroll', g('scrollbars'), 'auto');
     if (g('powerSaver')) d.motion = 'reduce';
     opt('colorFilter', g('colorFilter'), 'none');
     opt('toastPos', g('toastPos'), 'auto');
     // Wallpaper effects
-    opt('wpPolish', g('wpPolish') !== false && !g('powerSaver') ? null : 'off');
+    opt('wpPolish', g('wpPolish') !== false && !lite ? null : 'off');
     const wp = $('#wallpaper');
     if (wp) {
       const blur = clamp(+g('wpBlur') || 0, 0, 30), dim = clamp(+g('wpDim') || 0, 0, 90), sat = clamp(+g('wpSat'), 0, 200);
@@ -18623,8 +18771,8 @@ const Personal = {
     // Only wallpapers in the Live category animate (2026-11-25: regular wallpapers stay still). On a Live wallpaper the
     // animation picked under "Animation" replaces its own.
     const curWp = WALLPAPERS.find(w => w.id === g('wallpaper')), picked = g('liveWallpaper') && g('liveWallpaper') !== 'off' ? g('liveWallpaper') : '';
-    const scene = g('powerSaver') || !(curWp && curWp.live) || g('videoWallpaper') ? 'off' : picked || curWp.live;
-    LiveWallpaper.set(scene, picked && scene === picked ? g('liveOverlay') !== false : true, g('wpSmooth') !== false && !g('powerSaver'));
+    const scene = lite || !(curWp && curWp.live) || g('videoWallpaper') ? 'off' : picked || curWp.live;
+    LiveWallpaper.set(scene, picked && scene === picked ? g('liveOverlay') !== false : true, g('wpSmooth') !== false && !lite);
     // Boot & lock
     const name = (g('osName') || 'SanjivramOS').trim() || 'SanjivramOS';
     document.title = name;
@@ -20528,7 +20676,7 @@ const Liquid = {
     const defs = document.createElementNS(svgNS, 'svg'); defs.setAttribute('width', '0'); defs.setAttribute('height', '0'); defs.setAttribute('aria-hidden', 'true'); defs.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
     defs.innerHTML = '<filter id="lq-refract" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="n"/><feGaussianBlur in="n" stdDeviation="2" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="38" xChannelSelector="R" yChannelSelector="G"/></filter>';
     document.body.appendChild(defs);
-    this.apply(); Bus.on('settings', ({ key }) => { if (['liquidUI', 'powerSaver', 'reduceMotion', 'blur'].includes(key)) this.apply(); });
+    this.apply(); Bus.on('settings', ({ key }) => { if (['liquidUI', 'powerSaver', 'reduceMotion', 'blur', 'perf'].includes(key)) this.apply(); });
     const dock = $('#dock-inner'), panel = $('#panel');
     for (const el of [dock, panel]) if (el) el.prepend(h('<i class="lq-sheen" aria-hidden="true"></i>'));
     let raf = 0, lx = 0, tgt = null, ev = null;
@@ -20555,7 +20703,7 @@ const Liquid = {
   settle(w) { const f = w.querySelector('.win-frame'); if (!f) return; f.style.setProperty('--wob', '0deg'); clearTimeout(f._lqT); f._lqT = setTimeout(() => f.classList.remove('lq-wob'), 750); },
   apply() {
     const g = k => Settings.get(k);
-    this.on = g('liquidUI') !== false && !g('powerSaver');
+    this.on = g('liquidUI') !== false && !g('powerSaver') && !SJPerf.low();
     document.documentElement.toggleAttribute('data-liquid', this.on);
   }
 };
@@ -21646,7 +21794,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().the
 
 /* ---------------- Offline install: keeps SanjivramOS in this browser's cache (served by offline-sw.js) ---------------- */
 const Offline = {
-  CACHE: 'sjos-offline-v1', prompt: null, busy: false,
+  CACHE: 'sjos-offline-v2', prompt: null, busy: false,
   why() {
     if (!SanjServer.web()) return 'Offline install is for SanjivramOS opened in a web browser.';
     if (!window.isSecureContext) return `This page came over plain http from ${location.host}. Browsers only allow offline installs on https or on localhost, so open SanjivramOS as http://localhost:${location.port || 80} on this phone, or through your https tunnel.`;
@@ -21658,7 +21806,7 @@ const Offline = {
   },
   async info() {
     const i = { on: !!(await this.reg()), files: 0, games: 0, used: 0, quota: 0, persisted: false };
-    try { const ks = await (await caches.open(this.CACHE)).keys(); i.files = ks.length; i.games = ks.filter(r => /\/games\/sj-/.test(r.url)).length; } catch {}
+    try { const ks = await (await caches.open(this.CACHE)).keys(); i.files = ks.length; i.games = ks.filter(r => /\/games\/sj-[\w.-]+\/$/.test(r.url)).length; } catch {}
     try { const e = await navigator.storage.estimate(); i.used = e.usage || 0; i.quota = e.quota || 0; i.persisted = await navigator.storage.persisted(); } catch {}
     return i;
   },
@@ -21676,7 +21824,12 @@ const Offline = {
     const cache = await caches.open(this.CACHE), list = this.urls(withGames);
     let done = 0, failed = 0;
     for (const url of list) {
-      try { const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' }); if (!res.ok) throw new Error(res.status); await cache.put(url, res); }
+      try {
+        const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' }); if (!res.ok) throw new Error(res.status);
+        // a game also needs the scripts and styles its page loads (levels, shared kit)
+        if (/\/games\/sj-[\w.-]+\/$/.test(url)) for (const m of (await res.clone().text()).matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="([^"#?]+\.(?:js|css))/g)) { const f = new URL(m[1], url); if (f.origin === location.origin && !list.includes(f.href)) list.push(f.href); }
+        await cache.put(url, res);
+      }
       catch { failed++; }
       if (onProgress) onProgress(++done, list.length);
     }
@@ -23688,7 +23841,7 @@ const MediaStore = {
 };
 const VideoWallpaper = {
   cur: null,
-  want() { return Settings.get('powerSaver') ? '' : (Settings.get('videoWallpaper') || ''); },
+  want() { return Settings.get('powerSaver') || SJPerf.low() ? '' : (Settings.get('videoWallpaper') || ''); },
   async apply() {
     const want = this.want();
     if (want === this.cur) { this.rate(); return; }
@@ -23746,7 +23899,7 @@ const VideoWallpaper = {
     return shortUrl(v);
   },
   init() {
-    Bus.on('settings', ({ key }) => { if (['videoWallpaper', 'powerSaver', 'videoWpSpeed'].includes(key)) this.apply(); });
+    Bus.on('settings', ({ key }) => { if (['videoWallpaper', 'powerSaver', 'videoWpSpeed', 'perf'].includes(key)) this.apply(); });
     Bus.on('wm', () => this.tick());
     document.addEventListener('visibilitychange', () => this.tick());
     setInterval(() => this.tick(), 1500);
@@ -24346,6 +24499,7 @@ const SJ_HTML_APPS = [
   ['sj-quizrush', 'Quiz Rush', 'emoji:🧠', 'linear-gradient(135deg,#7c3aed,#f59e0b)', 'Games', 1180, 760, 'Quiz party game: 7 modes (Gold Rush, Race, Tower Defense, Factory, Fishing Frenzy, Battle Royale, Classic), AI bots, online with friends, collectible critters, and question sets made by you or by AI.', 'quiz trivia questions study school bots party online gold race tower defense factory fishing royale critters'],
   ['sj-candyobby', 'Candy Kingdom Obby', 'emoji:🍭', 'linear-gradient(135deg,#f472b6,#86efac)', 'Games', 1100, 700, '3D candy obby: jelly trampolines, licorice conveyor belts, melting chocolate and swinging lollipops — 40 stages, 4 worlds.', 'obby candy sweet parkour 3d online trampoline'],
   ['sj-spaceobby', 'Space Station Obby', 'emoji:🚀', 'linear-gradient(135deg,#1e3a8a,#a21caf)', 'Games', 1100, 700, '3D space obby: lasers, crushers, airlocks and hologram platforms, with lighter gravity the further out you go — 50 stages to a black hole.', 'obby space station rocket mars gravity parkour 3d online'],
+  ['sj-nyobby', 'Midnight 2027 Obby', 'emoji:🎆', 'linear-gradient(135deg,#0d1431,#f4d58d)', 'Games', 1100, 700, 'New Year obby: from a frozen harbour over the rooftops, up a clock tower and into the fireworks — 50 stages before midnight.', 'obby new year 2027 midnight fireworks parkour 3d online'],
   ['sj-snowobby', 'Frosty Peaks Obby', 'emoji:❄️', 'linear-gradient(135deg,#1e40af,#dc2626)', 'Games', 1100, 700, '3D Christmas obby: slippery ice, cracking thin ice, blizzard winds and Santa’s workshop — 50 stages to the North Pole.', 'obby christmas snow ice winter santa parkour 3d online'],
   ['sj-deepcut', 'Deep Cut', 'sparkle', 'linear-gradient(135deg,#2dd4bf,#0c4a6e)', 'Games', 720, 780, 'Dive as deep as you can: one answer per prompt, and the rarer it is the deeper you go. A shared daily dive written by Claude or ChatGPT, hidden pearls, Unlimited, 16 themed dives (250+ built-in prompts, no AI needed) or any theme with AI, an archive and the Hot Kelp party game.', 'trivia quiz ai claude chatgpt daily rare answers krillion deep cut'],
   ['sj-slopes', 'Sanji Slopes', 'emoji:⛷️', 'linear-gradient(135deg,#38bdf8,#1e1b4b)', 'Games', 1100, 700, '3D freeski: spins, flips, grabs and rails across five parks, The Ultimate (all five in one run) and Unlimited (a mountain that never ends). Ride with up to 16 friends.', 'ski freeski snow slopes tricks 3d online multiplayer unlimited ultimate'],

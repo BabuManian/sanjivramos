@@ -15,6 +15,8 @@ button:disabled{opacity:.4;cursor:default}
 .bw h3{margin:0;font-size:14px;opacity:.85}
 .grid{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;width:min(92vw,380px);background:#0b3a50;padding:4px;border-radius:10px}
 .c{aspect-ratio:1;background:#0c4a6e;border-radius:3px;position:relative;display:flex;align-items:center;justify-content:center;font-size:min(3.2vw,15px)}
+.c.land{background:linear-gradient(145deg,#65a30d,#3f6212);box-shadow:inset 0 -3px 0 rgba(0,0,0,.3);cursor:default}
+#sea{background:#1e293b;color:#fff;border:1px solid #475569;border-radius:8px;padding:6px 8px;font:inherit}
 .c.ship{background:#64748b}
 .c.ship.sunk{background:#7f1d1d}
 .c.miss::after{content:'';width:28%;height:28%;border-radius:50%;background:#e0f2fe;opacity:.7}
@@ -31,6 +33,7 @@ button:disabled{opacity:.4;cursor:default}
   <h1>⚓ Fleet Strike</h1>
   <div class="row" id="modes"><button data-m="ai" class="on">vs Computer</button><button data-m="online">🌐 Online</button></div>
   <div class="row" id="lv"><span style="opacity:.7">Admiral</span><button data-l="0">Rookie</button><button data-l="1" class="on">Captain</button><button data-l="2">Admiral</button><label style="margin-left:8px"><input type="checkbox" id="salvo"> Salvo (one shot per ship left)</label></div>
+  <div class="row" id="seas"><span style="opacity:.7">Sea</span><select id="sea"></select></div>
   <div id="status"></div>
   <div id="boards">
     <div class="bw"><h3>Your fleet</h3><div class="grid" id="mine"></div><div class="fleet" id="myFleet"></div></div>
@@ -39,6 +42,7 @@ button:disabled{opacity:.4;cursor:default}
   <div class="row" id="place"><button id="shuffle">🔀 Shuffle fleet</button><button id="rotate">↻ Rotate (R)</button><button class="pri" id="ready">Ready — start battle</button></div>
   <div class="row"><button id="new">New game</button><span id="log"></span></div>
 </div>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
 <script>
@@ -58,13 +62,41 @@ let mode = 'ai', level = 1, salvo = false, phase = 'place', net = null, isTurn =
 let my, en; // { ships:[{name,len,cells:[i],hits:0}], shots: Map i->'miss'|'hit'|'sunk' }
 let myShots = 0, shotsLeft = 1, pending = 0;
 
+// Seas: '#' is land. Ships cannot lie on it and nobody can fire at it. drift: every few rounds the current moves ships that have not been hit.
+const SEAS = [
+  ['Open Sea', 0, ''],
+  ['Twin Isles', 0, '..........|..##......|..###.....|...#......|..........|..........|......#...|.....###..|......##..|..........'],
+  ['Atoll', 0, '..........|...####...|..#....#..|.#......#.|.#........|........#.|.#......#.|..#....#..|...####...|..........'],
+  ['The Narrows', 0, '###....###|###....###|##......##|#........#|..........|..........|#........#|##......##|###....###|###....###'],
+  ['Strong Current', 8, ''],
+  ['Fjords', 0, '#..#..#..#|#..#..#..#|#..#..#..#|#..#.....#|..........|..........|#.....#..#|#..#..#..#|#..#..#..#|#..#..#..#'],
+  ['Shoals', 7, '..........|.#..#..#..|..........|....#....#|.#........|........#.|#....#....|..........|..#..#..#.|..........'],
+  ['Maelstrom', 6, '#........#|..........|....##....|...#......|..#....#..|..#....#..|......#...|....##....|..........|#........#'],
+];
+let sea = 0, tour = true, land = new Set(), rounds = 0;
+function setSea(i) { sea = i; land = new Set([...SEAS[i][2].replace(/\|/g, '')].map((c, k) => c === '#' ? k : -1).filter(k => k >= 0)); }
+// The current: each ship not yet hit slips one square if there is room, and old misses wash away on both sides.
+function drift(s) {
+  let moved = 0; for (const sh of s.ships) {
+    if (sh.hits) continue; const x0 = Math.min(...sh.cells.map(c => c % N)), x1 = Math.max(...sh.cells.map(c => c % N)), y0 = Math.floor(sh.cells[0] / N), y1 = Math.floor(sh.cells[sh.len - 1] / N);
+    const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => x0 + dx >= 0 && x1 + dx < N && y0 + dy >= 0 && y1 + dy < N).map(([dx, dy]) => sh.cells.map(c => c + dx + dy * N)).filter(cs => cs.every(c => !land.has(c) && !['hit', 'sunk'].includes(s.shots.get(c)) && !s.ships.some(o => o !== sh && o.cells.some(k => k === c || neighbours(k).includes(c)))));
+    if (ways.length) { sh.cells = ways[Math.random() * ways.length | 0]; moved++; }
+  }
+  s.old = s.old || new Map(); for (const [i, a] of s.old) s.old.set(i, a + 1);
+  for (const [i, v] of [...s.shots]) if (v === 'miss') { s.shots.delete(i); s.old.set(i, 1); }   // the computer keeps a fading memory of these
+  return moved;
+}
+function roundOver() {
+  rounds++; const d = SEAS[sea][1]; if (mode !== 'ai' || !d || rounds % d) return;
+  drift(my); drift(en); $('log').textContent = '🌊 The current shifts! Ships that were not hit have moved, and the old splashes are gone.'; sfx('power');
+}
 function randomFleet() {
   const ships = [], occ = new Set();
   for (const [name, len] of SHIPS) {
     for (let tries = 0; tries < 500; tries++) {
       const h = Math.random() < .5, x = Math.floor(Math.random() * (h ? N - len + 1 : N)), y = Math.floor(Math.random() * (h ? N : N - len + 1));
       const cells = Array.from({ length: len }, (_, k) => (y + (h ? 0 : k)) * N + x + (h ? k : 0));
-      if (cells.some(c => occ.has(c) || neighbours(c).some(n => occ.has(n)))) continue;
+      if (cells.some(c => land.has(c) || occ.has(c) || neighbours(c).some(n => occ.has(n)))) continue;
       cells.forEach(c => occ.add(c)); ships.push({ name, len, cells, hits: 0 }); break;
     }
   }
@@ -84,36 +116,29 @@ function fireAt(target, i) {
 
 /* ---------------- AI: hunt (parity + probability) / target ---------------- */
 function aiPick(target) {
-  const open = i => !target.shots.has(i);
-  const hits = [...target.shots].filter(([, v]) => v === 'hit').map(([i]) => i);
-  if (level === 0 && Math.random() < .5) { const o = [...Array(N * N).keys()].filter(open); return o[Math.floor(Math.random() * o.length)]; }
-  if (hits.length) {
-    // extend lines of hits first
-    const cand = new Map();
-    for (const h of hits) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const x = h % N + dx, y = Math.floor(h / N) + dy; if (x < 0 || y < 0 || x >= N || y >= N) continue;
-      const i = y * N + x; if (!open(i)) continue;
-      const back = (h % N - dx >= 0 && h % N - dx < N && Math.floor(h / N) - dy >= 0 && Math.floor(h / N) - dy < N) ? (Math.floor(h / N) - dy) * N + h % N - dx : -1;
-      cand.set(i, (cand.get(i) || 0) + 1 + (back >= 0 && target.shots.get(back) === 'hit' ? 5 : 0));
-    }
-    if (cand.size) return [...cand].sort((a, b) => b[1] - a[1])[0][0];
+  const open = i => !target.shots.has(i) && !land.has(i), all = [...Array(N * N).keys()].filter(open), any = () => all[Math.random() * all.length | 0];
+  if (level === 0 && Math.random() < .5) return any();
+  const hits = new Set([...target.shots].filter(([, v]) => v === 'hit').map(([i]) => i)), dead = new Set(land);
+  // ships never touch, so the water around a wreck is empty
+  for (const [i, v] of target.shots) { if (v === 'miss') dead.add(i); if (v === 'sunk') { dead.add(i); if (level === 2) neighbours(i).forEach(n => dead.add(n)); } }
+  // every way the ships still afloat could lie; ones that explain the hits count for far more
+  const age = target.old || new Map(), left = SHIPS.filter(([n]) => !target.sunkNames || !target.sunkNames.includes(n)), dens = new Float64Array(N * N), first = hits.size ? [...hits][0] : -1;
+  for (const [, len] of left) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const h of [1, 0]) {
+    if (h ? x + len > N : y + len > N) continue; let k = 0, faint = 1, ok = true, has = false; const s = y * N + x, st = h ? 1 : N;
+    for (let q = 0; q < len; q++) { const c = s + q * st; if (dead.has(c)) { ok = false; break; } if (level && age.has(c)) faint *= 1 - .75 / age.get(c); if (hits.has(c)) { k++; if (c === first) has = true; } }
+    if (!ok || (hits.size && !has) || k === len) continue;
+    // a hit right beside this line would belong to the same ship, so the line cannot be right
+    if (level === 2 && k) { let bad = false; for (let q = 0; q < len && !bad; q++) for (const n of neighbours(s + q * st)) if (hits.has(n) && (h ? Math.floor(n / N) !== y : n % N !== x)) { bad = true; break; } if (bad) continue; }
+    const w = Math.pow(level === 2 ? 40 : 8, k) * faint; for (let q = 0; q < len; q++) { const c = s + q * st; if (open(c)) dens[c] += w; }
   }
-  // probability density of remaining ships
-  const remaining = SHIPS.map(s => s[1]).filter((_, k) => !target.sunkNames || !target.sunkNames.includes(SHIPS[k][0]));
-  const dens = new Float32Array(N * N);
-  for (const len of remaining) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const h of [true, false]) {
-    if (h ? x + len > N : y + len > N) continue;
-    const cells = Array.from({ length: len }, (_, k) => (y + (h ? 0 : k)) * N + x + (h ? k : 0));
-    if (cells.some(c => target.shots.has(c) && target.shots.get(c) !== 'hit')) continue;
-    cells.forEach(c => { if (open(c)) dens[c]++; });
-  }
-  let best = -1, bv = -1;
-  for (let i = 0; i < N * N; i++) { if (!open(i)) continue; const v = dens[i] + (level === 2 && (i % N + Math.floor(i / N)) % 2 === 0 ? 2 : 0) + Math.random() * (level === 2 ? .2 : 3); if (v > bv) { bv = v; best = i; } }
-  return best;
+  let best = -1, bv = -1; for (const i of all) { const v = dens[i] * (1 + Math.random() * (level === 2 ? .06 : 1.5)); if (v > bv) { bv = v; best = i; } }
+  return best < 0 ? any() : best;
 }
 
 /* ---------------- game flow ---------------- */
 function newGame() {
+  if (mode === 'online') setSea(0); else if (tour) { try { setSea(Math.min(SEAS.length - 1, +localStorage.getItem('sj-fleet-tour') || 0)); } catch { setSea(0); } }
+  rounds = 0;
   my = side(randomFleet()); my.sunkNames = [];
   en = mode === 'ai' ? side(randomFleet()) : { ships: null, shots: new Map(), sunk: [] };
   en.sunkNames = [];
@@ -126,7 +151,7 @@ function startBattle() {
   phase = 'battle'; isTurn = true; shotsLeft = salvo ? alive(my) : 1; $('place').style.display = 'none'; render();
 }
 function playerShot(i) {
-  if (phase !== 'battle' || !isTurn || en.shots.has(i) || pending) return;
+  if (phase !== 'battle' || !isTurn || land.has(i) || en.shots.has(i) || pending) return;
   myShots++;
   if (mode === 'online') { pending++; net.send({ shot: i }); render(); return; }
   const r = fireAt(en, i); afterMyShot(i, r);
@@ -149,7 +174,7 @@ function aiTurn() {
     if (r.r === 'sunk') { my.sunkNames.push(r.name); $('log').textContent = `They sank your ${r.name}!`; }
     render(true, i);
     if (my.sunkNames.length === SHIPS.length) return gameOver(false);
-    if (--n > 0) setTimeout(step, 350); else { isTurn = true; shotsLeft = salvo ? alive(my) : 1; render(); }
+    if (--n > 0) setTimeout(step, 350); else { isTurn = true; shotsLeft = salvo ? alive(my) : 1; roundOver(); render(); }
   };
   step();
 }
@@ -157,6 +182,7 @@ function gameOver(won) {
   phase = 'over'; isTurn = false; render();
   $('status').textContent = won ? `🎉 Victory! You sank the enemy fleet in ${myShots} shots.` : '💥 Your fleet was sunk.';
   sfx(won ? 'win' : 'lose');
+  if (won && mode === 'ai' && tour) try { localStorage.setItem('sj-fleet-tour', (sea + 1) % SEAS.length); } catch {}
   if (won && mode === 'ai') { kit && kit.unlock('win'); if (level === 2) kit && kit.unlock('adm'); if (myShots <= 45) kit && kit.unlock('eff'); if (!my.sunkNames.length) kit && kit.unlock('untouched'); kit && kit.score(myShots, 'shots'); }
   if (won && mode === 'online') kit && kit.unlock('online');
   if (mode === 'ai' && !won) en.ships.forEach(s => s.cells.forEach(c => { if (!en.shots.has(c)) en.shots.set(c, 'reveal'); }));
@@ -196,7 +222,7 @@ function oppReadyCheck() {
 }
 function setMode(m) {
   if (net && m !== 'online') { try { net.leave(); } catch {} net = null; }
-  mode = m;
+  mode = m; $('seas').style.display = m === 'online' ? 'none' : '';
   document.querySelectorAll('#modes [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   $('lv').style.visibility = m === 'ai' ? 'visible' : 'hidden';
   if (m === 'online') { newGame(); phase = 'lobby'; $('status').textContent = 'Opening lobby…'; goOnline(); return; }
@@ -210,11 +236,11 @@ function render(flash, flashI) {
   const shipCells = new Map(); my.ships.forEach(s => s.cells.forEach(c => shipCells.set(c, s)));
   [...mine.children].forEach((el, i) => {
     const sh = shipCells.get(i), st = my.shots.get(i);
-    el.className = 'c' + (sh ? ' ship' : '') + (st === 'miss' ? ' miss' : st === 'hit' ? ' hit' : st === 'sunk' ? ' hit sunk' : '') + (flash && i === flashI ? ' prev' : '');
+    el.className = 'c' + (land.has(i) ? ' land' : '') + (sh ? ' ship' : '') + (st === 'miss' ? ' miss' : st === 'hit' ? ' hit' : st === 'sunk' ? ' hit sunk' : '') + (flash && i === flashI ? ' prev' : '');
   });
   [...enemy.children].forEach((el, i) => {
     const st = en.shots.get(i);
-    el.className = 'c' + (st === 'miss' ? ' miss' : st === 'hit' ? ' hit' : st === 'sunk' ? ' hit sunk' : st === 'reveal' ? ' ship' : '');
+    el.className = 'c' + (land.has(i) ? ' land' : '') + (st === 'miss' ? ' miss' : st === 'hit' ? ' hit' : st === 'sunk' ? ' hit sunk' : st === 'reveal' ? ' ship' : '');
   });
   enemy.classList.toggle('wait', !(phase === 'battle' && isTurn));
   $('myFleet').innerHTML = SHIPS.map(([n, l]) => `<span class="${my.sunkNames.includes(n) ? 'dead' : ''}">${n} ${'■'.repeat(l)}</span>`).join('');
@@ -229,7 +255,7 @@ function render(flash, flashI) {
 /* ---------------- placement: tap = rotate, drag = move ---------------- */
 function fits(ship, cells) {
   const others = new Set(); my.ships.forEach(s => { if (s !== ship) s.cells.forEach(c => { others.add(c); neighbours(c).forEach(n => others.add(n)); }); });
-  return cells.every(c => c >= 0 && c < N * N && !others.has(c));
+  return cells.every(c => c >= 0 && c < N * N && !others.has(c) && !land.has(c));
 }
 function shipCellsAt(start, len, h) {
   const x = start % N, y = Math.floor(start / N);
@@ -267,10 +293,12 @@ $('rotate').onclick = () => { if (phase !== 'place') return; for (const s of my.
 addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R') $('rotate').click(); });
 $('ready').onclick = () => { if (phase === 'place') startBattle(); };
 $('new').onclick = () => { if (mode === 'online') { net.send({ again: 1 }); oppReady = false; meReady = false; newGame(); return; } newGame(); };
+$('sea').innerHTML = '<option value="tour">Tour: a win opens the next sea</option>' + SEAS.map((s, i) => `<option value="${i}">${s[0]}${s[1] ? ' 🌊' : ''}</option>`).join('');
+$('sea').onchange = () => { if (mode === 'online') return; const v = $('sea').value; tour = v === 'tour'; if (!tour) setSea(+v); newGame(); };
 $('modes').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); };
 $('lv').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; level = +b.dataset.l; document.querySelectorAll('#lv [data-l]').forEach(x => x.classList.toggle('on', x === b)); };
 $('salvo').onchange = e => { if (mode === 'ai') { salvo = e.target.checked; if (phase !== 'place') newGame(); } else e.target.checked = salvo; };
-window.__fleet = () => ({ my, en, phase, isTurn, playerShot, aiPick, setMode, get net() { return net; }, myShots });
+window.__fleet = () => ({ SEAS, land, setSea, drift, side, randomFleet, fireAt, setLevel: l => { level = l; }, newGame, setTour: t => { tour = t; }, my, en, phase, isTurn, playerShot, aiPick, setMode, get net() { return net; }, myShots });
 const q = new URLSearchParams(location.search);
 newGame();
 if (q.get('join') || q.get('online')) setMode('online');

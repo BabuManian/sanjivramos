@@ -8,7 +8,13 @@ const rel = url => url.pathname.slice(scope.pathname.length); // path inside San
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('sjos-offline-') && k !== CACHE) await caches.delete(k);
+  // move what an older version saved into the current cache, then drop the old one
+  const now = await caches.open(CACHE);
+  for (const k of await caches.keys()) if (k.startsWith('sjos-offline-') && k !== CACHE) {
+    const old = await caches.open(k);
+    for (const q of await old.keys()) if (!await now.match(q)) { const res = await old.match(q); if (res) await now.put(q, res); }
+    await caches.delete(k);
+  }
   await self.clients.claim();
 })()));
 
@@ -39,6 +45,14 @@ async function shell2(req) {
     if (res.ok) put(key, res.clone());
     return res;
   } catch (err) { const hit = await caches.match(key); if (hit) return hit; throw err; }
+}
+// The files a game loads (levels, shared kit, models): always the newest, the saved copy only when there is no connection.
+async function part(req) {
+  const key = req.url.split('#')[0].split('?')[0];
+  let res;
+  try { res = await fetch(req); } catch (err) { const hit = await caches.match(key); if (hit) return hit; throw err; }
+  put(key, res.clone());
+  return res;
 }
 // Libraries, icon and built-in games: answer from the cache at once and refresh it in the background.
 async function stale(req, event) {
@@ -76,6 +90,7 @@ self.addEventListener('fetch', event => {
   if (p === 'sanjivram-server.json') return event.respondWith(serverInfo(req));
   // a game's page: network first like the desktop (a fix must arrive on the next open, not the one after), cache when offline
   if (/^games\/sj-[\w.-]+\/(index\.html)?$/.test(p)) return event.respondWith(shell2(req));
+  if (/^games\/sj-[\w.-]+\/[\w.\/-]+\.(js|css|json|glb)$/.test(p)) return event.respondWith(part(req));
   if (isStatic(p)) return event.respondWith(stale(req, event));
   // everything else (APIs, live server features, other games) goes to the network untouched
 });

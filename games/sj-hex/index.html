@@ -30,15 +30,17 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   <div id="stage"><canvas id="c" width="960" height="620"></canvas>
     <div id="menu"><div class="card">
       <h1>⬢ Hex Conquest</h1><p id="mtext">Grow your empire across a hex map. Place reinforcements, attack neighbours and take every capital.</p>
-      <div class="row"><label>Rivals</label><select id="nai"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></div>
-      <div class="row"><label>Map size</label><select id="size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option></select></div>
+      <div class="row"><label>Land</label><select id="land"><option value="camp">Campaign</option></select></div><p class="hint" id="landInfo"></p>
+      <div class="row own"><label>Rivals</label><select id="nai"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></div>
+      <div class="row own"><label>Map size</label><select id="size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option></select></div>
       <div class="row"><label>CPU skill</label><select id="skill"><option value="0">Relaxed</option><option value="1" selected>Normal</option><option value="2">Ruthless</option></select></div>
       <div class="row"><button id="start">Start conquest</button><button class="alt" id="daily">Daily map</button></div>
-      <p class="hint">1. Reinforce: tap your tiles to place new troops. 2. Attack: tap one of your tiles, then a neighbour. 3. Move: shift troops once between your tiles. Cities (🏰) give extra troops and defend better.</p>
+      <p class="hint">1. Reinforce: tap your tiles to place new troops. 2. Attack: tap one of your tiles, then a neighbour. 3. Move: shift troops once between your tiles. Cities (🏰) give extra troops and defend better. 🌲 forest and 🧱 forts defend well, 💰 mines pay 3 troops, 〰️ swamps swallow a third of the attackers, 🪢 bridges let 6 across, 🌋 erupts every 4th turn.</p>
     </div></div>
   </div>
   <div id="ctl"><span id="msg">—</span><button class="alt" id="all">Place all</button><button id="next">Next phase ▶</button></div>
 </div>
+<script src="../sj-gamekit/fx.js" data-pause data-cap60></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -52,11 +54,29 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     { id: 'big', name: 'Grand Army', desc: 'Have 50 troops on one tile', icon: '🪖' },
   ] }) : null;
   const sfx = n => kit && kit.sfx(n);
+  try { queueMicrotask(() => { won8 = +localStorage.getItem('sj-hex-camp') || 0; }); } catch {}
   const COLORS = ['#3b82f6', '#ef4444', '#eab308', '#22c55e'], NAMES = ['You', 'Crimson', 'Amber', 'Verdant'];
   const NEUTRAL = '#475569';
-  let tiles, cols, rows, R, players, cur, phase, pool, selA, turn, cfg = {}, moved, rnd = Math.random, busy = false, over = false;
+  let tiles, cols, rows, R, players, cur, phase, pool, selA, turn, erupted = 0, note = '', won8 = 0, cfg = {}, moved, rnd = Math.random, busy = false, over = false;
 
   /* ---------- map ---------- */
+  /* Hand-made lands. ~ sea  . plains  F forest: defends well  M mountain: impassable  s swamp: a third of the attackers sink
+     G gold mine: +3 troops a turn  # fort: defends very well  c city  V volcano: erupts every 4th turn  = rope bridge: at most 6 can attack across at once  0-3 capitals */
+  const LANDS = [
+    ['The Crossing', 'Two plains, one ford. Forests defend well.', 1, ['~~..~~~~..~~', '~0..F~~F..1~', '~...F~~F...~', '~.c.F..F.c.~', '~...F~~F...~', '~~...~~...~~']],
+    ['Mountain Pass', 'Ranges split the land. Whoever holds the pass holds the gold.', 1, ['..F..MM.....', '.0...M...F..', '..c.MM.G....', '....M..MM...', 'MM.....MMM.M', '...MM..M....', '....G.MM.c..', '..F...M...1.', '.....MM..F..']],
+    ['Rope Bridges', 'Four islands. Only six troops at a time can storm a bridge.', 2, ['....~~~~....', '.0..=..=..1.', '..c.~~~~.c..', '....~~~~....', '~=~~~..~~~=~', '~.==.GG.==.~', '~=~~~..~~~=~', '....~~~~....', '..c.=..=....', '.2..~~~~.c..', '....~~~~....']],
+    ['Black Swamp', 'A third of any army that attacks into swamp sinks.', 2, ['..0..sss..1..', '.....sss.....', '.c..sssss..c.', '...ssGssss...', '..sss#ssss...', '...sssGss....', '~...sssss...~', '~~...sss...~~', '~~~...c...~~~', '~~~~..2..~~~~']],
+    ['Ring of Fire', 'The volcano burns everything beside it every 4th turn.', 2, ['~~~..0..~~~', '~......F..~', '~..MMMM...~', '..M.GG.M..~', '..M.V.V.M..', '.c.G..G.c..', '..M.V.V.M..', '..M.GG.M..~', '~2.MMMM.1.~', '~...F.....~', '~~~.....~~~']],
+    ['Castle Lands', 'A chain of forts guards the middle.', 3, ['.0..F~~~F..1.', '....F~~~F....', '..c..~~..c...', '....#...#....', 'FF.#.....#.FF', '~~~..GcG..~~~', 'FF.#.....#.FF', '....#...#....', '..c..~~..c...', '....F~~~F....', '.2..F~~~F..3.']],
+    ['Spiral', 'One long road winds to the centre.', 3, ['0...........1', '.MMMMMMMMMMM.', '.M....F....M.', '.M.MMMMMMM.M.', '.M.M..c..M.M.', '.F.M.G#G.M.F.', '.M.M.MMM.M.M.', '.M.M.....M.M.', '.M.MMM.MMM.M.', '.M.........M.', '.MMMMM.MMMMM.', '2...........3']],
+    ['Shattered World', 'Bridges, swamps, volcanoes and forts. Good luck.', 3, ['.0..~~s~~..1.', '..c.=.s.=.c..', '....~~#~~....', '~F~~~.V.~~~F~', '~=~sss.sss~=~', '~..s.GcG.s..~', '~=~sss.sss~=~', '~F~~~.V.~~~F~', '....~~#~~....', '..c.=.s.=.c..', '.2..~~s~~..3.']],
+  ];
+  function build(k) {
+    const M = LANDS[k][3]; rows = M.length; cols = M[0].length; rnd = Math.random; R = Math.min(960 / (cols * 1.73 + 1), 620 / (rows * 1.5 + .5)); tiles = [];
+    M.forEach((row, r) => { for (let c = 0; c < cols; c++) { const ch = row[c] || '~', land = ch !== '~' && ch !== 'M', cap = '0123'.indexOf(ch); tiles.push({ c, r, i: tiles.length, land, kind: 'FMsG#V='.includes(ch) ? ch : '', owner: -1, start: cap, troops: !land ? 0 : ch === '#' ? 7 : ch === 'G' || ch === 'c' ? 4 : 1 + (rnd() * 3 | 0), city: ch === 'c' || cap >= 0, capital: -1 }); } });
+    return tiles.filter(t => t.land);
+  }
   function gen(size, seed) {
     rnd = seed ? SJG.rng(seed) : Math.random;
     [cols, rows] = { s: [9, 7], m: [12, 9], l: [15, 11] }[size];
@@ -66,14 +86,14 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const d = Math.hypot((c - cx) / cx, (r - cy) / cy), noise = Math.sin(c * 1.3 + n1) * Math.cos(r * 1.7 + n2) * .25;
       const land = d + noise < 1.05 && rnd() > .08;
-      tiles.push({ c, r, i: tiles.length, land, owner: -1, troops: land ? 1 + (rnd() * 3 | 0) : 0, city: false, capital: -1 });
+      tiles.push({ c, r, i: tiles.length, land, owner: -1, troops: land ? 1 + (rnd() * 3 | 0) : 0, kind: '', city: false, capital: -1 });
     }
     // keep the largest connected island
     const land = tiles.filter(t => t.land), seen = new Set(); let best = [];
     for (const t of land) { if (seen.has(t.i)) continue; const comp = [], st = [t]; seen.add(t.i); while (st.length) { const x = st.pop(); comp.push(x); for (const n of nbrs(x)) if (!seen.has(n.i)) { seen.add(n.i); st.push(n); } } if (comp.length > best.length) best = comp; }
     const keep = new Set(best.map(t => t.i)); tiles.forEach(t => { if (!keep.has(t.i)) { t.land = false; t.troops = 0; } });
     const L = tiles.filter(t => t.land);
-    for (const t of L) if (rnd() < .1) { t.city = true; t.troops += 2; }
+    for (const t of L) { const q = rnd(); if (q < .1) { t.city = true; t.troops += 2; } else if (q < .24) t.kind = 'F'; else if (q < .32) t.kind = 's'; else if (q < .36) { t.kind = 'G'; t.troops += 2; } else if (q < .4) { t.kind = '#'; t.troops += 4; } }
     return L;
   }
   function nbrs(t) {
@@ -83,14 +103,15 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   const center = t => ({ x: R * 1.732 * (t.c + .5 * (t.r & 1)) + R * 1.0, y: R * 1.5 * t.r + R });
 
   function newGame(daily) {
-    const nai = +$('nai').value; cfg = { size: $('size').value, skill: +$('skill').value, nai, daily };
-    const L = gen(cfg.size, daily ? SJG.daySeed() : 0);
+    const pick = $('land').value, camp = !daily && pick === 'camp', k = camp ? Math.min(LANDS.length - 1, won8) : +pick, made = !daily && (camp || k >= 0);
+    const nai = made ? LANDS[k][2] : +$('nai').value; cfg = { size: $('size').value, skill: +$('skill').value, nai, daily, camp, k: made ? k : -1 };
+    const L = made ? build(k) : gen(cfg.size, daily ? SJG.daySeed() : 0);
     players = Array.from({ length: nai + 1 }, (_, i) => ({ i, name: NAMES[i], col: COLORS[i], ai: i > 0, alive: true }));
     // capitals spread apart
     const caps = [];
     for (let p = 0; p <= nai; p++) {
-      let best = null, bd = -1;
-      for (const t of L) { if (caps.includes(t)) continue; const d = caps.length ? Math.min(...caps.map(c => Math.hypot(c.c - t.c, c.r - t.r))) : Math.hypot(t.c - 1, t.r - 1) * -1 + 100; const s = d + rnd() * .5; if (s > bd) { bd = s; best = t; } }
+      let best = made ? L.find(t => t.start === p) : null, bd = -1;
+      if (!made) for (const t of L) { if (caps.includes(t)) continue; const d = caps.length ? Math.min(...caps.map(c => Math.hypot(c.c - t.c, c.r - t.r))) : Math.hypot(t.c - 1, t.r - 1) * -1 + 100; const s = d + rnd() * .5; if (s > bd) { bd = s; best = t; } }
       caps.push(best); best.owner = p; best.capital = p; best.city = true; best.troops = 6;
       for (const n of nbrs(best)) if (n.owner === -1) { n.owner = p; n.troops = 3; }
     }
@@ -100,14 +121,15 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     beginTurn();
   }
   const owned = p => tiles.filter(t => t.land && t.owner === p);
-  function income(p) { const o = owned(p); return 3 + Math.floor(o.length / 3) + o.filter(t => t.city).length * 2; }
+  function income(p) { const o = owned(p); return 3 + Math.floor(o.length / 3) + o.filter(t => t.city).length * 2 + o.filter(t => t.kind === 'G').length * 3; }
 
   function beginTurn() {
     const p = players[cur];
     if (!p.alive) return endTurn();
+    if (cur === 0 && turn % 4 === 0 && erupted !== turn) { erupted = turn; let any = false; for (const v of tiles) if (v.kind === 'V') { any = true; for (const t of [v, ...nbrs(v)]) { if (t.troops > 1) t.troops = Math.max(1, t.troops >> 1); fx.push({ t, life: .9, win: false }); } } if (any) { sfx('boom'); note = '🌋 The volcano erupts! Armies beside it are halved. '; } } else if (cur === 0) note = turn === 21 ? '⚔️ The war drags on: from now on defenders tire and attackers hit harder each turn. ' : '';
     phase = 'place'; pool = income(cur); moved = false; selA = null;
     hud();
-    if (p.ai) { busy = true; setTimeout(() => aiTurn(p), 450); }
+    if (p.ai) { busy = true; setTimeout(() => aiTurn(p), pace * 2); }
   }
   function hud() {
     $('players').innerHTML = players.map(p => `<span class="${p.i === cur ? 'cur' : ''} ${p.alive ? '' : 'dead'}" style="color:${p.col}">● ${p.name} ${owned(p.i).length}</span>`).join('');
@@ -116,25 +138,31 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     $('next').disabled = !mine || (phase === 'place' && pool > 0);
     $('all').hidden = !(mine && phase === 'place');
     $('next').textContent = phase === 'place' ? 'Attack ▶' : phase === 'attack' ? 'Move ▶' : 'End turn ✔';
-    $('msg').textContent = over ? '' : p.ai ? `${p.name} is thinking…` : phase === 'place' ? `Place ${pool} troop${pool === 1 ? '' : 's'} on your tiles.` : phase === 'attack' ? (selA ? 'Pick a neighbouring tile to attack (tap your tile again to cancel).' : 'Tap one of your tiles with 2+ troops, then a neighbour.') : (moved ? 'Moved. End your turn.' : selA ? 'Pick a connected tile of yours to move troops to.' : 'Optional: move troops from one tile to another connected tile.');
+    $('msg').textContent = over ? '' : note + ( p.ai ? `${p.name} is thinking…` : phase === 'place' ? `Place ${pool} troop${pool === 1 ? '' : 's'} on your tiles.` : phase === 'attack' ? (selA ? 'Pick a neighbouring tile to attack (tap your tile again to cancel).' : 'Tap one of your tiles with 2+ troops, then a neighbour.') : (moved ? 'Moved. End your turn.' : selA ? 'Pick a connected tile of yours to move troops to.' : 'Optional: move troops from one tile to another connected tile.'));
     draw();
   }
 
   /* ---------- actions ---------- */
   function place(t, n = 1) { if (t.owner !== cur || pool <= 0) return; const k = Math.min(n, pool); t.troops += k; pool -= k; if (t.troops >= 50 && !players[cur].ai) kit && kit.unlock('big'); }
+  const force = (a, d) => a.kind === '=' || d.kind === '=' ? Math.min(6, a.troops - 1) : a.troops - 1;
+  const odds = d => .53 - (d.city ? .08 : 0) - (d.kind === 'F' ? .07 : 0) - (d.kind === '#' ? .15 : 0) + Math.min(.16, Math.max(0, turn - 20) * .005);   // long wars wear the defenders down
+  // chance that n attackers beat m defenders on tile d, from the same dice the game rolls
+  const memo = new Map();
+  function chance(n, m, p) { if (m <= 0) return 1; if (n <= 0) return 0; const k = (n * 400 + m) * 100 + Math.round(p * 100), v = memo.get(k); if (v !== undefined) return v; if (n + m > 90) { const s = n * p / (m * (1 - p)); return s > 1.25 ? .97 : s < .8 ? .03 : .5; } const r = p * chance(n, m - 1, p) + (1 - p) * chance(n - 1, m, p); memo.set(k, r); return r; }
+  const beat = (a, d, extra = 0) => { let n = a.troops + extra - 1; if (d.kind === 's') n -= Math.floor(n / 3); return n < 1 ? 0 : chance(n, d.troops, odds(d)); };
   function attack(a, d) {
     if (a.owner !== cur || d.owner === cur || a.troops < 2 || !nbrs(a).includes(d)) return false;
-    let at = a.troops - 1, df = d.troops;
-    const startAt = at, startDf = df, p = d.city ? .45 : .53;
+    let at = force(a, d), df = d.troops; const left = a.troops - at;   // troops that stay behind
+    const startAt = at, startDf = df, p = odds(d); if (d.kind === 's') at -= Math.floor(at / 3);
     while (at > 0 && df > 0) { if (Math.random() < p) df--; else at--; }
     const victim = d.owner;
     if (df <= 0) {
-      d.owner = cur; d.troops = Math.max(1, at); a.troops = 1;
+      d.owner = cur; d.troops = Math.max(1, at); a.troops = left;
       sfx('coin');
       if (!players[cur].ai) { if (startAt < startDf) kit && kit.unlock('underdog'); if (d.capital >= 0 && d.capital !== cur) kit && kit.unlock('capital'); }
       if (d.capital >= 0 && d.capital !== cur) { d.capital = -1; }
       if (victim >= 0 && !owned(victim).length) { players[victim].alive = false; sfx('win'); }
-    } else { a.troops = 1 + at; d.troops = df; sfx('hurt'); }
+    } else { a.troops = left + at; d.troops = df; sfx('hurt'); }
     fx.push({ t: d, life: .6, win: df <= 0 });
     checkOver();
     return df <= 0;
@@ -147,9 +175,10 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     else if (alive.length === 1) { over = true; finish(true); }
   }
   function finish(won) {
+    if (won && cfg.camp) { won8 = Math.min(LANDS.length - 1, cfg.k + 1); try { localStorage.setItem('sj-hex-camp', won8); } catch {} showLand(); }
     if (won) { kit && kit.unlock('win'); if (cfg.nai === 3 && cfg.skill === 2) kit && kit.unlock('win3'); if (turn <= 15) kit && kit.unlock('fast'); kit && kit.score(turn, 'turns-' + cfg.size); kit && kit.stat('wins'); sfx('win'); }
     else sfx('lose');
-    setTimeout(() => { $('mtext').textContent = won ? `🏆 Victory in ${turn} turns!` : `Your empire has fallen on turn ${turn}.`; $('menu').hidden = false; }, 900);
+    setTimeout(() => { $('mtext').textContent = won ? `🏆 Victory in ${turn} turns!` + (cfg.camp && cfg.k < LANDS.length - 1 ? ` Next land: ${LANDS[cfg.k + 1][0]}.` : '') : `Your empire has fallen on turn ${turn}.`; $('menu').hidden = false; }, 900);
   }
   function nextPhase() {
     if (players[cur].ai || over) return;
@@ -167,35 +196,37 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   }
 
   /* ---------- AI ---------- */
+  let pace = 170;
   function aiTurn(p) {
-    const sk = cfg.skill;
-    const mine = () => owned(p.i);
-    const border = t => nbrs(t).some(n => n.owner !== p.i);
-    const threat = t => nbrs(t).filter(n => n.owner !== p.i && n.owner >= 0).reduce((s, n) => s + n.troops, 0);
-    // place: favour border tiles next to weak targets / threats
-    const steps = [];
-    while (pool > 0) {
-      const b = mine().filter(border);
-      const score = t => { const weak = Math.max(0, ...nbrs(t).filter(n => n.owner !== p.i).map(n => t.troops - n.troops + (n.city ? 3 : 0) + (n.capital >= 0 ? 4 : 0))); return threat(t) * (sk ? 1 : .3) - t.troops * .4 + weak * .2 + (t.capital === p.i ? 3 : 0) + Math.random() * (3 - sk); };
-      const t = b.sort((x, y) => score(y) - score(x))[0] || mine()[0];
-      if (!t) break;
-      const n = Math.min(pool, 1 + (Math.random() * 3 | 0)); place(t, n); steps.push(t);
+    const sk = cfg.skill, mine = () => owned(p.i), border = t => nbrs(t).some(n => n.owner !== p.i);
+    const threat = t => nbrs(t).filter(n => n.owner !== p.i && n.owner >= 0).reduce((s, n) => s + Math.max(0, n.troops - 1), 0);
+    const size = players.map(q => owned(q.i).length + (q.alive ? income(q.i) : 0)), lead = size.indexOf(Math.max(...size));
+    // what a tile is worth: its income, its walls, breaking a rival, and hurting whoever is ahead
+    const worth = d => 1 + (d.city ? 2.4 : 0) + (d.kind === 'G' ? 3 : 0) + (d.kind === '#' ? 1 : 0) + (d.capital >= 0 ? 3 : 0) + (d.owner >= 0 ? .8 : 0) + (sk && d.owner === lead ? .8 : 0) + (d.owner >= 0 && owned(d.owner).length <= 2 ? 5 : 0)
+      + (sk ? nbrs(d).filter(n => n.owner === p.i).length * .25 - nbrs(d).filter(n => n.owner >= 0 && n.owner !== p.i).reduce((s, n) => s + n.troops, 0) * .04 : 0) - (d.kind === 'V' || nbrs(d).some(n => n.kind === 'V') ? .5 : 0);
+    if (sk === 0) { while (pool > 0) { const b = mine().filter(border), t = b[Math.random() * b.length | 0] || mine()[0]; if (!t) break; place(t, 1 + (Math.random() * 3 | 0)); } }
+    else while (pool > 0) {
+      // put troops where they turn a poor attack into a good one, or where a city is about to fall
+      let best = null, bv = -1;
+      for (const a of mine()) {
+        if (!border(a)) continue; const need = threat(a) - a.troops * 1.2;
+        if (need > 0) { const v = (a.capital >= 0 || a.city || a.kind === 'G' ? 1.6 : .35) * Math.min(1, need / 6) * (sk === 2 ? 1.2 : .7), n = Math.min(pool, Math.ceil(need * .6)); if (v > bv) { bv = v; best = [a, n]; } }
+        for (const d of nbrs(a)) if (d.owner !== p.i) for (const n of [2, 4, pool]) { if (n > pool) continue; const q = beat(a, d, n), v = (q - beat(a, d)) * worth(d) * (q > .6 ? 1 : .4) - n * .03; if (v > bv) { bv = v; best = [a, n]; } }
+      }
+      if (!best) { const b = mine().filter(border)[0] || mine()[0]; if (!b) break; best = [b, pool]; } place(best[0], Math.max(1, best[1]));
     }
     hud();
-    // attacks
     let guard = 0;
     const doAttacks = () => {
-      if (over || guard++ > 40) return doMove();
-      const opts = [];
+      if (over || guard++ > 60) return doMove();
+      let o = null;
       for (const a of mine()) if (a.troops >= 2) for (const d of nbrs(a)) if (d.owner !== p.i) {
-        const ratio = (a.troops - 1) / (d.troops + (d.city ? 1 : 0));
-        let v = ratio + (d.owner === 0 && sk === 2 ? .3 : 0) + (d.capital >= 0 ? .6 : 0) + (d.city ? .3 : 0) + (d.owner === -1 ? .2 : 0);
-        if (ratio >= [1.6, 1.25, 1.1][sk]) opts.push({ a, d, v });
+        const q = beat(a, d), risk = sk === 2 && (a.capital >= 0 || a.city) ? Math.max(0, threat(a) - d.troops * (d.owner >= 0) - 3) * .12 : 0, v = q * worth(d) - (1 - q) * (1 + a.troops * .12) - risk;
+        if (q >= [.75, .62, .55][sk] && (!o || v > o.v) && v > .2) o = { a, d, v };
       }
-      if (!opts.length) return doMove();
-      opts.sort((x, y) => y.v - x.v);
-      const o = opts[0]; selA = o.a; draw();
-      setTimeout(() => { attack(o.a, o.d); selA = null; hud(); if (!over) setTimeout(doAttacks, 260); }, 220);
+      if (!o) return doMove();
+      selA = o.a; draw();
+      setTimeout(() => { attack(o.a, o.d); selA = null; hud(); if (!over) setTimeout(doAttacks, pace); }, pace);
     };
     const doMove = () => {
       if (over) return;
@@ -203,10 +234,10 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
       const inner = mine().filter(t => !border(t) && t.troops > 1).sort((a, b) => b.troops - a.troops)[0];
       const front = mine().filter(border).sort((a, b) => threat(b) - threat(a))[0];
       if (inner && front && connected(inner, front)) move(inner, front, inner.troops - 1);
-      setTimeout(() => { if (!over) endTurn(); }, 300);
+      setTimeout(() => { if (!over) endTurn(); }, pace);
     };
     phase = 'attack';
-    setTimeout(doAttacks, 400);
+    setTimeout(doAttacks, pace * 2);
   }
 
   /* ---------- input ---------- */
@@ -227,6 +258,9 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { if (!$('menu').hidden) { e.preventDefault(); newGame(false); } else { e.preventDefault(); nextPhase(); } } if (e.key === 'Escape') { selA = null; hud(); } });
   $('next').onclick = nextPhase;
   $('all').onclick = () => { const mine = owned(cur).filter(t => nbrs(t).some(n => n.owner !== cur)); while (pool > 0 && mine.length) for (const t of mine) { if (pool <= 0) break; place(t, 1); } hud(); };
+  $('land').innerHTML += LANDS.map((l, i) => `<option value="${i}">${i + 1}. ${l[0]}</option>`).join('') + '<option value="-1">Random islands</option>';
+  function showLand() { const v = $('land').value, k = v === 'camp' ? Math.min(LANDS.length - 1, +localStorage.getItem('sj-hex-camp') || 0) : +v; $('landInfo').textContent = k < 0 ? 'A new island group every time.' : `${v === 'camp' ? `Land ${k + 1} of ${LANDS.length}: ${LANDS[k][0]}. ` : ''}${LANDS[k][1]} Rivals: ${LANDS[k][2]}.`; document.querySelectorAll('.own').forEach(e => { e.style.display = k < 0 ? '' : 'none'; }); }
+  $('land').onchange = showLand; showLand();
   $('start').onclick = () => newGame(false);
   $('daily').onclick = () => newGame(true);
   $('menuBtn').onclick = () => { $('menu').hidden = false; };
@@ -242,12 +276,16 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     const targets = selA ? (phase === 'attack' ? nbrs(selA).filter(n => n.owner !== cur) : []) : [];
     for (const t of tiles) {
       const { x, y } = center(t);
-      if (!t.land) { hexPath(x, y, R * .96); g.fillStyle = '#0f2a44'; g.fill(); continue; }
+      if (!t.land) { hexPath(x, y, R * .96); g.fillStyle = t.kind === 'M' ? '#57534e' : '#0f2a44'; g.fill(); if (t.kind === 'M') { g.fillStyle = '#a8a29e'; g.beginPath(); g.moveTo(x - R * .6, y + R * .4); g.lineTo(x - R * .1, y - R * .5); g.lineTo(x + R * .6, y + R * .4); g.fill(); g.fillStyle = '#fafaf9'; g.beginPath(); g.moveTo(x - R * .27, y - R * .18); g.lineTo(x - R * .1, y - R * .5); g.lineTo(x + R * .12, y - R * .2); g.fill(); } continue; }
       hexPath(x, y, R * .96);
       g.fillStyle = t.owner >= 0 ? COLORS[t.owner] : NEUTRAL; g.globalAlpha = t.owner >= 0 ? .85 : .6; g.fill(); g.globalAlpha = 1;
       g.lineWidth = t === selA ? 4 : targets.includes(t) ? 3 : 1.2; g.strokeStyle = t === selA ? '#fff' : targets.includes(t) ? '#fde047' : 'rgba(0,0,0,.45)'; g.stroke();
+      if (t.kind) {   // ground: a tint and a sign
+        const K = { F: ['rgba(20,83,45,.55)', '🌲'], s: ['rgba(63,63,20,.6)', '〰️'], G: ['rgba(202,138,4,.35)', '💰'], '#': ['rgba(30,41,59,.55)', '🧱'], V: ['rgba(153,27,27,.55)', '🌋'], '=': ['rgba(120,53,15,.6)', '🪢'] }[t.kind];
+        hexPath(x, y, R * .8); g.fillStyle = K[0]; g.fill(); g.font = `${R * .5}px system-ui`; g.textAlign = 'center'; g.fillText(K[1], x, y - R * .22);
+      }
       if (t.city) { g.font = `${R * .55}px system-ui`; g.textAlign = 'center'; g.fillText(t.capital >= 0 ? '👑' : '🏰', x, y - R * .2); }
-      g.fillStyle = '#fff'; g.font = `bold ${R * .5}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.troops, x, y + (t.city ? R * .3 : 0)); g.textBaseline = 'alphabetic';
+      g.fillStyle = '#fff'; g.font = `bold ${R * .5}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.troops, x, y + (t.city || t.kind ? R * .3 : 0)); g.textBaseline = 'alphabetic';
     }
     for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i], { x, y } = center(f.t); g.globalAlpha = f.life / .6; hexPath(x, y, R * (1.2 - f.life * .3)); g.strokeStyle = f.win ? '#fde047' : '#f87171'; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1; }
   }
@@ -256,7 +294,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   // preview map behind the menu
   cfg.size = 'm'; gen('m', 0); players = [{ i: 0, alive: true, col: COLORS[0], name: 'You' }]; cur = 0; phase = 'place'; pool = 0; turn = 1;
   cv.width = Math.ceil(R * 1.732 * (cols + .5) + R * 2); cv.height = Math.ceil(R * 1.5 * rows + R * 1.2); draw();
-  window.__hex = () => ({ phase, cur, pool, turn, over, players, owned: p => owned(p).length, nextPhase, newGame });
+  window.__hex = () => ({ LANDS, get tiles() { return tiles; }, set pace(v) { pace = v; }, aiTurn, set ai0(v) { players[0].ai = v; }, skills(v) { cfg.skill = v; }, cfg, nbrs, beginTurn, phase, cur, pool, turn, over, players, owned: p => owned(p).length, nextPhase, newGame });
 })();
 </script>
 </body></html>

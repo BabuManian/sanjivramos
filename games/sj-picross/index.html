@@ -25,23 +25,20 @@ p{margin:0;opacity:.7;text-align:center;max-width:480px}
 <table id="t"></table>
 <p>The numbers say how many filled squares are in each run of a row or column. Fill squares to match every clue. Right-click or use ✕ Mark to note empty squares.</p>
 <div id="win"><h2 style="margin:0">Solved!</h2><div id="ws"></div><button id="next">Next puzzle</button></div>
+<script src="pictures.js"></script>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
-<script>window.SJG && SJG.init("picross", { vs: { mode: 'time', levelKey: 'sj-picross-unlocked', levels: 12 }, title: "Picross", lower: false, trophies: [{"id": "l10", "name": "Pixel Painter", "desc": "Solve 10 puzzles", "icon": "🖼️"}, {"id": "all", "name": "Picross Pro", "desc": "Solve all 45 puzzles", "icon": "🏆"}] });</script>
+<script>window.SJG && SJG.init("picross", { vs: { mode: 'time', levelKey: 'sj-picross-unlocked', levels: 12 }, title: "Picross", lower: false, trophies: [{"id": "l10", "name": "Pixel Painter", "desc": "Solve 10 puzzles", "icon": "🖼️"}, {"id": "all", "name": "Picross Pro", "desc": "Solve 45 puzzles", "icon": "🏆"}] });</script>
 <script>
 (() => {
-  const LEVELS = 45, $ = id => document.getElementById(id);
-  let n, sol, cells, rows, cols, mode = 'f', cur = 1, unlocked = 1, t0, timer, dragVal = null;
+  const LEVELS = 60, $ = id => document.getElementById(id);
+  let n, pic, hidden, sol, cells, rows, cols, mode = 'f', cur = 1, unlocked = 1, t0, timer, dragVal = null;
   try { unlocked = +localStorage.getItem('sj-picross-unlocked') || 1; } catch {}
-  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const clue = line => { const out = []; let run = 0; for (const v of line) { if (v) run++; else if (run) { out.push(run); run = 0; } } if (run) out.push(run); return out.length ? out : [0]; };
-  // A random picture, mirrored left-right for most levels so it looks like a shape.
+  // Real pictures. Later ones hide some clues behind a '?', but logic alone still solves every one.
   function load(l) {
-    cur = l; const rand = rng(l * 9973 + 3);
-    n = l <= 10 ? 5 : l <= 25 ? 8 : l <= 38 ? 10 : 12;
-    const dens = 0.5 + rand() * 0.15, sym = rand() < 0.75;
-    sol = Array.from({ length: n }, () => Array(n).fill(0));
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) sol[y][x] = sym && x >= n / 2 ? sol[y][n - 1 - x] : (rand() < dens ? 1 : 0);
-    for (let y = 0; y < n; y++) if (!sol[y].some(Boolean)) sol[y][rand() * n | 0] = 1;
+    cur = l; pic = PicrossPictures[l - 1]; hidden = new Set(pic.hide.split(' '));
+    sol = pic.g.split('/').map(r => [...r].map(Number)); n = sol.length;
     cells = Array.from({ length: n }, () => Array(n).fill(0)); // 0 empty, 1 filled, 2 marked
     rows = sol.map(clue); cols = sol[0].map((_, x) => clue(sol.map(r => r[x])));
     $('lvl').value = l; $('win').classList.remove('on');
@@ -49,11 +46,11 @@ p{margin:0;opacity:.7;text-align:center;max-width:480px}
   }
   function build() {
     const maxRow = Math.max(...rows.map(r => r.length)), maxCol = Math.max(...cols.map(c => c.length));
-    const s = Math.max(20, Math.min(40, Math.floor(Math.min((innerWidth - 20) / (n + maxRow * 0.6), (innerHeight - 170) / (n + maxCol * 0.6)))));
+    const s = Math.max(17, Math.min(40, Math.floor(Math.min((innerWidth - 20) / (n + maxRow * 0.6), (innerHeight - 170) / (n + maxCol * 0.6)))));
     const t = $('t'); t.style.setProperty('--s', s + 'px');
-    let html = '<tr><td></td>' + cols.map((c, x) => `<td class="cc" data-col="${x}">${c.join('<br>')}</td>`).join('') + '</tr>';
+    let html = '<tr><td></td>' + cols.map((c, x) => `<td class="cc" data-col="${x}">${hidden.has('c' + x) ? '?' : c.join('<br>')}</td>`).join('') + '</tr>';
     for (let y = 0; y < n; y++) {
-      html += `<tr><td class="rc" data-row="${y}">${rows[y].join(' ')}</td>`;
+      html += `<tr><td class="rc" data-row="${y}">${hidden.has('r' + y) ? '?' : rows[y].join(' ')}</td>`;
       for (let x = 0; x < n; x++) html += `<td class="c${(x + 1) % 5 === 0 && x < n - 1 ? ' b5r' : ''}${(y + 1) % 5 === 0 && y < n - 1 ? ' b5b' : ''}" data-x="${x}" data-y="${y}"></td>`;
       html += '</tr>';
     }
@@ -69,14 +66,14 @@ p{margin:0;opacity:.7;text-align:center;max-width:480px}
   function check(x, y) {
     const rowDone = clue(cells[y].map(v => v === 1)).join() === rows[y].join();
     const colDone = clue(cells.map(r => r[x] === 1)).join() === cols[x].join();
-    document.querySelector(`[data-row="${y}"]`).classList.toggle('done', rowDone);
-    document.querySelector(`[data-col="${x}"]`).classList.toggle('done', colDone);
+    document.querySelector(`[data-row="${y}"]`).classList.toggle('done', rowDone && !hidden.has('r' + y));
+    document.querySelector(`[data-col="${x}"]`).classList.toggle('done', colDone && !hidden.has('c' + x));
     // Any picture that matches all clues counts.
     const ok = cells.every((r, yy) => clue(r.map(v => v === 1)).join() === rows[yy].join()) && cols.every((c, xx) => clue(cells.map(r => r[xx] === 1)).join() === c.join());
     if (ok) {
       clearInterval(timer);
-      if (cur >= unlocked) { window.SJG && (SJG.score(cur + 1, 'levels'), cur + 1 >= 10 && SJG.unlock('l10'), cur + 1 >= LEVELS && SJG.unlock('all')); unlocked = Math.min(LEVELS, cur + 1); try { localStorage.setItem('sj-picross-unlocked', String(unlocked)); } catch {} fillSelect(); }
-      $('ws').textContent = `${n}×${n} in ${$('tm').textContent}`; $('next').textContent = cur < LEVELS ? 'Next puzzle' : 'All done! Back to 1';
+      if (cur >= unlocked) { window.SJG && (SJG.score(cur + 1, 'levels'), cur + 1 >= 10 && SJG.unlock('l10'), cur + 1 >= 45 && SJG.unlock('all')); unlocked = Math.min(LEVELS, cur + 1); try { localStorage.setItem('sj-picross-unlocked', String(unlocked)); } catch {} fillSelect(); }
+      $('ws').textContent = `${pic.em} ${pic.name}! ${n}×${n} in ${$('tm').textContent}`; $('next').textContent = cur < LEVELS ? 'Next puzzle' : 'All done! Back to 1';
       setTimeout(() => $('win').classList.add('on'), 300);
     }
   }
@@ -95,10 +92,11 @@ p{margin:0;opacity:.7;text-align:center;max-width:480px}
   addEventListener('pointerup', () => { dragVal = null; });
   $('mf').onclick = () => { mode = 'f'; $('mf').classList.add('sel'); $('mx').classList.remove('sel'); };
   $('mx').onclick = () => { mode = 'x'; $('mx').classList.add('sel'); $('mf').classList.remove('sel'); };
-  function fillSelect() { $('lvl').innerHTML = ''; for (let i = 1; i <= LEVELS; i++) { const sz = i <= 10 ? 5 : i <= 25 ? 8 : i <= 38 ? 10 : 12; const o = document.createElement('option'); o.value = i; o.disabled = i > unlocked; o.textContent = `Puzzle ${i} (${sz}×${sz})` + (i < unlocked ? ' ✓' : i > unlocked ? ' 🔒' : ''); $('lvl').appendChild(o); } $('lvl').value = cur; }
+  function fillSelect() { $('lvl').innerHTML = ''; for (let i = 1; i <= LEVELS; i++) { const sz = PicrossPictures[i - 1].g.indexOf('/'), q = PicrossPictures[i - 1].hide; const o = document.createElement('option'); o.value = i; o.disabled = i > unlocked; o.textContent = `Puzzle ${i} (${sz}×${sz}${q ? ', hidden clues' : ''})` + (i < unlocked ? ' ✓' : i > unlocked ? ' 🔒' : ''); $('lvl').appendChild(o); } $('lvl').value = cur; }
   $('lvl').onchange = () => load(+$('lvl').value);
   $('reset').onclick = () => { cells = cells.map(r => r.map(() => 0)); build(); };
   $('next').onclick = () => load(cur < LEVELS ? cur + 1 : 1);
+  window.__picross = { load, get sol() { return sol; } };
   cur = Math.min(unlocked, LEVELS); fillSelect(); load(cur);
 })();
 </script>

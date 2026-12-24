@@ -51,8 +51,10 @@ h3{margin:12px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.08e
 </div></div>
 <div class="panel" id="end" hidden><div class="card" style="text-align:center;max-width:460px"><h1 id="endT" style="font-size:38px"></h1><p id="endS" style="opacity:.85"></p><div class="btns" style="justify-content:center"><button class="btn pri" id="rematch">Rematch</button><button class="btn" id="toMenu">Menu</button></div></div></div>
 
+<script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/nature.js"></script>
 <script>
 (() => {
 'use strict';
@@ -91,10 +93,39 @@ const CHARS = [
   { id: 'blink', name: 'Blink', col: '#fde68a', band: '#0284c7', spd: 7.6, pow: 0.9, hp: 95, sp: 'Frame Lock' },
   { id: 'malice', name: 'Malice', col: '#fecaca', band: '#7f1d1d', spd: 5.8, pow: 1.2, hp: 115, sp: 'Rend', arms4: true },
 ];
+/* Every arena is a list of floor pieces: [kind, x, z, size x (or radius), size z (or hole radius), height, options].
+   Options: go = drops away when the clock reaches it, orb = circles the middle, bob = rises and sinks, fire = burns in bursts.
+   Everything moves by the round clock, so online guests see the same floor. */
+const FLOORS = {
+  'Sky Dojo': [['box', 0, 0, 17, 13, 0], ['box', 0, 0, 5, 5, 0.5], ['box', -7, 0, 2, 13, 0.5], ['box', 7, 0, 2, 13, 0.5]],
+  'Moon Temple': [['disc', -5, 0, 4.2, 0, 0], ['disc', 5, 0, 4.2, 0, 0], ['disc', 0, -5.4, 3, 0, 1], ['box', 0, 0, 5, 2.2, 0], ['box', 0, -2.4, 2, 3.4, 0.5]],
+  'Lava Ring': [['disc', 0, 0, 8, 2.8, 0], ['disc', 0, 0, 1.5, 0, 0.5], ['box', 5.4, 0, 4, 3, 0.02, { fire: 0 }], ['box', -5.4, 0, 4, 3, 0.02, { fire: 0.5 }], ['box', 0, 5.4, 3, 4, 0.02, { fire: 0.25 }], ['box', 0, -5.4, 3, 4, 0.02, { fire: 0.75 }]],
+  'Twin Isles': [['box', -5.5, 0, 6, 10, 0], ['box', 5.5, 0, 6, 10, 0], ['box', 0, 3.4, 5, 1.6, 0, { go: 40 }], ['box', 0, -3.4, 5, 1.6, 0, { go: 22 }], ['box', 0, 0, 2.4, 2.4, 0.4, { bob: 0.9 }]],
+  'Frozen Steps': [['box', 0, 0, 7, 12, 0], ['box', -5.2, 0, 3.6, 12, 0.5], ['box', 5.2, 0, 3.6, 12, 0.5], ['box', -8, 0, 2.2, 6, 1], ['box', 8, 0, 2.2, 6, 1]],
+  'Falling Tiles': [-6, -3, 0, 3, 6].flatMap((x, a) => [-6, -3, 0, 3, 6].map((z, b) => ['box', x, z, 2.9, 2.9, 0, a === 2 && b === 2 ? {} : { go: Math.max(Math.abs(a - 2), Math.abs(b - 2)) === 2 ? 52 - ((a * 7 + b * 11) % 16) * 1.4 : 28 - ((a * 5 + b * 3) % 8) * 2.6 }])),
+  Carousel: [['disc', 0, 0, 5.2, 0, 0], ...[0, 1, 2, 3].map(k => ['disc', 0, 0, 2, 0, k % 2 ? 0.5 : 0, { orb: 7.4, ph: k * 1.5708, sp: k % 2 ? -0.5 : 0.5 }])],
+};
+function pieceAt(p, t) {   // t = seconds left on the clock; returns [x, z, height] or null when it is gone
+  const o = p[6] || {}; let [, x, z, , , h] = p; if (o.go && t < o.go - 0.9) return null;
+  if (o.orb) { const a = o.ph + (60 - t) * o.sp; x = Math.sin(a) * o.orb; z = Math.cos(a) * o.orb; }
+  if (o.bob) h += Math.sin((60 - t) * 1.1) * o.bob - 0.3;
+  return [x, z, h];
+}
+/** the highest floor under a point that is not above `top`; returns { h, p } or null */
+function floorAt(ar, x, z, t, top = 99) {
+  let best = null;
+  for (const p of FLOORS[ar.name]) { const q = pieceAt(p, t); if (!q || q[2] > top || (p[6] && p[6].fire !== undefined)) continue; const dx = x - q[0], dz = z - q[1], d = Math.hypot(dx, dz); if (p[0] === 'disc' ? d < p[3] && d >= p[4] : Math.abs(dx) < p[3] / 2 && Math.abs(dz) < p[4] / 2) if (!best || q[2] > best.h) best = { h: q[2], p, x: q[0], z: q[1] }; }
+  return best;
+}
+const fireOn = (o, t) => (((60 - t) / 5 + o.fire) % 1 + 1) % 1 > 0.72, fireWarn = (o, t) => { const u = (((60 - t) / 5 + o.fire) % 1 + 1) % 1; return u > 0.52 && u <= 0.72; };
 const ARENAS = [
   { name: 'Sky Dojo', r: 9, floor: '#7c4a2b', ring: '#fbbf24', sky: { skyTop: '#1d4ed8', skyHorizon: '#fde68a', clouds: 0.7, sun: [0.5, 0.8, 0.4], sunCol: [0.72, 0.66, 0.55], amb: [0.45, 0.45, 0.52], fog: [60, 180] } },
   { name: 'Moon Temple', r: 8, floor: '#334155', ring: '#a78bfa', sky: { skyTop: '#020617', skyHorizon: '#312e81', stars: 1, sun: [-0.4, 0.7, 0.4], sunCol: [0.4, 0.42, 0.65], amb: [0.32, 0.32, 0.48], sunGlow: [0.7, 0.7, 1], fog: [60, 160] } },
   { name: 'Lava Ring', r: 7.5, floor: '#292524', ring: '#f97316', sky: { skyTop: '#1c0a05', skyHorizon: '#c2410c', clouds: 0.4, cloudCol: [0.3, 0.12, 0.08], sun: [0.3, 0.5, -0.6], sunCol: [0.7, 0.42, 0.3], amb: [0.42, 0.3, 0.28], sunGlow: [1, 0.5, 0.2], fog: [50, 150] } },
+  { name: 'Twin Isles', r: 9.5, floor: '#4d7c0f', ring: '#86efac', sky: { skyTop: '#0369a1', skyHorizon: '#bae6fd', clouds: 1, sun: [0.3, 0.8, -0.4], sunCol: [0.72, 0.7, 0.62], amb: [0.46, 0.48, 0.5], fog: [60, 180] } },
+  { name: 'Frozen Steps', r: 9, floor: '#7dd3fc', ring: '#e0f2fe', ice: 1, sky: { skyTop: '#1e40af', skyHorizon: '#e0f2fe', clouds: 0.4, sun: [-0.3, 0.6, 0.6], sunCol: [0.6, 0.66, 0.75], amb: [0.46, 0.5, 0.58], fog: [50, 150] } },
+  { name: 'Falling Tiles', r: 9, floor: '#a16207', ring: '#fde047', sky: { skyTop: '#7c2d12', skyHorizon: '#fdba74', clouds: 0.5, sun: [0.6, 0.4, 0.2], sunCol: [0.75, 0.58, 0.42], amb: [0.44, 0.4, 0.42], fog: [60, 170] } },
+  { name: 'Carousel', r: 10, floor: '#6d28d9', ring: '#f0abfc', sky: { skyTop: '#0f0524', skyHorizon: '#86198f', stars: 1, sun: [0.2, 0.8, 0.5], sunCol: [0.5, 0.42, 0.62], amb: [0.36, 0.32, 0.48], fog: [60, 170] } },
 ];
 const DIFFS = [['Easy', 0.35], ['Normal', 0.6], ['Hard', 0.85], ['Master', 1.1]];
 let opts = { mode: 0, c1: 0, c2: 5, arena: 0, diff: 1 };
@@ -121,7 +152,11 @@ function humanInput(f) {
 function cpuInput(f, o, dt) {
   const ai = f.ai, D = DIFFS[opts.diff][1] + (opts.mode === 2 ? Math.min(0.5, survival * 0.06) : 0), dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz) || 1, inp = { mx: 0, mz: 0 };
   ai.t -= dt;
-  const edge = Math.hypot(f.x, f.z) > ARENAS[opts.arena].r - 1.6;
+  // look where the feet are going: no floor there (now or in a moment) means turn back to the nearest solid piece
+  const ar = ARENAS[opts.arena], vl = Math.hypot(f.vx, f.vz) || 1, look = (x, z) => floorAt(ar, x, z, Math.max(0, roundT - 1.6)) && !FLOORS[ar.name].some(p => p[6] && p[6].fire !== undefined && (fireWarn(p[6], roundT) || fireOn(p[6], roundT)) && Math.abs(x - p[1]) < p[3] / 2 + 0.3 && Math.abs(z - p[2]) < p[4] / 2 + 0.3);
+  const edge = !look(f.x + f.vx / vl * 1.3, f.z + f.vz / vl * 1.3) || !look(f.x, f.z);
+  if (edge) { let bd = 1e9, bx = 0, bz = 0; for (let k = 0; k < 40; k++) { const a = k * 2.4, q = 0.8 + (k % 8) * 1.1, x = f.x + Math.sin(a) * q, z = f.z + Math.cos(a) * q; if (!look(x, z) || !look(x + Math.sin(a) * 0.7, z + Math.cos(a) * 0.7)) continue; const c = q + Math.hypot(x - o.x, z - o.z) * 0.12; if (c < bd) { bd = c; bx = x - f.x; bz = z - f.z; } } const L = Math.hypot(bx, bz) || 1; inp.mx = bx / L; inp.mz = bz / L; if (!f.ground && f.vy < 0 && f.y < 0.6) inp.jump = true; if (f.ground && bd > 3) inp.jump = true; return inp; }
+  { const up = floorAt(ar, f.x + dx / d * 1.2, f.z + dz / d * 1.2, roundT); if (f.ground && up && up.h > f.y + 0.6) inp.jump = true; if (f.ground && !floorAt(ar, f.x + dx / d * 2, f.z + dz / d * 2, roundT) && ai.plan === 'approach') { if (floorAt(ar, f.x + dx / d * 4.6, f.z + dz / d * 4.6, roundT)) { inp.jump = true; } else ai.plan = 'circle'; } }
   if (ai.t <= 0) {
     ai.t = 0.18 + Math.random() * (0.5 - D * 0.3);
     const r = Math.random();
@@ -130,8 +165,7 @@ function cpuInput(f, o, dt) {
     else if (d < 1.9) ai.plan = r < 0.55 ? 'punch' : r < 0.85 ? 'kick' : 'circle';
     else ai.plan = r < 0.15 ? 'circle' : 'approach';
   }
-  if (edge) { inp.mx = -f.x; inp.mz = -f.z; }
-  else if (ai.plan === 'approach') { inp.mx = dx / d; inp.mz = dz / d; if (Math.random() < dt * 0.4) inp.jump = true; }
+  if (ai.plan === 'approach') { inp.mx = dx / d; inp.mz = dz / d; if (Math.random() < dt * 0.4) inp.jump = true; }
   else if (ai.plan === 'circle') { inp.mx = -dz / d; inp.mz = dx / d; }
   else if (ai.plan === 'block') inp.block = true;
   else if (ai.plan === 'dodge') { inp.dodge = true; inp.mx = -dz / d; inp.mz = dx / d; ai.plan = null; }
@@ -188,7 +222,7 @@ function hit(t, src, dmg, kb, up, dir) {
   else { burst(t.x, 1.3, t.z, [1, 0.9, 0.4], 12); t.st = 'hurt'; t.hurtT = 0.2 + dmg * 0.012; t.atk = null; G3.tone(150 + Math.random() * 60, 0.1, 'square', 0.07, 70); }
   t.hp = Math.max(0, t.hp - dmg); src.meter = Math.min(100, src.meter + dmg * 1.3); t.meter = Math.min(100, t.meter + dmg * 0.6);
   // the more hurt you are, the further you fly
-  const k = kb * (1 + (1 - t.hp / t.c.hp) * 0.8);
+  const k = kb * (0.62 + (1 - t.hp / t.c.hp) * 1.05);
   t.vx = dx * k; t.vz = dz * k; if (up) { t.vy = up; t.ground = false; }
   shake = Math.min(0.5, shake + dmg * 0.02);
   popText(t, Math.round(dmg), blocked ? '#93c5fd' : '#fff');
@@ -207,7 +241,7 @@ function updFighter(f, o, dt, inp) {
   f.block = !busy && !!inp.block && f.ground;
   if (!busy && !f.block) {
     const ml = Math.hypot(inp.mx || 0, inp.mz || 0), mx = ml > 1 ? inp.mx / ml : inp.mx || 0, mz = ml > 1 ? inp.mz / ml : inp.mz || 0;
-    const acc = f.ground ? 14 : 5;
+    const acc = f.ground ? (ar.ice ? 4 : 14) : 5;
     f.vx += (mx * f.c.spd - f.vx) * Math.min(1, dt * acc); f.vz += (mz * f.c.spd - f.vz) * Math.min(1, dt * acc);
     if (ml > 0.1) f.walk += dt * 10;
     if (inp.jump && (f.ground || f.jumps < 2)) { f.vy = f.ground ? 9.5 : 8; f.ground = false; f.jumps++; }
@@ -222,11 +256,18 @@ function updFighter(f, o, dt, inp) {
 }
 function physics(f, dt, ar) {
   f.vy -= 24 * dt; f.x += f.vx * dt; f.z += f.vz * dt; f.y += f.vy * dt;
-  const onRing = Math.hypot(f.x, f.z) < ar.r;
-  if (f.y <= 0 && onRing && !f.out) { if (!f.ground && f.vy < -6) burst(f.x, 0.1, f.z, [0.8, 0.8, 0.8], 4); f.y = 0; f.vy = 0; f.ground = true; f.jumps = 0; }
-  else if (f.y < -0.3 || !onRing) f.ground = false;
-  if (f.ground) { const fr = f.st === 'hurt' || f.st === 'ko' ? 4 : 10; f.vx *= Math.max(0, 1 - dt * fr * (f.st === 'walk' || f.st === 'idle' ? 0.6 : 0.4)); f.vz *= Math.max(0, 1 - dt * fr * (f.st === 'walk' || f.st === 'idle' ? 0.6 : 0.4)); }
-  if (f.y < -1.5 && !onRing) f.out = true;
+  const fl = floorAt(ar, f.x, f.z, roundT, f.y + (f.ground ? 0.65 : 0.3)), wall = !f.out && floorAt(ar, f.x, f.z, roundT);
+  // carried along by a moving floor
+  if (f.ground && fl && fl.p[6] && fl.p[6].orb && state === 'fight') { const a = pieceAt(fl.p, roundT), b = pieceAt(fl.p, roundT + dt); f.x += a[0] - b[0]; f.z += a[1] - b[1]; }
+  if (wall && wall.h > f.y + 0.65 && f.y > wall.h - 2) { f.x -= f.vx * dt; f.z -= f.vz * dt; f.vx *= 0.3; f.vz *= 0.3; }   // too high to step onto: jump
+  if (fl && !f.out && f.vy <= 0 && f.y <= fl.h + (f.ground ? 0.12 : 0)) { if (!f.ground && f.vy < -6) burst(f.x, fl.h + 0.1, f.z, [0.8, 0.8, 0.8], 4); f.y = fl.h; f.vy = 0; f.ground = true; f.jumps = 0; }
+  else if (!fl || f.y > fl.h + 0.12 || f.vy > 0) f.ground = false;
+  if (f.ground) { const fr = (f.st === 'hurt' || f.st === 'ko' ? 4 : 10) * (ar.ice ? 0.22 : 1); f.vx *= Math.max(0, 1 - dt * fr * (f.st === 'walk' || f.st === 'idle' ? 0.6 : 0.4)); f.vz *= Math.max(0, 1 - dt * fr * (f.st === 'walk' || f.st === 'idle' ? 0.6 : 0.4)); }
+  if (f.ground && state === 'fight') for (const p of FLOORS[ar.name]) if (p[6] && p[6].fire !== undefined && fireOn(p[6], roundT) && Math.abs(f.x - p[1]) < p[3] / 2 && Math.abs(f.z - p[2]) < p[4] / 2) { f.burnT = (f.burnT || 0) - dt; if (f.burnT <= 0) { f.burnT = 0.35; f.hp = Math.max(1, f.hp - 4); burst(f.x, f.y + 0.4, f.z, [1, 0.5, 0.1], 6); } }
+  if (f.ground) f.hung = false;
+  // one ledge grab per fall: close to an edge, you catch it, pay a little health and swing back up
+  if (!f.ground && !f.hung && !f.out && f.vy < -2 && f.st !== 'ko' && f.hp > 0) for (let k = 0; k < 12; k++) { const a = k * 0.5236, e = floorAt(ar, f.x + Math.sin(a) * 1.1, f.z + Math.cos(a) * 1.1, roundT); if (!e || f.y > e.h - 0.5 || f.y < e.h - 1.7 || floorAt(ar, f.x, f.z, roundT)) continue; f.hung = true; f.vy = 8.6; f.vx = Math.sin(a) * 4.5; f.vz = Math.cos(a) * 4.5; f.inv = 0.35; f.hp = Math.max(1, f.hp - 6); f.st = 'idle'; f.jumps = 1; popText(f, 'Ledge!', '#fde047'); break; }
+  if (f.y < -1.9) f.out = true;
 }
 
 /* =================== MATCH FLOW =================== */
@@ -289,7 +330,7 @@ function update(dt) {
 /* =================== DRAWING =================== */
 function limb(a, b, th, col, emit = 0) {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 0.001;
-  R.cube(M.chain(M.T((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), M.RY(Math.atan2(dx, dz)), M.RX(-Math.asin(clamp(dy / L, -1, 1))), M.S(th, th, L)), col, 1, emit);
+  R.rcube(M.chain(M.T((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), M.RY(Math.atan2(dx, dz)), M.RX(-Math.asin(clamp(dy / L, -1, 1))), M.RX(Math.PI / 2), M.S(th * 1.25, L + th * 0.5, th * 1.25)), col, 1, emit, 'u_limb');
 }
 function pose(f) {
   // returns joint angles (radians) for the current move: arms [shoulder, elbow] & legs [hip, knee] for back/front, lean
@@ -320,6 +361,7 @@ function joints(f) {
   const head = [neck[0], neck[1] + 0.3, neck[2] - Math.sin(lean) * 0.2];
   return Object.fromEntries(Object.entries({ hip: [0, hipY, 0], neck, head, kB, fB, kF, fF, eB, hB, eF, hF }).map(([k, v]) => [k, at(...v)]));
 }
+function blade(h, d, L, s, col, em) { if (!GL3DModels.draw(R, 'w_blade', M.chain(M.T(...h), M.RY(Math.atan2(-d[0], -d[2])), M.RX(Math.asin(clamp(d[1] / (L || 1), -1, 1))), M.S(s)), { tint: col, emit: em })) limb(h, h.map((v, i) => v + d[i] / L * s), 0.06, col, em); }
 function drawFighter(f) {
   if (f.out && f.y < -15) return;
   const col = hex(f.c.col), dim = col.map(v => v * 0.75), J = f.st === 'ko' ? null : joints(f);
@@ -333,9 +375,9 @@ function drawFighter(f) {
   limb(J.hip, J.kF, th + 0.02, col, em); limb(J.kF, J.fF, th + 0.02, col, em);
   limb(J.neck, J.eF, th, col, em); limb(J.eF, J.hF, th, col, em);
   if (f.c.arms4) { const o = [0, -0.25, 0]; limb(J.neck, J.eB.map((v, i) => v + o[i]), th * 0.9, dim); limb(J.neck, J.eF.map((v, i) => v + o[i]), th * 0.9, col); limb(J.eF.map((v, i) => v + o[i]), J.hF.map((v, i) => v + o[i] * 0.6), th * 0.9, col); }
-  if (f.c.blade) { const d = [J.hF[0] - J.eF[0], J.hF[1] - J.eF[1], J.hF[2] - J.eF[2]], L = Math.hypot(...d); limb(J.hF, J.hF.map((v, i) => v + d[i] / L * 1.3), 0.13, [0.03, 0.03, 0.03]); }
-  if (f.c.sword) { const d = [J.hF[0] - J.eF[0], J.hF[1] - J.eF[1], J.hF[2] - J.eF[2]], L = Math.hypot(...d); limb(J.hF, J.hF.map((v, i) => v + d[i] / L * 1.0), 0.05, hex(f.c.sword), 0.3); }
-  R.cube(M.chain(M.T(...J.head), M.RY(f.yaw), M.S(0.34, 0.34, 0.34)), col, 1, em);
+  if (f.c.blade) { const d = [J.hF[0] - J.eF[0], J.hF[1] - J.eF[1], J.hF[2] - J.eF[2]], L = Math.hypot(...d); blade(J.hF, d, L, 1.7, [0.06, 0.06, 0.08], 0); }
+  if (f.c.sword) { const d = [J.hF[0] - J.eF[0], J.hF[1] - J.eF[1], J.hF[2] - J.eF[2]], L = Math.hypot(...d); blade(J.hF, d, L, 1.2, hex(f.c.sword), 0.4); }
+  R.rcube(M.chain(M.T(...J.head), M.RY(f.yaw), M.S(0.36, 0.38, 0.36)), col, 1, em, 'u_head');
   R.cube(M.chain(M.T(...J.head), M.RY(f.yaw), M.T(0, f.c.blind ? 0.02 : 0.07, 0), M.S(0.36, f.c.blind ? 0.1 : 0.07, 0.36)), hex(f.c.band));
   if (f.c.blind) for (let k = -1; k <= 1; k++) R.cube(M.chain(M.T(...J.head), M.RY(f.yaw), M.T(k * 0.1, 0.2, 0.02), M.RZ(k * 0.3), M.S(0.06, 0.18, 0.06)), [0.97, 0.98, 0.99]);
   if (f.barrier > 0) R.glow([f.x, f.y + 1.1, f.z], 2.2, [0.3, 0.7, 1], 0.4);
@@ -343,23 +385,49 @@ function drawFighter(f) {
   if (f.atk && (f.atk.dash || f.atk.blink)) R.glow([f.x, f.y + 1.2, f.z], 1.6, [0.7, 0.7, 1], 0.4);
 }
 let camX = 0, camZ = 0, camD = 10;
+/* what stands around each arena: lanterns on its edge and floating rocks behind it (one static mesh per arena) */
+let sceneM = null, sceneKey = '';
+function scene(ar) {
+  const ny = !!(window.SJFX && SJFX.ny), key = opts.arena + (ny ? 'n' : '');
+  if (key !== sceneKey) {
+    sceneKey = key; if (sceneM) R.free(sceneM); const a = [], rnd = G3.rng(77 + opts.arena * 31), MD = GL3DModels, ring = hex(ar.ring);
+    for (let i = 0; i < 8; i++) { const an = i / 8 * 6.2832 + 0.39; let q = 12, fl = null; while (q > 1 && !fl) { q -= 0.25; fl = floorAt(ar, Math.cos(an) * q, Math.sin(an) * q, 60); if (fl && fl.p[6]) { fl = null; } } if (!fl) continue; q -= 0.35; const x = Math.cos(an) * q, z = Math.sin(an) * q; if (ny && i % 2) MD.push(a, 'festive_tree', x * 1.12, -0.9, z * 1.12, { s: 0.8, ry: an }); else MD.push(a, 'lantern', x, fl.h, z, { s: 1.3, tint: ny ? [1, 0.82, 0.45] : ring }); }
+    for (let i = 0; i < 22; i++) { const an = rnd() * 6.2832, d = ar.r + 9 + rnd() * 34; MD.push(a, rnd() < 0.3 ? 'crystal' : 'asteroid', Math.cos(an) * d, -9 + rnd() * 13, Math.sin(an) * d, { s: 0.8 + rnd() * 3, ry: rnd() * 6, tint: rnd() < 0.3 ? ring : hex(ar.floor).map(v => Math.min(1, v * 1.3 + 0.08)) }); }
+    if (ny) MD.push(a, 'arch_ny', 0, -5, -ar.r - 26, { s: 2.4, always: 1 });
+    sceneM = a.length ? R.mesh(a) : null;
+  }
+  if (sceneM) R.draw(sceneM);
+}
 function render(now) {
   if (!R || !F.length) return;
   const ar = ARENAS[opts.arena], [a, b] = F, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z, sep = Math.hypot(dx, dz);
   // side camera: looking across the line between the fighters
   const want = Math.atan2(dx, dz) + Math.PI / 2; let dy = want - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   if (Math.abs(dy) > Math.PI / 2) dy = Math.atan2(Math.sin(want + Math.PI - camYaw), Math.cos(want + Math.PI - camYaw));
-  camYaw += dy * 0.05; camX = lerp(camX, mx, 0.1); camZ = lerp(camZ, mz, 0.1); camD = lerp(camD, clamp(6 + sep * 0.9, 7, 18), 0.06);
+  const cdt = Math.min(0.1, Math.max(0, (now - (render.t || now)) / 1000)), ease = k => 1 - Math.pow(1 - k, cdt * 60); render.t = now;   // the same camera speed at 60 and 120 Hz
+  camYaw += dy * ease(0.05); camX = lerp(camX, mx, ease(0.1)); camZ = lerp(camZ, mz, ease(0.1)); camD = lerp(camD, clamp(6 + sep * 0.9, 7, 18), ease(0.06));
   const fp = G3.view.fp && opts.mode !== 1, sh = shake > 0 ? (Math.random() - 0.5) * shake : 0;
   let cam;
   if (fp && !F[0].out) { const p = F[0]; cam = { eye: [p.x, p.y + 1.55, p.z], yaw: p.yaw, pitch: -0.05, fov: 1.2, far: 200 }; }
   else { const f = dirOf(camYaw, -0.3); cam = { eye: [camX - f[0] * camD + sh, 1.4 - f[1] * camD, camZ - f[2] * camD + sh], yaw: camYaw, pitch: -0.3, fov: 1.0, far: 200 }; }
   R.begin(cam, ar.sky);
   // the arena: a floating disc
-  const n = 28;
-  for (let i = 0; i < n; i++) { const a0 = i / n * 6.2832; R.cube(M.chain(M.RY(-a0), M.T(0, -0.4, -ar.r + 1.4), M.S(ar.r * 2 * Math.sin(Math.PI / n) * 1.02 + 0.02, 0.8, 2.8)), hex(ar.floor).map(v => v * (0.9 + (i % 2) * 0.1))); R.cube(M.chain(M.RY(-a0), M.T(0, -0.4, -ar.r * 0.45), M.S(ar.r * 1.0 * Math.sin(Math.PI / n) * 2.2, 0.78, ar.r * 0.9)), hex(ar.floor)); }
-  for (let i = 0; i < n; i++) { const a0 = i / n * 6.2832; R.cube(M.chain(M.RY(-a0), M.T(0, 0.02, -ar.r + 0.08), M.S(ar.r * 2 * Math.sin(Math.PI / n), 0.05, 0.15)), hex(ar.ring), 1, 0.8); }
-  R.cube(M.chain(M.T(0, -3, 0), M.S(ar.r * 0.9, 4, ar.r * 0.9)), hex(ar.floor).map(v => v * 0.6));
+  const base = hex(ar.floor), rc = hex(ar.ring);
+  for (const p of FLOORS[ar.name]) {
+    const o = p[6] || {}, q = pieceAt(p, roundT); if (!q) { if (o.go && roundT > o.go - 2.4) { const u = o.go - 0.9 - roundT; R.cube(M.chain(M.T(p[1], p[5] - 0.4 - u * u * 9, p[2]), M.RX(u * 0.8), M.S(p[3], 0.8, p[4])), base.map(v => v * 0.7)); } continue; }
+    if (o.fire !== undefined) { const on = fireOn(o, roundT), w = fireWarn(o, roundT); R.cube(M.chain(M.T(q[0], q[2], q[1]), M.S(p[3], 0.04, p[4])), on ? [1, 0.45, 0.08] : w ? [0.75, 0.3, 0.08] : [0.2, 0.13, 0.1], 1, on ? 1 : w ? 0.5 + 0.3 * Math.sin(now * 0.02) : 0); if (on) for (let k = 0; k < 5; k++) R.glow([q[0] + Math.sin(k * 2.1 + now * 0.004) * p[3] * 0.35, 0.5 + (now * 0.002 + k * 0.3) % 1.2, q[1] + Math.cos(k * 1.7) * p[4] * 0.35], 0.9, [1, 0.45, 0.1], 0.6); continue; }
+    const warn = o.go && roundT < o.go + 1.6, sh = warn ? Math.sin(now * 0.06) * 0.05 : 0, col = warn && Math.sin(now * 0.02) > 0 ? [0.9, 0.25, 0.15] : base.map(v => Math.min(1, v * (1 + q[2] * 0.25)));
+    if (p[0] === 'box') {
+      R.cube(M.chain(M.T(q[0] + sh, q[2] - 0.45, q[1]), M.S(p[3], 0.9, p[4])), col); R.cube(M.chain(M.T(q[0], q[2] - 1.5, q[1]), M.S(p[3] * 0.7, 1.4, p[4] * 0.7)), base.map(v => v * 0.55));
+      for (const [ax, az, w, d] of [[0, p[4] / 2 - 0.07, p[3], 0.14], [0, -p[4] / 2 + 0.07, p[3], 0.14], [p[3] / 2 - 0.07, 0, 0.14, p[4]], [-p[3] / 2 + 0.07, 0, 0.14, p[4]]]) R.cube(M.chain(M.T(q[0] + ax + sh, q[2] + 0.015, q[1] + az), M.S(w, 0.05, d)), rc, 1, 0.7);
+    } else {
+      const n = 24, ro = p[3], ri = p[4], mid = (ro + ri) / 2, w = 2 * Math.tan(Math.PI / n);
+      for (let k = 0; k < n; k++) { const a = k / n * 6.2832, at = M.chain(M.T(q[0], q[2], q[1]), M.RY(-a)); R.cube(M.chain(at, M.T(0, -0.45, -(ro + mid) / 2), M.S(ro * w, 0.9, ro - mid)), col.map(v => v * (0.93 + (k % 2) * 0.07))); R.cube(M.chain(at, M.T(0, -0.46, -(mid + ri) / 2), M.S(mid * w, 0.88, mid - ri + 0.02)), col); R.cube(M.chain(at, M.T(0, 0.015, -ro + 0.07), M.S(ro * w, 0.05, 0.14)), rc, 1, 0.8); if (ri) R.cube(M.chain(at, M.T(0, 0.015, -ri - 0.07), M.S(ri * w + 0.05, 0.05, 0.14)), rc, 1, 0.8); }
+      if (!ri) R.cube(M.chain(M.T(q[0], q[2] - 2, q[1]), M.S(ro * 0.9, 2.4, ro * 0.9)), base.map(v => v * 0.55));
+    }
+  }
+  if (ar.name === 'Lava Ring') R.cube(M.chain(M.T(0, -3.2, 0), M.S(40, 0.2, 40)), [0.95, 0.32, 0.06], 1, 0.9);
+  scene(ar);
   for (const f of F) drawFighter(f);
   for (const p of projs) { if (p.kind === 'wave') { R.cube(M.chain(M.T(p.x, p.y, p.z), M.RY(Math.atan2(-p.vx, -p.vz)), M.S(2.2, 1.6, 0.18)), [0.02, 0.02, 0.02], 0.9); R.glow([p.x, p.y, p.z], 1.8, [1, 0.15, 0.1], 0.5); } else { R.cube(M.chain(M.T(p.x, p.y, p.z), M.RY(now * 0.01), M.S(p.size)), p.col, 1, 1); R.glow([p.x, p.y, p.z], p.size * 3, p.col, 0.8); } }
   for (const e of fx) { if (e.k === 'p') R.cube(M.chain(M.T(e.x, e.y, e.z), M.S(0.08)), e.col, 1, 1); if (e.k === 'slash') { R.cube(M.chain(M.T(e.x, e.y, e.z), M.RY(e.a), M.RZ(0.7), M.S(1.5, 0.04, 0.04)), [1, 1, 1], e.t * 3, 1); R.glow([e.x, e.y, e.z], 1, [1, 0.2, 0.2], e.t * 2); } if (e.k === 'ring') { const r = (0.5 - e.t) * 9; for (let i = 0; i < 16; i++) { const an = i / 16 * 6.283; R.glow([e.x + Math.cos(an) * r, 0.2, e.z + Math.sin(an) * r], 0.6, [1, 0.8, 0.4], e.t * 1.5); } } }
@@ -421,7 +489,7 @@ function renderMenu() {
   chips($('c1'), CHARS.map(card), opts.c1, i => { opts.c1 = i; renderMenu(); });
   chips($('c2'), CHARS.map(card), opts.c2, i => { opts.c2 = i; renderMenu(); });
   $('c2').style.display = opts.mode === 2 ? 'none' : ''; $('p2l').textContent = opts.mode === 1 ? 'Player 2' : opts.mode === 2 ? 'Opponents are random' : 'CPU fighter';
-  chips($('arenas'), ARENAS.map(a => `<b>${a.name}</b><small>ring ${a.r * 2} m</small>`), opts.arena, i => { opts.arena = i; renderMenu(); });
+  chips($('arenas'), ARENAS.map(a => `<b>${a.name}</b><small>${{ 'Sky Dojo': 'steps and a platform', 'Moon Temple': 'three discs, one bridge', 'Lava Ring': 'a hole and fire vents', 'Twin Isles': 'the bridges fall', 'Frozen Steps': 'slippery', 'Falling Tiles': 'the floor shrinks', Carousel: 'moving islands' }[a.name]}</small>`), opts.arena, i => { opts.arena = i; renderMenu(); });
   chips($('diffs'), DIFFS.map(d => d[0]), opts.diff, i => { opts.diff = i; renderMenu(); });
   $('diffs').style.display = $('dl').style.display = opts.mode === 1 ? 'none' : '';
 }

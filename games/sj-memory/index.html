@@ -25,71 +25,85 @@ p{margin:0;opacity:.8}
 </header>
 <div id="board"></div>
 <p id="win">Find all the matching pairs.</p>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
-<script>window.SJG && SJG.init("memory", { vs: { mode: 'time' }, title: "Memory Match", lower: true, trophies: [{"id": "done", "name": "Good Memory", "desc": "Finish a game", "icon": "🧠"}] });</script>
+<script>window.SJG && SJG.init("memory", { vs: { mode: 'time' }, title: "Memory Match", lower: true, trophies: [{"id": "done", "name": "Good Memory", "desc": "Finish a game", "icon": "🧠"}, {"id": "journey", "name": "Grand Memory", "desc": "Finish the Journey", "icon": "🗺️"}] });</script>
 <script>
 (() => {
-  const SYMBOLS = ['🍎', '🍌', '🍇', '🍓', '🍒', '🥝', '🍍', '🥥'];
+  const FRUIT = ['🍎', '🍌', '🍇', '🍓', '🍒', '🥝', '🍍', '🥥', '🍋', '🍑', '🥕', '🌽'];
+  const CLOCKS = ['🕐', '🕑', '🕒', '🕓', '🕔', '🕕', '🕖', '🕗', '🕘', '🕙', '🕚', '🕛'], FACES = ['😀', '😃', '😄', '😁', '😆', '😅', '🙂', '😊', '😉', '☺️', '😇', '🤗'];
+  /* The Journey. map: # card, . gap. of: cards that make a set. miss: mistakes allowed. drift: two hidden cards trade places every n turns.
+     slide: a row moves along every n turns. bomb: hidden bombs that mix up four cards. quick: how long a wrong pair stays open */
+  const STAGES = [
+    { name: 'Garden Gate', map: ['####', '####', '####'], set: FRUIT, miss: 10, hint: 'Find the pairs before you run out of mistakes.' },
+    { name: 'The Cross', map: ['..##..', '######', '######', '..##..'], set: FRUIT, miss: 11, hint: 'A new shape, and fewer mistakes.' },
+    { name: 'Clock Shop', map: ['.####.', '######', '.####.'], set: CLOCKS, miss: 9, hint: 'The clocks look alike. Read the hands.' },
+    { name: 'The Ring', map: ['#####', '#...#', '#...#', '#...#', '#####'], set: FRUIT, miss: 11, drift: 4, hint: 'Every 4 turns two hidden cards trade places. Watch them.' },
+    { name: 'Threes', map: ['.###.', '#####', '#####', '.##..'], set: FRUIT, of: 3, miss: 10, hint: 'Now find three of a kind.' },
+    { name: 'Minefield', map: ['######', '#.##.#', '######', '##..##'], set: FRUIT, bomb: 2, miss: 12, hint: 'Two bombs are hidden. Each one mixes up four cards.' },
+    { name: 'Conveyor', map: ['#####', '#####', '#####', '.###.'], set: FRUIT, slide: 3, miss: 11, hint: 'Every 3 turns a row slides along.' },
+    { name: 'Blink', map: ['#..#..#', '#######', '.#####.', '..#.#..', '.#...#.'], set: FACES, quick: 330, miss: 11, hint: 'Faces, and they turn back fast.' },
+    { name: 'Triple Clocks', map: ['##.##', '#####', '#####', '#.#.#', '###..'], set: CLOCKS, of: 3, miss: 11, hint: 'Three matching clocks at a time.' },
+    { name: 'The Pyramid', map: ['...#...', '..###..', '.#####.', '#######', '.#.#.#.', '...#...'], set: FACES, bomb: 2, drift: 4, miss: 11, hint: 'Bombs and drifting cards together.' },
+    { name: 'Sorting Line', map: ['######', '######', '######', '######'], set: CLOCKS, slide: 2, quick: 450, miss: 15, hint: 'The rows hardly ever stop.' },
+    { name: 'Grand Memory', map: ['.#####.', '#######', '###.###', '#######', '.#####.'], set: FACES, of: 3, bomb: 0, drift: 5, slide: 4, miss: 19, hint: 'Threes, drifting, sliding. Everything at once.' },
+  ];
   const board = document.getElementById('board');
-  let deck, first, lock, moves, matched, timer, t0, running;
-  const $ = id => document.getElementById(id);
-  const bestKey = 'sj-memory-best';
-  const readBest = () => { try { return +localStorage.getItem(bestKey) || 0; } catch { return 0; } };
-  const saveBest = v => { try { localStorage.setItem(bestKey, String(v)); } catch {} };
+  let deck, open, lock, moves, matched, sets, timer, t0, running, T, left, stage = 0, turnN = 0;
+  const $ = id => document.getElementById(id), get = (k, d) => { try { return +localStorage.getItem(k) || d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
+  const bestKey = 'sj-memory-best', wait = ms => new Promise(r => setTimeout(r, ms));
+  const M = SJFX.modes('memory', { classic: 'Classic', tour: 'Journey' }, () => { if (M) { stage = Math.min(STAGES.length - 1, get('sj-memory-stage', 0)); newGame(); } });
+  const tour = () => M && M.value === 'tour';
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-
+  const place = c => { c.el.style.gridColumn = c.x + 1; c.el.style.gridRow = c.y + 1; };
+  const live = () => deck.filter(c => !c.done && !c.el.classList.contains('up'));
+  /* cards glide to their new places */
+  async function trade(list, spots) {
+    const a = list.map(c => c.el.getBoundingClientRect()); list.forEach((c, i) => { [c.x, c.y] = spots[i]; place(c); });
+    list.forEach((c, i) => { const b = c.el.getBoundingClientRect(); c.el.animate([{ transform: `translate(${a[i].left - b.left}px,${a[i].top - b.top}px)`, zIndex: 2 }, { transform: 'none', zIndex: 2 }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }); });
+    await wait(540);
+  }
   function newGame() {
-    clearInterval(timer); running = false;
-    deck = shuffle([...SYMBOLS, ...SYMBOLS].map((s, i) => ({ s, id: i })));
-    first = null; lock = false; moves = 0; matched = 0;
-    board.innerHTML = '';
-    deck.forEach((card, i) => {
-      const b = document.createElement('button');
-      b.className = 'card'; b.dataset.i = i; b.setAttribute('aria-label', 'Card ' + (i + 1));
-      b.innerHTML = '<div class="in"><div class="face back"></div><div class="face front">' + card.s + '</div></div>';
-      board.appendChild(b);
-    });
-    $('mv').textContent = 0; $('tm').textContent = 0;
-    const best = readBest();
-    $('bs').textContent = best ? best + ' moves' : '–';
-    $('win').textContent = 'Find all the matching pairs.';
+    clearInterval(timer); running = false; M.show(true); T = tour() ? STAGES[stage] : { name: '', map: ['####', '####', '####', '####'], set: FRUIT };
+    const cells = []; T.map.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') cells.push([x, y]); }));
+    const of = T.of || 2, bombs = T.bomb || 0, n = Math.floor((cells.length - bombs) / of), pick = shuffle(T.set.slice()), faces = [];
+    for (let i = 0; i < n; i++) for (let k = 0; k < of; k++) faces.push(pick[i % pick.length] + (i >= pick.length ? '\u200b' : '')); for (let i = 0; i < bombs; i++) faces.push('💣'); shuffle(faces);
+    board.style.gridTemplateColumns = `repeat(${T.map[0].length},minmax(0,1fr))`; board.innerHTML = ''; sets = n; open = []; lock = false; moves = matched = turnN = 0; left = T.miss || 0;
+    deck = faces.map((s, i) => { const el = document.createElement('button'), c = { s, el, x: cells[i][0], y: cells[i][1] }; el.className = 'card'; el.setAttribute('aria-label', 'Card ' + (i + 1)); el.innerHTML = '<div class="in"><div class="face back"></div><div class="face front">' + s + '</div></div>'; el.card = c; place(c); board.appendChild(el); return c; });
+    $('mv').textContent = 0; $('tm').textContent = 0; const best = get(bestKey, 0); $('bs').textContent = tour() ? `stage ${stage + 1} of ${STAGES.length}` : best ? best + ' moves' : '–';
+    $('win').textContent = tour() ? `${stage + 1}. ${T.name}: ${T.hint} (${left} mistakes left)` : 'Find all the matching pairs.';
   }
-
-  board.addEventListener('click', e => {
-    const card = e.target.closest('.card');
-    if (!card || lock || card.classList.contains('up') || card.classList.contains('done')) return;
-    if (!running) { running = true; t0 = Date.now(); timer = setInterval(() => { $('tm').textContent = Math.floor((Date.now() - t0) / 1000); }, 500); }
-    card.classList.add('up');
-    if (first === null) { first = card; return; }
-    moves++; $('mv').textContent = moves;
-    const a = deck[first.dataset.i], b = deck[card.dataset.i];
-    const second = card;
-    if (a.s === b.s) {
-      first.classList.add('done'); second.classList.add('done');
-      first = null; matched++;
-      if (matched === SYMBOLS.length) finish();
-    } else {
-      lock = true;
-      first.classList.add('bad'); second.classList.add('bad');
-      const f = first; first = null;
-      setTimeout(() => {
-        f.classList.remove('up', 'bad'); second.classList.remove('up', 'bad'); lock = false;
-      }, 800);
-    }
+  async function twists() {
+    turnN++;
+    if (T.drift && turnN % T.drift === 0) { const l = shuffle(live()).slice(0, 2); if (l.length === 2) await trade(l, [[l[1].x, l[1].y], [l[0].x, l[0].y]]); }
+    if (T.slide && turnN % T.slide === 0) { const ys = [...new Set(live().map(c => c.y))], y = ys[Math.random() * ys.length | 0], row = deck.filter(c => c.y === y).sort((a, b) => a.x - b.x); if (row.length > 1) await trade(row, row.map((_, i) => { const r = row[(i + 1) % row.length]; return [r.x, r.y]; })); }
+  }
+  board.addEventListener('click', async e => {
+    const el = e.target.closest('.card'), c = el && el.card; if (!c || lock || c.done || el.classList.contains('up')) return;
+    if (!running) { running = true; M.show(false); t0 = Date.now(); timer = setInterval(() => { $('tm').textContent = Math.floor((Date.now() - t0) / 1000); }, 500); }
+    const g = deck; el.classList.add('up');
+    if (c.s === '💣') { lock = true; c.done = true; SJFX.shake(6); await wait(450); el.style.visibility = 'hidden'; const l = shuffle(live()).slice(0, 4); if (l.length > 1) await trade(l, l.map((_, i) => { const r = l[(i + 1) % l.length]; return [r.x, r.y]; })); if (g === deck) lock = false; return; }
+    open.push(c); if (open.length > 1) { if (open[0].s === c.s && open.length < (T.of || 2)) return; } else return;
+    $('mv').textContent = ++moves; const was = open; open = [];
+    if (was.every(k => k.s === c.s)) { was.forEach(k => { k.done = true; k.el.classList.add('done'); }); if (++matched === sets) return finish(true); lock = true; await twists(); if (g === deck) lock = false; return; }
+    lock = true; was.forEach(k => k.el.classList.add('bad')); if (tour()) { left--; $('win').textContent = `${T.name}: ${left} mistakes left`; }
+    await wait(T.quick || 800); if (g !== deck) return; was.forEach(k => k.el.classList.remove('up', 'bad'));
+    if (tour() && left <= 0) return finish(false);
+    await wait(tour() ? 200 : 0); if (g === deck) { await twists(); if (g === deck) lock = false; }
   });
-
-  function finish() {
-    clearInterval(timer); running = false;
-    const secs = Math.floor((Date.now() - t0) / 1000);
-    window.SJG && (SJG.score(moves, 'moves'), SJG.unlock('done'));
-    const best = readBest();
-    if (!best || moves < best) saveBest(moves);
-    $('win').textContent = `Done in ${moves} moves and ${secs}s! ${!best || moves < best ? 'New best!' : ''}`;
-    $('bs').textContent = Math.min(best || Infinity, moves) + ' moves';
+  function finish(won) {
+    clearInterval(timer); running = false; lock = true; M.show(true); const secs = Math.floor((Date.now() - t0) / 1000);
+    if (tour()) {
+      if (!won) { SJFX.shake(8); $('win').textContent = `Out of mistakes on ${T.name}. Press New to try again.`; return; }
+      window.SJG && SJG.unlock('done'); SJFX.confetti(); const last = stage === STAGES.length - 1; if (last) window.SJG && SJG.unlock('journey'); stage = last ? 0 : stage + 1; put('sj-memory-stage', stage);
+      $('win').textContent = last ? 'You finished the whole Journey!' : `Cleared with ${left} mistakes left. Next: ${STAGES[stage].name}. Press New.`; return;
+    }
+    window.SJG && (SJG.score(moves, 'moves'), SJG.unlock('done')); const best = get(bestKey, 0); if (!best || moves < best) put(bestKey, moves);
+    $('win').textContent = `Done in ${moves} moves and ${secs}s! ${!best || moves < best ? 'New best!' : ''}`; $('bs').textContent = Math.min(best || Infinity, moves) + ' moves';
   }
-
   $('new').addEventListener('click', newGame);
-  newGame();
+  stage = Math.min(STAGES.length - 1, get('sj-memory-stage', 0)); newGame();
+  window.__memory = { STAGES, get deck() { return deck; }, get lock() { return lock; }, get left() { return left; }, set stage(v) { stage = v; M.value = 'tour'; newGame(); } };
 })();
 </script>
 </body></html>

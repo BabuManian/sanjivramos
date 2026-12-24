@@ -26,22 +26,21 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
   <button id="speed">1×</button>
   <button class="go" id="next">Start wave 1</button>
 </div>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp></script>
 <script src="../sj-gamekit/kit.js"></script>
+<script src="maps.js"></script>
 <script>window.SJG && SJG.init("mazetd", { vs: { live: '#wave', final: false }, title: "Maze Defense", lower: false, trophies: [{"id": "clear", "name": "Architect", "desc": "Clear a level", "icon": "🧱"}] });</script>
 <script>
 (() => {
   const S = 32, COLS = 20, ROWS = 12, VW = COLS * S, VH = ROWS * S;
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), $ = id => document.getElementById(id);
   function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  // Levels: spawns on the left, exits on the right (some have two of each), random rocks, a wave goal.
-  const LEVELS = Array.from({ length: 15 }, (_, i) => {
-    const two = i >= 4 && i % 3 !== 0, top = i >= 9 && i % 2 === 0;
-    return {
-      name: ['Open Field', 'Boulders', 'Crossing', 'The Pass', 'Twin Gates', 'Rock Garden', 'Split', 'Badlands', 'Gauntlet', 'Four Winds', 'Stone Maze', 'Fortress', 'Labyrinth', 'Chaos', 'Endgame'][i],
-      seed: 100 + i * 17, rocks: 6 + i * 3, goal: 12 + i * 2, gold: 160 + i * 15,
-      spawns: two ? [[0, 3], [0, 8]] : [[0, 5]], exits: top ? [[19, 2], [19, 9]] : two ? [[19, 5], [19, 6]] : [[19, 6]],
-    };
-  });
+  // Maps are drawn in maps.js. Spawns and exits are read from the drawing.
+  const LEVELS = window.MazeMaps.map(m => { const L = { ...m, spawns: [], exits: [], portals: [] }; m.map.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === 'S') L.spawns.push([c, r]); if (ch === 'E') L.exits.push([c, r]); if (ch === 'P') L.portals.push([c, r]); })); return L; });
+  const ter = (c, r) => L.map[r] && L.map[r][c] || '#';
+  const gateShut = (ch, w) => ch === 'A' ? w % 2 === 1 : ch === 'B' ? w % 2 === 0 : false;   // w = number of waves finished
+  const mate = (c, r) => ter(c, r) === 'P' ? L.portals.find(p => p[0] !== c || p[1] !== r) : null;
+  const outward = (c, r) => c === 0 ? [-1, 0] : c === COLS - 1 ? [1, 0] : r === 0 ? [0, -1] : r === ROWS - 1 ? [0, 1] : [0, 0];
   const TYPES = {
     wall:   { name: 'Wall',   cost: 5,   range: 0,   rate: 0,   dmg: 0,  color: '#9ca3af', desc: 'Blocks the path. Use walls to build a maze.' },
     gun:    { name: 'Gun',    cost: 40,  range: 90,  rate: 0.35, dmg: 8, color: '#a3e635', speed: 560, desc: 'Fast shots' },
@@ -56,6 +55,10 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
     fast:  { hp: 18, speed: 85, gold: 3, r: 7, color: '#facc15' },
     tank:  { hp: 130, speed: 26, gold: 10, r: 11, color: '#64748b' },
     fly:   { hp: 40, speed: 55, gold: 6, r: 8, color: '#c4b5fd', fly: 1 },
+    split: { hp: 70,  speed: 36, gold: 6, r: 10, color: '#4ade80' },
+    mini:  { hp: 14,  speed: 70, gold: 1, r: 5, color: '#86efac' },
+    heal:  { hp: 60,  speed: 38, gold: 9, r: 9, color: '#f9a8d4' },
+    drill: { hp: 90,  speed: 34, gold: 10, r: 10, color: '#f97316' },
     boss:  { hp: 900, speed: 22, gold: 80, r: 15, color: '#7c3aed' },
   };
   let L, li = 0, rocks, grid, dist, gold, lives, wave, towers, enemies, shots, fx, queue, spawnT, waveOn, picked = 'wall', sel = null, hover = null, speed = 1, over = false, won = false, unlocked = 1, bestW = {};
@@ -64,41 +67,38 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
   const isExit = (c, r) => L.exits.some(e => e[0] === c && e[1] === r);
   const isSpawn = (c, r) => L.spawns.some(e => e[0] === c && e[1] === r);
   // Distance from every cell to the nearest exit (BFS). Enemies walk downhill on this.
-  function flow(block) {
+  function flow(block, w = wave, dig = false) {
     const d = new Int16Array(COLS * ROWS).fill(-1), q = [];
     for (const [c, r] of L.exits) { d[key(c, r)] = 0; q.push([c, r]); }
     for (let h = 0; h < q.length; h++) {
       const [c, r] = q[h];
-      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nc = c + dc, nr = r + dr; if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
-        const k = key(nc, nr); if (d[k] !== -1 || grid[k] || k === block) continue;
+      const m = mate(c, r), near = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]]; if (m) near.push(m);
+      for (const [nc, nr] of near) {
+        if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
+        const k = key(nc, nr); if (d[k] !== -1 || grid[k] === 2 || (grid[k] && !dig) || k === block || gateShut(ter(nc, nr), w)) continue;
         d[k] = d[key(c, r)] + 1; q.push([nc, nr]);
       }
     }
     return d;
   }
+  let distB;
+  function reflow() { dist = flow(-1); distB = flow(-1, wave, true); }
   function loadLevel(i) {
     li = i; L = LEVELS[i];
-    const rand = rng(L.seed);
-    grid = new Uint8Array(COLS * ROWS); rocks = new Set();
-    for (let k = 0, tries = 0; k < L.rocks && tries < 500; tries++) {
-      const c = 2 + (rand() * (COLS - 4) | 0), r = rand() * ROWS | 0, kk = key(c, r);
-      if (grid[kk]) continue;
-      grid[kk] = 2; dist = flow(-1);
-      if (L.spawns.some(([sc, sr]) => dist[key(sc, sr)] < 0)) { grid[kk] = 0; continue; }
-      rocks.add(kk); k++;
-    }
-    dist = flow(-1);
+    wave = 0; grid = new Uint8Array(COLS * ROWS); rocks = new Set();
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const ch = ter(c, r); if (ch === '#' || ch === '~') { grid[key(c, r)] = 2; if (ch === '#') rocks.add(key(c, r)); } }
+    reflow();
     gold = L.gold; lives = 20; wave = 0; towers = []; enemies = []; shots = []; fx = []; queue = []; spawnT = 0; waveOn = false; over = false; won = false; sel = null;
     $('lvl').value = i; ui();
   }
   function canPlace(c, r) {
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return false;
     const k = key(c, r);
-    if (grid[k] || isExit(c, r) || isSpawn(c, r)) return false;
+    if (grid[k] || !'.hm'.includes(ter(c, r))) return false;
     if (enemies.some(e => !e.fly && Math.floor(e.x / S) === c && Math.floor(e.y / S) === r)) return false;
-    const d = flow(k);
-    if (L.spawns.some(([sc, sr]) => d[key(sc, sr)] < 0)) return false;
+    // the way must stay open now and after the gates swap
+    const d = flow(k), open = q => L.spawns.every(([sc, sr]) => q[key(sc, sr)] >= 0);
+    if (!open(d) || (/[AB]/.test(L.map.join('')) && !open(flow(k, wave + 1)))) return false;
     // enemies already on the field must still have a way out
     return !enemies.some(e => !e.fly && d[key(Math.floor(e.x / S), Math.floor(e.y / S))] < 0);
   }
@@ -107,39 +107,49 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
     for (let i = 0; i < count; i++) {
       let t = 'grunt';
       if (n >= 2 && i % 3 === 1) t = 'fast';
-      if (n >= 4 && i % 5 === 3) t = 'fly';
+      if (n >= 4 && i % 5 === 3) t = L.nofly ? 'fast' : 'fly';
       if (n >= 5 && i % 6 === 4) t = 'tank';
+      const F = L.foes || {};
+      if (n >= F.split && i % 7 === 2) t = 'split';
+      if (n >= F.heal && i % 9 === 6) t = 'heal';
+      if (n >= F.drill && i % 10 === 5) t = 'drill';
       q.push(t);
     }
     if (n % 8 === 0) q.push('boss');
     return q;
   }
-  function startWave() { if (waveOn || over) return; wave++; queue = buildWave(wave); waveOn = true; spawnT = 0; sel = null; ui(); }
-  function spawn(type) {
-    const b = ENEMY[type], k = Math.pow(1.17, wave - 1), [sc, sr] = L.spawns[Math.random() * L.spawns.length | 0];
-    enemies.push({ type, x: sc * S + S / 2 - S, y: sr * S + S / 2, hp: b.hp * k, max: b.hp * k, speed: b.speed, gold: b.gold, r: b.r, color: b.color, fly: b.fly, slowT: 0 });
+  function startWave() { if (waveOn || over) return; wave++; queue = buildWave(wave); waveOn = true; reflow(); spawnT = 0; sel = null; ui(); }
+  function spawn(type, at) {
+    const b = ENEMY[type], k = Math.pow(L.grow || 1.17, wave - 1), [sc, sr] = L.spawns[Math.random() * L.spawns.length | 0], o = outward(sc, sr);
+    enemies.push({ type, x: at ? at.x : sc * S + S / 2 + o[0] * S, y: at ? at.y : sr * S + S / 2 + o[1] * S, sc, sr, inside: !!at, hp: b.hp * k, max: b.hp * k, speed: b.speed, gold: b.gold, r: b.r, color: b.color, fly: b.fly, slowT: 0 });
   }
-  const stats = t => { const b = TYPES[t.type], m = 1 + (t.lvl - 1) * 0.6; return { ...b, dmg: b.dmg * m, range: b.range * (1 + (t.lvl - 1) * 0.12), rate: b.rate * (1 - (t.lvl - 1) * 0.1), chain: (b.chain || 0) + t.lvl - 1 }; };
+  const stats = t => { const b = TYPES[t.type], m = 1 + (t.lvl - 1) * 0.6; return { ...b, dmg: b.dmg * m, range: b.range * (1 + (t.lvl - 1) * 0.12) * (ter(t.c, t.r) === 'h' ? 1.3 : 1), rate: b.rate * (1 - (t.lvl - 1) * 0.1), chain: (b.chain || 0) + t.lvl - 1 }; };
   const upCost = t => Math.round(TYPES[t.type].cost * 0.8 * t.lvl);
   function stepEnemy(e, dt) {
-    const sp = e.speed * (e.slowT > 0 ? 0.5 : 1) * dt; e.slowT -= dt;
+    const on = e.fly ? '.' : ter(Math.floor(e.x / S), Math.floor(e.y / S)), sp = e.speed * (e.slowT > 0 ? 0.5 : 1) * (on === 'm' ? 0.6 : on === 'i' ? 1.6 : 1) * dt; e.slowT -= dt;
+    if (e.type === 'heal') { e.pulse = (e.pulse || 0) + dt; if (e.pulse > 1.2) { e.pulse = 0; fx.push({ ring: 60, x: e.x, y: e.y, t: 0.25, col: '244,114,182' }); for (const o of enemies) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) < 70) o.hp = Math.min(o.max, o.hp + o.max * 0.08); } }
     if (e.fly) { // flyers go straight for the nearest exit
       const ex = L.exits.reduce((a, b) => Math.hypot(b[0] * S - e.x, b[1] * S - e.y) < Math.hypot(a[0] * S - e.x, a[1] * S - e.y) ? b : a);
-      const tx = ex[0] * S + S / 2 + S, ty = ex[1] * S + S / 2, dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+      const eo = outward(...ex), tx = ex[0] * S + S / 2 + eo[0] * S, ty = ex[1] * S + S / 2 + eo[1] * S, dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
       if (d < sp) { e.x = tx; e.y = ty; } else { e.x += dx / d * sp; e.y += dy / d * sp; }
-      if (e.x > VW) leak(e);
+      if (e.x === tx && e.y === ty) leak(e);
       return;
     }
     let c = Math.floor(e.x / S), r = Math.floor(e.y / S);
-    if (c < 0) { e.x += sp; return; } // still walking in from the edge
-    if (isExit(c, r)) { e.x += sp; if (e.x > VW) leak(e); return; }
+    const go = (gx, gy) => { const dx = gx - e.x, dy = gy - e.y, d = Math.hypot(dx, dy); if (d <= sp) { e.x = gx; e.y = gy; return true; } e.x += dx / d * sp; e.y += dy / d * sp; return false; };
+    if (!e.inside) { if (go(e.sc * S + S / 2, e.sr * S + S / 2)) e.inside = true; return; } // still walking in from the edge
+    if (e.out || isExit(c, r)) { if (!e.out) e.out = [c, r]; const o = outward(...e.out); if (go(e.out[0] * S + S / 2 + o[0] * S, e.out[1] * S + S / 2 + o[1] * S)) leak(e); return; }
+    const D = e.type === 'drill' ? distB : dist, m = mate(c, r);
+    if (m && D[key(...m)] >= 0 && D[key(...m)] < D[key(c, r)]) { if (go(c * S + S / 2, r * S + S / 2)) { for (const q of [[c, r], m]) fx.push({ ring: 22, x: q[0] * S + S / 2, y: q[1] * S + S / 2, t: 0.25, col: '167,139,250' }); e.x = m[0] * S + S / 2; e.y = m[1] * S + S / 2; } return; }
     // pick the neighbour that is closest to an exit
-    let best = null, bd = dist[key(c, r)];
+    let best = null, bd = D[key(c, r)];
     if (bd < 0) bd = 1e9;
     for (const [dc, dr] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) {
       const nc = c + dc, nr = r + dr; if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
-      const d = dist[key(nc, nr)]; if (d >= 0 && d < bd) { bd = d; best = [nc, nr]; }
+      const d = D[key(nc, nr)]; if (d >= 0 && d < bd) { bd = d; best = [nc, nr]; }
     }
+    // a drill chews through whatever tower or wall is in its way
+    if (best && grid[key(...best)] === 1) { const t = towers.find(t => t.c === best[0] && t.r === best[1]); e.chew = 0.15; if (t) { t.hp = (t.hp ?? (t.type === 'wall' ? 2.2 : 4)) - dt; if (t.hp <= 0) { grid[key(t.c, t.r)] = 0; towers = towers.filter(o => o !== t); if (sel === t) sel = null; reflow(); fx.push({ text: 'Broken!', x: t.x, y: t.y, t: 0.9 }); SJFX.shake(4); ui(); } } return; }
     const tx = best ? best[0] * S + S / 2 : c * S + S / 2, ty = best ? best[1] * S + S / 2 : r * S + S / 2;
     const cx = c * S + S / 2, cy = r * S + S / 2;
     // move to the centre of this cell first when turning, then toward the next
@@ -148,19 +158,19 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
     if (d <= sp) { e.x = gx; e.y = gy; } else { e.x += dx / d * sp; e.y += dy / d * sp; }
   }
   function leak(e) { e.dead = true; e.leaked = true; lives -= e.type === 'boss' ? 5 : 1; if (lives <= 0) { lives = 0; over = true; } ui(); }
-  function damage(e, amt) { if (e.dead) return; e.hp -= amt; if (e.hp <= 0) { e.dead = true; gold += e.gold; fx.push({ text: '+' + e.gold, x: e.x, y: e.y, t: 0.7 }); ui(); } }
+  function damage(e, amt) { if (e.dead) return; e.hp -= amt; if (e.hp <= 0) { e.dead = true; if (e.type === 'split') for (let i = 0; i < 3; i++) spawn('mini', { x: e.x + (i - 1) * 3, y: e.y }); gold += e.gold; fx.push({ text: '+' + e.gold, x: e.x, y: e.y, t: 0.7 }); ui(); } }
   function update(dt) {
     if (over) return;
     if (waveOn) {
       spawnT -= dt; if (queue.length && spawnT <= 0) { spawn(queue.shift()); spawnT = Math.max(0.3, 0.75 - wave * 0.02); }
       if (!queue.length && !enemies.length) {
-        waveOn = false; gold += 15 + wave * 2;
+        waveOn = false; gold += 15 + wave * 2; reflow();
         if (wave > (bestW[li] || 0)) { window.SJG && SJG.score(wave, 'level' + (li + 1)); bestW[li] = wave; try { localStorage.setItem('sj-mazetd-best', JSON.stringify(bestW)); } catch {} }
         if (!won && wave >= L.goal) { window.SJG && SJG.unlock('clear'); won = true; unlocked = Math.max(unlocked, Math.min(LEVELS.length, li + 2)); try { localStorage.setItem('sj-mazetd-unlocked', String(unlocked)); } catch {} fillSelect(); fx.push({ text: `🏆 Level cleared! Keep going or pick the next level`, x: VW / 2, y: VH / 2, t: 3, big: 1 }); }
         ui();
       }
     }
-    enemies.forEach(e => stepEnemy(e, dt));
+    enemies.slice().forEach(e => stepEnemy(e, dt));
     for (const t of towers) {
       if (t.type === 'wall') continue;
       const st = stats(t); t.cd -= dt;
@@ -197,7 +207,15 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
   }
   function draw() {
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      ctx.fillStyle = (r + c) % 2 ? '#1f3a2c' : '#22402f'; ctx.fillRect(c * S, r * S, S, S);
+      ctx.fillStyle = L.pal[(r + c) % 2]; ctx.fillRect(c * S, r * S, S, S);
+      const ch = ter(c, r), x = c * S, y = r * S; if (ch === '.' || ch === '#') continue; const tm = performance.now() / 1000;
+      if (ch === '~') { ctx.fillStyle = '#0c4a6e'; ctx.fillRect(x, y, S, S); ctx.fillStyle = 'rgba(125,211,252,.35)'; ctx.fillRect(x + (tm * 9 + r * 13) % 22, y + 9, 10, 2); ctx.fillRect(x + (tm * 7 + r * 19 + 11) % 22, y + 22, 9, 2); }
+      else if (ch === '=') { ctx.fillStyle = '#92653a'; ctx.fillRect(x, y, S, S); ctx.fillStyle = '#6b4726'; for (let i = 0; i < 4; i++) ctx.fillRect(x + i * 8, y, 2, S); }
+      else if (ch === 'm') { ctx.fillStyle = 'rgba(92,57,20,.75)'; ctx.fillRect(x, y, S, S); ctx.fillStyle = 'rgba(146,98,50,.8)'; ctx.beginPath(); ctx.arc(x + 9 + (r * 7 + c * 3) % 12, y + 11, 3, 0, 7); ctx.arc(x + 21, y + 22, 4, 0, 7); ctx.fill(); }
+      else if (ch === 'i') { ctx.fillStyle = 'rgba(186,230,253,.55)'; ctx.fillRect(x, y, S, S); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(x + 6 + (c * 5 % 9), y + 9, 11, 2); ctx.fillRect(x + 13, y + 21 - (r * 3 % 7), 8, 2); }
+      else if (ch === 'h') { ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(x + 2, y + 1, S - 4, S - 5); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x + 2, y + S - 5, S - 4, 5); ctx.strokeStyle = 'rgba(253,224,71,.5)'; ctx.beginPath(); ctx.moveTo(x + 11, y + 17); ctx.lineTo(x + 16, y + 11); ctx.lineTo(x + 21, y + 17); ctx.stroke(); }
+      else if (ch === 'P') { const g = ctx.createRadialGradient(x + 16, y + 16, 2, x + 16, y + 16, 15); g.addColorStop(0, '#ede9fe'); g.addColorStop(.5, '#7c3aed'); g.addColorStop(1, 'rgba(76,29,149,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, S, S); ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 16, y + 16, 12, tm * 3, tm * 3 + 4.4); ctx.stroke(); ctx.lineWidth = 1; }
+      else if (ch === 'A' || ch === 'B') { const shut = gateShut(ch, wave), col = ch === 'A' ? '#f59e0b' : '#22d3ee'; ctx.fillStyle = shut ? '#1c1917' : 'rgba(0,0,0,.25)'; ctx.fillRect(x, y, S, S); ctx.fillStyle = col; ctx.globalAlpha = shut ? 1 : .35; for (let i = 0; i < 4; i++) ctx.fillRect(x + 3 + i * 8, y + (shut ? 2 : 24), 3, shut ? S - 4 : 6); ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.strokeRect(x + 1, y + 1, S - 2, S - 2); }
     }
     // path preview: shortest route from each spawn
     ctx.fillStyle = 'rgba(253,224,71,.12)';
@@ -206,13 +224,13 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
       while (n++ < 400 && dist[key(c, r)] > 0) {
         ctx.fillRect(c * S + 10, r * S + 10, S - 20, S - 20);
         let nx = null, bd = dist[key(c, r)];
-        for (const [dc, dr] of [[1, 0], [0, 1], [0, -1], [-1, 0]]) { const a = c + dc, b = r + dr; if (a < 0 || b < 0 || a >= COLS || b >= ROWS) continue; const d = dist[key(a, b)]; if (d >= 0 && d < bd) { bd = d; nx = [a, b]; } }
+        const m = mate(c, r); for (const [dc, dr] of [[1, 0], [0, 1], [0, -1], [-1, 0]].concat(m ? [[m[0] - c, m[1] - r]] : [])) { const a = c + dc, b = r + dr; if (a < 0 || b < 0 || a >= COLS || b >= ROWS) continue; const d = dist[key(a, b)]; if (d >= 0 && d < bd) { bd = d; nx = [a, b]; } }
         if (!nx) break; [c, r] = nx;
       }
     }
     for (const k of rocks) { const c = k % COLS, r = (k / COLS) | 0; ctx.fillStyle = '#57534e'; ctx.beginPath(); ctx.roundRect(c * S + 3, r * S + 3, S - 6, S - 6, 8); ctx.fill(); ctx.fillStyle = '#78716c'; ctx.beginPath(); ctx.roundRect(c * S + 6, r * S + 5, S - 16, S - 18, 6); ctx.fill(); }
-    for (const [c, r] of L.spawns) { ctx.fillStyle = '#b91c1c'; ctx.fillRect(c * S, r * S, 6, S); ctx.fillStyle = 'rgba(239,68,68,.25)'; ctx.fillRect(c * S, r * S, S, S); }
-    for (const [c, r] of L.exits) { ctx.fillStyle = '#2563eb'; ctx.fillRect(c * S + S - 6, r * S, 6, S); ctx.fillStyle = 'rgba(59,130,246,.25)'; ctx.fillRect(c * S, r * S, S, S); }
+    for (const [c, r] of L.spawns) { const o = outward(c, r); ctx.fillStyle = '#b91c1c'; ctx.fillRect(c * S + (o[0] > 0 ? S - 6 : 0), r * S + (o[1] > 0 ? S - 6 : 0), o[0] ? 6 : S, o[0] ? S : 6); ctx.fillStyle = 'rgba(239,68,68,.25)'; ctx.fillRect(c * S, r * S, S, S); }
+    for (const [c, r] of L.exits) { const o = outward(c, r); ctx.fillStyle = '#2563eb'; if (o[0] || o[1]) ctx.fillRect(c * S + (o[0] > 0 ? S - 6 : 0), r * S + (o[1] > 0 ? S - 6 : 0), o[0] ? 6 : S, o[0] ? S : 6); else { ctx.fillStyle = '#93c5fd'; ctx.fillRect(c * S + 4, r * S + 10, 24, 19); for (const q of [4, 13, 22]) ctx.fillRect(c * S + q, r * S + 4, 6, 7); ctx.fillStyle = '#1e3a8a'; ctx.fillRect(c * S + 13, r * S + 18, 6, 11); } ctx.fillStyle = 'rgba(59,130,246,.25)'; ctx.fillRect(c * S, r * S, S, S); }
     if (hover && picked && !waveOn || hover && picked) {
       const ok = canPlaceCached(hover.c, hover.r) && gold >= TYPES[picked].cost;
       ctx.fillStyle = ok ? 'rgba(255,255,255,.25)' : 'rgba(239,68,68,.35)'; ctx.fillRect(hover.c * S, hover.r * S, S, S);
@@ -231,12 +249,15 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
     for (const e of enemies) {
       if (e.fly) { ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 10, e.r, e.r * 0.4, 0, 0, 7); ctx.fill(); }
       ctx.fillStyle = e.color; ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 7); ctx.fill();
+      if (e.type === 'drill') { ctx.fillStyle = '#e5e7eb'; const a = performance.now() / 60; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(e.x, e.y, 6, a + i * 2.1, a + i * 2.1 + .8); ctx.lineTo(e.x, e.y); ctx.fill(); } }
+      else if (e.type === 'heal') { ctx.fillStyle = '#fff'; ctx.fillRect(e.x - 5, e.y - 1.5, 10, 3); ctx.fillRect(e.x - 1.5, e.y - 5, 3, 10); }
+      else if (e.type === 'split') { ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.beginPath(); ctx.moveTo(e.x, e.y - 8); ctx.lineTo(e.x, e.y + 8); ctx.moveTo(e.x - 8, e.y); ctx.lineTo(e.x + 8, e.y); ctx.stroke(); ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 7); }
       if (e.slowT > 0) { ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1; }
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(e.x - 10, e.y - e.r - 6, 20, 3); ctx.fillStyle = '#4ade80'; ctx.fillRect(e.x - 10, e.y - e.r - 6, 20 * Math.max(0, e.hp / e.max), 3);
     }
-    for (const s of shots) { ctx.fillStyle = TYPES[s.type].color; ctx.beginPath(); ctx.arc(s.x, s.y, s.type === 'splash' ? 4 : 2.5, 0, 7); ctx.fill(); }
+    for (const s of shots) { SJFX.streak(ctx, s, s.x, s.y, s.type === 'splash' ? 4 : 2.5, TYPES[s.type].color, 1.3); ctx.fillStyle = TYPES[s.type].color; ctx.beginPath(); ctx.arc(s.x, s.y, s.type === 'splash' ? 4 : 2.5, 0, 7); ctx.fill(); }
     for (const f of fx) {
-      if (f.ring) { ctx.strokeStyle = `rgba(251,146,60,${f.t * 4})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, f.ring * (1.2 - f.t * 2), 0, 7); ctx.stroke(); ctx.lineWidth = 1; }
+      if (f.ring) { ctx.strokeStyle = `rgba(${f.col || '251,146,60'},${f.t * 4})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, f.ring * (1.2 - f.t * 2), 0, 7); ctx.stroke(); ctx.lineWidth = 1; }
       else if (f.bolt) { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.beginPath(); f.bolt.forEach((p, i) => i ? ctx.lineTo(p.x + (Math.random() - 0.5) * 6, p.y + (Math.random() - 0.5) * 6) : ctx.moveTo(p.x, p.y)); ctx.stroke(); ctx.lineWidth = 1; }
       else { ctx.font = `bold ${f.big ? 18 : 11}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(f.text, f.x + 1, f.y + 1); ctx.fillStyle = f.big ? '#fff' : '#facc15'; ctx.fillText(f.text, f.x, f.y); }
     }
@@ -246,7 +267,7 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
       ctx.fillText(over ? 'Overrun!' : `Level ${li + 1}: ${L.name}`, VW / 2, VH / 2 - 14);
       ctx.font = '14px system-ui';
       ctx.fillText(over ? `You reached wave ${wave}. Press Retry.` : `Build walls and towers to make a long maze, then survive ${L.goal} waves.`, VW / 2, VH / 2 + 14);
-      if (!over) ctx.fillText('Enemies always take the shortest open path — you just can’t seal it off.', VW / 2, VH / 2 + 36);
+      if (!over) ctx.fillText('Enemies always take the shortest open path — you just can’t seal it off.', VW / 2, VH / 2 + 36); if (!over && L.tip) { ctx.fillStyle = '#fde047'; ctx.fillText(L.tip, VW / 2, VH / 2 + 60); }
     }
   }
   let ccKey = '', ccVal = false;
@@ -261,7 +282,7 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
       info.hidden = false;
       info.innerHTML = `<span class="stat">${TYPES[sel.type].name}${sel.type !== 'wall' ? ' L' + sel.lvl : ''}</span>` + (canUp ? `<button id="up" ${gold < uc ? 'disabled' : ''}>Upgrade ● ${uc}</button>` : '') + `<button id="sell">Sell ● ${Math.round(sel.spent * 0.7)}</button>`;
       if (canUp) $('up').onclick = () => { if (gold >= uc) { gold -= uc; sel.spent += uc; sel.lvl++; ui(); } };
-      $('sell').onclick = () => { gold += Math.round(sel.spent * 0.7); grid[key(sel.c, sel.r)] = 0; towers = towers.filter(t => t !== sel); sel = null; dist = flow(-1); ui(); };
+      $('sell').onclick = () => { gold += Math.round(sel.spent * 0.7); grid[key(sel.c, sel.r)] = 0; towers = towers.filter(t => t !== sel); sel = null; reflow(); ui(); };
     } else { info.hidden = true; info.innerHTML = ''; }
   }
   for (const [k, t] of Object.entries(TYPES)) {
@@ -276,7 +297,7 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
     if (!picked || gold < TYPES[picked].cost || !canPlace(c, r)) return false;
     gold -= TYPES[picked].cost; grid[key(c, r)] = 1;
     towers.push({ type: picked, c, r, x: c * S + S / 2, y: r * S + S / 2, lvl: 1, cd: 0, spent: TYPES[picked].cost });
-    dist = flow(-1); ui(); return true;
+    reflow(); ui(); return true;
   }
   cv.addEventListener('pointerdown', e => {
     if (over) return;
@@ -303,6 +324,7 @@ button.go{background:#10b981;color:#022c22;font-weight:700}
   window.__maze = () => ({ wave, lives, gold, enemies: enemies.length, towers: towers.length, over, path: dist[key(L.spawns[0][0], L.spawns[0][1])] });
   let last = performance.now();
   function frame(t) { const dt = Math.min(0.05, (t - last) / 1000); last = t; for (let i = 0; i < speed; i++) update(dt); draw(); requestAnimationFrame(frame); }
+  window.__maze = { LEVELS, TYPES, loadLevel, place, canPlace, startWave, update, stats, upCost, reflow, flow, get s() { return { grid, dist, gold, lives, wave, towers, enemies, waveOn, over, won, L }; }, set gold(v) { gold = v; }, set picked(v) { picked = v; } };
   fillSelect(); loadLevel(Math.min(unlocked, LEVELS.length) - 1); fit(); requestAnimationFrame(frame);
 })();
 </script>

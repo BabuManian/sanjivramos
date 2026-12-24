@@ -19,161 +19,89 @@ p{margin:0;opacity:.7;text-align:center;max-width:520px}
   <button id="reset">↺ Reset</button>
 </header>
 <canvas id="cv" aria-label="Laser Lab board"></canvas>
-<p>Tap a mirror to flip it. Light up every ◎ target with the laser. 🔒 mirrors can't be turned, and dark blocks stop the beam.</p>
+<p id="tip"></p>
 <div id="win"><h2 style="margin:0">All targets lit!</h2><div id="ws"></div><button id="next">Next level</button></div>
+<script src="../sj-gamekit/fx.js" data-pause data-cap60></script>
+<script src="beam.js"></script>
+<script src="levels.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
-<script>window.SJG && SJG.init("laser", { vs: { mode: 'time', levelKey: 'sj-laser-unlocked', levels: 12 }, title: "Laser Lab", lower: false, trophies: [{"id": "l10", "name": "Lab Assistant", "desc": "Solve 10 levels", "icon": "🔬"}, {"id": "all", "name": "Laser Scientist", "desc": "Solve all 40 levels", "icon": "🏆"}] });</script>
+<script>window.SJG && SJG.init("laser", { vs: { mode: 'time', levelKey: 'sj-laser-unlocked', levels: 12 }, title: "Laser Lab", lower: false, trophies: [{"id": "l10", "name": "Lab Assistant", "desc": "Solve 10 levels", "icon": "🔬"}, {"id": "all", "name": "Laser Scientist", "desc": "Solve 40 levels", "icon": "🏆"}] });</script>
 <script>
 (() => {
-  const LEVELS = 40;
+  const LEVELS = 60;
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   const $ = id => document.getElementById(id);
-  let G, turns = 0, cur = 1, unlocked = 1, TS = 56, beam = [], litSet = new Set(), t0 = performance.now();
+  let G, turns = 0, cur = 1, unlocked = 1, TS = 56, beam = null, t0 = performance.now();
   try { unlocked = +localStorage.getItem('sj-laser-unlocked') || 1; } catch {}
-  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  // '/' turns right-moving light up; '\' turns right-moving light down.
-  const reflect = (m, [dx, dy]) => m === '/' ? [-dy, -dx] : [dy, dx];
-
-  // Level n: walk a beam from the emitter, dropping a mirror at each turn, put targets along
-  // the path, then scramble the mirrors and add decoys and blocks off the path.
-  function generate(n) {
-    const rand = rng(n * 104729 + 7), R = k => rand() * k | 0;
-    const size = Math.min(9, 5 + (n / 6 | 0));
-    const wantMirrors = Math.min(10, 2 + (n * 0.35 | 0));
-    for (let attempt = 0; attempt < 400; attempt++) {
-      const cells = Array.from({ length: size }, () => Array(size).fill(null));
-      // Emitter sits just outside the board on the left or top edge.
-      const side = R(2);
-      let x, y, d;
-      if (side === 0) { x = -1; y = R(size); d = [1, 0]; } else { x = R(size); y = -1; d = [0, 1]; }
-      const emitter = { x, y, d: d.slice() };
-      const path = [], used = new Set(); let mirrors = 0;
-      for (let step = 0; step < size * size; step++) {
-        x += d[0]; y += d[1];
-        if (x < 0 || y < 0 || x >= size || y >= size) break;
-        if (used.has(x + ',' + y)) { path.length = 0; break; }
-        used.add(x + ',' + y); path.push([x, y]);
-        const wantTurn = mirrors < wantMirrors && path.length > 1 && rand() < 0.42;
-        // Turn if asked, or if about to run off the board while still short of mirrors.
-        const ahead = [x + d[0], y + d[1]], offNext = ahead[0] < 0 || ahead[1] < 0 || ahead[0] >= size || ahead[1] >= size;
-        if (wantTurn || (offNext && mirrors < wantMirrors)) {
-          const opts = [[-d[1], d[0]], [d[1], -d[0]]].filter(([ndx, ndy]) => { const ax = x + ndx, ay = y + ndy; return ax >= 0 && ay >= 0 && ax < size && ay < size && !used.has(ax + ',' + ay); });
-          if (!opts.length) continue;
-          const nd = opts[R(opts.length)];
-          cells[y][x] = { m: (nd[0] === -d[1] && nd[1] === -d[0]) ? '/' : '\\', path: true };
-          d = nd; mirrors++;
-        }
-      }
-      if (!path.length || mirrors < wantMirrors) continue;
-      const plain = path.filter(([px, py]) => !cells[py][px]);
-      const nTargets = Math.min(plain.length, 2 + Math.min(3, n / 8 | 0));
-      if (plain.length < nTargets) continue;
-      const targets = [];
-      // Always put a target near the end so every mirror matters.
-      const lastPlain = plain[plain.length - 1]; targets.push(lastPlain);
-      const pool = plain.slice(0, -1);
-      while (targets.length < nTargets && pool.length) targets.push(pool.splice(R(pool.length), 1)[0]);
-      targets.forEach(([tx, ty]) => cells[ty][tx] = { target: true });
-      // Off-path decoys and blocks.
-      const empty = []; for (let yy = 0; yy < size; yy++) for (let xx = 0; xx < size; xx++) if (!cells[yy][xx] && !used.has(xx + ',' + yy)) empty.push([xx, yy]);
-      const decoys = Math.min(empty.length, 1 + (n / 3 | 0));
-      for (let i = 0; i < decoys; i++) { const [ex, ey] = empty.splice(R(empty.length), 1)[0]; cells[ey][ex] = { m: rand() < 0.5 ? '/' : '\\' }; }
-      const blocks = Math.min(empty.length, 1 + (n / 4 | 0));
-      for (let i = 0; i < blocks; i++) { const [ex, ey] = empty.splice(R(empty.length), 1)[0]; cells[ey][ex] = { block: true }; }
-      // Lock a few path mirrors (already correct) on later levels as anchors.
-      const pathMirrors = []; cells.forEach(row => row.forEach(c => c && c.path && pathMirrors.push(c)));
-      if (n > 10) for (let i = 0; i < Math.min(2, n / 12 | 0); i++) pathMirrors[R(pathMirrors.length)].locked = true;
-      // Scramble every unlocked mirror; make sure the start isn't already solved.
-      const all = []; cells.forEach(row => row.forEach(c => c && c.m && !c.locked && all.push(c)));
-      all.forEach(c => { if (rand() < 0.6) c.m = c.m === '/' ? '\\' : '/'; });
-      const lvl = { size, cells, emitter, nTargets };
-      if (trace(lvl).lit.size === nTargets) { const c = all.find(c => c.path); if (!c) continue; c.m = c.m === '/' ? '\\' : '/'; }
-      if (trace(lvl).lit.size === nTargets) continue;
-      return lvl;
-    }
-    return null;
-  }
-  function trace(lvl) {
-    const pts = [], lit = new Set(), seen = new Set();
-    let { x, y } = lvl.emitter, d = lvl.emitter.d.slice();
-    pts.push([x, y]);
-    for (let i = 0; i < 400; i++) {
-      x += d[0]; y += d[1];
-      if (x < 0 || y < 0 || x >= lvl.size || y >= lvl.size) { pts.push([x, y]); break; }
-      const k = `${x},${y},${d}`; if (seen.has(k)) { pts.push([x, y]); break; } seen.add(k);
-      const c = lvl.cells[y][x];
-      if (c && c.block) { pts.push([x - d[0] * 0.5, y - d[1] * 0.5]); break; }
-      if (c && c.target) lit.add(x + ',' + y);
-      if (c && c.m) { pts.push([x, y]); d = reflect(c.m, d); }
-    }
-    return { pts, lit };
+  const CHAPTERS = [['Mirrors', 'Tap a mirror to flip it. Light up every ◎ target.'], ['Crystals', 'Keep the light off the purple crystals.'], ['Splitters', 'A glass splitter sends half the light on and bounces the other half.'], ['Portals', 'Light that enters a ring comes out of its twin.'], ['Colour', 'Filters paint the light. Coloured targets want their own colour.'], ['Two lamps', 'A red lamp, a blue lamp and everything so far.']];
+  const FLIP = { '/': '\\', '\\': '/', '(': ')', ')': '(' }, COL = [[244, 63, 94], [248, 40, 40], [59, 130, 246]];
+  function generate(n) {   // '%' stands for '/' in the level file, because '/' ends a row there
+    const D = LaserLevels[n - 1], g = D.g.split('/').map(r => [...r.replace(/%/g, '/')]);
+    return { g, w: g[0].length, h: g.length, e: D.e, par: D.par };
   }
   function load(n) {
     cur = n; G = generate(n); turns = 0; $('lvl').value = n; $('win').classList.remove('on');
+    $('tip').innerHTML = `<b>${CHAPTERS[(n - 1) / 10 | 0][0]}.</b> ${CHAPTERS[(n - 1) / 10 | 0][1]}`;
     update(); fit();
   }
   function update() {
-    const r = trace(G); beam = r.pts; litSet = r.lit;
-    $('lit').textContent = `${litSet.size}/${G.nTargets}`; $('turns').textContent = turns;
-    if (litSet.size === G.nTargets) {
-      if (cur >= unlocked) { window.SJG && (SJG.score(cur + 1, 'levels'), cur + 1 >= 10 && SJG.unlock('l10'), cur + 1 >= LEVELS && SJG.unlock('all')); unlocked = Math.min(LEVELS, cur + 1); try { localStorage.setItem('sj-laser-unlocked', String(unlocked)); } catch {} fillSelect(); }
-      $('ws').textContent = `Solved in ${turns} turn${turns === 1 ? '' : 's'}.`;
+    beam = traceLight(G.g, G.e);
+    $('lit').textContent = `${beam.lit}/${beam.need}`; $('turns').textContent = `${turns} (par ${G.par})`; $('lit').style.color = beam.bad ? '#c084fc' : '';
+    if (beam.done) {
+      if (cur >= unlocked) { window.SJG && (SJG.score(cur + 1, 'levels'), cur + 1 >= 10 && SJG.unlock('l10'), cur + 1 >= 40 && SJG.unlock('all')); unlocked = Math.min(LEVELS, cur + 1); try { localStorage.setItem('sj-laser-unlocked', String(unlocked)); } catch {} fillSelect(); }
+      $('ws').textContent = `Solved in ${turns} turn${turns === 1 ? '' : 's'}` + (turns <= G.par ? ' ⭐ perfect!' : `, par ${G.par}.`);
       $('next').textContent = cur < LEVELS ? 'Next level' : 'All done! Back to 1';
       setTimeout(() => $('win').classList.add('on'), 500);
     }
   }
   function fit() {
     if (!G) return;
-    TS = Math.max(28, Math.min(72, Math.floor(Math.min(innerWidth - 20, innerHeight - 150) / (G.size + 1))));
-    cv.width = (G.size + 1) * TS; cv.height = (G.size + 1) * TS;
+    TS = Math.max(28, Math.min(72, Math.floor(Math.min((innerWidth - 20) / (G.w + 1), (innerHeight - 160) / (G.h + 1)))));
+    cv.width = (G.w + 1) * TS; cv.height = (G.h + 1) * TS;
   }
   // Board is offset by half a cell on each side so the emitter fits outside it.
   const P = v => (v + 1) * TS;
   function draw() {
     const now = performance.now() / 1000;
     ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, cv.width, cv.height);
-    const s = G.size;
-    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-      const px = P(x) - TS / 2, py = P(y) - TS / 2;
+    const { g, w, h } = G, R = (x, y, r, f, st) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); if (f) { ctx.fillStyle = f; ctx.fill(); } if (st) { ctx.strokeStyle = st; ctx.stroke(); } };
+    const PC = { 1: '#22d3ee', 2: '#facc15' };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const px = P(x) - TS / 2, py = P(y) - TS / 2, cx = P(x), cy = P(y), c = g[y][x], m = beam.hit.get(y * w + x) || 0;
       ctx.fillStyle = (x + y) % 2 ? '#0f172a' : '#111c33'; ctx.fillRect(px, py, TS, TS);
-      const c = G.cells[y][x]; if (!c) continue;
-      if (c.block) { ctx.fillStyle = '#334155'; ctx.fillRect(px + 4, py + 4, TS - 8, TS - 8); ctx.fillStyle = '#475569'; ctx.fillRect(px + 4, py + 4, TS - 8, 5); }
-      if (c.target) {
-        const on = litSet.has(x + ',' + y);
-        ctx.strokeStyle = on ? '#4ade80' : '#64748b'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(px + TS / 2, py + TS / 2, TS * 0.3, 0, 7); ctx.stroke();
-        ctx.fillStyle = on ? '#4ade80' : '#334155'; ctx.beginPath(); ctx.arc(px + TS / 2, py + TS / 2, TS * 0.14 + (on ? Math.sin(now * 6) * 2 : 0), 0, 7); ctx.fill();
+      if (c === '#') { ctx.fillStyle = '#334155'; ctx.fillRect(px + 3, py + 3, TS - 6, TS - 6); ctx.fillStyle = '#475569'; ctx.fillRect(px + 3, py + 3, TS - 6, 5); }
+      else if (c === 'T' || c === 'R' || c === 'B') {
+        const on = c === 'T' ? m : m & (c === 'R' ? 2 : 4), k = c === 'R' ? '#ef4444' : c === 'B' ? '#3b82f6' : '#4ade80'; ctx.lineWidth = 3;
+        R(cx, cy, TS * .3, null, on || c !== 'T' ? k : '#64748b'); R(cx, cy, TS * .14 + (on ? Math.sin(now * 6) * 2 : 0), on ? k : '#334155');
       }
+      else if (c === 'X') { ctx.fillStyle = m ? '#f0abfc' : '#7e22ce'; ctx.beginPath(); ctx.moveTo(cx, cy - TS * .34); ctx.lineTo(cx + TS * .24, cy); ctx.lineTo(cx, cy + TS * .34); ctx.lineTo(cx - TS * .24, cy); ctx.fill(); ctx.strokeStyle = m ? '#fff' : '#c084fc'; ctx.lineWidth = 2; ctx.stroke(); }
+      else if (PC[c]) { ctx.lineWidth = 4; R(cx, cy, TS * .34, null, PC[c]); ctx.lineWidth = 2; ctx.strokeStyle = PC[c]; ctx.beginPath(); ctx.arc(cx, cy, TS * .2, now * 3, now * 3 + 4); ctx.stroke(); }
+      else if (c === 'r' || c === 'b') { ctx.fillStyle = c === 'r' ? 'rgba(239,68,68,.45)' : 'rgba(59,130,246,.45)'; ctx.fillRect(px + TS * .14, py + TS * .14, TS * .72, TS * .72); ctx.strokeStyle = c === 'r' ? '#fca5a5' : '#93c5fd'; ctx.lineWidth = 2; ctx.strokeRect(px + TS * .14, py + TS * .14, TS * .72, TS * .72); }
     }
-    // Beam with glow.
-    const pulse = 0.75 + Math.sin(now * 8) * 0.25;
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    [[10, `rgba(244,63,94,${0.25 * pulse})`], [5, 'rgba(244,63,94,.7)'], [2, '#fecdd3']].forEach(([w, col]) => {
-      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
-      beam.forEach(([bx, by], i) => i ? ctx.lineTo(P(bx), P(by)) : ctx.moveTo(P(bx), P(by))); ctx.stroke();
-    });
-    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-      const c = G.cells[y][x]; if (!c || !c.m) continue;
-      const cx = P(x), cy = P(y), r = TS * 0.36;
-      ctx.strokeStyle = c.locked ? '#94a3b8' : '#e0f2fe'; ctx.lineWidth = TS * 0.1; ctx.lineCap = 'round';
-      ctx.beginPath();
-      if (c.m === '/') { ctx.moveTo(cx - r, cy + r); ctx.lineTo(cx + r, cy - r); } else { ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); }
-      ctx.stroke();
-      if (c.locked) { ctx.font = `${TS * 0.26}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔒', cx + r * 0.9, cy + r * 0.9); }
+    // light, with a glow
+    const pulse = 0.75 + Math.sin(now * 8) * 0.25; ctx.lineCap = 'round';
+    for (const [lw, a] of [[10, .25 * pulse], [5, .7], [2, 1]]) for (let c = 0; c < 3; c++) {
+      ctx.strokeStyle = a === 1 ? (c ? ['', '#fee2e2', '#dbeafe'][c] : '#fecdd3') : `rgba(${COL[c]},${a})`; ctx.lineWidth = lw; ctx.beginPath();
+      for (const [x1, y1, x2, y2, k] of beam.segs) if (k === c) { ctx.moveTo(P(x1), P(y1)); ctx.lineTo(P(x2), P(y2)); } ctx.stroke();
     }
-    // Emitter.
-    const e = G.emitter, ex = P(e.x), ey = P(e.y);
-    ctx.fillStyle = '#be123c'; ctx.beginPath(); ctx.arc(ex, ey, TS * 0.28, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fecdd3'; ctx.beginPath(); ctx.arc(ex + e.d[0] * TS * 0.12, ey + e.d[1] * TS * 0.12, TS * 0.1, 0, 7); ctx.fill();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const c = g[y][x], up = c === '/' || c === '(' || c === 'l'; if (!up && c !== '\\' && c !== ')' && c !== 'j') continue;
+      const cx = P(x), cy = P(y), r = TS * 0.36, lock = c === 'l' || c === 'j', split = c === '(' || c === ')';
+      if (split) { ctx.fillStyle = 'rgba(165,243,252,.16)'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.setLineDash([TS * .12, TS * .16]); }
+      ctx.strokeStyle = lock ? '#64748b' : split ? '#67e8f9' : '#e0f2fe'; ctx.lineWidth = TS * 0.1; ctx.beginPath();
+      if (up) { ctx.moveTo(cx - r, cy + r); ctx.lineTo(cx + r, cy - r); } else { ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); }
+      ctx.stroke(); ctx.setLineDash([]);
+      if (lock) { ctx.fillStyle = '#fff'; ctx.font = `${TS * 0.26}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🔒', cx + r * 0.9, cy + r * 0.9); }
+    }
+    for (const [x, y, dx, dy, c] of G.e) { const ex = P(x), ey = P(y); R(ex, ey, TS * .28, ['#be123c', '#dc2626', '#2563eb'][c]); R(ex + dx * TS * .12, ey + dy * TS * .12, TS * .1, '#fff'); }
     requestAnimationFrame(draw);
   }
   cv.addEventListener('click', e => {
     if ($('win').classList.contains('on')) return;
     const r = cv.getBoundingClientRect();
     const x = Math.round((e.clientX - r.left) * cv.width / r.width / TS - 1), y = Math.round((e.clientY - r.top) * cv.height / r.height / TS - 1);
-    const c = G.cells[y]?.[x];
-    if (!c || !c.m || c.locked) return;
-    c.m = c.m === '/' ? '\\' : '/'; turns++; update();
+    const c = G.g[y]?.[x], f = FLIP[c]; if (!f) return;
+    G.g[y][x] = f; turns++; update();
   });
   function fillSelect() {
     $('lvl').innerHTML = '';
@@ -185,6 +113,7 @@ p{margin:0;opacity:.7;text-align:center;max-width:520px}
   $('next').onclick = () => load(cur < LEVELS ? cur + 1 : 1);
   addEventListener('keydown', e => { if (e.key === 'Enter' && $('win').classList.contains('on')) $('next').click(); else if (e.key === 'r' || e.key === 'R') load(cur); });
   addEventListener('resize', fit);
+  window.__laser = { load, get G() { return G; }, get beam() { return beam; } };
   cur = Math.min(unlocked, LEVELS); fillSelect(); load(cur); requestAnimationFrame(draw);
 })();
 </script>

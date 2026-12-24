@@ -13,6 +13,8 @@ button:disabled{opacity:.4;cursor:default}
 #score{opacity:.8;font-size:13px}
 #board{position:relative;background:#1d4ed8;border-radius:16px;padding:8px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:min(94vw,calc((100vh - 220px) * 7 / 6),560px);box-sizing:border-box;box-shadow:0 10px 30px rgba(0,0,0,.4),inset 0 -6px 0 rgba(0,0,0,.2)}
 .cell{aspect-ratio:1;border-radius:50%;background:#0b1530;box-shadow:inset 0 4px 8px rgba(0,0,0,.6);position:relative;overflow:hidden}
+.cell.stone{background:linear-gradient(145deg,#94a3b8,#475569);border-radius:12px;box-shadow:inset 0 3px 0 rgba(255,255,255,.35),inset 0 -5px 0 rgba(0,0,0,.35)}
+#land{background:#1e293b;color:#fff;border:1px solid #475569;border-radius:8px;padding:6px 8px;font:inherit}
 .disc{position:absolute;inset:6%;border-radius:50%}
 .disc.r{background:radial-gradient(circle at 35% 30%,#fca5a5,#dc2626 60%,#991b1b)}
 .disc.y{background:radial-gradient(circle at 35% 30%,#fef08a,#eab308 60%,#a16207)}
@@ -29,11 +31,13 @@ button:disabled{opacity:.4;cursor:default}
   <h1>🔴 Four Drop 🟡</h1>
   <div class="row" id="modes"><button data-m="ai" class="on">vs Computer</button><button data-m="local">2 players</button><button data-m="online">🌐 Online</button></div>
   <div class="row" id="lv"><span style="opacity:.7">Level</span><button data-l="1">Easy</button><button data-l="3" class="on">Medium</button><button data-l="5">Hard</button><button data-l="8">Expert</button></div>
+  <div class="row" id="lands"><span style="opacity:.7">Board</span><select id="land"></select></div>
   <div id="status"></div>
   <div id="hover"></div>
   <div id="board"></div>
   <div class="row"><button id="new">New game</button><button id="undo">Undo</button><span id="score"></span></div>
 </div>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
 <script>
@@ -50,8 +54,12 @@ const sfx = n => kit && kit.sfx(n);
 const $ = id => document.getElementById(id), W = 7, H = 6;
 let board, turn, over, winLine, moves, mode = 'ai', level = 3, score = { r: 0, y: 0, d: 0 }, net = null, myColor = 'r', starter = 'y', lastDrop = -1, thinking = false;
 
-function reset() { board = Array(W * H).fill(null); starter = starter === 'r' ? 'y' : 'r'; turn = mode === 'ai' ? 'r' : starter; over = false; winLine = null; moves = []; lastDrop = -1; }
-const rowFor = (b, c) => { for (let r = H - 1; r >= 0; r--) if (!b[r * W + c]) return r; return -1; };
+// Boards with stones in them: '#' is a stone, and nothing can fall past it.
+const BOARDS = [['Classic', ''], ['Two Pillars', '........#...#..........'], ['Stepping Stones', '...#....#.#...#...#'], ['The Ledge', '.......|.......|..###..'], ['Keystone', '.......|.......|...#...|.......|.......|...#...'], ['Stairs', '.......|.......|.......|......#|.....##|....###'], ['Hourglass', '.......|.......|#.....#|#.....#|.......|#.....#'], ['Four Towers', '.......|.......|.......|.......|.#.#.#.|.#.#.#.']];
+BOARDS[1][1] = '.......|.......|.......|.......|.#...#.|.#...#.'; BOARDS[2][1] = '.......|.......|...#...|.......|.#...#.|.......';
+let land = 0, tour = false;
+function reset() { board = [...(BOARDS[land][1].replace(/\|/g, '') || '.'.repeat(W * H))].map(c => c === '#' ? '#' : null); starter = starter === 'r' ? 'y' : 'r'; turn = mode === 'ai' ? 'r' : starter; over = false; winLine = null; moves = []; lastDrop = -1; }
+const rowFor = (b, c) => { let r = -1; while (r + 1 < H && !b[(r + 1) * W + c]) r++; return r; };
 function lineAt(b, i) {
   const p = b[i]; if (!p) return null;
   const r = Math.floor(i / W), c = i % W;
@@ -68,7 +76,7 @@ function drop(c, who) {
   const i = r * W + c; board[i] = who; moves.push(i); lastDrop = i; sfx('pop');
   const ln = lineAt(board, i);
   if (ln) { over = true; winLine = ln; score[who]++; onWin(who); }
-  else if (board.every(Boolean)) { over = true; score.d++; }
+  else if (ORDER.every(c => rowFor(board, c) < 0)) { over = true; score.d++; }
   else turn = who === 'r' ? 'y' : 'r';
   render();
   return true;
@@ -77,6 +85,7 @@ function onWin(who) {
   const mine = mode === 'ai' ? who === 'r' : mode === 'online' ? who === myColor : true;
   sfx(mine ? 'win' : 'lose');
   if (mode === 'ai' && who === 'r') {
+    if (tour) try { localStorage.setItem('fourdrop.tour', (land + 1) % BOARDS.length); } catch {}
     kit && kit.unlock('win'); if (level >= 5) kit && kit.unlock('hard'); if (level >= 8) kit && kit.unlock('expert');
     if (moves.filter(i => board[i] === 'r').length <= 4) kit && kit.unlock('quick');
     kit && kit.score(score.r, 'wins-' + level);
@@ -86,51 +95,42 @@ function onWin(who) {
 
 /* ---------------- AI: negamax + alpha-beta ---------------- */
 const ORDER = [3, 2, 4, 1, 5, 0, 6];
-function evalWindow(a, me, op) {
-  let m = 0, o = 0; for (const v of a) { if (v === me) m++; else if (v === op) o++; }
-  if (m && o) return 0;
-  return m === 3 ? 5 : m === 2 ? 2 : o === 3 ? -5 : o === 2 ? -2 : 0;
-}
-function heur(b, me) {
-  const op = me === 'r' ? 'y' : 'r'; let s = 0;
-  for (let r = 0; r < H; r++) s += (b[r * W + 3] === me ? 3 : b[r * W + 3] === op ? -3 : 0);
-  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
-    const er = r + dr * 3, ec = c + dc * 3; if (er < 0 || er >= H || ec < 0 || ec >= W) continue;
-    s += evalWindow([0, 1, 2, 3].map(k => b[(r + dr * k) * W + c + dc * k]), me, op);
+/* The computer: looks deeper and deeper until its time is up, trying the best column first and remembering positions.
+   1 = red-or-yellow to move, 2 = the other, 3 = stone. */
+const LINES = [], AT = Array.from({ length: W * H }, () => []);
+for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) { const er = r + dr * 3, ec = c + dc * 3; if (er < 0 || er >= H || ec < 0 || ec >= W) continue; const l = [0, 1, 2, 3].map(k => (r + dr * k) * W + c + dc * k); l.forEach(i => AT[i].push(l)); LINES.push(l); }
+const ZOB = Array.from({ length: W * H * 4 }, () => Math.floor(Math.random() * 2 ** 44) * 4);
+function bestMove(b, me, lv) {
+  const g = b.map(v => !v ? 0 : v === '#' ? 3 : v === me ? 1 : 2), top = Array.from({ length: W }, (_, c) => rowFor(b, c) * W + c), cols = ORDER.filter(c => top[c] >= 0);
+  if (!cols.length) return null;
+  if (lv <= 1 && Math.random() < .35) return cols[Math.random() * cols.length | 0];
+  // a line only counts for whoever could still finish it; threats low on the board are worth more
+  const score = p => { let s = 0; for (const l of LINES) { let m = 0, o = 0, e = -1; for (const i of l) { const v = g[i]; if (v === 3) { m = o = 1; break; } if (v === p) m++; else if (v) o++; else e = i; } if (m && o) continue; if (m === 3) s += 9 + (e / W | 0); else if (o === 3) s -= 9 + (e / W | 0); else s += m === 2 ? 2 : o === 2 ? -2 : m - o ? (m ? .3 : -.3) : 0; } return s; };
+  const wins = (i, p) => { for (const l of AT[i]) if ((g[l[0]] === p) + (g[l[1]] === p) + (g[l[2]] === p) + (g[l[3]] === p) === 4) return true; return false; };
+  // after a disc lands on i, the next one in that column lands just above, unless a stone or the top is there
+  const up = i => i >= W && !g[i - W] ? i - W : -1 - (i % W);
+  const cap = lv >= 8 ? 40 : lv >= 5 ? 9 : lv, limit = performance.now() + (lv >= 8 ? 900 : 350), TT = new Map(); let n = 0, stop = false;
+  const go = (d, a, z, p, key) => {
+    if (!(++n & 511) && performance.now() > limit) stop = true; if (stop) return 0;
+    let any = false; for (const c of ORDER) { const i = top[c]; if (i < 0) continue; any = true; g[i] = p; const w = wins(i, p); g[i] = 0; if (w) return 1e5 + d; }
+    if (!any) return 0; if (d <= 0) return score(p);
+    const t = TT.get(key + p); if (t && t.d >= d) { if (t.f === 0) return t.v; if (t.f === 1 && t.v >= z) return t.v; if (t.f === 2 && t.v <= a) return t.v; }
+    let best = -1e9, bc = -1; const a0 = a;
+    for (let k = -1; k < W; k++) {
+      const c = k < 0 ? (t ? t.c : -1) : ORDER[k]; if (c < 0 || (k >= 0 && t && c === t.c)) continue; const i = top[c]; if (i < 0) continue;
+      g[i] = p; top[c] = up(i); const v = -go(d - 1, -z, -a, 3 - p, key + ZOB[i * 4 + p]); g[i] = 0; top[c] = i; if (stop) return 0;
+      if (v > best) { best = v; bc = c; } if (v > a) a = v; if (a >= z) break;
+    }
+    if (TT.size > 5e5) TT.clear(); TT.set(key + p, { d, v: best, c: bc, f: best >= z ? 1 : best <= a0 ? 2 : 0 }); return best;
+  };
+  let order = cols.slice(), pick = order[0];
+  for (const c of cols) { const i = top[c]; g[i] = 1; const w = wins(i, 1); g[i] = 0; if (w) return c; }
+  for (let d = 1; d <= cap; d++) {
+    const out = [];
+    for (const c of order) { const i = top[c]; g[i] = 1; top[c] = up(i); const v = -go(d - 1, -1e9, 1e9, 2, ZOB[i * 4 + 1]) + (lv <= 3 ? Math.random() * 3 : 0); g[i] = 0; top[c] = i; if (stop) break; out.push([c, v]); }
+    if (stop) break; out.sort((x, y) => y[1] - x[1]); order = out.map(o => o[0]); pick = order[0]; bestMove.depth = d; if (Math.abs(out[0][1]) > 9e4) break;
   }
-  return s;
-}
-function negamax(b, depth, alpha, beta, me, nodes) {
-  nodes.n++;
-  const op = me === 'r' ? 'y' : 'r';
-  if (depth === 0) return heur(b, me);
-  let any = false, best = -1e9;
-  for (const c of ORDER) {
-    const r = rowFor(b, c); if (r < 0) continue; any = true;
-    const i = r * W + c; b[i] = me;
-    let v;
-    if (lineAt(b, i)) v = 100000 + depth;
-    else v = -negamax(b, depth - 1, -beta, -alpha, op, nodes);
-    b[i] = null;
-    if (v > best) best = v;
-    if (best > alpha) alpha = best;
-    if (alpha >= beta) break;
-  }
-  return any ? best : 0;
-}
-function bestMove(b, me, depth) {
-  const op = me === 'r' ? 'y' : 'r';
-  // easy: sometimes random
-  if (depth <= 1 && Math.random() < .35) { const ok = ORDER.filter(c => rowFor(b, c) >= 0); return ok[Math.floor(Math.random() * ok.length)]; }
-  let best = null, bv = -1e9; const nodes = { n: 0 };
-  for (const c of ORDER) {
-    const r = rowFor(b, c); if (r < 0) continue;
-    const i = r * W + c; b[i] = me;
-    const v = lineAt(b, i) ? 1e6 : -negamax(b, depth - 1, -1e9, 1e9, op, nodes);
-    b[i] = null;
-    if (v > bv + (depth <= 3 ? Math.random() * 3 : 0)) { bv = v; best = c; }
-  }
-  return best;
+  return pick;
 }
 function aiTurn() {
   if (mode !== 'ai' || over || turn !== 'y') return;
@@ -159,7 +159,7 @@ function setMode(m) {
   if (net && m !== 'online') { try { net.leave(); } catch {} net = null; }
   mode = m; score = { r: 0, y: 0, d: 0 }; starter = 'y';
   document.querySelectorAll('#modes [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
-  $('lv').style.visibility = m === 'ai' ? 'visible' : 'hidden';
+  $('lv').style.visibility = m === 'ai' ? 'visible' : 'hidden'; $('lands').style.display = m === 'online' ? 'none' : ''; if (m === 'online') land = 0;
   reset(); render();
   if (m === 'online') { over = true; $('status').textContent = 'Opening lobby…'; goOnline(); }
 }
@@ -172,6 +172,7 @@ function render() {
   if (!b.children.length) for (let i = 0; i < W * H; i++) { const d = document.createElement('div'); d.className = 'cell'; d.dataset.c = i % W; b.appendChild(d); }
   [...b.children].forEach((cell, i) => {
     const v = board[i], has = cell.firstChild;
+    cell.classList.toggle('stone', v === '#'); if (v === '#') { cell.innerHTML = ''; return; }
     if (!v) { if (has) cell.innerHTML = ''; return; }
     if (!has || has.dataset.v !== v) {
       cell.innerHTML = `<div class="disc ${v}${i === lastDrop ? ' drop' : ''}" data-v="${v}" style="--from:${-(Math.floor(i / W) + 1) * 110}%"></div>`;
@@ -197,9 +198,12 @@ $('board').addEventListener('click', e => {
 $('board').addEventListener('mousemove', e => { const cell = e.target.closest('.cell'); const c = cell ? +cell.dataset.c : -1; if (c !== hoverCol) { hoverCol = c; render(); } });
 $('board').addEventListener('mouseleave', () => { hoverCol = -1; render(); });
 addEventListener('keydown', e => { const n = +e.key; if (n >= 1 && n <= 7) { const cell = $('board').children[n - 1]; cell && cell.click(); } });
+$('land').innerHTML = '<option value="tour">Tour: a win opens the next board</option>' + BOARDS.map((b, i) => `<option value="${i}">${b[0]}</option>`).join('');
+try { const l = localStorage.getItem('fourdrop.land') || 'tour'; tour = l === 'tour'; land = Math.min(BOARDS.length - 1, tour ? +localStorage.getItem('fourdrop.tour') || 0 : +l); $('land').value = l; } catch {}
+$('land').onchange = () => { if (mode === 'online') return; const l = $('land').value; tour = l === 'tour'; try { land = tour ? +localStorage.getItem('fourdrop.tour') || 0 : +l; localStorage.setItem('fourdrop.land', l); } catch {} starter = 'y'; reset(); render(); };
 $('modes').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); };
 $('lv').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; level = +b.dataset.l; document.querySelectorAll('#lv [data-l]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('fourdrop.lv', level); } catch {} };
-$('new').onclick = () => { if (mode === 'online') { if (net.isHost) { reset(); render(); broadcast(); } else net.send({ again: 1 }); return; } reset(); render(); if (turn === 'y') aiTurn(); };
+$('new').onclick = () => { if (tour && mode === 'ai') { try { land = Math.min(BOARDS.length - 1, +localStorage.getItem('fourdrop.tour') || 0); } catch {} } if (mode === 'online') { if (net.isHost) { reset(); render(); broadcast(); } else net.send({ again: 1 }); return; } reset(); render(); if (turn === 'y') aiTurn(); };
 $('undo').onclick = () => {
   if (thinking || !moves.length) return;
   const n = mode === 'ai' ? (turn === 'r' && !over ? 2 : board[moves[moves.length - 1]] === 'y' ? 2 : 1) : 1;
@@ -207,7 +211,7 @@ $('undo').onclick = () => {
   turn = mode === 'ai' ? 'r' : (moves.length ? (board[moves[moves.length - 1]] === 'r' ? 'y' : 'r') : starter); lastDrop = -1; render();
 };
 try { const l = +localStorage.getItem('fourdrop.lv'); if (l) { level = l; document.querySelectorAll('#lv [data-l]').forEach(x => x.classList.toggle('on', +x.dataset.l === l)); } } catch {}
-window.__fourdrop = () => ({ board, turn, over, winLine, mode, drop, bestMove, setMode, score, get net() { return net; } });
+window.__fourdrop = () => ({ BOARDS, setLand: i => { land = i; starter = 'y'; reset(); render(); }, rowFor, lineAt, board, turn, over, winLine, mode, drop, bestMove, setMode, score, get net() { return net; } });
 const q = new URLSearchParams(location.search);
 starter = 'y'; reset(); render();
 if (q.get('join') || q.get('online')) setMode('online');

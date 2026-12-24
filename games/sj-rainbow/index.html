@@ -3,13 +3,15 @@
 <title>Rainbow Run</title>
 </head>
 <body>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/obby3d.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
-<script src="../sj-gamekit/obbygame.js"></script>
+<script src="../sj-gamekit/obbysets.js"></script><script src="../sj-gamekit/obbygame.js"></script>
 <script>
 (() => {
 'use strict';
@@ -27,9 +29,10 @@ function generate(api) {
   const rng = GL3D.rng(77013);
   const FWD = [[0, -1], [-1, 0], [0, 1], [1, 0]], RIGHT = [[1, 0], [0, -1], [-1, 0], [0, 1]];
   let ox = 0, oy = 10, oz = 0, h = 0;
+  const deal = ObbySets.deck(GL3D.rng(90210), null), told = new Set();   // set pieces, dealt so none repeats soon
   for (let s = 0; s <= STAGES; s++) {
     const wi = Math.min(WORLDS.length - 1, Math.floor(s / WSIZE)), w = WORLDS[wi], df = Math.min(1, 0.2 + (s % 10) / 9 * 0.45 + wi * 0.1), chunk = s;
-    const f = FWD[h], r = RIGHT[h];
+    let f = FWD[h], r = RIGHT[h];
     const wb = (u0, y0, v0, u1, y1, v1) => { const a = [ox + r[0] * u0 + f[0] * v0, oz + r[1] * u0 + f[1] * v0], b = [ox + r[0] * u1 + f[0] * v1, oz + r[1] * u1 + f[1] * v1]; return [Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1, Math.max(a[1], b[1])]; };
     const col = () => w.cols[(rng() * w.cols.length) | 0];
     const add = (k, u, y, v, wd, dp, extra = {}, th = 0.8) => api.add(Object.assign({ k, b: wb(u - wd / 2, y - th, v, u + wd / 2, y, v + dp), col: k === 'kill' ? w.kill : extra.col || col(), chunk }, extra));
@@ -42,7 +45,17 @@ function generate(api) {
     const pool = switchStage ? ['switchbridge', 'switchhops'] : ['timedhops', 'timedbridge'];
     if (s >= 15) pool.push('ice'); if (s >= 22) pool.push('boost');
     const n = 2 + (s >= 8 ? 1 : 0) + (s >= 24 ? 1 : 0);
-    for (let p = 0; p < n; p++) {
+    const plan = s < 2 ? ['c', 'c'] : s % 10 === 9 ? ['c', 'set', 'c', 'turn', 'c', 'set', 'c'] : [['c', 'set', 'c'], ['c', 'c', 'turn', 'c', 'set', 'c'], ['c', 'set', 'c', 'turn', 'c']][s % 3].concat(n > 3 ? ['c'] : []);
+      const sc = ObbySets.frame({ api, chunk, rng, cols: w.cols, kill: w.kill, coinId: () => api.coinId(s), frame: () => ({ wb, f, r, lat: r[0] !== 0 ? 'x' : 'z' }) });
+      const special = step => {
+        if (step === 'set') { const n = deal(); sc.u = u; sc.y = y; sc.v = v; if (!told.has(n)) { told.add(n); api.add({ k: 'msg', b: wb(u - 4, y - 1, v - 3, u + 4, y + 4, v + 1), chunk, text: ObbySets.TIPS[n] }); } ObbySets.build(n, sc, df, wi); u = sc.u; y = sc.y; v = sc.v; return true; }
+        if (step === 'turn') {   // a corner: the stage carries on to the side
+          v += 0.9; add('solid', u, y, v, 4, 4); ox += r[0] * u + f[0] * (v + 2); oz += r[1] * u + f[1] * (v + 2); h = h ? 0 : rng() < 0.5 ? 1 : 3; f = FWD[h]; r = RIGHT[h]; u = 0; v = 2; return true;
+        }
+        return false;
+      };
+      for (const step of plan) {
+      if (special(step)) continue;
       const kind = pool[(rng() * pool.length) | 0];
       switch (kind) {
         case 'timedhops': {   // colour platform, then a white rest pad — wait for the colour, hop on and off
@@ -83,6 +96,7 @@ function generate(api) {
 }
 
 ObbyGame.start({
+  decor: { ground: '#86efac', models: [['oak_tint', 0.7, ['#f87171', '#fbbf24', '#4ade80', '#60a5fa', '#c084fc']], ['flower', 1.8, ['#f87171', '#fbbf24', '#60a5fa']], ['mushroom', 3, ['#ef4444', '#a855f7']], ['cloud', 1.3]] },
   id: 'rainbow', name: 'Rainbow Run', title: 'RAINBOW RUN', stages: STAGES, worldSize: WSIZE, worlds: WORLDS, generate,
   titleGrad: 'linear-gradient(90deg,#ef4444,#f59e0b,#22c55e,#3b82f6,#a855f7)',
   blurb: 'Colour platforms are only solid while their colour is on. Some stages flip colours by themselves (red → green → blue); in others you choose the colour by stepping on a colour pad. Forty stages, four worlds.',

@@ -130,6 +130,7 @@ input.txt{width:100%;box-sizing:border-box;font:inherit;color:inherit;background
   <div class="msg" id="mineMsg" style="margin-top:6px"></div>
 </section>
 </main>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script>
@@ -147,12 +148,12 @@ input.txt{width:100%;box-sizing:border-box;font:inherit;color:inherit;background
   const SLOT_HINT = { hat: 'Sits on top of the head — draw it touching the bottom of the grid.', face: 'Covers the face — the eyes are about halfway down.', badge: 'A small picture on your chest.', back: 'Big, behind your body — wings, capes, shells…', held: 'In your hand — the hand holds it near the bottom middle.', pet: 'Follows you around and hops.' };
 
   /* ---------- tabs ---------- */
-  let tab = 'char';
-  const show = t => { tab = t; for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t); for (const s of ['char', 'ws', 'cl', 'mine']) $('t-' + s).hidden = s !== t; if (t === 'mine') paintItems(); if (t === 'cl') paintCloset(); if (t === 'char') ed.refresh(); };
+  let tab = 'char', ed = null;   // the editor arrives after the saved look has loaded
+  const show = t => { tab = t; for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t); for (const s of ['char', 'ws', 'cl', 'mine']) $('t-' + s).hidden = s !== t; if (t === 'mine') paintItems(); if (t === 'cl') paintCloset(); if (t === 'char' && ed) ed.refresh(); };
   $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
 
   /* ---------- character ---------- */
-  const ed = SJLook.editor($('ed'), await SJLook.get(), null, { workshop: () => show('ws') });
+  ed = SJLook.editor($('ed'), await SJLook.get(), null, { workshop: () => show('ws') });
   const W = { get() { try { return JSON.parse(localStorage.getItem('sjlook.wardrobe')) || []; } catch { return []; } }, set(v) { try { localStorage.setItem('sjlook.wardrobe', JSON.stringify(v.slice(0, 24))); } catch {} } };
   const paint = () => { const list = W.get(); $('saved').innerHTML = list.length ? list.map((l, i) => `<button data-i="${i}" title="Wear this"><img src="${SJLook.face(l, 112)}" alt=""><span class="x" data-del="${i}">×</span></button>`).join('') : '<span style="opacity:.6">Outfits you keep show up here.</span>'; };
   $('saved').onclick = e => { const d = e.target.closest('[data-del]'); if (d) { const l = W.get(); l.splice(+d.dataset.del, 1); W.set(l); paint(); return; } const b = e.target.closest('[data-i]'); if (b) ed.set(W.get()[+b.dataset.i]); };
@@ -248,9 +249,9 @@ input.txt{width:100%;box-sizing:border-box;font:inherit;color:inherit;background
   $('wsNew').onclick = () => { push(); it = blank(it.s); $('iname').value = ''; refreshAll(); $('wsMsg').textContent = ''; };
 
   // live preview: you, wearing what you're drawing
-  const pc = $('prev'), px = pc.getContext('2d'); let pt = 0;
-  (function loop() {
-    if (!pc.isConnected) return; requestAnimationFrame(loop); if (tab !== 'ws') return; pt += 1 / 60;
+  const pc = $('prev'), px = pc.getContext('2d'); let pt = 0, pl = 0;
+  (function loop(now = 0) {
+    if (!pc.isConnected) return; requestAnimationFrame(loop); const dt = Math.min(0.05, (now - pl) / 1000); pl = now; if (tab !== 'ws') return; pt += dt;
     const L = ed.get(), item = { n: 'x', s: it.s, p: it.p, d: it.d.join('') };
     px.clearRect(0, 0, pc.width, pc.height);
     SJLook.draw(px, { ...L, custom: { ...(L.custom || {}), [it.s]: item } }, it.s === 'pet' ? 190 : 150, 370, 270, { t: pt, pose: it.s === 'held' ? 'idle' : 'walk', face: 1 });
@@ -354,8 +355,8 @@ input.txt{width:100%;box-sizing:border-box;font:inherit;color:inherit;background
   };
   $('clOff').onclick = async () => { const L = ed.get(), c = { ...(L.cloth || {}) }; delete c[clKind]; ed.set({ ...L, cloth: Object.keys(c).length ? c : null }); $('clMsg').textContent = `Took off your ${clKind} — ` + await saveLook(); };
   // preview: you wearing what's on the table
-  const cp = $('clPrev'), cx2 = cp.getContext('2d'); let ct = 0;
-  (function loop() { if (!cp.isConnected) return; requestAnimationFrame(loop); if (tab !== 'cl') return; ct += 1 / 60; const L = ed.get(), next = { ...L }; if (clCur) { next.cloth = { ...(L.cloth || {}), [clKind]: { w: clCur.w, h: clCur.h, px: clCur.px } }; if ($('clMatch').checked && clCur.avg) next[clKind === 'shirt' ? 'shirt' : 'pants'] = clCur.avg; } cx2.clearRect(0, 0, cp.width, cp.height); SJLook.draw(cx2, next, 150, 370, 290, { t: ct, pose: 'walk', noPet: true }); })();
+  const cp = $('clPrev'), cx2 = cp.getContext('2d'); let ct = 0, cl = 0;
+  (function loop(now = 0) { if (!cp.isConnected) return; requestAnimationFrame(loop); const dt = Math.min(0.05, (now - cl) / 1000); cl = now; if (tab !== 'cl') return; ct += dt; const L = ed.get(), next = { ...L }; if (clCur) { next.cloth = { ...(L.cloth || {}), [clKind]: { w: clCur.w, h: clCur.h, px: clCur.px } }; if ($('clMatch').checked && clCur.avg) next[clKind === 'shirt' ? 'shirt' : 'pants'] = clCur.avg; } cx2.clearRect(0, 0, cp.width, cp.height); SJLook.draw(cx2, next, 150, 370, 290, { t: ct, pose: 'walk', noPet: true }); })();
 
   /* ---------- my items ---------- */
   function paintItems() {

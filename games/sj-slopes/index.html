@@ -40,6 +40,8 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .h-tl { position: absolute; top: 12px; left: 14px; display: flex; flex-direction: column; gap: 4px; }
 .h-park { font-weight: 900; letter-spacing: 1px; font-size: 14px; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
+.h-hint, .h-speed, .h-time, .h-total, .h-tr { text-shadow: 0 1px 3px rgba(8,15,35,.85), 0 0 10px rgba(8,15,35,.55) !important; }
+@media (pointer: coarse) { .h-hint { display: none; } }   /* keyboard help is no use on a touch screen */
 .h-time { font: 700 13px ui-monospace, Menlo, monospace; opacity: .85; }
 .h-tr { position: absolute; top: 10px; right: 14px; text-align: right; }
 .h-total { font-weight: 900; font-size: 30px; line-height: 1; text-shadow: 0 3px 14px rgba(0,0,0,.5); }
@@ -163,10 +165,12 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 <div id="recScr" class="scr hidden"><div class="card"><div class="row" style="justify-content:space-between"><h2>Records</h2><button class="btn sm" data-go="back">✕</button></div><div id="recBody"></div></div></div>
 <div class="replay-bar hidden" id="rbar"><b>Replay</b><button class="btn sm" data-rc="follow">Follow</button><button class="btn sm" data-rc="orbit">Orbit</button><button class="btn sm" data-rc="side">Side</button><button class="btn sm" data-rc="drone">Drone</button><button class="btn sm" data-rc="slow">½×</button><input type="range" id="rpos" min="0" max="1000" value="0"><button class="btn sm pri" data-rc="exit">Done</button></div>
 
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 /* Sanji Slopes — an original freeski game for SanjivramOS: five parks, spins/flips/corks/grabs/rails/butters,
@@ -316,7 +320,13 @@ const PARKS = [
   { id: 'wilds', name: 'Pine Wilds', vibe: 'Backcountry: natural drops, rocks, tight trees and soft powder in falling snow.', diff: 'HARD', dc: '#f87171', col: ['#15803d', '#052e16'], seed: 59, W: 34, wind: 0, snow: 1, powder: 1,
     env: { skyTop: '#64748b', skyHorizon: '#cbd5e1', sun: [0.3, 0.7, 0.5], sunCol: [0.75, 0.78, 0.82], amb: [0.62, 0.66, 0.74], fog: [60, 300], fogCol: '#cbd5e1', clouds: 0.9 } },
 ];
-PARKS.push({ id: 'ultimate', name: 'The Ultimate', vibe: 'All five parks in one 2.5 km descent: morning groomer, golden-hour rails, sunset big air, a night superpipe and a snowstorm in the woods. Three crashes and you’re out — every line pays ×1.25.', diff: 'ULTIMATE', dc: '#fde68a', col: ['#f59e0b', '#6d28d9'], seed: 97, W: 30, ultimate: 1, env: PARKS[0].env });
+PARKS.push({ id: 'glacier', name: 'Glacier Teeth', vibe: 'Blue ice, mogul fields and a course that bends like a river. Set your edge early: the ice will not wait for you.', diff: 'HARD', dc: '#f87171', col: ['#67e8f9', '#155e75'], seed: 71, W: 19, wind: 0, amp: 34, bend: 0.0125,
+    env: { skyTop: '#0e7490', skyHorizon: '#cffafe', sun: [0.7, 0.45, 0.2], sunCol: [0.95, 1, 1], amb: [0.52, 0.66, 0.76], fog: [110, 460], fogCol: '#cdeef5', clouds: 0.25 } },
+  { id: 'twin', name: 'Twin Gullies', vibe: 'A knife ridge splits the run in two, three times over. Kickers and ice on the left, rocks and drops on the right. Choose, then commit.', diff: 'HARD', dc: '#f87171', col: ['#f472b6', '#701a75'], seed: 83, W: 30, wind: 0, amp: 10, bend: 0.007,
+    env: { skyTop: '#4c1d95', skyHorizon: '#fbcfe8', sun: [-0.4, 0.3, -0.8], sunCol: [1, 0.76, 0.8], amb: [0.55, 0.48, 0.66], fog: [130, 520], fogCol: '#f0cbe0', clouds: 0.5, sunGlow: [1, 0.6, 0.7] } },
+  { id: 'avalanche', name: 'Avalanche Alley', vibe: 'The whole face lets go behind you and it only gets faster. Gaps, ice, moguls and big air with a wall of snow on your heels.', diff: 'EXPERT', dc: '#ef4444', col: ['#ef4444', '#1e293b'], seed: 101, W: 22, wind: 0, amp: 20, bend: 0.009, slide: 1, snow: 1,
+    env: { skyTop: '#334155', skyHorizon: '#fecaca', sun: [0.4, 0.5, -0.6], sunCol: [0.9, 0.82, 0.82], amb: [0.56, 0.56, 0.66], fog: [80, 380], fogCol: '#d8c9cf', clouds: 0.95 } });
+PARKS.push({ id: 'ultimate', name: 'The Ultimate', vibe: 'Six parks in one 3 km descent: morning groomer, golden-hour rails, blue ice, sunset big air, a night superpipe and a snowstorm in the woods. Three crashes and you’re out — every line pays ×1.25.', diff: 'ULTIMATE', dc: '#fde68a', col: ['#f59e0b', '#6d28d9'], seed: 97, W: 30, ultimate: 1, env: PARKS[0].env });
 PARKS.push({ id: 'unlimited', name: 'Unlimited', vibe: 'A mountain that never ends: random kickers, rails, boxes and cliff drops keep coming, while the sky turns from morning to sunset to night and snow. Ride as far as you dare, then bank your run.', diff: '∞ ENDLESS', dc: '#a5f3fc', col: ['#06b6d4', '#1e1b4b'], seed: 131, W: 30, endless: 1, env: PARKS[0].env });
 const PARK = Object.fromEntries(PARKS.map(p => [p.id, p]));
 
@@ -324,9 +334,9 @@ const PARK = Object.fromEntries(PARKS.map(p => [p.id, p]));
 function buildPark(def) {
   const rnd = GL3D.rng(def.seed * 7919), nz = GL3D.noise2(def.seed);
   const prof = [0], kick = [], rails = [], rocks = [], marks = [], trees = [];
-  let d = 0, s = 0.25, pipe = null;
-  const amp = def.ultimate ? 9 : def.id === 'wilds' ? 9 : def.id === 'moon' || def.id === 'thunder' ? 0 : 14, ph = rnd() * 6;
-  const cx = dd => amp * Math.sin(dd * 0.0045 + ph) * sstep(dd / 60);
+  let d = 0, s = 0.25, pipe = null; const ice = [], bumps = [], ridges = [];
+  const amp = def.amp != null ? def.amp : def.ultimate ? 9 : def.id === 'wilds' ? 9 : def.id === 'moon' || def.id === 'thunder' ? 0 : 14, ph = rnd() * 6;
+  const cx = dd => amp * (Math.sin(dd * (def.bend || 0.0045) + ph) + (def.bend ? 0.35 * Math.sin(dd * def.bend * 2.3 + ph * 2) : 0)) * sstep(dd / 60);
   const seg = (len, slope) => { for (let i = 0; i < len; i++) { prof.push(prof[prof.length - 1] - slope); d++; } s = slope; };
   const P = {
     run: (len, slope) => seg(len, slope),
@@ -346,6 +356,12 @@ function buildPark(def) {
     },
     pipe(o) { const len = o.len || 200; seg(14, 0.24); pipe = { d0: d, d1: d + len, wb: o.wb || 7, R: o.R || 6.2 }; seg(len, 0.22); seg(30, 0.18); },
     drop(h, len = 8) { seg(10, 0.24); marks.push({ d, kind: 'drop' }); seg(len, h / len); seg(18, 0.32); },
+    /* hard blue ice: very little edge grip */
+    ice(len, slope = 0.3) { ice.push([d, d + len]); seg(len, slope); },
+    /* a field of moguls */
+    moguls(len, slope = 0.3, h = 0.55) { bumps.push([d, d + len, h]); seg(len, slope); },
+    /* a sharp ridge down the middle: two gullies, pick one. o.l and o.r put things in each gully */
+    split(len, h, o = {}) { const d0 = d; ridges.push([d, d + len, h]); if (o.ice) ice.push([d + 10, d + len - 10, o.ice]); for (const [at, x, H] of o.kick || []) kick.push({ d0: d0 + at, x, w: 6, H, Lr: 4 + H * 1.8, T: H * 2, Ll: 10 + H * 5, lip: '#f472b6' }); for (const [at, x, R] of o.rock || []) rocks.push({ x, d: d0 + at, r: R }); seg(len, o.slope || 0.31); },
     rock(x, size) { rocks.push({ x, d: d + 4, r: size }); },
   };
   // ---- layouts ----
@@ -372,9 +388,24 @@ function buildPark(def) {
     P.kicker({ H: 2.4, x: 8, w: 7, lip: '#78350f' }); P.run(60, 0.4); for (let i = 0; i < 8; i++) P.rock((rnd() - 0.5) * 44, 1 + rnd() * 2); P.drop(9, 9); P.run(60, 0.33); P.kicker({ H: 3, x: -6, w: 8, lip: '#78350f' }); P.run(40, 0.3);
       },
   };
+  Object.assign(LAY, {
+    glacier() {
+    P.run(40, 0.3); P.ice(60, 0.27); P.kicker({ H: 2, x: 0, w: 8, lip: '#67e8f9' }); P.moguls(70, 0.3); P.ice(80, 0.33); P.rail({ box: 1, x: 4, len: 16, slope: 0.24, name: 'Ice box', w: 0.7 });
+    P.drop(5, 7); P.moguls(60, 0.34, 0.75); P.ice(90, 0.36); P.kicker({ H: 3.2, x: -3, w: 9, lip: '#22d3ee' }); P.moguls(50, 0.3, 0.6); P.drop(8, 9); P.ice(70, 0.3); P.run(40, 0.3);
+    },
+    twin() {
+    P.run(50, 0.32); P.split(120, 7, { kick: [[30, -13, 1.8], [80, -14, 2.4]], rock: [[40, 9, 1.4], [62, 16, 1.6], [84, 11, 1.3]] }); P.kicker({ H: 2.6, x: 0, w: 10, lip: '#f472b6' });
+    P.split(140, 9, { ice: -1, kick: [[24, 13, 2.2], [76, 14, 2.8]], rock: [[50, -11, 1.5], [72, -17, 1.8], [98, -12, 1.4]], slope: 0.35 }); P.drop(6, 7); P.rail({ x: 0, parts: [[8, 0.3], [6, 0.02], [10, 0.34]], name: 'Bridge rail' });
+    P.split(160, 11, { ice: 1, kick: [[30, -12, 2.6], [94, -14, 3.4]], rock: [[36, 12, 1.4], [60, 18, 2], [82, 9, 1.4], [108, 15, 1.9]], slope: 0.37 }); P.kicker({ H: 3.8, x: 0, w: 11, lip: '#d946ef' }); P.run(50, 0.3);
+    },
+    avalanche() {
+    P.run(70, 0.4); P.kicker({ H: 2.4, x: 0, w: 10, lip: '#ef4444' }); P.moguls(50, 0.36); P.drop(7, 7); P.ice(60, 0.4); P.split(110, 8, { kick: [[40, -10, 2.6]], rock: [[44, 10, 1.6], [70, 13, 1.7]], slope: 0.4 }); P.drop(9, 8);
+    P.kicker({ H: 3.4, x: 2, w: 9, lip: '#ef4444' }); for (let i = 0; i < 7; i++) P.rock((rnd() - 0.5) * 34, 1 + rnd() * 1.6); P.run(60, 0.42); P.moguls(60, 0.4, 0.8); P.ice(70, 0.42); P.drop(11, 9); P.kicker({ H: 4.6, x: 0, w: 11, lip: '#b91c1c' }); P.run(60, 0.32);
+    },
+  });
   /* sections: which park each stretch of the run belongs to (the Ultimate strings all five together) */
   const sections = [];
-  if (def.ultimate) for (const id of ['fresh', 'steel', 'thunder', 'moon', 'wilds']) { const d0 = d; LAY[id](); sections.push(Object.assign({}, PARK[id], { d0, d1: d })); seg(34, 0.3); }
+  if (def.ultimate) for (const id of ['fresh', 'steel', 'glacier', 'thunder', 'moon', 'wilds']) { const d0 = d; LAY[id](); sections.push(Object.assign({}, PARK[id], { d0, d1: d })); seg(34, 0.3); }
   /* Unlimited: random features, one themed stretch after another, generated as you go */
   const THEMES = ['fresh', 'steel', 'thunder', 'moon', 'wilds'], LIPS = ['#0ea5e9', '#f97316', '#a855f7', '#22c55e', '#ef4444'];
   let theme = 0;
@@ -384,11 +415,14 @@ function buildPark(def) {
       const r = rnd();
       if (r < 0.34) P.kicker({ H: 1.4 + rnd() * (th === 'thunder' ? 3.8 : 2.6), x: (rnd() - 0.5) * 14, w: 7 + rnd() * 3, lip: LIPS[Math.floor(rnd() * LIPS.length)] });
       else if (r < 0.62) { const box = rnd() < 0.45, k = rnd(); P.rail({ box, x: (rnd() - 0.5) * 14, w: 0.6 + rnd() * 0.3, parts: k < 0.4 ? [[10 + Math.floor(rnd() * 10), 0.2 + rnd() * 0.12]] : k < 0.75 ? [[6, 0.03], [8 + Math.floor(rnd() * 6), 0.3]] : [[7, 0.32], [6, 0.02], [7, 0.32]], name: box ? (k < 0.4 ? 'Box' : 'Kinked box') : (k < 0.4 ? 'Down rail' : 'Kinked rail') }); }
-      else if (r < 0.74) { P.drop(3 + rnd() * 5, 7 + Math.floor(rnd() * 3)); for (let i = 0; i < 3; i++) P.rock((rnd() - 0.5) * 40, 0.8 + rnd() * 1.5); }
+      else if (r < 0.68) P.ice(30 + Math.floor(rnd() * 40), 0.28 + rnd() * 0.1);
+      else if (r < 0.74) P.moguls(30 + Math.floor(rnd() * 30), 0.3, 0.4 + rnd() * 0.4);
+      else if (r < 0.85) { P.drop(3 + rnd() * 5, 7 + Math.floor(rnd() * 3)); for (let i = 0; i < 3; i++) P.rock((rnd() - 0.5) * 40, 0.8 + rnd() * 1.5); }
       else P.run(30 + Math.floor(rnd() * 40), 0.26 + rnd() * 0.12);
     }
     sections.push(Object.assign({}, PARK[th], { d0, d1: d, unl: 1 }));
   }
+  const iceAt = (rel, dd) => ice.some(([a, b, side]) => dd > a && dd < b && (!side || rel * side > 1.5));
   if (def.endless) { genChunk(600); genChunk(600); }
   else if (!def.ultimate) { LAY[def.id](); sections.push(Object.assign({}, def, { d0: 0, d1: d })); }
   let L = d;              // the finish line (Unlimited: the end of what's built so far)
@@ -402,6 +436,8 @@ function buildPark(def) {
     const e = Math.abs(ax) - W; if (e > 0) h += Math.min(e * e * 0.022, 60) + e * 0.12;
     h += (nz(x * 0.045, dd * 0.045) - 0.5) * 1.6 * rough + (nz(x * 0.17 + 40, dd * 0.17) - 0.5) * 0.45 * rough;
     if (e > 0) h += (nz(x * 0.03 + 9, dd * 0.03) - 0.5) * Math.min(e, 30) * 0.35;
+    for (const [a, b, H] of bumps) if (dd > a && dd < b) h += H * (0.5 + 0.5 * Math.sin(ax * 1.05 + Math.floor((dd - a) / 5.2) % 2 * Math.PI)) * Math.pow(Math.sin((dd - a) / 5.2 % 1 * Math.PI), 2) * sstep((dd - a) / 8) * sstep((b - dd) / 8);
+    for (const [a, b, H] of ridges) if (dd > a && dd < b) h += H * Math.exp(-(ax * ax) / 14) * sstep((dd - a) / 22) * sstep((b - dd) / 22);
     if (pipe && dd > pipe.d0 - 12 && dd < pipe.d1 + 12) {
       const k = sstep((dd - pipe.d0 + 12) / 12) * sstep((pipe.d1 + 12 - dd) / 12), r = Math.abs(ax) - pipe.wb, R = pipe.R;
       if (r > 0) { const u = Math.min(r, R * 0.985); let ph2 = R - Math.sqrt(R * R - u * u); if (r > R * 0.985) ph2 += (r - R * 0.985) * 0.08; h += ph2 * k; }
@@ -448,6 +484,7 @@ function buildPark(def) {
     for (const t of trees.slice(nt)) binTree(t);
     return { d0, d1: d, kick: kick.slice(nk), rails: rails.slice(nr), trees: trees.slice(nt), rocks: rocks.slice(nro) };
   };
+  PKo.iceAt = iceAt; PKo.ice = ice; PKo.bumps = bumps; PKo.ridges = ridges;
   return PKo;
 }
 
@@ -522,10 +559,12 @@ function obox(arr, c, ex, ey, ez, col) {
   for (const [n0, q] of F) { const n = V.norm(n0), v = q.map(s => P(...s)); GL3D.tri(arr, v[0], v[1], v[2], n, col); GL3D.tri(arr, v[0], v[2], v[3], n, col); }
 }
 function snowCol(rel, d, row) {
+  if (Math.abs(rel) < PK.W && PK.iceAt(rel, d)) return row & 1 ? [0.42, 0.66, 0.78] : [0.47, 0.71, 0.82];
   const def = PK.secAt(d), inC = Math.abs(rel) < PK.W;
   let c = inC ? (row & 1 ? [0.925, 0.948, 0.975] : [0.955, 0.972, 0.99]) : [0.97, 0.982, 1];
   if (def.night) c = [c[0] * 0.92, c[1] * 0.94, c[2]];
   if (def.powder && !inC) c = [1, 1, 1];
+  c = def.night ? c : [c[0] * (row & 1 ? 0.64 : 0.7), c[1] * (row & 1 ? 0.69 : 0.74), c[2] * (row & 1 ? 0.76 : 0.8)];   // sun plus sky light is brighter than 1, so pure white snow lost all its shape
   if (Math.abs(d - PK.L) < 1.2 && inC) c = [0.86, 0.2, 0.25];   // the finish line
   return c;
 }
@@ -576,6 +615,7 @@ function railGeo(arr, r) {
   }
 }
 function treeGeo(arr, t) {
+  if (window.GL3DModels) { const n = Math.abs(Math.round(t.x * 7 + t.z * 3)) % 10; if (GL3DModels.push(arr, n === 0 ? 'pine' : 'pine_snow', t.x, t.y - 0.3, t.z, { s: t.s, ry: n }) ) { if (n === 5) GL3DModels.push(arr, 'rock_snow', t.x + 1.5, t.y - 0.3, t.z + 0.8, { s: t.s * 0.7, ry: n * 2 }); return; } }
   const s = t.s, x = t.x, y = t.y, z = t.z, g = PK.secAt(-t.z).id === 'wilds' ? ['#14532d', '#166534', '#15803d'] : ['#1f5135', '#256b43', '#2f7d50'];
   GL3D.pushBox(arr, x - 0.18 * s, y - 0.5, z - 0.18 * s, x + 0.18 * s, y + 1.1 * s, z + 0.18 * s, '#5b3a22');
   GL3D.pushCone(arr, x, y + 0.7 * s, z, 1.7 * s, 2.5 * s, g[0], 6); GL3D.pushCone(arr, x, y + 2.1 * s, z, 1.3 * s, 2.2 * s, g[1], 6);
@@ -776,13 +816,14 @@ function physics(dt) {
     const gt = V.mul(V.sub([0, -G, 0], V.mul(n, -G * n[1])), SLMOD.slope);
     RD.v = V.add(RD.v, V.mul(gt, dt));
     const sp = V.len(RD.v), tuck = IN.up > 0.5 && !IN.dn, brake = IN.dn > 0.5;
-    const mu = (powder ? 0.11 : 0.045) + (brake ? 0.42 : 0) + (RD.butter ? 0.12 : 0), drag = tuck ? 0.0034 : 0.006;
+    const onIce = pk.iceAt(RD.p[0] - pk.cx(-RD.p[2]), -RD.p[2]), mu = (powder ? 0.11 : onIce ? 0.012 : 0.045) + (brake ? 0.42 : 0) + (RD.butter ? 0.12 : 0), drag = tuck ? 0.0034 : 0.006;
     if (sp > 0.01) { const dec = Math.min(sp, (mu * G * n[1] + drag * sp * sp) * dt); RD.v = V.sub(RD.v, V.mul(RD.v, dec / sp)); }
+    if (sp < 4.5 && !brake) RD.v = V.add(RD.v, V.mul([-Math.sin(RD.hd), 0, -Math.cos(RD.hd)], 4 * dt));   // skate along when almost stopped, so a crash before a ramp never strands you
     // steering: carve toward the heading
     const turn = (IN.l - IN.r) * (brake ? 2.6 : 1.9) * (RD.butter ? 0 : 1);
     RD.hd += turn * dt; RD.lean = lerp(RD.lean, turn * 0.22 * (RD.sw ? -1 : 1), 1 - Math.exp(-dt * 6));
     if (sp > 0.6) {
-      const vd = hdOf(RD.v), diff = wrapA(RD.hd - vd), grip = (brake ? 7 : 4.5) * dt, rot = clamp(diff, -grip, grip);
+      const vd = hdOf(RD.v), diff = wrapA(RD.hd - vd), grip = (brake ? 7 : 4.5) * (onIce ? 0.26 : 1) * dt, rot = clamp(diff, -grip, grip);
       const c = Math.cos(rot), s = Math.sin(rot), vx = RD.v[0], vz = RD.v[2];
       RD.v[0] = vx * c + vz * s; RD.v[2] = -vx * s + vz * c;
       RD.v = V.mul(RD.v, 1 - Math.min(0.5, Math.abs(diff) * 0.9 * dt));
@@ -927,6 +968,14 @@ function gearCols(g) {
   const it = id => ITEM[id] || ITEMS[0];
   return { j: it(g.jacket).c, p: it(g.pants).c, h: it(g.helmet).c, gg: it(g.goggles).c[0], s: it(g.skis).c };
 }
+let HELMET = null;
+/** a round low-poly helmet (one shared mesh, tinted per rider) */
+function helmetMesh() {
+  if (HELMET) return HELMET;
+  const a = [], at = (i, j) => { const t = i / 6 * Math.PI, f = j / 10 * Math.PI * 2; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 10; j++) { const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], n = V.norm(V.add(V.add(q[0], q[1]), V.add(q[2], q[3]))); GL3D.tri(a, q[0], q[1], q[2], n, [1, 1, 1]); GL3D.tri(a, q[0], q[2], q[3], n, [1, 1, 1]); }
+  return (HELMET = R.mesh(a));
+}
 /** a skier. o: {p, q, crouch, grab, gear, alpha, crash} — rider space: −Z forward, +Y up, feet at the origin */
 function drawRider(o) {
   if (!R) return;
@@ -945,7 +994,7 @@ function drawRider(o) {
   }
   // torso + head
   beam(base, [0, hipY - 0.05, 0.03], chest, 0.42, gc.j[0], 0.26); beam(base, [0, hipY + 0.2, 0.02 - lean * 0.5], [0, hipY + 0.32, -lean * 0.6], 0.43, gc.j[1], 0.27);
-  R.cube(M.mul(base, M.chain(M.T(...head), M.S(0.27, 0.28, 0.3))), gc.h[0]);
+  R.draw(helmetMesh(), M.mul(base, M.chain(M.T(head[0], head[1] + 0.02, head[2]), M.S(0.17, 0.18, 0.19))), gc.h[0]);
   if (gc.h[1]) R.cube(M.mul(base, M.chain(M.T(head[0], head[1] + 0.17, head[2]), M.S(0.1, 0.1, 0.1))), gc.h[1]);
   R.cube(M.mul(base, M.chain(M.T(head[0], head[1] - 0.01, head[2] - 0.15), M.S(0.24, 0.09, 0.04))), gc.gg, 1, 0.35);
   R.cube(M.mul(base, M.chain(M.T(head[0], head[1] - 0.13, head[2] - 0.11), M.S(0.16, 0.08, 0.08))), SKIN);
@@ -973,6 +1022,7 @@ function drawWorld(env) {
     const p = V.add(V.add(a, V.mul(V.sub(b, a), u)), [s * 1.9, -1.6, 0]);
     R.box(p[0] - 0.9, p[1] - 1.1, p[2] - 0.8, p[0] + 0.9, p[1] + 0.4, p[2] + 0.8, PK.def.col[0]); R.box(p[0] - 0.06, p[1] + 0.4, p[2] - 0.06, p[0] + 0.06, p[1] + 1.6, p[2] + 0.06, '#334155');
   }
+  drawAvalanche();
   for (const l of PK.lights || []) R.glow(l.p, 1.6, [1, 0.9, 0.7], 0.9);
 }
 /* ================= game flow ================= */
@@ -996,6 +1046,19 @@ function dropIn() {
   $('hLift').classList.add('hidden'); placeAtStart(); resetRun(); state = 'ride'; paused = false; finishT = 0;
   CAM.dir = [0, 0, -1]; CAM.eye = V.add(RD.p, [0, 3.2, 6.5]);
   hudTrickText(SV.tutorial < 2 ? 'Drop in! Hold SPACE before a kicker, spin with A / D' : 'Drop in!', ''); SV.tutorial++; save();
+}
+/* the avalanche: starts 45 m behind after three seconds and speeds up all the way down. Caught: a crash, and it falls back a little */
+const AV = { d: -60, v: 0, t: 0, said: false };
+function avalanche(dt) {
+  if (RUN.t < 3) { AV.d = -45; AV.v = 9; AV.t = 0; AV.said = false; return; }
+  if (!AV.said) { AV.said = true; toast('🏔️ Avalanche! Go, go, go!'); shake(0.5); }
+  const me = -RD.p[2], gap = me - AV.d; AV.t += dt; AV.v = Math.min(23, 9 + AV.t * 0.3); if (gap > 90) AV.v = Math.max(AV.v, 26); AV.d += AV.v * dt;
+  if (gap < 30) shake((30 - gap) / 130);
+  if (gap < 1.5) { if (RD.st !== 'crash') { crash(); toast('Caught by the avalanche!'); } RD.v = [0, 0, -12]; AV.d = me - 55; AV.t = 8; }   // it slows down after catching you, so you can get away again
+}
+function drawAvalanche() {
+  if (!PK.def.slide || state !== 'ride' || RUN.t < 3) return; const t = performance.now() / 1000;
+  for (let i = 0; i < 42; i++) { const u = (i / 41 - 0.5) * 2, dd = AV.d - 3 + Math.sin(i * 2.4 + t * 3) * 2.5 - (i % 3) * 3, x = PK.cx(dd) + u * (PK.W + 14), y = PK.h(x, -dd), r = 2.2 + (i * 7 % 5) * 0.6 + Math.sin(t * 5 + i) * 0.4; R.box(x - r, y - 1, -dd - r, x + r, y + r * 1.5 + Math.abs(Math.sin(t * 4 + i * 1.7)) * 1.6, -dd + r, i % 2 ? '#f8fafc' : '#dbe7f3'); }
 }
 function finishRun() {
   if (state !== 'ride') return;
@@ -1309,7 +1372,7 @@ function update(dt) {
       let acc = Math.min(dt, 0.05);
       while (acc > 1e-6) { const h = Math.min(SUB, acc); physics(h); acc -= h; if (state === 'ride' && RD.st !== 'crash' && treeHit()) crash(); }
       if (state === 'ride') {
-        RUN.t += dt; recFrame(dt);
+        RUN.t += dt; recFrame(dt); if (PK.def.slide) avalanche(dt);
         if (SLMOD.lives && RUN.lives) RUN.lives = 3;
         if (RD.st === 'crash' && RUN.lastSt !== 'crash' && RUN.lives) { RUN.lives--; if (RUN.lives <= 0) { RUN.out = true; toast(PK.def.endless ? `Out of lives after ${fmt(Math.round(-RD.p[2]))} m.` : 'Out of lives — the Ultimate ends here.', 3200); finishRun(); } else toast(`💔 ${RUN.lives} crash${RUN.lives > 1 ? 'es' : ''} left`, 1800); }
         RUN.lastSt = RD.st;

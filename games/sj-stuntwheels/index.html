@@ -43,6 +43,7 @@ button:disabled{opacity:.4;cursor:default}
   <h1 id="dTitle">Finished!</h1><div class="big" id="dStars">★★★</div><p id="dInfo"></p>
   <div class="row"><button id="dMenu">Levels</button><button id="dRetry">Retry</button><button class="pri" id="dNext">Next level ▶</button></div>
 </div></div>
+<script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -52,7 +53,7 @@ const STEP = 1 / 60;
 const kit = window.SJG ? SJG.init('stuntwheels', { vs: { mode: 'time' }, title: 'Stunt Wheels', trophies: [
   { id: 'first', name: 'Off We Go', desc: 'Finish a level', icon: '🏁' },
   { id: 'ten', name: 'Road Warrior', desc: 'Finish 10 levels', icon: '🛣️' },
-  { id: 'all', name: 'Track Master', desc: 'Finish all 24 levels', icon: '👑' },
+  { id: 'all', name: 'Track Master', desc: 'Finish all 36 levels', icon: '👑' },
   { id: 'star30', name: 'Star Collector', desc: 'Earn 30 stars', icon: '⭐' },
   { id: 'star72', name: 'Perfect Driver', desc: 'Earn all 72 stars', icon: '🌟' },
   { id: 'flip', name: 'Flip Out', desc: 'Land a full flip', icon: '🔄' },
@@ -97,16 +98,40 @@ const LEVELS = [
   ['Rough Ride', [['f', 150], ['h', 300, 120], ['b', 6, 24], ['v', 300, 120], ['st', 7, 16, 40], ['f', 80], ['s', 340, 112], ['b', 6, 30], ['r', 220, 60], ['g', 230, 40], ['f', 200]]],
   ['Free Fall', [['f', 250], ['g', 120, 200], ['s', 300, 100], ['g', 120, 160], ['s', 300, 100], ['r', 200, 40], ['g', 200, 60], ['f', 250]]],
   ['Grand Finale', [['f', 200], ['boost', 140], ['r', 280, 100], ['g', 340, 40], ['f', 200], ['h', 420, 120], ['f', 60], ['pad', 70], ['g', 160, -100], ['f', 120], ['f', 120], ['st', 6, 14, 40], ['f', 60], ['v', 460, 110], ['f', 60], ['boost', 140], ['r', 260, 90], ['g', 230, 80], ['b', 6, 22], ['f', 200]]],
+  // surfaces, moving decks, tunnels and falling bridges: one new trick at a time, then all of them
+  ['Black Ice', [['f', 250], ['k', 'ice'], ['f', 300], ['h', 420, 60], ['s', 300, 80], ['k', ''], ['f', 120], ['r', 200, 45], ['g', 170, 20], ['k', 'ice'], ['f', 220], ['s', 360, -70], ['k', ''], ['f', 160]]],
+  ['Mud Pit', [['f', 220], ['k', 'mud'], ['v', 420, 70], ['k', ''], ['s', 260, -80], ['k', 'mud'], ['b', 5, 18], ['k', ''], ['boost', 120], ['r', 220, 60], ['g', 220, 20], ['k', 'mud'], ['f', 240], ['k', ''], ['f', 140]]],
+  ['Ferry Crossing', [['f', 300], ['mp', 20, 0, 230, 60, 0, 1.1], ['g', 380, 0], ['f', 220], ['mp', 30, 12, 240, 0, 40, 1.2], ['g', 300, 24], ['f', 200], ['s', 260, 120], ['f', 160]]],
+  ['The Mine', [['f', 200], ['s', 360, 240], ['tun', 900, 150], ['f', 200], ['h', 340, 50], ['s', 360, 140], ['k', 'mud'], ['f', 120], ['k', ''], ['s', 420, -260], ['f', 160]]],
+  ['Rotten Bridge', [['f', 300], ['cp', 0, 0, 6, 74], ['g', 456, 0], ['f', 160], ['s', 220, -60], ['cp', 0, 0, 8, 70], ['g', 576, 10], ['f', 200], ['r', 180, 50], ['g', 180, 40], ['f', 140]]],
+  ['Conveyor Works', [['f', 220], ['k', 'back'], ['f', 420], ['k', ''], ['st', 5, 12, 50], ['k', 'back'], ['s', 340, -110], ['k', ''], ['f', 100], ['k', 'fast'], ['f', 260], ['k', ''], ['r', 220, 60], ['g', 300, 30], ['f', 200]]],
+  ['Glacier Leap', [['f', 200], ['k', 'ice'], ['s', 600, 300], ['k', ''], ['r', 180, 60], ['g', 270, 120], ['k', 'ice'], ['s', 320, 90], ['k', ''], ['f', 120], ['b', 5, 22], ['k', 'ice'], ['s', 420, -90], ['k', ''], ['f', 140]]],
+  ['Low Ceiling', [['f', 220], ['tun', 1300, 118], ['b', 6, 14], ['s', 300, 90], ['st', 6, 11, 50], ['s', 300, -40], ['f', 200], ['boost', 120], ['r', 220, 60], ['g', 260, 40], ['f', 200]]],
+  ['Drawbridges', [['f', 280], ['mp', 24, 10, 210, 0, 60, 1.3], ['g', 256, 24], ['f', 170], ['mp', 24, 14, 200, 0, 75, 1.5], ['g', 246, 30], ['f', 190], ['mp', 30, 14, 240, 0, 32, 1.2], ['g', 300, 28], ['k', 'ice'], ['f', 120], ['k', ''], ['f', 200]]],
+  ['Quarry Run', [['f', 200], ['s', 420, 260], ['k', 'mud'], ['v', 360, 60], ['k', ''], ['st', 7, 15, 42], ['cp', 0, 0, 7, 70], ['g', 500, 0], ['tun', 520, 140], ['k', 'back'], ['f', 420], ['k', ''], ['f', 60], ['r', 200, 60], ['g', 240, 30], ['f', 180]]],
+  ['Night Shift', [['f', 200], ['pad', 70], ['g', 180, -100], ['f', 220], ['k', 'fast'], ['f', 200], ['k', ''], ['r', 240, 60], ['g', 280, 50], ['f', 120], ['mp', 20, 6, 230, 56, 0, 1.2], ['g', 350, 14], ['k', 'ice'], ['h', 420, 90], ['k', ''], ['cp', 0, 0, 6, 72], ['g', 440, 0], ['f', 180]]],
+  ['Total Mayhem', [['f', 200], ['boost', 130], ['r', 260, 70], ['g', 270, 50], ['k', 'ice'], ['f', 160], ['s', 300, 90], ['k', ''], ['tun', 760, 135], ['b', 5, 16], ['k', 'back'], ['f', 280], ['k', ''], ['s', 200, -40], ['cp', 0, 0, 7, 70], ['g', 500, 0], ['f', 120], ['mp', 24, 12, 220, 0, 60, 1.4], ['g', 268, 26], ['k', 'mud'], ['v', 300, 60], ['k', ''], ['k', 'fast'], ['f', 200], ['k', ''], ['r', 220, 65], ['g', 270, 60], ['f', 220]]],
 ];
 
+const lerpN = (a, b, t) => a + (b - a) * t;
+/** moving decks and falling planks */
+function stepLevel(lvl, dt) {
+  lvl.t += dt;
+  for (const m of lvl.movers) { const ox = Math.sin(lvl.t * m.sp + m.ph) * m.ax, oy = Math.sin(lvl.t * m.sp + m.ph) * m.ay; m.vx = (ox - m.ox) / dt; m.vy = (oy - m.oy) / dt; m.ox = ox; m.oy = oy; m.seg.x1 = m.x + ox; m.seg.x2 = m.x + ox + m.len; m.seg.y1 = m.seg.y2 = m.y + oy; }
+  for (const p of lvl.planks) if (p.weak && p.hit) { p.t += dt; if (p.t > 0.45) p.dy += (p.t - 0.45) * 900 * dt; }
+}
 function build(ops) {
-  const chunks = [], planks = [];
+  const chunks = [], planks = [], movers = [], tunnels = []; let surf = '';   // surf: what the ground is made of from here on (ice, mud, back = belt against you, fast = belt with you)
   let x = 0, y = 0, cur = [{ x: -500, y: 0, k: '' }, { x: 0, y: 0, k: '' }];
   const add = (nx, ny, k = '') => { cur.push({ x: nx, y: ny, k }); x = nx; y = ny; };
-  const curve = (len, f, n, k) => { const x0 = x, y0 = y; for (let i = 1; i <= n; i++) { const t = i / n; add(x0 + len * t, y0 + f(t), k); } };
+  const curve = (len, f, n, k) => { const x0 = x, y0 = y; for (let i = 1; i <= n; i++) { const t = i / n; add(x0 + len * t, y0 + f(t), k || surf); } };
   for (const o of ops) {
     const [op, a, b, c] = o;
-    if (op === 'f') curve(a, () => 0, Math.max(1, Math.ceil(a / 60)));
+    if (op === 'k') surf = a;
+    else if (op === 'mp') movers.push({ x: x + a, y: y + b, len: c, ax: o[4], ay: o[5], sp: o[6], ph: movers.length * 1.3, ox: 0, oy: 0, vx: 0, vy: 0 });
+    else if (op === 'cp') for (let i = 0; i < c; i++) planks.push({ x: x + a + 6 + i * (o[4] + 1), y: y + b, len: o[4], weak: true, id: planks.length });
+    else if (op === 'tun') tunnels.push({ x0: x + 20, x1: x + 20 + a, h: b });
+    else if (op === 'f') curve(a, () => 0, Math.max(1, Math.ceil(a / 60)));
     else if (op === 'boost' || op === 'pad') curve(a, () => 0, 1, op);
     else if (op === 's') curve(a, t => b * (1 - Math.cos(Math.PI * t)) / 2, Math.ceil(a / 18));
     else if (op === 'r') curve(a, t => -b * t * t, Math.ceil(a / 14));
@@ -130,7 +155,11 @@ function build(ops) {
     segs.push({ x1: l.x, y1: l.y, x2: l.x, y2: l.y + 2000, k: '' });
     for (const p of ch) { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
   }
-  for (const p of planks) {
+  // tunnel roofs follow the ground below them
+  const gy = X => { for (const ch of chunks) for (let i = 1; i < ch.length; i++) if (X >= ch[i - 1].x && X <= ch[i].x && ch[i].x > ch[i - 1].x) return lerpN(ch[i - 1].y, ch[i].y, (X - ch[i - 1].x) / (ch[i].x - ch[i - 1].x)); return null; };
+  for (const t of tunnels) { t.pts = []; let last = null; for (let X = t.x0; X <= t.x1; X += 30) { const g = gy(X); if (g != null) last = g; t.pts.push({ x: X, y: (last ?? 0) - t.h }); } for (let i = 1; i < t.pts.length; i++) segs.push({ x1: t.pts[i].x, y1: t.pts[i].y, x2: t.pts[i - 1].x, y2: t.pts[i - 1].y, k: 'roof' }); }
+  for (const p of planks) if (p.weak) { p.t = 0; p.dy = 0; maxY = Math.max(maxY, p.y); segs.push({ x1: p.x, y1: p.y, x2: p.x + p.len, y2: p.y, k: 'weak', p }); }
+  for (const p of planks) if (!p.weak) {
     segs.push({ x1: p.x, y1: p.y, x2: p.x + p.len, y2: p.y, k: 'plank' });
     segs.push({ x1: p.x + p.len, y1: p.y + 12, x2: p.x, y2: p.y + 12, k: 'plank' });
     segs.push({ x1: p.x, y1: p.y + 12, x2: p.x, y2: p.y, k: 'plank' });
@@ -142,7 +171,8 @@ function build(ops) {
     const a = Math.floor((Math.min(s.x1, s.x2) - 40) / 100), b2 = Math.floor((Math.max(s.x1, s.x2) + 40) / 100);
     for (let i = a; i <= b2; i++) { if (!grid.has(i)) grid.set(i, []); grid.get(i).push(s); }
   }
-  return { chunks, planks, segs, grid, finish, minY, maxY, deathY: maxY + 700, length: finish };
+  for (const m of movers) { m.seg = { x1: m.x, y1: m.y, x2: m.x + m.len, y2: m.y, k: 'mover', m }; maxY = Math.max(maxY, m.y + Math.abs(m.ay)); }
+  return { t: 0, movers, tunnels, chunks, planks, segs, grid, finish, minY, maxY, deathY: maxY + 700, length: finish };
 }
 
 function makeCar(c, x, y) {
@@ -162,6 +192,7 @@ const carCenter = car => ({ x: (car.p[0].x + car.p[1].x + car.p[2].x + car.p[3].
 
 function stepCar(car, lvl, inp, dt) {
   const c = car.c, h = dt / SUB, gs = GRAV * h * h;
+  stepLevel(lvl, dt);
   let ground = 0, touchTop = false, boosting = false, bounced = false, wasPad = false;
   for (let s = 0; s < SUB; s++) {
     for (const p of car.p) {
@@ -181,9 +212,10 @@ function stepCar(car, lvl, inp, dt) {
     }
     let sg = 0;
     for (let i = 0; i < 4; i++) {
-      const p = car.p[i], cell = lvl.grid.get(Math.floor(p.x / 100));
+      const p = car.p[i], fixed = lvl.grid.get(Math.floor(p.x / 100)), cell = lvl.movers.length ? (fixed || []).concat(lvl.movers.map(m => m.seg)) : fixed;
       if (!cell) continue;
       for (const sgm of cell) {
+        if (sgm.k === 'weak' && sgm.p.t > 0.45) continue;
         const ex = sgm.x2 - sgm.x1, ey = sgm.y2 - sgm.y1, l2 = ex * ex + ey * ey || 1;
         let t = ((p.x - sgm.x1) * ex + (p.y - sgm.y1) * ey) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
         const cx = sgm.x1 + ex * t, cy = sgm.y1 + ey * t, dx = p.x - cx, dy = p.y - cy, d = Math.hypot(dx, dy);
@@ -197,10 +229,12 @@ function stepCar(car, lvl, inp, dt) {
         let vt = vx * tx + vy * ty;
         if (i < 2) {
           sg++;
-          const surf = car.spin[i] * p.r * h, grip = c.grip;
+          if (sgm.k === 'weak') sgm.p.hit = true;
+          const push = sgm.k === 'mover' ? sgm.m.vx * tx * h + sgm.m.vy * ty * h : sgm.k === 'back' ? -230 * tx * h : sgm.k === 'fast' ? 300 * tx * h : 0;
+          const surf = car.spin[i] * p.r * h * (sgm.k === 'mud' ? 0.42 : 1) + push, grip = c.grip * (sgm.k === 'ice' ? 0.07 : 1);
           const nvt = vt + (surf - vt) * grip;
           vx += (nvt - vt) * tx; vy += (nvt - vt) * ty;
-          car.spin[i] += (nvt / (p.r * h) - car.spin[i]) * .35;
+          car.spin[i] += ((nvt - push) / (p.r * h) / (sgm.k === 'mud' ? 0.42 : 1) - car.spin[i]) * (sgm.k === 'ice' ? .05 : .35);
           if (sgm.k === 'boost' && ny < -.5) boosting = true;
           if (sgm.k === 'pad' && ny < -.5) bounced = true;
         } else {
@@ -246,7 +280,7 @@ function stepCar(car, lvl, inp, dt) {
   return ev;
 }
 function spawn(lvl, c) { return makeCar(c, 60, 0); }
-const PARS = [6,12.5,5.5,9.5,10,4.5,8.5,6,4.5,12.5,6,4.5,8.5,12.5,7.5,12.5,5,10,5.5,11.5,6.5,16.5,4.5,16];
+const PARS = [6,12.5,5.5,9.5,10,4.5,8.5,6,4.5,12.5,6,4.5,8.5,12.5,7.5,12.5,5,10,5.5,11.5,6.5,16.5,4.5,16,7,8.5,9,6.5,6.5,9,8.5,10,10.5,11,10.5,18];
 function parTime(lvl, i) { return PARS[i] || Math.round(lvl.length / 300 * 10) / 10 + 2; }
 /*ENDPHYS*/
 if (typeof module !== 'undefined') { module.exports = { CARS, LEVELS, build, makeCar, stepCar, carAngle, carCenter, spawn, parTime }; return; }
@@ -366,6 +400,7 @@ function frame(now) {
 }
 
 const BG = [['#7dd3fc', '#e0f2fe', '#4d7c0f', '#65a30d'], ['#fdba74', '#fef3c7', '#92400e', '#ca8a04'], ['#a5b4fc', '#e0e7ff', '#475569', '#94a3b8'], ['#1e1b4b', '#6d28d9', '#1f2937', '#4b5563']];
+const SURF = { boost: '#f43f5e', pad: '#facc15', ice: '#a5f3fc', mud: '#5b3a1e', back: '#64748b', fast: '#22c55e' };
 function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const th = BG[Math.floor(li / 6) % BG.length];
@@ -397,13 +432,25 @@ function draw() {
     g.beginPath(); ch.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.stroke();
     for (let i = 1; i < ch.length; i++) {
       const k = ch[i].k; if (!k) continue;
-      g.strokeStyle = k === 'boost' ? '#f43f5e' : '#facc15'; g.lineWidth = 8;
+      g.strokeStyle = SURF[k] || '#facc15'; g.lineWidth = k === 'mud' ? 16 : 9;
       g.beginPath(); g.moveTo(ch[i - 1].x, ch[i - 1].y); g.lineTo(ch[i].x, ch[i].y); g.stroke();
+      const mark = k === 'boost' ? '»»»' : k === 'pad' ? '⇧' : k === 'back' ? '‹' : k === 'fast' ? '›' : ''; if (!mark) continue;
       g.fillStyle = '#fff'; g.font = 'bold 16px system-ui'; g.textAlign = 'center';
-      g.fillText(k === 'boost' ? '»»»' : '⇧', (ch[i - 1].x + ch[i].x) / 2, ch[i].y - 10);
+      if (k === 'back' || k === 'fast') { const run = ((lvl.t * (k === 'back' ? -1 : 1.4)) % 1 + 1) % 1; for (let q = 0; q < 2; q++) { const u = (q + run) / 2; g.fillText(mark, ch[i - 1].x + (ch[i].x - ch[i - 1].x) * u, ch[i - 1].y + (ch[i].y - ch[i - 1].y) * u + 5); } }
+      else g.fillText(mark, (ch[i - 1].x + ch[i].x) / 2, ch[i].y - 10);
     }
   }
-  for (const p of lvl.planks) {
+  // tunnels: rock above the roof line, darker inside, lamps along it
+  for (const T of lvl.tunnels) {
+    if (T.x1 < vx0 || T.x0 > vx1) continue; const P = T.pts;
+    g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); for (let i = P.length - 1; i >= 0; i--) g.lineTo(P[i].x, P[i].y + T.h + 4); g.closePath(); g.fillStyle = 'rgba(8,8,18,.5)'; g.fill();
+    g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.lineTo(P[P.length - 1].x, P[P.length - 1].y - 150); for (let i = P.length - 1; i >= 0; i--) g.lineTo(P[i].x, P[i].y - 90 - 40 * Math.sin(i * 0.7)); g.closePath(); g.fillStyle = th[2]; g.fill();
+    g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.stroke();
+    for (let i = 4; i < P.length; i += 7) { g.fillStyle = '#fde68a'; g.fillRect(P[i].x - 9, P[i].y + 4, 18, 5); g.fillStyle = 'rgba(253,230,138,.13)'; g.beginPath(); g.moveTo(P[i].x - 9, P[i].y + 8); g.lineTo(P[i].x + 9, P[i].y + 8); g.lineTo(P[i].x + 70, P[i].y + T.h); g.lineTo(P[i].x - 70, P[i].y + T.h); g.fill(); }
+  }
+  for (const m of lvl.movers) { const s = m.seg; g.fillStyle = '#334155'; g.beginPath(); g.roundRect(s.x1, s.y1, m.len, 18, 6); g.fill(); g.fillStyle = '#facc15'; for (let x = 6; x < m.len - 14; x += 28) g.fillRect(s.x1 + x, s.y1, 14, 5); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.setLineDash([4, 8]); g.beginPath(); g.moveTo(m.x + m.len / 2 - m.ax, m.y + 9 - m.ay); g.lineTo(m.x + m.len / 2 + m.ax, m.y + 9 + m.ay); g.stroke(); g.setLineDash([]); }
+  for (const p of lvl.planks) if (p.weak) { if (p.dy > 900) continue; const sh = p.hit && !p.dy ? Math.sin(lvl.t * 70) * 2 : 0; g.save(); g.translate(p.x + p.len / 2 + sh, p.y + p.dy); g.rotate(p.dy * 0.002 * (p.id % 2 ? 1 : -1)); g.fillStyle = p.hit ? '#b45309' : '#a16207'; g.fillRect(-p.len / 2, 0, p.len, 9); g.strokeStyle = '#713f12'; g.lineWidth = 2; g.beginPath(); g.moveTo(-6, 0); g.lineTo(2, 5); g.lineTo(-3, 9); g.stroke(); g.restore(); }
+  for (const p of lvl.planks) if (!p.weak) {
     g.fillStyle = '#92400e'; g.fillRect(p.x, p.y, p.len, 12);
     g.strokeStyle = '#78350f'; g.lineWidth = 2;
     for (let x = p.x; x < p.x + p.len; x += 30) { g.beginPath(); g.moveTo(x, p.y); g.lineTo(x, p.y + 12); g.stroke(); }
@@ -436,6 +483,7 @@ function groundAt(x) {
 }
 function drawCar() {
   const [w0, w1, t0, t1] = car.p, c = car.c;
+  SJFX.streak(g, car, (w0.x + w1.x) / 2, (w0.y + w1.y) / 2 - 14, 17, c.col, 0.9); SJFX.streak(g, w0, w0.x, w0.y, 9, '#94a3b8', 0.7); SJFX.streak(g, w1, w1.x, w1.y, 9, '#94a3b8', 0.7);
   const ax = w1.x - w0.x, ay = w1.y - w0.y, al = Math.hypot(ax, ay), ux = ax / al, uy = ay / al;
   // body
   g.fillStyle = c.col; g.strokeStyle = '#111'; g.lineWidth = 3; g.lineJoin = 'round';
@@ -459,7 +507,7 @@ function drawCar() {
   }
 }
 
-window.__wheels = () => ({ state, li, t, car, lvl, start, totalStars, save, finish, LEVELS, CARS, keys, touch });
+window.__wheels = () => ({ build, spawn, stepCar, carCenter, state, li, t, car, lvl, start, totalStars, save, finish, LEVELS, CARS, keys, touch });
 renderMenu();
 const VSQ = new URLSearchParams(location.search);
 if (VSQ.get('vs') && +VSQ.get('seed')) start(+VSQ.get('seed') % 12); // online race: everyone drives the same track

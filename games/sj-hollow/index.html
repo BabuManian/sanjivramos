@@ -39,15 +39,19 @@ h2{margin:0 0 10px;font:400 28px Georgia,serif;color:#e4e4e7}
 <div class="panel" id="menu"><div class="card">
   <h1>HOLLOW HALLS</h1>
   <p class="sub">The night nurse at Greywater Hospital left a message on your phone: <i>“The pages. Find all eight pages and it can’t follow you out.”</i><br>The lights are out. Something tall is walking the halls. It hears you run. It sees your light.</p>
+  <div class="btns" id="places"></div><p class="sub" id="rule" style="margin:4px 0 10px"></p>
   <div class="btns"><button class="btn pri" data-d="1">Enter</button><button class="btn" data-d="0">Easier (2 chances)</button><button class="btn" data-d="2">Nightmare</button><button class="btn" id="bOnline">🌐 Play with friends</button></div>
   <p class="keys">WASD move · mouse look (click to lock) · Shift run · C / Ctrl crouch (quiet) · F flashlight · E hide in lockers, pick up pages, open the exit · phone: left = walk, right = look</p>
   <p class="keys" id="best"></p>
 </div></div>
 <div class="panel" id="over" hidden><div class="card"><div id="overText"></div><div class="btns"><button class="btn pri" id="again">Try again</button><button class="btn" id="toMenu">Menu</button></div></div></div>
 
+<script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
+<script src="places.js"></script>
 <script>
 /* Play with friends (SanjivramOS rooms): everyone sees everyone else's character live, with name tags */
 let F = null;
@@ -79,24 +83,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TS = 3, WH = 3.2, N = 29;   // tile size, wall height, grid size (odd)
 
 /* ============ the building: a maze with rooms and loops ============ */
+let W, L, feat, gateOn = 0, gateT = 24, place = 0;
 let grid, rooms, pages, lockers, batteries, exit, startTile, mesh = null, lamps = [], tileBoxes;
 function build(seed) {
   const rnd = G3.rng(seed);
-  grid = Array.from({ length: N }, () => new Array(N).fill(1));
-  const stack = [[1, 1]]; grid[1][1] = 0;
-  while (stack.length) {
-    const [x, y] = stack[stack.length - 1], dirs = [[2, 0], [-2, 0], [0, 2], [0, -2]].sort(() => rnd() - 0.5);
-    let moved = false;
-    for (const [dx, dy] of dirs) { const nx = x + dx, ny = y + dy; if (nx > 0 && ny > 0 && nx < N - 1 && ny < N - 1 && grid[ny][nx]) { grid[y + dy / 2][x + dx / 2] = 0; grid[ny][nx] = 0; stack.push([nx, ny]); moved = true; break; } }
-    if (!moved) stack.pop();
-  }
-  // loops: knock down some walls so it can be outrun
-  for (let i = 0; i < 70; i++) { const x = 1 + (rnd() * (N - 2) | 0), y = 1 + (rnd() * (N - 2) | 0); if (grid[y][x] && ((grid[y][x - 1] === 0 && grid[y][x + 1] === 0) || (grid[y - 1][x] === 0 && grid[y + 1][x] === 0))) grid[y][x] = 0; }
-  // rooms (wards)
-  rooms = [];
-  for (let i = 0; i < 7; i++) { const w = 3 + (rnd() * 2 | 0) * 2, h = 3 + (rnd() * 2 | 0) * 2, x = 1 + (rnd() * ((N - 2 - w) / 2) | 0) * 2, y = 1 + (rnd() * ((N - 2 - h) / 2) | 0) * 2; for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) grid[yy][xx] = 0; rooms.push({ x, y, w, h }); }
-  startTile = [1, 1];
-  const open = []; for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) if (!grid[y][x]) open.push([x, y]);
+  W = HollowPlaces[place]; L = W.gen(rnd); grid = L.grid; rooms = L.rooms; startTile = L.start; feat = L.feat; gateOn = 0; gateT = 24;
+  const gated = new Set(L.gates.flat().map(t => t.join()));
+  const open = []; for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) if (!grid[y][x] && !gated.has(x + ',' + y)) open.push([x, y]);
   const far = (t, d) => Math.abs(t[0] - startTile[0]) + Math.abs(t[1] - startTile[1]) > d;
   const deadEnds = open.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => !grid[y + dy][x + dx]).length === 1 && far([x, y], 6)).sort(() => rnd() - 0.5);
   const pick = (list, n, used) => { const out = []; for (const t of list) { if (out.length >= n) break; if (used.some(u => Math.abs(u[0] - t[0]) + Math.abs(u[1] - t[1]) < 5)) continue; out.push(t); used.push(t); } return out; };
@@ -105,25 +98,37 @@ function build(seed) {
   const ex = open.filter(t => far(t, 22)).sort(() => rnd() - 0.5)[0] || [N - 2, N - 2]; exit = { t: ex, open: false };
   // lockers stand against a wall in corridors
   lockers = [];
-  for (const [x, y] of open.sort(() => rnd() - 0.5)) { if (lockers.length >= 16) break; if (Math.abs(x - startTile[0]) + Math.abs(y - startTile[1]) < 3) continue; const wall = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => grid[y + dy][x + dx]); if (!wall || lockers.some(l => Math.abs(l.t[0] - x) + Math.abs(l.t[1] - y) < 3) || pages.some(p => p.t[0] === x && p.t[1] === y)) continue; lockers.push({ t: [x, y], wall }); }
-  batteries = pick(open.slice().sort(() => rnd() - 0.5), 6, used.slice()).map(t => ({ t, taken: false }));
-  lamps = rooms.map(r => ({ p: [(r.x + r.w / 2) * TS, WH - 0.3, (r.y + r.h / 2) * TS], phase: rnd() * 10 }));
+  for (const [x, y] of open.sort(() => rnd() - 0.5)) { if (lockers.length >= W.lockers) break; if (Math.abs(x - startTile[0]) + Math.abs(y - startTile[1]) < 3) continue; const wall = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => grid[y + dy][x + dx]); if (!wall || lockers.some(l => Math.abs(l.t[0] - x) + Math.abs(l.t[1] - y) < 3) || pages.some(p => p.t[0] === x && p.t[1] === y)) continue; lockers.push({ t: [x, y], wall }); }
+  batteries = pick(open.slice().sort(() => rnd() - 0.5), W.cells, used.slice()).map(t => ({ t, taken: false }));
+  lamps = L.lamps.map(r => ({ p: [r[0] * TS, WH - 0.3, r[1] * TS], phase: rnd() * 10 }));
   // collision boxes per tile + mesh
   tileBoxes = new Map();
   const a = [];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const x0 = x * TS, z0 = y * TS, x1 = x0 + TS, z1 = z0 + TS, n = (x * 7 + y * 13) % 5;
-    if (grid[y][x]) { pushBox(a, x0, 0, z0, x1, WH, z1, [0.33 - n * 0.01, 0.35 - n * 0.01, 0.32]); pushBox(a, x0 - 0.01, 0, z0 - 0.01, x1 + 0.01, 0.35, z1 + 0.01, '#1f2a24'); tileBoxes.set(y * N + x, [[x0, 0, z0, x1, WH, z1]]); }
-    else { pushBox(a, x0, -0.2, z0, x1, 0, z1, (x + y) % 2 ? '#3a3a35' : '#33332f'); pushBox(a, x0, WH, z0, x1, WH + 0.2, z1, '#262624'); }
+    if (grid[y][x]) { pushBox(a, x0, 0, z0, x1, WH, z1, W.wall.map(v => v - n * 0.01)); pushBox(a, x0 - 0.01, 0, z0 - 0.01, x1 + 0.01, 0.35, z1 + 0.01, W.trim); tileBoxes.set(y * N + x, [[x0, 0, z0, x1, WH, z1]]); }
+    else {
+      const k = feat.get(x + ',' + y); pushBox(a, x0, -0.2, z0, x1, 0, z1, k === 'w' ? '#0f3a3a' : (x + y) % 2 ? W.floor[0] : W.floor[1]); pushBox(a, x0, WH, z0, x1, WH + 0.2, z1, W.roof);
+      if (k === 'w') pushBox(a, x0, 0, z0, x1, 0.04, z1, '#1d5c58');
+      if (k === 'c') for (let i = 0; i < 5; i++) { const px = x0 + 0.4 + ((i * 1.7 + x) % 2.2), pz = z0 + 0.4 + ((i * 1.1 + y) % 2.2), s = 0.09 + (i % 3) * 0.05; pushBox(a, px - s, 0, pz - s, px + s, s * 1.2, pz + s, '#57483a'); }
+      if (k === 'b') pushBox(a, grid[y][x - 1] ? x0 : x0 + 1.4, 0.28, grid[y][x - 1] ? z0 + 1.45 : z0, grid[y][x - 1] ? x1 : x0 + 1.46, 0.31, grid[y][x - 1] ? z0 + 1.5 : z1, '#fca5a5');
+    }
   }
-  for (const l of lockers) { const [x, y] = l.t, [dx, dy] = l.wall, cx = (x + 0.5) * TS + dx * 1.05, cz = (y + 0.5) * TS + dy * 1.05; l.p = [cx - dx * 0.45, cz - dy * 0.45]; pushBox(a, cx - (dx ? 0.45 : 0.6), 0, cz - (dy ? 0.45 : 0.6), cx + (dx ? 0.45 : 0.6), 2.2, cz + (dy ? 0.45 : 0.6), '#4b5563'); for (let k = 0; k < 4; k++) pushBox(a, cx - dx * 0.46 - (dx ? 0.01 : 0.45), 1.6 - k * 0.12, cz - dy * 0.46 - (dy ? 0.01 : 0.45), cx - dx * 0.46 + (dx ? 0.01 : 0.45), 1.64 - k * 0.12, cz - dy * 0.46 + (dy ? 0.01 : 0.45), '#111827'); const k2 = y * N + x; tileBoxes.set(k2, (tileBoxes.get(k2) || []).concat([[cx - (dx ? 0.45 : 0.6), 0, cz - (dy ? 0.45 : 0.6), cx + (dx ? 0.45 : 0.6), 2.2, cz + (dy ? 0.45 : 0.6)]])); }
+  for (const l of lockers) { const [x, y] = l.t, [dx, dy] = l.wall, cx = (x + 0.5) * TS + dx * 1.05, cz = (y + 0.5) * TS + dy * 1.05; l.p = [cx - dx * 0.45, cz - dy * 0.45]; const shut = GL3DModels.fit(a, 'locker', cx - (dx ? 0.45 : 0.6), 0, cz - (dy ? 0.45 : 0.6), cx + (dx ? 0.45 : 0.6), 2.2, cz + (dy ? 0.45 : 0.6), { face: dx ? (dx > 0 ? 'w' : 'e') : (dy > 0 ? 'n' : 's'), tint: '#4b5c66', always: 1 }); if (!shut) pushBox(a, cx - (dx ? 0.45 : 0.6), 0, cz - (dy ? 0.45 : 0.6), cx + (dx ? 0.45 : 0.6), 2.2, cz + (dy ? 0.45 : 0.6), '#4b5563'); if (!shut) for (let k = 0; k < 4; k++) pushBox(a, cx - dx * 0.46 - (dx ? 0.01 : 0.45), 1.6 - k * 0.12, cz - dy * 0.46 - (dy ? 0.01 : 0.45), cx - dx * 0.46 + (dx ? 0.01 : 0.45), 1.64 - k * 0.12, cz - dy * 0.46 + (dy ? 0.01 : 0.45), '#111827'); const k2 = y * N + x; tileBoxes.set(k2, (tileBoxes.get(k2) || []).concat([[cx - (dx ? 0.45 : 0.6), 0, cz - (dy ? 0.45 : 0.6), cx + (dx ? 0.45 : 0.6), 2.2, cz + (dy ? 0.45 : 0.6)]])); }
   // gurneys and junk in rooms
-  for (const r of rooms) { const x = (r.x + 1) * TS, z = (r.y + 1) * TS; pushBox(a, x - 0.9, 0.7, z - 0.4, x + 0.9, 0.8, z + 0.4, '#9ca3af'); pushBox(a, x - 0.9, 0.8, z - 0.4, x + 0.9, 0.95, z + 0.4, '#d6d3d1'); for (const [ox, oz] of [[-0.8, -0.3], [0.8, -0.3], [-0.8, 0.3], [0.8, 0.3]]) pushBox(a, x + ox - 0.03, 0, z + oz - 0.03, x + ox + 0.03, 0.7, z + oz + 0.03, '#52525b'); }
+  for (const r of rooms) { const x = (r.x + 1) * TS, z = (r.y + 1) * TS; if (GL3DModels.push(a, 'gurney', x, 0, z, { always: 1 })) { GL3DModels.push(a, r.w > 4 ? 'chair' : 'shelf', x + 1.6, 0, z - 0.3, { ry: 2.6, s: r.w > 4 ? 1 : 0.9, tint: '#5b5246' }); GL3DModels.push(a, 'table', x + 0.4, 0, z + 1.7, { ry: 0.3, s: 0.8 }); continue; } pushBox(a, x - 0.9, 0.7, z - 0.4, x + 0.9, 0.8, z + 0.4, '#9ca3af'); pushBox(a, x - 0.9, 0.8, z - 0.4, x + 0.9, 0.95, z + 0.4, '#d6d3d1'); for (const [ox, oz] of [[-0.8, -0.3], [0.8, -0.3], [-0.8, 0.3], [0.8, 0.3]]) pushBox(a, x + ox - 0.03, 0, z + oz - 0.03, x + ox + 0.03, 0.7, z + oz + 0.03, '#52525b'); }
   { const [x, y] = exit.t, x0 = x * TS, z0 = y * TS; pushBox(a, x0 + 0.3, 0, z0 + 0.3, x0 + TS - 0.3, 0.05, z0 + TS - 0.3, '#14532d'); }
-  if (R) { if (mesh) R.gl.deleteBuffer(mesh.b); mesh = R.mesh(a); }
+  if (R) { if (mesh) R.free(mesh); mesh = R.mesh(a); }
 }
 const tileOf = (x, z) => [Math.floor(x / TS), Math.floor(z / TS)];
 const center = t => [(t[0] + 0.5) * TS, (t[1] + 0.5) * TS];
+/* The Between: one set of walls is always closed, and they swap. A wall never closes on somebody. */
+function gateBox(t) { return [t[0] * TS, 0, t[1] * TS, (t[0] + 1) * TS, WH, (t[1] + 1) * TS]; }
+function setGate(t, shut) { const k = t[1] * N + t[0]; if (shut && [P, ...mons].some(b => b && Math.hypot(b.x - (t[0] + 0.5) * TS, b.z - (t[1] + 0.5) * TS) < 2.6)) return; grid[t[1]][t[0]] = shut ? 1 : 0; if (shut) tileBoxes.set(k, [gateBox(t)]); else tileBoxes.delete(k); }
+function gatesTick(dt) {
+  if (!L.gates[0].length) return; gateT -= dt; if (gateT > 0 && gateT < 2 && !S.creak) { S.creak = true; msg('The walls are moving…', 2); G3.noise(1.6, 0.1, 140); }
+  if (gateT > 0) return; gateT = 22 - S.pages; S.creak = false; gateOn ^= 1; for (const t of L.gates[gateOn ^ 1]) setGate(t, false); for (const t of L.gates[gateOn]) setGate(t, true); for (const m of mons) m.path = [];
+}
 const walkable = (x, y) => x >= 0 && y >= 0 && x < N && y < N && !grid[y][x];
 function boxesNear(x, z) { const [tx, ty] = tileOf(x, z), out = []; for (let y = ty - 1; y <= ty + 1; y++) for (let xx = tx - 1; xx <= tx + 1; xx++) { const b = tileBoxes.get(y * N + xx); if (b) out.push(...b); else if (xx < 0 || y < 0 || xx >= N || y >= N) out.push([xx * TS, 0, y * TS, (xx + 1) * TS, WH, (y + 1) * TS]); } return out; }
 function los(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.5); for (let i = 1; i < n; i++) { const [x, y] = tileOf(ax + (bx - ax) * i / n, az + (bz - az) * i / n); if (!walkable(x, y)) return false; } return true; }
@@ -135,23 +140,29 @@ function bfs(from, goal) {
 }
 
 /* ============ state ============ */
-let S, P, mon, running = false, paused = false, camYaw = 0, camPitch = 0, last = performance.now();
+let S, P, mon, mons = [], running = false, paused = false, camYaw = 0, camPitch = 0, last = performance.now();
 function start(diff) {
   if (!R && !TEST) return;
+  if (F) place = F.seed % HollowPlaces.length; mons = []; P = null;
   build(F ? F.seed : (Math.random() * 1e9) | 0);   // friends in a room share one hospital
   S = { diff, pages: 0, battery: 100, light: true, stam: 100, crouch: false, hidden: null, lives: diff === 0 ? 2 : 1, t: 0, lightT: 0, noise: 0, over: false, hidT: 0 };
   const c = center(startTile); P = Object.assign(G3.Body(c[0], 0, c[1], 0.3, 1.7), { walk: 0 });
   camYaw = Math.PI; camPitch = 0;
   const far = [...Array(N * N).keys()].map(k => [k % N, (k / N) | 0]).filter(([x, y]) => walkable(x, y) && Math.abs(x - startTile[0]) + Math.abs(y - startTile[1]) > 16);
+  for (let k = 0; k < W.hunters; k++) {
   const mt = far[(Math.random() * far.length) | 0]; const mc = center(mt);
-  mon = { x: mc[0], z: mc[1], st: 'wander', path: [], target: null, lastSeen: null, searchT: 0, yaw: 0, walk: 0, hearT: 0, seeT: 0, grab: 0 };
+  mon = { x: mc[0], z: mc[1], st: 'wander', path: [], target: null, lastSeen: null, searchT: 0, yaw: 0, walk: 0, hearT: 0, seeT: 0, grab: 0, flank: k > 0 }; mons.push(mon); }
+  for (const t of L.gates[0]) setGate(t, true);
   $('menu').hidden = true; $('over').hidden = true; running = true; paused = false; $('touch').classList.toggle('on', IN.touch);
-  msg('Find the eight pages.', 4);
+  msg(`${W.name}. ${W.rule} Find the eight pages.`, 6);
 }
 let msgT = 0; function msg(t, s = 3) { $('msg').textContent = t; $('msg').style.opacity = 1; msgT = s; }
 
 /* ============ the thing in the halls ============ */
-function monSpeed() { const base = [2.4, 2.9, 3.4][S.diff] + S.pages * 0.12; return mon.st === 'chase' ? base * 1.25 + 0.6 : mon.st === 'investigate' ? base * 1.05 : base * 0.7; }
+function monSpeed() { const base = ([2.4, 2.9, 3.4][S.diff] + S.pages * 0.12) * W.speed; return mon.st === 'chase' ? base * 1.25 + 0.6 : mon.st === 'investigate' ? base * 1.05 : base * 0.7; }
+// out of sight it does not follow your steps: it heads for where you are going, and the second one cuts you off
+function aim() { const [x, y] = tileOf(P.x, P.z), l = Math.hypot(P.vx || 0, P.vz || 0); if (l < 1) return [x, y]; const dx = Math.round(P.vx / l), dy = Math.round(P.vz / l); let q = [x, y]; for (let k = 1; k <= (mon.flank ? 6 : 2); k++) { if (!walkable(x + dx * k, y + dy * k)) break; q = [x + dx * k, y + dy * k]; } return q; }
+function hunt(dt) { for (const m of mons) { mon = m; if (!S.over) updMonster(dt); } const c = mons.find(m => m.st === 'chase'); if (c && mons.length > 1) for (const m of mons) if (m !== c && m.st === 'wander') { m.st = 'investigate'; m.path = bfs(tileOf(m.x, m.z), tileOf(P.x, P.z)); } }
 function updMonster(dt) {
   const d = Math.hypot(P.x - mon.x, P.z - mon.z), seesLight = S.light && S.battery > 0 && !S.hidden;
   const sight = S.hidden ? 0 : (seesLight ? 22 : S.crouch ? 5 : 8) * (S.diff === 2 ? 1.3 : 1);
@@ -163,7 +174,7 @@ function updMonster(dt) {
   // found you in a locker? (only if it watched you get in)
   if (S.hidden && mon.st === 'chase' && d < 4) { caught(); return; }
   let tx, tz;
-  if (mon.st === 'chase') { tx = P.x; tz = P.z; if (!los(mon.x, mon.z, P.x, P.z)) { if (!mon.path.length || (mon.rp = (mon.rp || 0) - dt) <= 0) { mon.rp = 0.4; mon.path = bfs(tileOf(mon.x, mon.z), tileOf(P.x, P.z)); } } else mon.path = []; }
+  if (mon.st === 'chase') { tx = P.x; tz = P.z; if (!los(mon.x, mon.z, P.x, P.z)) { if (!mon.path.length || (mon.rp = (mon.rp || 0) - dt) <= 0) { mon.rp = 0.4; mon.path = bfs(tileOf(mon.x, mon.z), aim()); } } else mon.path = []; }
   if (mon.path.length) { const c = center(mon.path[0]); tx = c[0]; tz = c[1]; if (Math.hypot(tx - mon.x, tz - mon.z) < 0.4) mon.path.shift(); }
   else if (mon.st === 'search') { mon.searchT -= dt; if (mon.searchT <= 0) mon.st = 'wander'; else { const r = [...Array(9).keys()].map(i => [tileOf(mon.x, mon.z)[0] + (i % 3) - 1, tileOf(mon.x, mon.z)[1] + ((i / 3) | 0) - 1]).filter(t => walkable(...t)); mon.path = bfs(tileOf(mon.x, mon.z), r[(Math.random() * r.length) | 0]); } }
   else if (mon.st !== 'chase') { // wander: drift toward the player's area now and then, so it never gets boring
@@ -184,13 +195,14 @@ function facingMon(x, z) { const f = dirOf(mon.yaw), dx = x - mon.x, dz = z - mo
 function caught() {
   if (S.over) return;
   S.lives--; $('scare').style.display = 'block'; G3.noise(1.4, 0.35, 80); G3.tone(180, 1, 'sawtooth', 0.12, 50); S.scareT = 1.1;
-  if (S.lives > 0) { setTimeout(() => { $('scare').style.display = 'none'; const c = center(startTile); P.x = c[0]; P.z = c[1]; const far = center(exit.t); mon.x = far[0]; mon.z = far[1]; mon.st = 'wander'; mon.path = []; msg('It let you go. Once.', 3); }, 1200); return; }
+  if (S.lives > 0) { setTimeout(() => { $('scare').style.display = 'none'; const c = center(startTile); P.x = c[0]; P.z = c[1]; const far = center(exit.t); for (const m of mons) { m.x = far[0]; m.z = far[1]; m.st = 'wander'; m.path = []; } msg('It let you go. Once.', 3); }, 1200); return; }
   S.over = true; setTimeout(() => { $('scare').style.display = 'none'; end(false); }, 1400);
 }
 function end(won) {
   running = false; if (document.pointerLockElement) document.exitPointerLock();
+  if (won && !F) { const k = Math.min(HollowPlaces.length - 1, place + 1); if (k > opened()) try { localStorage.setItem('sj-hollow-open', k); } catch {} $('again').textContent = place < k ? 'Next place' : 'Play again'; S.next = k; }
   if (won) { kit && kit.unlock('escape'); if (S.diff === 2) kit && kit.unlock('nightmare'); if (S.lightT < S.t * 0.4) kit && kit.unlock('nolight'); kit && kit.score(Math.round(S.t), ['easy', 'normal', 'nightmare'][S.diff]); }
-  $('overText').innerHTML = won ? `<h2>You got out.</h2><p class="sub">Cold air. Sirens somewhere far away. Behind you, the doors of Greywater Hospital swing shut on their own.<br><br>Escaped in ${Math.floor(S.t / 60)}:${String(Math.floor(S.t % 60)).padStart(2, '0')}.</p>` : `<h2>It found you.</h2><p class="sub">Pages collected: ${S.pages}/8.</p>`;
+  $('overText').innerHTML = won ? `<h2>You got out.</h2><p class="sub">Cold air. Sirens somewhere far away. ${W.exit}<br><br>Escaped in ${Math.floor(S.t / 60)}:${String(Math.floor(S.t % 60)).padStart(2, '0')}.</p>` : `<h2>It found you.</h2><p class="sub">Pages collected: ${S.pages}/8.</p>`;
   $('over').hidden = false;
 }
 
@@ -217,15 +229,17 @@ function update(dt) {
     const f = dirOf(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
     let mx = rx * inp.mx + f[0] * -inp.mz, mz = rz * inp.mx + f[2] * -inp.mz; const ml = Math.hypot(mx, mz);
     const run = (inp.run || IN.down('run')) && S.stam > 5 && !S.crouch && ml > 0.1;
-    const sp = S.crouch ? 1.7 : run ? 5.4 : 3.1;
+    const under = feat.get(tileOf(P.x, P.z).join()), sp = (S.crouch ? 1.7 : run ? 5.4 : 3.1) * (under === 'w' ? 0.62 : 1);
     if (ml > 0.05) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); P.walk += dt * (run ? 11 : 7); }
     P.vx = mx * sp; P.vz = mz * sp;
     S.stam = clamp(S.stam + (run ? -20 : 12) * dt, 0, 100);
     if (run) S.noise = Math.max(S.noise, 14); else if (ml > 0.1 && !S.crouch) S.noise = Math.max(S.noise, 3.5);
+    if (ml > 0.1 && (under === 'w' || under === 'c')) S.noise = Math.max(S.noise, S.crouch ? 4 : run ? 20 : 11);
+    if (under === 'b' && !S.crouch && S.t > (S.bell || 0)) { S.bell = S.t + 6; S.noise = 40; msg('A trip wire! The bell rings.', 2.5); for (let i = 0; i < 6; i++) setTimeout(() => G3.tone(1250, 0.12, 'square', 0.05), i * 150); }
     if (ml > 0.1 && Math.floor(P.walk / Math.PI) !== Math.floor((P.walk - dt * 8) / Math.PI)) G3.noise(0.04, S.crouch ? 0.005 : run ? 0.03 : 0.012, 1800);
     G3.moveBody(P, dt, boxesNear(P.x, P.z), () => 0);
   }
-  updMonster(dt);
+  gatesTick(dt); hunt(dt);
   msgT -= dt; if (msgT <= 0) $('msg').style.opacity = 0;
   $('locker').style.display = S.hidden ? 'block' : 'none';
   IN.endFrame();
@@ -235,22 +249,24 @@ function render(now) {
   const bob = Math.sin(P.walk) * (S.crouch ? 0.02 : 0.05), eyeY = S.hidden ? 1.6 : (S.crouch ? 0.95 : 1.6) + bob;
   const eye = S.hidden ? [S.hidden.p[0], eyeY, S.hidden.p[1]] : [P.x, eyeY, P.z], yaw = S.hidden ? Math.atan2(S.hidden.wall[0], S.hidden.wall[1]) : camYaw, pitch = S.hidden ? 0 : camPitch;
   const f = dirOf(yaw, pitch), flick = S.battery < 15 ? (Math.random() < 0.15 ? 0.2 : 1) : 1;
-  const lights = lamps.map(l => { const on = (Math.sin(now * 0.004 + l.phase * 3) + Math.sin(now * 0.013 + l.phase)) > -0.6; return { p: l.p, c: on ? [0.55, 0.6, 0.45] : [0.05, 0.05, 0.04], r: 7 }; });
+  const lights = lamps.slice().sort((a, b) => Math.hypot(a.p[0] - P.x, a.p[2] - P.z) - Math.hypot(b.p[0] - P.x, b.p[2] - P.z)).slice(0, 7).map(l => { const on = (Math.sin(now * 0.004 + l.phase * 3) + Math.sin(now * 0.013 + l.phase)) > -0.6; return { p: l.p, c: on ? [0.55, 0.6, 0.45] : [0.05, 0.05, 0.04], r: 7 }; });
   if (exit.open) { const c = center(exit.t); lights.push({ p: [c[0], 1.5, c[1]], c: [0.3, 1, 0.4], r: 6 }); }
-  lights.push({ p: [mon.x, 2.6, mon.z], c: [0.25, 0.02, 0.02], r: 2.5 });
+  for (const m of mons) lights.push({ p: [m.x, 2.6, m.z], c: [0.25, 0.02, 0.02], r: 2.5 });
   R.begin({ eye, yaw, pitch, fov: 1.2, far: 60 }, { sky: '#000000', fog: [1.5, S.light ? 17 : 9], sun: [0.2, 1, 0.3], sunCol: [0, 0, 0], amb: [0.035, 0.035, 0.04], hemi: [[1, 1, 1], [0.6, 0.6, 0.6]], spec: 0.3, rim: 0, lights,
     flash: S.light && S.battery > 0 && !S.hidden ? { p: [eye[0] + f[0] * 0.2, eye[1] - 0.15, eye[2] + f[2] * 0.2], d: f, c: [1.4 * flick, 1.35 * flick, 1.15 * flick], range: 22 } : null });
   R.draw(mesh);
-  for (const p of pages) if (!p.taken) { const c = center(p.t); R.cube(M.chain(M.T(c[0], 0.9 + Math.sin(now * 0.002) * 0.05, c[1]), M.RY(now * 0.0006), M.RX(0.3), M.S(0.3, 0.02, 0.42)), [0.9, 0.86, 0.75], 1, 0.35); R.glow([c[0], 0.9, c[1]], 0.6, [1, 0.95, 0.8], 0.25); }
-  for (const b of batteries) if (!b.taken) { const c = center(b.t); R.box(c[0] - 0.08, 0, c[1] - 0.08, c[0] + 0.08, 0.3, c[1] + 0.08, '#facc15', 1, 0.3); }
-  { const c = center(exit.t); R.box(c[0] - 1.2, 0, c[1] - 0.15, c[0] + 1.2, 2.6, c[1] + 0.15, exit.open ? '#15803d' : '#57534e', 1, exit.open ? 0.4 : 0); if (!exit.open) for (let k = 0; k < 3; k++) R.cube(M.chain(M.T(c[0], 0.8 + k * 0.6, c[1] - 0.2), M.RZ(k % 2 ? 0.6 : -0.6), M.S(2.4, 0.08, 0.08)), '#a8a29e'); R.glow([c[0], 2.8, c[1]], 0.8, exit.open ? [0.3, 1, 0.4] : [1, 0.2, 0.1], 0.6); }
+  for (const t of L.gates[gateOn]) if (grid[t[1]][t[0]]) { const b = gateBox(t), rise = clamp((22 - S.pages - gateT) * 1.2, 0, 1) || 1; if (Math.hypot(b[0] - P.x, b[2] - P.z) < 34) R.box(b[0], 0, b[2], b[3], WH * rise, b[5], '#3b2450', 1, 0.04); }
+  for (const p of pages) if (!p.taken) { const c = center(p.t); if (!GL3DModels.draw(R, 'page', M.chain(M.T(c[0], 0.9 + Math.sin(now * 0.002) * 0.05, c[1]), M.RY(now * 0.0006), M.RX(0.9), M.S(1.25)), { emit: 0.35 })) R.cube(M.chain(M.T(c[0], 0.9 + Math.sin(now * 0.002) * 0.05, c[1]), M.RY(now * 0.0006), M.RX(0.3), M.S(0.3, 0.02, 0.42)), [0.9, 0.86, 0.75], 1, 0.35); R.glow([c[0], 0.9, c[1]], 0.6, [1, 0.95, 0.8], 0.25); }
+  for (const b of batteries) if (!b.taken) { const c = center(b.t); if (!GL3DModels.draw(R, 'battery', M.chain(M.T(c[0], 0.24 + Math.sin(now * 0.003) * 0.04, c[1]), M.RY(now * 0.002), M.S(1.3)), { tint: '#facc15', emit: 0.35 })) R.box(c[0] - 0.08, 0, c[1] - 0.08, c[0] + 0.08, 0.3, c[1] + 0.08, '#facc15', 1, 0.3); }
+  { const c = center(exit.t); if (!GL3DModels.draw(R, 'door', M.chain(M.T(c[0] - 1.2, 0, c[1]), M.S(2.4, 2.6, 0.2)), { tint: exit.open ? '#15803d' : '#57534e', emit: exit.open ? 0.35 : 0 })) R.box(c[0] - 1.2, 0, c[1] - 0.15, c[0] + 1.2, 2.6, c[1] + 0.15, exit.open ? '#15803d' : '#57534e', 1, exit.open ? 0.4 : 0); if (!exit.open) for (let k = 0; k < 3; k++) R.cube(M.chain(M.T(c[0], 0.8 + k * 0.6, c[1] - 0.2), M.RZ(k % 2 ? 0.6 : -0.6), M.S(2.4, 0.08, 0.08)), '#a8a29e'); R.glow([c[0], 2.8, c[1]], 0.8, exit.open ? [0.3, 1, 0.4] : [1, 0.2, 0.1], 0.6); }
   // it: tall, thin, too-long arms
-  { const b = M.chain(M.T(mon.x, 0, mon.z), M.RY(mon.yaw)), sw = Math.sin(mon.walk) * 0.35, pale = [0.78, 0.76, 0.72];
-    for (const [sx, a] of [[-0.14, sw], [0.14, -sw]]) R.cube(M.chain(b, M.T(sx, 1.4, 0), M.RX(a), M.T(0, -0.7, 0), M.S(0.12, 1.4, 0.12)), pale);
-    R.cube(M.chain(b, M.T(0, 2.0, 0), M.S(0.36, 1.2, 0.2)), pale);
-    for (const [sx, a] of [[-0.3, -sw * 0.6], [0.3, sw * 0.6]]) R.cube(M.chain(b, M.T(sx, 2.5, 0), M.RX(a - 0.2), M.T(0, -0.9, 0), M.S(0.08, 1.8, 0.08)), pale);
-    R.cube(M.chain(b, M.T(0, 2.85, 0), M.S(0.3, 0.42, 0.28)), pale);
-    for (const sx of [-0.07, 0.07]) R.cube(M.chain(b, M.T(sx, 2.9, -0.15), M.S(0.06, 0.04, 0.01)), [1, 0.15, 0.1], 1, 1);
+  for (const mon of mons) { const b = M.chain(M.T(mon.x, 0, mon.z), M.RY(mon.yaw)), sw = Math.sin(mon.walk) * 0.35, pale = [0.78, 0.76, 0.72];
+    for (const [sx, a] of [[-0.14, sw], [0.14, -sw]]) R.rcube(M.chain(b, M.T(sx, 1.4, 0), M.RX(a), M.T(0, -0.7, 0), M.S(0.12, 1.4, 0.12)), pale, 1, 0, 'u_limb');
+    const pm = GL3DModels.draw(R, 'pale_man', M.chain(b, M.T(0, 1.33, 0)), { tint: pale });
+    if (!pm) R.cube(M.chain(b, M.T(0, 2.0, 0), M.S(0.36, 1.2, 0.2)), pale);
+    for (const [sx, a] of [[-0.3, -sw * 0.6], [0.3, sw * 0.6]]) R.rcube(M.chain(b, M.T(sx, 2.5, 0), M.RX(a - 0.2), M.T(0, -0.9, 0), M.S(0.08, 1.8, 0.08)), pale, 1, 0, 'u_limb');
+    if (!pm) R.cube(M.chain(b, M.T(0, 2.85, 0), M.S(0.3, 0.42, 0.28)), pale);
+    if (!pm) for (const sx of [-0.07, 0.07]) R.cube(M.chain(b, M.T(sx, 2.9, -0.15), M.S(0.06, 0.04, 0.01)), [1, 0.15, 0.1], 1, 1);
     R.glow([mon.x + dirOf(mon.yaw)[0] * 0.2, 2.9, mon.z + dirOf(mon.yaw)[2] * 0.2], 0.25, [1, 0.1, 0.05], 0.8); }
   if (F) F.draw(R);
   R.end();
@@ -272,12 +288,15 @@ function frame(now) {
 document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => start(+b.dataset.d));
 $('bOnline').onclick = () => goOnline('hollow', 'Hollow Halls', () => start(1));
 if (/[?&](join|online)=/.test(location.search)) setTimeout(() => $('bOnline').click(), 600);
-$('again').onclick = () => start(S ? S.diff : 1);
-$('toMenu').onclick = () => { $('over').hidden = true; $('menu').hidden = false; $('touch').classList.remove('on'); };
+$('again').onclick = () => { if (S && S.next !== undefined) place = S.next; $('again').textContent = 'Try again'; start(S ? S.diff : 1); };
+function opened() { try { return Math.min(HollowPlaces.length - 1, +localStorage.getItem('sj-hollow-open') || 0); } catch { return 0; } }
+function placeMenu() { $('places').innerHTML = HollowPlaces.map((p, i) => `<button class="btn${i === place ? ' pri' : ''}" data-p="${i}" ${i > opened() ? 'disabled style="opacity:.45"' : ''}>${i > opened() ? '🔒 ' : ''}${i + 1}. ${p.name}</button>`).join(''); $('rule').textContent = HollowPlaces[place].rule; }
+$('places').onclick = e => { const b = e.target.closest('[data-p]'); if (b && !b.disabled) { place = +b.dataset.p; placeMenu(); } }; place = opened(); placeMenu();
+$('toMenu').onclick = () => { if (S && S.next !== undefined) place = S.next; $('again').textContent = 'Try again'; placeMenu(); $('over').hidden = true; $('menu').hidden = false; $('touch').classList.remove('on'); };
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 requestAnimationFrame(frame);
 window.GL3D && GL3D.fullscreenButton();
-window.__hollow = { los, start, get S() { return S; }, get P() { return P; }, get mon() { return mon; }, get pages() { return pages; }, get exit() { return exit; }, get lockers() { return lockers; }, interact, update, bfs, tileOf, center, get grid() { return grid; }, setCam: (y, p) => { camYaw = y; camPitch = p; } };
+window.__hollow = { set place(v) { place = v; }, get mons() { return mons; }, get L() { return L; }, get batteries() { return batteries; }, render, walkable, los, start, get S() { return S; }, get P() { return P; }, get mon() { return mon; }, get pages() { return pages; }, get exit() { return exit; }, get lockers() { return lockers; }, interact, update, bfs, tileOf, center, get grid() { return grid; }, setCam: (y, p) => { camYaw = y; camPitch = p; } };
 })();
 </script>
 <script src="../sj-gamekit/xmas2d.js"></script>

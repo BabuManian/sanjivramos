@@ -24,14 +24,18 @@ button:hover{background:#285080}button.on,button.pri{background:#06b6d4;color:#0
       <h1>🏒 Puck Rush</h1><p>Fast air hockey. Move your mallet with the mouse or your finger and smash the puck into the far goal. First to <b id="toL">7</b>.</p>
       <div class="row"><label>Mode</label><button class="m on" data-m="cpu">vs CPU</button><button class="m" data-m="local">2 players</button><button class="m" data-m="online">🌐 Online</button></div>
       <div class="row" id="lvRow"><label>CPU</label><button class="l" data-l="0">Easy</button><button class="l on" data-l="1">Normal</button><button class="l" data-l="2">Pro</button></div>
+      <div class="row"><label>Rink</label><select id="rink" style="font:inherit;padding:8px 10px;border-radius:10px"></select></div>
       <div class="row"><label>Goals</label><button class="g" data-g="5">5</button><button class="g on" data-g="7">7</button><button class="g" data-g="11">11</button></div>
       <div class="row"><button class="pri" id="go">Play ▶</button></div>
       <div class="hint">2 players: share one touch screen (each player touches their half), or P1 uses the mouse and P2 uses W A S D.</div>
     </div></div>
   </div>
 </div>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp="fit"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
+<script src="../sj-gamekit/field2d.js"></script>
+<script src="rinks.js"></script>
 <script>
 (() => {
 'use strict';
@@ -44,41 +48,78 @@ const kit = window.SJG ? SJG.init('hockey', { vs: false, title: 'Puck Rush', tro
 ] }) : null;
 const sfx = n => kit && kit.sfx(n);
 const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
-const W = 600, H = 900, PR = 22, MR = 38, GOAL = 180, MAXV = 1500;
-let opts = { m: 'cpu', l: 1, g: 7 };
+const W = 600, H = 900, PR = 22, MR = 38, GOAL = 224, MAXV = 1500;
+const RINKS = HockeyRinks, FLD = SJField, goalX = RINKS.goalX, rinkOf = () => RINKS[S && S.r || 0];
+let opts = { m: 'cpu', l: 1, g: 7, r: 0 };
 try { Object.assign(opts, JSON.parse(localStorage.getItem('hockey.opts')) || {}); } catch {}
 let S = null, mode = 'cpu', net = null, menuOpen = true, mySide = 0; // side 0 = bottom, 1 = top
-function newMatch(toWin) { S = { puck: { x: W / 2, y: H / 2, vx: 0, vy: 0 }, m: [{ x: W / 2, y: H - 120, vx: 0, vy: 0 }, { x: W / 2, y: 120, vx: 0, vy: 0 }], score: [0, 0], toWin, phase: 'ready', t: 1.2, serve: 0, ev: [], conceded: [0, 0] }; resetPuck(0); }
-function resetPuck(toward) { S.puck = { x: W / 2, y: toward === 0 ? H / 2 + 80 : H / 2 - 80, vx: 0, vy: 0 }; }
+let plan = null;
+function newMatch(toWin, rink = 0) { plan = null; rink = RINKS[rink] ? rink : 0; S = { r: rink, ck: 0, hp: FLD.fresh(RINKS[rink]), puck: { x: W / 2 + (rink ? 60 : 0), y: H / 2 + 90, vx: 0, vy: 0 }, m: [{ x: W / 2, y: H - 120, vx: 0, vy: 0 }, { x: W / 2, y: 120, vx: 0, vy: 0 }], score: [0, 0], toWin, phase: 'ready', t: 1.2, serve: 0, ev: [], conceded: [0, 0] }; resetPuck(0); }
+function resetPuck(toward) { S.hp = FLD.fresh(rinkOf()); S.puck = { x: W / 2, y: toward === 0 ? H / 2 + 80 : H / 2 - 80, vx: 0, vy: 0 }; }
 const targets = [{ x: W / 2, y: H - 120 }, { x: W / 2, y: 120 }];
 function moveMallet(i, dt) {
   const m = S.m[i], t = targets[i];
   const minY = i === 0 ? H / 2 + MR : MR, maxY = i === 0 ? H - MR : H / 2 - MR;
   const tx = Math.max(MR, Math.min(W - MR, t.x)), ty = Math.max(minY, Math.min(maxY, t.y));
   const nx = m.x + (tx - m.x) * Math.min(1, dt * 30), ny = m.y + (ty - m.y) * Math.min(1, dt * 30);
-  m.vx = (nx - m.x) / dt; m.vy = (ny - m.y) / dt; m.x = nx; m.y = ny;
+  const ox = m.x, oy = m.y; m.x = nx; m.y = ny; const v = { x: nx, y: ny, vx: 0, vy: 0 }; FLD.push(v, MR, rinkOf(), S.ck, S.hp, 0);
+  m.x = Math.max(MR, Math.min(W - MR, v.x)); m.y = Math.max(minY, Math.min(maxY, v.y)); m.vx = (m.x - ox) / dt; m.vy = (m.y - oy) / dt;
 }
-function cpu(dt) {
-  const p = S.puck, lv = opts.l, m = S.m[1], spd = [.45, .7, .95][lv];
-  let tx, ty;
-  if (p.y < H / 2 && p.vy < 200) { tx = p.x + (p.x - W / 2) * .1; ty = p.y - 30; } // attack from behind
-  else { tx = W / 2 + (p.x - W / 2) * .6; ty = 90; }
-  if (p.y < m.y) { tx = p.x + (p.x > W / 2 ? -60 : 60); ty = 60; } // get back behind the puck
-  const t = targets[1]; t.x += (tx - t.x) * Math.min(1, dt * 8 * spd); t.y += (ty - t.y) * Math.min(1, dt * 8 * spd);
+/* where the puck will be: the real rules, run ahead without the mallets */
+function foresee(secs) {
+  const A = rinkOf(), p = { ...S.puck, ev: 0 }, out = [], h = 1 / 60; let t = S.ck;
+  for (let i = 0; i < secs * 60; i++) {
+    t += h; p.x += p.vx * h; p.y += p.vy * h; FLD.push(p, PR, A, t, S.hp, .9); FLD.ground(p, h, A, t, false); FLD.portal(p, PR, A, t);
+    if (p.x < PR || p.x > W - PR) { p.x = Math.max(PR, Math.min(W - PR, p.x)); p.vx *= -.9; }
+    if (p.y < PR || p.y > H - PR) { p.y = Math.max(PR, Math.min(H - PR, p.y)); p.vy *= -.9; }
+    out.push([p.x, p.y, p.vx, p.vy, t]);
+  }
+  return out;
 }
+/* The CPU guards the line the puck will come down, then strikes from behind it at the open side of your goal, straight or off a wall. */
+function cpuFor(side, lv, dt) {
+  const A = rinkOf(), p = S.puck, m = S.m[side], foe = S.m[1 - side], up = side ? 1 : -1, home = side ? 0 : H, far = y => Math.abs(y - home), spd = [.45, .8, 1.15][lv];
+  const mine = y => far(y) < H / 2 - 6, gx = goalX(A, side, S.ck + .2); let tx = W / 2, ty;
+  const path = foresee(lv ? .9 : .3), key = side + '';
+  if (!plan) plan = {}; const q = plan[key] || (plan[key] = { t: -1 });
+  const toward = p.vy * up < -60, slowMine = mine(p.y) && Math.hypot(p.vx, p.vy) < [420, 620, 800][lv];
+  // guard: stand where the shot crosses my line
+  const line = home + up * [95, 100, 105][lv], cross = path.find(o => up > 0 ? o[1] < line + 20 : o[1] > line - 20);
+  if (cross && toward) { tx = cross[0]; ty = line + (Math.abs(m.x - cross[0]) < 25 && far(p.y) < 230 ? up * [0, 25, 45][lv] : 0); } else { tx = gx + (p.x - W / 2) * .35; ty = line; }
+  // it reads each shot a little wrong, less so on Pro
+  if (toward !== q.tw) { q.tw = toward; q.off = (Math.random() + Math.random() - 1) * [150, 112, 84][lv]; }
+  tx = Math.max(gx - GOAL * .5, Math.min(gx + GOAL * .5, tx + (q.off || 0)));
+  const behind = mine(p.y) && far(p.y) < far(m.y) + 12, sx = p.x - m.x;
+  if (behind) {   // the puck is between me and my goal: go round it, never through it
+    const away = sx > 0 ? -1 : 1, room = p.x + away * (PR + MR + 10), out = room < MR || room > W - MR ? -away : away;
+    if (Math.abs(sx) < PR + MR + 4) { tx = p.x + out * (PR + MR + 30); ty = m.y; } else { tx = p.x + (sx > 0 ? -1 : 1) * (PR + MR + 8); ty = home + up * MR; }
+    if (far(m.y) - far(p.y) < 0 && far(p.y) < MR + PR + 24) { tx = p.x + (p.x > W / 2 ? 1 : -1) * -40; ty = home + up * MR; }
+  } else if (slowMine || (mine(p.y) && !toward)) {   // strike
+    if (q.t < S.ck) { const ogx = goalX(A, 1 - side, S.ck + .4), side2 = foe.x > ogx ? -1 : 1, open = ogx + side2 * GOAL * .3, bank = lv === 2 && Math.random() < .4 ? (Math.random() < .5 ? -1 : 1) : 0; q.ax = bank ? (bank < 0 ? 2 * PR - open : 2 * (W - PR) - open) : lv ? open : ogx; q.ay = H - home; q.t = S.ck + .5; }
+    const k = path[Math.min(path.length - 1, [2, 5, 7][lv])] || [p.x, p.y], a0 = Math.atan2(q.ay - k[1], q.ax - k[0]), drift = -k[2] * Math.sin(a0) + k[3] * Math.cos(a0), a = a0 - Math.asin(Math.max(-.6, Math.min(.6, drift / 1400))) * [0, .6, 1][lv], bx = k[0] - Math.cos(a) * (PR + MR + 16), by = k[1] - Math.sin(a) * (PR + MR + 16);
+    const ahead = (m.x - k[0]) * Math.cos(a) + (m.y - k[1]) * Math.sin(a), off = Math.abs(-(m.x - k[0]) * Math.sin(a) + (m.y - k[1]) * Math.cos(a));
+    if (ahead < -20 && off < [30, 13, 7][lv]) { const f = [50, 110, 170][lv]; tx = k[0] + Math.cos(a) * f; ty = k[1] + Math.sin(a) * f; }
+    else { tx = bx; ty = by; }
+  }
+  const t = targets[side], r = Math.min(1, dt * 11 * spd * (toward && !behind ? .6 : 1)), cap = [900, 1700, 2700][lv] * dt, dx = (tx - t.x) * r, dy = (ty - t.y) * r, l = Math.hypot(dx, dy) || 1, c = Math.min(1, cap / l); t.x += dx * c; t.y += dy * c;
+}
+function cpu(dt) { cpuFor(1, opts.l, dt); }
 function step(dt) {
   if (S.phase === 'ready') { S.t -= dt; if (S.t <= 0) S.phase = 'play'; }
   if (S.phase === 'goal') { S.t -= dt; if (S.t <= 0) { if (S.score.some(v => v >= S.toWin)) { S.phase = 'done'; S.ev.push({ t: 'done', w: S.score[0] > S.score[1] ? 0 : 1 }); } else { resetPuck(S.serve); S.phase = 'play'; } } }
+  S.ck += dt; const A = rinkOf();
   for (let i = 0; i < 2; i++) moveMallet(i, dt);
   if (S.phase !== 'play') return;
   const p = S.puck, n = 4;
   for (let k = 0; k < n; k++) {
     const h = dt / n;
     p.x += p.vx * h; p.y += p.vy * h;
-    p.vx *= Math.pow(.995, h * 60); p.vy *= Math.pow(.995, h * 60);
+    FLD.push(p, PR, A, S.ck, S.hp, .9, (c, v) => { if (c.s.k === 'crate' && v > 200) { S.hp[c.i]--; S.ev.push({ t: 'crate', x: c.cx, y: c.cy }); } else if (v > 60) S.ev.push({ t: 'wall' }); });
+    const gr = FLD.ground(p, h, A, S.ck, false), fr = Math.pow(gr.mud ? .955 : .995, h * 60); p.vx *= fr; p.vy *= fr;
+    if (FLD.portal(p, PR, A, S.ck)) S.ev.push({ t: 'port' });
     if (p.x < PR) { p.x = PR; p.vx = Math.abs(p.vx) * .9; S.ev.push({ t: 'wall' }); }
     if (p.x > W - PR) { p.x = W - PR; p.vx = -Math.abs(p.vx) * .9; S.ev.push({ t: 'wall' }); }
-    const inGoal = Math.abs(p.x - W / 2) < GOAL / 2 - PR / 2;
+    const inGoal = Math.abs(p.x - goalX(A, p.y < H / 2 ? 1 : 0, S.ck)) < GOAL / 2 - PR / 2 || p.y < -4 || p.y > H + 4;
     if (p.y < PR && !inGoal) { p.y = PR; p.vy = Math.abs(p.vy) * .9; S.ev.push({ t: 'wall' }); }
     if (p.y > H - PR && !inGoal) { p.y = H - PR; p.vy = -Math.abs(p.vy) * .9; S.ev.push({ t: 'wall' }); }
     if (p.y < -PR) return goal(0);
@@ -93,6 +134,8 @@ function step(dt) {
       }
     }
   }
+  // the puck has been stuck in one spot: drop it for the side that did not touch it
+  if (!S.an || Math.hypot(S.an[0] - p.x, S.an[1] - p.y) > 60) { S.an = [p.x, p.y]; S.still = 0; } else if ((S.still += dt) > 6) { S.an = null; S.serve = p.y > H / 2 ? 1 : 0; resetPuck(S.serve); S.ev.push({ t: 'port' }); }
 }
 function goal(scorer) { S.score[scorer]++; S.conceded[1 - scorer]++; S.phase = 'goal'; S.t = 1.4; S.serve = 1 - scorer; S.ev.push({ t: 'goal', s: scorer }); }
 
@@ -114,12 +157,12 @@ function keyMove(dt) { if (mode !== 'local') return; const v = 600 * dt, t = tar
 /* ---------------- online: host simulates, guest (top) sends its mallet target ---------------- */
 async function goOnline() {
   if (!window.SJNet) return;
-  try { net = await SJNet.lobby({ game: 'hockey', gameName: 'Puck Rush', max: 2, min: 2, modes: ['First to 7', 'First to 5', 'First to 11'] }); } catch { setMode('cpu'); return; }
+  try { net = await SJNet.lobby({ game: 'hockey', gameName: 'Puck Rush', max: 2, min: 2, maps: RINKS.map(r => r.name), modes: ['First to 7', 'First to 5', 'First to 11'] }); } catch { setMode('cpu'); return; }
   mode = 'online'; mySide = net.isHost ? 0 : 1;
-  newMatch(+((net.room.mode || '').match(/\d+/) || [7])[0]);
+  newMatch(+((net.room.mode || '').match(/\d+/) || [7])[0], RINKS.findIndex(r => r.name === net.room.map));
   net.on('m', d => {
     if (net.isHost && d.t) { targets[1].x = d.t[0]; targets[1].y = d.t[1]; }
-    if (net.isHost && d.again && S.phase === 'done') { newMatch(S.toWin); }
+    if (net.isHost && d.again && S.phase === 'done') { newMatch(S.toWin, S.r); }
     if (!net.isHost && d.s) { const ev = d.s.ev; S = d.s; for (const e of ev) fx(e); }
   });
   net.on('peer-left', () => { $('net').textContent = 'Opponent left'; });
@@ -149,12 +192,13 @@ function frame(now) {
 }
 function fx(e) {
   if (e.t === 'wall') sfx('click');
+  if (e.t === 'port') sfx('pop'); if (e.t === 'crate') sfx('hit');
   if (e.t === 'hit') { sfx('hit'); if (e.v > 1400 && e.p === (mode === 'online' ? mySide : 0)) kit && kit.unlock('rocket'); }
   if (e.t === 'goal') sfx(e.s === (mode === 'online' ? mySide : 0) ? 'coin' : 'hurt');
   if (e.t === 'done') {
     const me = mode === 'online' ? mySide : 0, won = e.w === me;
     sfx(won ? 'win' : 'lose');
-    if (won && mode === 'cpu') { kit && kit.unlock('win'); if (opts.l === 2) kit && kit.unlock('pro'); if (!S.conceded[0]) kit && kit.unlock('shutout'); kit && kit.score(S.score[0] - S.score[1], 'margin'); }
+    if (won && mode === 'cpu') { kit && kit.unlock('win'); if (opts.l === 2) kit && kit.unlock('pro'); if (!S.conceded[0]) kit && kit.unlock('shutout'); kit && kit.score(S.score[0] - S.score[1], 'margin'); if (won && S.r === opts.r && opts.r < RINKS.length - 1) { opts.r++; try { localStorage.setItem('hockey.opts', JSON.stringify(opts)); } catch {} renderOpts(); } }
     if (won && mode === 'online') kit && kit.unlock('online');
     if (mode !== 'online') setTimeout(() => { menuOpen = true; $('menu').hidden = false; }, 2500);
   }
@@ -163,30 +207,33 @@ function draw() {
   const flip = mode === 'online' && mySide === 1;
   g.setTransform(1, 0, 0, 1, 0, 0);
   if (flip) g.setTransform(-1, 0, 0, -1, W, H);
-  g.fillStyle = '#e0f2fe'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = '#38bdf8'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
+  const A = rinkOf();
+  g.fillStyle = A.bg; g.fillRect(0, 0, W, H); FLD.floor(g, A);
+  g.strokeStyle = A.line; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
   g.strokeStyle = '#f87171'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
   g.beginPath(); g.arc(W / 2, H / 2, 80, 0, 7); g.stroke();
-  g.strokeStyle = '#38bdf8'; for (const y of [0, H]) { g.beginPath(); g.arc(W / 2, y, 120, 0, 7); g.stroke(); }
-  g.fillStyle = '#0f172a'; g.fillRect(W / 2 - GOAL / 2, 0, GOAL, 8); g.fillRect(W / 2 - GOAL / 2, H - 8, GOAL, 8);
-  const cols = ['#ef4444', '#2563eb'];
-  for (let i = 0; i < 2; i++) { const m = S.m[i]; g.fillStyle = cols[i]; g.beginPath(); g.arc(m.x, m.y, MR, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(m.x, m.y, MR * .55, 0, 7); g.fill(); g.fillStyle = cols[i]; g.beginPath(); g.arc(m.x, m.y, MR * .35, 0, 7); g.fill(); }
-  const p = S.puck; g.fillStyle = '#111827'; g.beginPath(); g.arc(p.x, p.y, PR, 0, 7); g.fill(); g.strokeStyle = '#facc15'; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, PR * .6, 0, 7); g.stroke();
+  g.strokeStyle = A.line; for (const y of [0, H]) { const x = goalX(A, y ? 0 : 1, S.ck); g.beginPath(); g.arc(x, y, 120, 0, 7); g.stroke(); g.fillStyle = A.dark ? '#f8fafc' : '#0f172a'; g.fillRect(x - GOAL / 2, y ? H - 10 : 0, GOAL, 10); }
+  FLD.draw(g, A, S.ck, S.hp);
+  const cols = ['#ef4444', '#2563eb'], trail = draw.trail || (draw.trail = [{}, {}]); trail.puck = trail.puck || {};
+  for (let i = 0; i < 2; i++) { const m = S.m[i]; SJFX.streak(g, trail[i], m.x, m.y, MR, cols[i], 0.8); g.fillStyle = cols[i]; g.beginPath(); g.arc(m.x, m.y, MR, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(m.x, m.y, MR * .55, 0, 7); g.fill(); g.fillStyle = cols[i]; g.beginPath(); g.arc(m.x, m.y, MR * .35, 0, 7); g.fill(); }
+  const p = S.puck; SJFX.streak(g, trail.puck, p.x, p.y, PR, '#334155', 1.2); g.fillStyle = '#111827'; g.beginPath(); g.arc(p.x, p.y, PR, 0, 7); g.fill(); g.strokeStyle = '#facc15'; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, PR * .6, 0, 7); g.stroke();
   g.setTransform(1, 0, 0, 1, 0, 0);
   const me = mode === 'online' ? mySide : 0;
-  g.fillStyle = 'rgba(15,23,42,.18)'; g.font = 'bold 120px system-ui'; g.textAlign = 'center';
+  g.fillStyle = A.dark ? 'rgba(255,255,255,.14)' : 'rgba(15,23,42,.18)'; g.font = 'bold 120px system-ui'; g.textAlign = 'center';
   g.fillText(S.score[1 - me], W / 2, H / 2 - 120); g.fillText(S.score[me], W / 2, H / 2 + 200);
   let m = '';
   if (S.phase === 'ready') m = 'Ready…'; else if (S.phase === 'goal') m = 'GOAL!'; else if (S.phase === 'done') m = S.score[me] > S.score[1 - me] ? 'You win! 🏆' : mode === 'local' ? (S.score[0] > S.score[1] ? 'Red wins!' : 'Blue wins!') : 'You lose';
-  if (m) { g.fillStyle = '#0f172a'; g.font = 'bold 56px system-ui'; g.fillText(m, W / 2, H / 2 + 20); }
+  if (m) { g.fillStyle = A.dark ? '#fff' : '#0f172a'; g.font = 'bold 56px system-ui'; g.fillText(m, W / 2, H / 2 + 20); if (S.phase === 'ready') { g.font = '600 24px system-ui'; g.fillText(A.name, W / 2, H / 2 + 62); g.font = '18px system-ui'; g.fillText(A.tip, W / 2, H / 2 + 90); } }
   if (S.phase === 'done' && mode === 'online') { g.font = '22px system-ui'; g.fillText(net.isHost ? 'Tap to play again' : 'Waiting for host…', W / 2, H / 2 + 60); }
   $('sc').textContent = `${S.score[me]} : ${S.score[1 - me]}  (first to ${S.toWin})`;
   $('net').textContent = mode === 'online' && net ? `Room ${net.room ? net.room.code : ''} · ${net.ping || '–'} ms` : '';
 }
-cv.addEventListener('click', () => { if (mode === 'online' && net && net.isHost && S && S.phase === 'done') newMatch(S.toWin); });
+cv.addEventListener('click', () => { if (mode === 'online' && net && net.isHost && S && S.phase === 'done') newMatch(S.toWin, S.r); });
 
 /* ---------------- menu ---------------- */
-function renderOpts() { for (const k of ['m', 'l', 'g']) document.querySelectorAll('.' + k).forEach(b => b.classList.toggle('on', String(opts[k]) === b.dataset[k])); $('lvRow').style.display = opts.m === 'cpu' ? '' : 'none'; $('toL').textContent = opts.g; }
+function renderOpts() { for (const k of ['m', 'l', 'g']) document.querySelectorAll('.' + k).forEach(b => b.classList.toggle('on', String(opts[k]) === b.dataset[k])); $('lvRow').style.display = opts.m === 'cpu' ? '' : 'none'; $('toL').textContent = opts.g; $('rink').value = opts.r; }
+$('rink').innerHTML = RINKS.map((r, i) => `<option value="${i}">${i + 1}. ${r.name}</option>`).join('');
+$('rink').onchange = () => { opts.r = +$('rink').value; try { localStorage.setItem('hockey.opts', JSON.stringify(opts)); } catch {} };
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   for (const k of ['m', 'l', 'g']) if (b.dataset[k] != null) opts[k] = isNaN(+b.dataset[k]) ? b.dataset[k] : +b.dataset[k];
@@ -196,14 +243,14 @@ $('menu').addEventListener('click', e => {
 function setMode(m) {
   if (net && m !== 'online') { try { net.leave(); } catch {} net = null; }
   mode = m; if (m === 'online') { goOnline(); return; }
-  newMatch(opts.g); menuOpen = false; $('menu').hidden = true;
+  newMatch(opts.g, opts.r); menuOpen = false; $('menu').hidden = true;
 }
 $('menuBtn').onclick = () => { if (net) { try { net.leave(); } catch {} net = null; mode = 'cpu'; } menuOpen = true; $('menu').hidden = false; renderOpts(); };
 $('mute').onclick = () => { const m = kit ? kit.mute() : true; $('mute').textContent = m ? '🔇' : '🔊'; };
 if (kit && kit.muted) $('mute').textContent = '🔇';
 renderOpts();
 const q = new URLSearchParams(location.search); if (q.get('join') || q.get('online')) setMode('online');
-window.__hockey = () => ({ S, mode, targets, setMode, get net() { return net; } });
+window.__hockey = () => ({ newMatch, step, cpuFor, opts, show: () => { menuOpen = true; $('menu').hidden = true; draw(); },  S, mode, targets, setMode, get net() { return net; } });
 requestAnimationFrame(frame);
 })();
 </script>

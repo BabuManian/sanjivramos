@@ -59,9 +59,11 @@ body.touch.playing #touch{display:block}
 <div class="panel" id="pDead" hidden><div class="card"><h2 id="deadT">TUNG TUNG TUNG SAHUR!</h2><p id="deadP"></p><button class="btn" id="bAgain">Try again</button><button class="btn alt" id="bMenu">Menu</button></div></div>
 <div class="panel" id="pPause" hidden><div class="card"><h2 style="color:#fde68a">Paused</h2><button class="btn" id="bResume">Resume</button><button class="btn alt" id="bQuit">Quit</button></div></div>
 
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script>
 (() => {
 'use strict';
@@ -82,9 +84,18 @@ const doorAt = (x, z) => doors.find(d => d.x === x && d.z === z);
 let nextZ = 0, nextX = 0, roomN = 0, seedR = 1;
 const rr = () => { seedR = (seedR * 16807) % 2147483647; return (seedR - 1) / 2147483646; };
 const KINDS = ['hall', 'maze', 'closets', 'library', 'dark', 'hall', 'closets', 'maze'];
+/* Every fifteen doors the house changes: new room shapes, new floors, new colours. feat: w water, i ice, k creaking boards */
+const ACTS = [
+  { name: 'The House', kinds: ['hall', 'maze', 'closets', 'library', 'dark'], floor: '' },
+  { name: 'The Drowned Cellar', kinds: ['pillars', 'ring', 'maze', 'zig', 'closets', 'dark'], floor: 'w', pal: [[0.24, 0.32, 0.31], [0.14, 0.2, 0.19]] },
+  { name: 'The Creaking Attic', kinds: ['zig', 'library', 'cross', 'ring', 'closets'], floor: 'k', pal: [[0.4, 0.29, 0.18], [0.3, 0.21, 0.13]] },
+  { name: 'The Ice House', kinds: ['pillars', 'cross', 'ring', 'zig', 'hall'], floor: 'i', pal: [[0.36, 0.42, 0.5], [0.3, 0.36, 0.44]] },
+  { name: 'The Endless Rooms', kinds: ['pillars', 'zig', 'cross', 'ring', 'maze', 'library', 'dark'], floor: 'wki', pal: [[0.44, 0.41, 0.22], [0.31, 0.28, 0.15]] },
+];
+const actOf = n => ACTS[Math.min(ACTS.length - 1, (n - 1) / 15 | 0)], feat = new Map();
 function makeRoom() {
-  const n = ++roomN, w = 7 + ((rr() * 6) | 0), d = 7 + ((rr() * 7) | 0), entX = nextX, x0 = entX - 1 - ((rr() * (w - 3)) | 0), z0 = nextZ;
-  const kind = n === 1 ? 'hall' : KINDS[(rr() * KINDS.length) | 0], R = { n, x0, z0, w, d, kind, mesh: null, lights: [], locked: n > 2 && rr() < 0.3, entX };
+  const n = ++roomN, A = actOf(n), kind = n === 1 ? 'hall' : A.kinds[(rr() * A.kinds.length) | 0], big = ['pillars', 'ring', 'zig', 'cross'].includes(kind) ? 3 : 0, w = 7 + big + ((rr() * 6) | 0), d = 7 + big + ((rr() * 7) | 0), entX = nextX, x0 = entX - 1 - ((rr() * (w - 3)) | 0), z0 = nextZ;
+  const R = { act: A, n, x0, z0, w, d, kind, mesh: null, lights: [], locked: n > 2 && rr() < 0.3, entX };
   // walls around, floor inside
   for (let x = x0 - 1; x <= x0 + w; x++) for (let z = z0; z <= z0 + d + 1; z++) { const edge = x === x0 - 1 || x === x0 + w || z === z0 || z === z0 + d + 1; if (!grid.has(gk(x, z)) || grid.get(gk(x, z)) === 9) grid.set(gk(x, z), edge ? 1 : 0); }
   // entrance: the tile at z0 is the previous room's exit door (already a door) — or open floor for room 1
@@ -93,6 +104,13 @@ function makeRoom() {
   grid.set(gk(exX, exZ), 2); const door = { x: exX, z: exZ, n: n, open: 0, locked: R.locked, room: R }; doors.push(door); R.exit = door;
   const free = () => { for (let t = 0; t < 60; t++) { const x = x0 + ((rr() * w) | 0), z = z0 + 1 + ((rr() * d) | 0); if (tileAt(x, z) === 0 && !(Math.abs(x - entX) <= 1 && z <= z0 + 2) && !(Math.abs(x - exX) <= 1 && z >= exZ - 2)) return [x, z]; } return null; };
   const keep = (x, z) => (x === entX && z <= z0 + 2) || (x === exX && z >= exZ - 2);
+  const put = [], wall = (x, z) => { if (x >= x0 && x < x0 + w && z > z0 && z <= z0 + d && !keep(x, z) && tileAt(x, z) === 0) { grid.set(gk(x, z), 1); put.push(gk(x, z)); } };
+  if (kind === 'pillars') { for (let x = x0 + 1; x < x0 + w - 1; x += 2) for (let z = z0 + 3; z < z0 + d - 1; z += 3) if (rr() < 0.85) wall(x, z); }
+  else if (kind === 'ring') { for (let x = x0 + 2; x < x0 + w - 2; x++) for (let z = z0 + 3; z <= z0 + d - 3; z++) wall(x, z); }          // a solid core: always two ways round
+  else if (kind === 'zig') { let s = rr() < 0.5 ? 0 : 1; for (let z = z0 + 3; z <= z0 + d - 2; z += 3, s ^= 1) for (let x = x0; x < x0 + w; x++) if (s ? x > x0 + 1 : x < x0 + w - 2) wall(x, z); }   // long baffles, back and forth
+  else if (kind === 'cross') { const cx = x0 + (w >> 1), cz = z0 + 1 + (d >> 1); for (let x = x0; x < x0 + w; x++) if (Math.abs(x - cx) !== 2) wall(x, cz); for (let z = z0 + 1; z <= z0 + d; z++) if (Math.abs(z - cz) !== 2) wall(cx, z); }
+  if (put.length && !pathExists(entX, z0 + 1, exX, exZ - 1)) for (const k of put) grid.set(k, 0);
+  if (A.floor && n % 15 !== 1) { const f = A.floor[(rr() * A.floor.length) | 0], lines = f === 'i' ? 0.8 : f === 'w' ? 0.6 : 0.24; for (let z = z0 + 2; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) if (tileAt(x, z) === 0 && (f === 'k' ? rr() < lines : Math.sin(x * 0.7 + n) + Math.cos(z * 0.6) > 1 - lines * 2)) feat.set(gk(x, z), f); }
   if (kind === 'maze' || kind === 'library') {
     // shelves in rows with gaps (always passable: every row keeps 2+ gaps, rows 2 apart)
     for (let z = z0 + 3; z <= z0 + d - 2; z += 2) { const gaps = new Set([x0 + ((rr() * w) | 0), x0 + ((rr() * w) | 0), entX, exX]); for (let x = x0; x < x0 + w; x++) if (!gaps.has(x) && !keep(x, z) && rr() < (kind === 'maze' ? 0.85 : 0.6)) { grid.set(gk(x, z), 4); props.push({ t: 'shelf', x, z, room: n }); } }
@@ -120,12 +138,12 @@ function bfs(ax, az, bx, bz, ignoreDoors) {
 }
 const WOOD = [[0.36, 0.24, 0.15], [0.42, 0.28, 0.17]], PAL = { hall: [[0.42, 0.33, 0.27], [0.27, 0.2, 0.16]], maze: [[0.3, 0.32, 0.36], [0.2, 0.21, 0.24]], closets: [[0.4, 0.3, 0.32], [0.24, 0.17, 0.18]], library: [[0.34, 0.3, 0.22], [0.22, 0.18, 0.12]], dark: [[0.22, 0.22, 0.25], [0.12, 0.12, 0.14]] };
 function buildRoomMesh(R) {
-  const a = [], [wallC, floorC] = PAL[R.kind] || PAL.hall, up = [0, 1, 0];
+  const a = [], [wallC, floorC] = R.act.pal || PAL[R.kind] || PAL.hall, up = [0, 1, 0];
   for (let x = R.x0 - 1; x <= R.x0 + R.w; x++) for (let z = R.z0; z <= R.z0 + R.d + 1; z++) {
     const t = tileAt(x, z), X = x * TS, Z = z * TS;
     if (t === 1) { pushBox(a, X, 0, Z, X + TS, WALL_H, Z + TS, (x + z) % 2 ? wallC : wallC.map(v => v * 0.93)); pushBox(a, X - 0.02, 0, Z - 0.02, X + TS + 0.02, 0.25, Z + TS + 0.02, floorC.map(v => v * 0.7)); }
     else if (t !== 1 && t !== 9) {
-      const c = (x + z) % 2 ? floorC : floorC.map(v => v * 1.12);
+      const ft = feat.get(gk(x, z)), base = ft === 'w' ? [0.08, 0.27, 0.3] : ft === 'i' ? [0.6, 0.74, 0.84] : ft === 'k' ? [0.46, 0.31, 0.16] : floorC, c = (x + z) % 2 ? base : base.map(v => v * 1.12);
       tri(a, [X, 0, Z], [X, 0, Z + TS], [X + TS, 0, Z], up, c); tri(a, [X + TS, 0, Z], [X, 0, Z + TS], [X + TS, 0, Z + TS], up, c);
       const cc = wallC.map(v => v * 0.55); tri(a, [X, WALL_H, Z], [X + TS, WALL_H, Z], [X, WALL_H, Z + TS], [0, -1, 0], cc); tri(a, [X + TS, WALL_H, Z], [X + TS, WALL_H, Z + TS], [X, WALL_H, Z + TS], [0, -1, 0], cc);
       if (t === 2) { pushBox(a, X - 0.1, 2.5, Z, X + TS + 0.1, WALL_H, Z + TS, wallC); for (const s of [0, 1]) pushBox(a, X - 0.25 + s * (TS + 0.1), 0, Z - 0.05, X - 0.1 + s * (TS + 0.1) + 0.15, 2.6, Z + TS + 0.05, WOOD[0]); }
@@ -133,6 +151,8 @@ function buildRoomMesh(R) {
   }
   for (const p of props) if (p.room === R.n) {
     const X = p.x * TS, Z = p.z * TS;
+    const V = { shelf: ['shelf', 0.05, 0.5, 1.95, 1.5, 2.6, 'n'], table: ['table_set', 0.2, 0.2, 1.8, 1.8, 1.4, 'n'], pillar: ['pillar', 0.4, 0.4, 1.6, 1.6, WALL_H, 'n', wallC.map(v => v * 1.15)], ward: ['wardrobe', 0.1, 0.1, 1.9, 1.9, 2.7, p.face > 0 ? 'e' : 'w', [0.4, 0.24, 0.13]] }[p.t];
+    if (V && GL3DModels.fit(a, V[0], X + V[1], 0, Z + V[2], X + V[3], V[5], Z + V[4], { face: V[6], tint: V[7], always: p.t === 'ward' })) continue;
     if (p.t === 'shelf') { pushBox(a, X + 0.1, 0, Z + 0.55, X + TS - 0.1, 2.6, Z + 1.45, WOOD[0]); for (let k = 0; k < 4; k++) { pushBox(a, X + 0.1, 0.25 + k * 0.62, Z + 0.5, X + TS - 0.1, 0.32 + k * 0.62, Z + 1.5, WOOD[1]); for (let b = 0; b < 6; b++) if ((b * 7 + k * 3 + p.x) % 5) pushBox(a, X + 0.18 + b * 0.28, 0.32 + k * 0.62, Z + 0.6, X + 0.4 + b * 0.28, 0.32 + k * 0.62 + 0.36 + ((b + k) % 3) * 0.06, Z + 1.4, [[0.55, 0.15, 0.15], [0.15, 0.3, 0.5], [0.2, 0.42, 0.22], [0.55, 0.45, 0.2]][(b + k + p.z) % 4]); } }
     else if (p.t === 'table') { pushBox(a, X + 0.2, 0.8, Z + 0.2, X + TS - 0.2, 0.95, Z + TS - 0.2, WOOD[1]); for (const [dx, dz] of [[0.3, 0.3], [1.55, 0.3], [0.3, 1.55], [1.55, 1.55]]) pushBox(a, X + dx, 0, Z + dz, X + dx + 0.15, 0.8, Z + dz + 0.15, WOOD[0]); pushBox(a, X + 0.8, 0.95, Z + 0.8, X + 1.1, 1.3, Z + 1.1, [0.85, 0.8, 0.6]); }
     else if (p.t === 'pillar') pushBox(a, X + 0.45, 0, Z + 0.45, X + TS - 0.45, WALL_H, Z + TS - 0.45, wallC.map(v => v * 1.15));
@@ -147,7 +167,7 @@ function ensureRooms(cur) { while (roomN < cur + 3) makeRoom(); while (rooms.len
 let R3 = null, P = null, T = null, G = null, paused = false, flash = true;
 function newGame() {
   for (const R of rooms) R3.free(R.mesh);
-  grid = new Map(); rooms = []; doors = []; props = []; items = []; roomN = 0; nextZ = 0; nextX = 0; seedR = (Date.now() % 2147483646) + 1;
+  grid = new Map(); feat.clear(); rooms = []; doors = []; props = []; items = []; roomN = 0; nextZ = 0; nextX = 0; seedR = (Date.now() % 2147483646) + 1;
   makeRoom(); ensureRooms(1);
   P = { x: (rooms[0].entX + 0.5) * TS, z: (rooms[0].z0 + 2) * TS, yaw: Math.PI, pitch: 0, stam: 1, hidden: null, key: false, coins: 0, room: 1, bob: 0, dead: false };
   T = { on: false, x: 0, z: 0, path: [], t: 0, state: 'off', saw: false, lastSeen: null, giveUp: 0, cool: 3 + rnd() * 3, anim: 0, spoke: 0 };
@@ -218,7 +238,9 @@ function hint() {
 function banner(t, sub = '') { const m = $('msg'); m.innerHTML = t + (sub ? `<small>${sub}</small>` : ''); m.style.opacity = 1; clearTimeout(G.msgT); G.msgT = setTimeout(() => m.style.opacity = 0, 1700); }
 function startHunt() {
   // Tung arrives from behind: the entrance of the room before this one
-  const R = roomOfZ(P.z), prev = rooms.find(r => r.n === R.n - 1) || R, sx = prev.entX, sz = prev.z0 + 1;
+  // Past door 20 it sometimes comes from ahead: hide, or lead it round a corner and slip past
+  const R = roomOfZ(P.z), nxt = rooms.find(r => r.n === R.n + 1), ahead = R.n > 20 && nxt && rnd() < 0.35, prev = rooms.find(r => r.n === R.n - 1) || R, sx = ahead ? nxt.exit.x : prev.entX, sz = ahead ? nxt.exit.z - 1 : prev.z0 + 1;
+  T.ahead = ahead; if (ahead) { R.exit.locked = false; R.exit.opening = true; R.exit.open = 1; }
   T.on = true; T.state = 'knock'; T.t = 0; T.x = (sx + 0.5) * TS; T.z = (sz + 0.5) * TS; T.path = []; T.room0 = R.n; T.sawHide = false; T.knocks = 0; G.hidChase = false;
   for (const d of doors) if (d.n < R.n) { d.open = 1; d.locked = false; }
 }
@@ -233,7 +255,7 @@ function updTung(dt) {
   let see = !P.hidden && dist < 40; if (see) { const n = Math.ceil(dist / 0.7); for (let i = 1; i < n; i++) { const x = T.x + dx * i / n, z = T.z + dz * i / n; if (solid(Math.floor(x / TS), Math.floor(z / TS)) && tileAt(Math.floor(x / TS), Math.floor(z / TS)) !== 3) { see = false; break; } } }
   T.seesPlayer = see;
   if (T.state === 'knock') { // three knocks from behind, getting louder, then it comes
-    if (T.t > T.knocks * 0.55 + 0.4 && T.knocks < 3) { T.knocks++; tung(0.35 + T.knocks * 0.15, clamp(-dx / 20, -1, 1)); if (T.knocks === 3) { banner('TUNG TUNG TUNG…', 'RUN — or hide!'); } }
+    if (T.t > T.knocks * 0.55 + 0.4 && T.knocks < 3) { T.knocks++; tung(0.35 + T.knocks * 0.15, clamp(-dx / 20, -1, 1)); if (T.knocks === 3) { banner('TUNG TUNG TUNG…', T.ahead ? 'It’s AHEAD of you — hide!' : 'RUN — or hide!'); } }
     if (T.t > 2.6) { T.state = 'chase'; T.t = 0; G.chased++; speak('tung tung tung sahur'); }
     return;
   }
@@ -250,7 +272,7 @@ function updTung(dt) {
     // hiding: it searches where it last saw you, then gives up
     if (P.hidden && !T.sawHide) { if (T.state !== 'search') { T.state = 'search'; T.st = 0; } T.st += dt; if (T.st > 6) endHunt(true); }
     else if (T.state === 'search' && !P.hidden) T.state = 'chase';
-    if (P.room >= T.room0 + 2 && !P.hidden) endHunt(false);
+    if ((P.room >= T.room0 + 2 || (T.ahead && T.t > 26)) && !P.hidden) endHunt(false);
     if (T.t > 45) endHunt(false);
   }
 }
@@ -283,7 +305,10 @@ function step(dt) {
     const running = (K.ShiftLeft || K.ShiftRight || TB.run) && P.stam > 0.02 && l > 0.1;
     P.stam = clamp(P.stam + (running ? -dt / 4.5 : dt / 6), 0, 1);
     const spd = running ? 6.6 : 3.6, f = dirOf(P.yaw), r = [-f[2], 0, f[0]];
-    const vx = (f[0] * fx - r[0] * sx) * spd * dt, vz = (f[2] * fx - r[2] * sx) * spd * dt;
+    const under = feat.get(gk(Math.floor(P.x / TS), Math.floor(P.z / TS))), sm = under === 'w' ? 0.68 : 1;
+    let vx = (f[0] * fx - r[0] * sx) * spd * sm * dt, vz = (f[2] * fx - r[2] * sx) * spd * sm * dt;
+    if (under === 'i') { const q = Math.min(1, dt * 2.6); vx = P.gx = (P.gx || 0) + (vx - (P.gx || 0)) * q; vz = P.gz = (P.gz || 0) + (vz - (P.gz || 0)) * q; } else { P.gx = vx; P.gz = vz; }
+    if (under === 'k' && running && !T.on && G.t > (G.creak || 0)) { G.creak = G.t + 1; tick('door'); if (P.room > 2) { G.loud = (G.loud || 0) + 1; if (G.loud >= 3) { G.loud = 0; T.cool = 0; G.nextHunt = P.room; banner('It heard the boards…', 'Walk over them next time'); } } }
     moveCircle(P, vx, vz, 0.42);
     if (l > 0.1) { P.bob += dt * (running ? 13 : 8); if (Math.sin(P.bob) > 0.98 && !P.stepped) { P.stepped = true; } else if (Math.sin(P.bob) < 0) P.stepped = false; }
   }
@@ -291,7 +316,7 @@ function step(dt) {
   for (const d of doors) if (d.opening && d.open < 1) d.open = Math.min(1, d.open + dt * 2.5);
   // new room?
   const R = roomOfZ(P.z);
-  if (R.n > P.room) { P.room = R.n; ensureRooms(P.room); banner('DOOR ' + P.room); for (const [n, id] of [[10, 'door10'], [25, 'door25'], [50, 'door50'], [100, 'door100']]) if (P.room >= n) unlock(id); }
+  if (R.n > P.room) { P.room = R.n; ensureRooms(P.room); banner('DOOR ' + P.room, P.room % 15 === 1 && P.room < 62 ? actOf(P.room).name : ''); for (const [n, id] of [[10, 'door10'], [25, 'door25'], [50, 'door50'], [100, 'door100']]) if (P.room >= n) unlock(id); }
   // pickups
   for (const it of items) if (!it.got && Math.hypot((it.x + 0.5) * TS - P.x, (it.z + 0.5) * TS - P.z) < 1.1) { it.got = true; if (it.t === 'key') { P.key = true; tick('key'); banner('🗝️ KEY', 'Now open the door'); } else { P.coins++; tick('coin'); } }
   items = items.filter(it => !it.got && it.room >= P.room - 3);
@@ -304,6 +329,8 @@ function drawTung() {
   if (!T.on || T.state === 'knock') return;
   const y = Math.abs(Math.sin(T.anim * 9)) * 0.12, base = M.chain(M.T(T.x, y, T.z), M.RY(T.yaw || 0));
   const C = (m, c, e = 0) => R3.cube(M.chain(base, m), c, 1, e);
+  const carved = GL3DModels.draw(R3, 'tung', base, {});
+  if (!carved) {
   for (const r of [0, 0.785]) C(M.chain(M.T(0, 1.7, 0), M.RY(r), M.S(0.95, 2.4, 0.95)), TUNG.wood);           // log body (octagon)
   C(M.chain(M.T(0, 2.92, 0), M.S(0.7, 0.06, 0.7)), [0.75, 0.55, 0.3]);                                         // cut top ring
   for (const s of [-1, 1]) {
@@ -312,13 +339,14 @@ function drawTung() {
     C(M.chain(M.T(s * 0.24, 2.5, -0.5), M.RZ(s * 0.35), M.S(0.36, 0.07, 0.04)), [0.15, 0.08, 0.03]);           // angry brows
     C(M.chain(M.T(s * 0.22, 0.3, 0), M.S(0.14, 0.6, 0.14)), TUNG.dark);                                         // legs
   }
+  }
   C(M.chain(M.T(0, 1.8, -0.5), M.S(0.42, 0.12 + Math.abs(Math.sin(T.anim * 7)) * 0.12, 0.04)), [0.15, 0.03, 0.02]); // mouth
   const swing = Math.sin(T.anim * 6) * 0.9;
   C(M.chain(M.T(-0.55, 1.6, 0), M.RZ(-0.3), M.S(0.1, 0.8, 0.1)), TUNG.dark);                                   // left arm
   const hand = M.chain(M.T(0.55, 1.9, 0), M.RX(swing - 0.6));                                                    // right arm + bat
   R3.cube(M.chain(base, hand, M.T(0, -0.35, 0), M.S(0.1, 0.7, 0.1)), TUNG.dark);
-  R3.cube(M.chain(base, hand, M.T(0, -0.7, -0.6), M.RX(1.4), M.S(0.16, 1.4, 0.16)), [0.8, 0.62, 0.38]);
-  R3.cube(M.chain(base, hand, M.T(0, -0.7, -1.25), M.RX(1.4), M.S(0.22, 0.3, 0.22)), [0.7, 0.52, 0.3]);
+  if (!GL3DModels.draw(R3, 'bat', M.chain(base, hand, M.T(0, -0.7, 0), M.S(1.2)), { tint: [0.8, 0.62, 0.38] })) { R3.cube(M.chain(base, hand, M.T(0, -0.7, -0.6), M.RX(1.4), M.S(0.16, 1.4, 0.16)), [0.8, 0.62, 0.38]);
+  R3.cube(M.chain(base, hand, M.T(0, -0.7, -1.25), M.RX(1.4), M.S(0.22, 0.3, 0.22)), [0.7, 0.52, 0.3]); }
 }
 function render(now) {
   const t = now / 1000, eyeY = P.hidden ? 1.5 : 1.62 + Math.sin(P.bob) * 0.06, f = dirOf(P.yaw, P.pitch);
@@ -329,8 +357,8 @@ function render(now) {
   if (flash && !P.hidden) env.flash = { p: [P.x, eyeY - 0.2, P.z], d: f, c: [0.95, 0.9, 0.75], range: 20 };
   R3.begin({ eye: [P.x, eyeY, P.z], yaw: P.yaw, pitch: P.pitch, fov: 1.25, far: 60, near: 0.05 }, env);
   for (const R of rooms) if (Math.abs(R.n - cur) <= 2) R3.draw(R.mesh);
-  for (const d of doors) { if (Math.abs(d.n - cur) > 2) continue; const X = d.x * TS, Z = d.z * TS, a = -d.open * 1.6; R3.cube(M.chain(M.T(X, 0, Z + TS / 2), M.RY(a), M.T(TS / 2, 1.25, 0), M.S(TS, 2.5, 0.14)), d.locked ? [0.35, 0.18, 0.1] : [0.5, 0.3, 0.16]); R3.cube(M.chain(M.T(X, 0, Z + TS / 2), M.RY(a), M.T(TS - 0.3, 1.2, -0.1), M.S(0.12, 0.12, 0.12)), [0.9, 0.75, 0.35], 1, 0.3); if (d.open < 0.3) R3.cube(M.chain(M.T(X + TS / 2, 2.15, Z + TS / 2 - 0.09), M.S(0.7, 0.32, 0.02)), [0.85, 0.8, 0.65], 1, 0.15); }
-  for (const it of items) { const x = (it.x + 0.5) * TS, z = (it.z + 0.5) * TS, y = 0.9 + Math.sin(t * 3 + it.x) * 0.1; if (it.t === 'key') { R3.cube(M.chain(M.T(x, y, z), M.RY(t * 2), M.S(0.12, 0.5, 0.06)), [1, 0.8, 0.2], 1, 0.6); R3.cube(M.chain(M.T(x, y + 0.3, z), M.RY(t * 2), M.S(0.28, 0.28, 0.06)), [1, 0.8, 0.2], 1, 0.6); R3.glow([x, y, z], 1.2, [1, 0.8, 0.3], 0.6); } else { R3.cube(M.chain(M.T(x, y, z), M.RY(t * 3), M.S(0.36, 0.36, 0.06)), [1, 0.78, 0.15], 1, 0.5); } }
+  for (const d of doors) { if (Math.abs(d.n - cur) > 2) continue; const X = d.x * TS, Z = d.z * TS, a = -d.open * 1.6; if (!GL3DModels.draw(R3, 'door', M.chain(M.T(X, 0, Z + TS / 2), M.RY(a), M.S(TS, 2.5, 0.16)), { tint: d.locked ? [0.35, 0.18, 0.1] : [0.5, 0.3, 0.16] })) R3.cube(M.chain(M.T(X, 0, Z + TS / 2), M.RY(a), M.T(TS / 2, 1.25, 0), M.S(TS, 2.5, 0.14)), d.locked ? [0.35, 0.18, 0.1] : [0.5, 0.3, 0.16]); R3.cube(M.chain(M.T(X, 0, Z + TS / 2), M.RY(a), M.T(TS - 0.3, 1.2, -0.1), M.S(0.12, 0.12, 0.12)), [0.9, 0.75, 0.35], 1, 0.3); if (d.open < 0.3) R3.cube(M.chain(M.T(X + TS / 2, 2.15, Z + TS / 2 - 0.09), M.S(0.7, 0.32, 0.02)), [0.85, 0.8, 0.65], 1, 0.15); }
+  for (const it of items) { const x = (it.x + 0.5) * TS, z = (it.z + 0.5) * TS, y = 0.9 + Math.sin(t * 3 + it.x) * 0.1; if (GL3DModels.draw(R3, it.t === 'key' ? 'key' : window.SJFX && SJFX.ny ? 'star' : 'coin', M.chain(M.T(x, y, z), M.RY(t * 2.5), M.S(it.t === 'key' ? 1.05 : 0.9)), { tint: [1, 0.8, 0.22], emit: 0.5 })) { if (it.t === 'key') R3.glow([x, y, z], 1.2, [1, 0.8, 0.3], 0.6); continue; } if (it.t === 'key') { R3.cube(M.chain(M.T(x, y, z), M.RY(t * 2), M.S(0.12, 0.5, 0.06)), [1, 0.8, 0.2], 1, 0.6); R3.cube(M.chain(M.T(x, y + 0.3, z), M.RY(t * 2), M.S(0.28, 0.28, 0.06)), [1, 0.8, 0.2], 1, 0.6); R3.glow([x, y, z], 1.2, [1, 0.8, 0.3], 0.6); } else { R3.cube(M.chain(M.T(x, y, z), M.RY(t * 3), M.S(0.36, 0.36, 0.06)), [1, 0.78, 0.15], 1, 0.5); } }
   drawTung();
   R3.end();
   // door numbers (2D labels on the closed doors close by)
@@ -369,7 +397,7 @@ function showBest() { const b = LS.get('best', 0); $('best').textContent = b ? `
 try { R3 = GL3D.create($('gl'), { maxDpr: 1.25 }); } catch (e) { document.body.insertAdjacentHTML('beforeend', `<div class="panel"><div class="card"><h2>3D isn’t available here</h2><p>${e.message}</p></div></div>`); }
 window.GL3D && GL3D.fullscreenButton && GL3D.fullscreenButton();
 showBest(); requestAnimationFrame(frame);
-window.__tung = { newGame, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) step(dt); }, get P() { return P; }, get T() { return T; }, get G() { return G; }, get rooms() { return rooms; }, get doors() { return doors; }, startHunt, use, render, tileAt, bfs, K, die };
+window.__tung = { feat, actOf, ensureRooms, newGame, step: (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) step(dt); }, get P() { return P; }, get T() { return T; }, get G() { return G; }, get rooms() { return rooms; }, get doors() { return doors; }, startHunt, use, render, tileAt, bfs, K, die };
 })();
 </script>
 </body></html>

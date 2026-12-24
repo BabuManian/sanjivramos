@@ -15,99 +15,114 @@ p{margin:0;opacity:.7;text-align:center}
 </style></head><body>
 <header><select id="lvl" aria-label="Level"></select><span>Turns <b id="turns">0</b></span><span>Filled <b id="fill">0%</b></span><button id="reset">↺ Reset</button></header>
 <canvas id="cv" aria-label="Pipe board"></canvas>
-<p>Tap a pipe to turn it. Connect every pipe to the water source in the middle with no open ends.</p>
+<p id="tip"></p>
 <div id="win"><h2 style="margin:0">Water flows everywhere!</h2><div id="ws"></div><button id="next">Next level</button></div>
+<script src="../sj-gamekit/fx.js" data-pause data-cap60></script>
 <script src="../sj-gamekit/kit.js"></script>
-<script>window.SJG && SJG.init("pipes", { vs: { mode: 'time', levelKey: 'sj-pipes-unlocked', levels: 12 }, title: "Pipe Flow", lower: false, trophies: [{"id": "l10", "name": "Plumber", "desc": "Solve 10 levels", "icon": "🔧"}, {"id": "all", "name": "Master Plumber", "desc": "Solve all 40 levels", "icon": "🏆"}] });</script>
+<script>window.SJG && SJG.init("pipes", { vs: { mode: 'time', levelKey: 'sj-pipes-unlocked', levels: 12 }, title: "Pipe Flow", lower: false, trophies: [{"id": "l10", "name": "Plumber", "desc": "Solve 10 levels", "icon": "🔧"}, {"id": "all", "name": "Master Plumber", "desc": "Solve all 60 levels", "icon": "🏆"}] });</script>
 <script>
 (() => {
-  const LEVELS = 40, U = 1, Rt = 2, D = 4, Lf = 8;
+  const LEVELS = 60, U = 1, Rt = 2, D = 4, Lf = 8;
   const DIRS = [[0, -1, U, D], [1, 0, Rt, Lf], [0, 1, D, U], [-1, 0, Lf, Rt]];
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), $ = id => document.getElementById(id);
-  let G, n, src, turns, cur = 1, unlocked = 1, TS = 56, full = new Set(), anim = [];
+  let G, n, W, H, wrap, srcs, both, par, turns, cur = 1, unlocked = 1, TS = 56, full = new Map(), anim = [];
   try { unlocked = +localStorage.getItem('sj-pipes-unlocked') || 1; } catch {}
   function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const rot = m => ((m << 1) | (m >> 3)) & 15; // clockwise quarter turn
-  // Random spanning tree from the centre = a guaranteed solution; then spin every tile.
+  /* Every board starts as one or two trees of pipe that fill the shape, so a solution always exists; then the tiles are spun.
+     Chapters: plain boards, odd shapes, rusted tiles, boards whose edges join, hot and cold water, tiles linked in pairs. */
+  const CHAPTERS = [['Town Square', 'Tap a pipe to turn it. Fill every pipe, with no open ends.'], ['Odd Shapes', 'The board has holes and corners now.'], ['Rusted', 'Tiles with bolts are stuck, but they are already right.'], ['Round the World', 'Pipes that leave one side come back on the other.'], ['Hot and Cold', 'Two springs. The red and blue water must never meet.'], ['Linked', 'Tiles with the same badge turn together.']];
+  const SHAPES = [
+    (x, y, w, h) => !(x > 1 && x < w - 2 && y > 1 && y < h - 2),                                   // frame
+    (x, y, w, h) => (x > 1 && x < w - 2) || (y > 1 && y < h - 2),                                   // plus
+    (x, y, w, h) => Math.abs(x - (w - 1) / 2) + Math.abs(y - (h - 1) / 2) <= Math.max(w, h) / 2 + .6, // diamond
+    (x, y, w, h) => x < 2 || x > w - 3 || Math.abs(y - (h - 1) / 2) < 1.1,                           // H
+    (x, y, w, h) => !(x % 3 === 1 && y % 3 === 1),                                                  // sieve
+    (x, y, w, h) => y > h - 4 || x < 3 || x > w - 4,                                                // U
+    (x, y, w, h) => (y < h / 2 ? x < w - 2 : x > 1),                                                // S
+    (x, y, w, h) => Math.hypot(x - (w - 1) / 2, y - (h - 1) / 2) < Math.max(w, h) / 2 + .2,           // disc
+    (x, y, w, h) => x <= y + 2 && x >= y - 3,                                                       // slope
+    (x, y, w, h) => Math.floor(x / 3) % 2 === 0 || y % 4 === (Math.floor(x / 3) % 4 === 1 ? 0 : 2),  // rooms
+  ];
+  const step = (x, y, dx, dy) => { x += dx; y += dy; if (wrap) { x = (x + W) % W; y = (y + H) % H; } return x < 0 || y < 0 || x >= W || y >= H || !G[y][x] ? null : [x, y]; };
   function generate(level) {
-    const rand = rng(level * 31337 + 5), R = k => rand() * k | 0;
-    n = Math.min(10, 4 + (level / 5 | 0));
-    const grid = Array.from({ length: n }, () => Array(n).fill(0));
-    src = [n >> 1, n >> 1];
-    const seen = new Set([src + '']), stack = [src];
-    while (stack.length) {
-      // Pick from a random spot in the stack: mixes long corridors and branches.
-      const i = rand() < 0.7 ? stack.length - 1 : R(stack.length);
-      const [x, y] = stack[i];
-      const opts = DIRS.filter(([dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < n && ny < n && !seen.has([nx, ny] + ''); });
-      if (!opts.length) { stack.splice(i, 1); continue; }
-      const [dx, dy, a, b] = opts[R(opts.length)];
-      grid[y][x] |= a; grid[y + dy][x + dx] |= b;
-      seen.add([x + dx, y + dy] + ''); stack.push([x + dx, y + dy]);
+    const rand = rng(level * 31337 + 5), R = k => rand() * k | 0, ch = (level - 1) / 10 | 0, k = (level - 1) % 10, last = ch === 5;
+    const big = [4, 6, 6, 5, 6, 7][ch] + (k >> 1) - (k > 7 ? 1 : 0); W = Math.min(9, big + R(2)); H = Math.min(10, big + R(2)); if (ch === 1) { W = Math.max(6, W); H = Math.max(6, H); }
+    wrap = ch === 3 || (last && k % 3 === 1); const two = ch === 4 || (last && k % 2 === 1), shape = ch === 1 ? SHAPES[k] : (ch === 2 || ch === 4 || last) && k % 2 ? SHAPES[(k * 3 + ch) % 10] : null;
+    G = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => !shape || shape(x, y, W, H) ? { m: 0, a: 0, s: -1 } : null));
+    const all = []; G.forEach((r, y) => r.forEach((c, x) => c && all.push([x, y])));
+    const mid = (fx, fy) => all.slice().sort((a, b) => Math.hypot(a[0] - W * fx, a[1] - H * fy) - Math.hypot(b[0] - W * fx, b[1] - H * fy))[0];
+    srcs = two ? [mid(.15, .15), mid(.85, .85)] : [mid(.5, .5)];
+    const stacks = srcs.map(s => [s]); srcs.forEach(([x, y], i) => G[y][x].s = i);
+    while (stacks.some(s => s.length)) {
+      const w = stacks.length > 1 ? (stacks[0].length && (!stacks[1].length || rand() < .5) ? 0 : 1) : 0, st = stacks[w], i = rand() < 0.72 ? st.length - 1 : R(st.length), [x, y] = st[i];
+      const opts = DIRS.map(d => [d, step(x, y, d[0], d[1])]).filter(([, t]) => t && G[t[1]][t[0]].s < 0);
+      if (!opts.length) { st.splice(i, 1); continue; }
+      const [[, , a, b], [nx, ny]] = opts[R(opts.length)]; G[y][x].m |= a; G[ny][nx].m |= b; G[ny][nx].s = w; st.push([nx, ny]);
     }
-    G = grid.map(row => row.map(m => { let r = m; for (let k = R(4); k > 0; k--) r = rot(r); return { m: r, a: 0 }; }));
-    if (solved()) { const c = G[0][0]; c.m = rot(c.m); }
+    for (const [x, y] of all) if (G[y][x].s < 0) G[y][x] = null;   // a corner nothing could reach
+    const cells = G.flat().filter(Boolean), mix = cells.slice().sort(() => rand() - .5);
+    if (ch === 2 || (last && k % 3 === 2)) for (let i = 0; i < cells.length * .16; i++) mix.pop().lock = true;
+    if (last) for (let i = 0; i < 3 + (k >> 1); i++) { const a = mix.pop(), b = mix.pop(); if (b) { a.link = b.link = i + 1; a.to = b; b.to = a; } }
+    par = 0; const spin = (c, q) => { for (let i = 0; i < q; i++) c.m = rot(c.m); };
+    for (const c of cells) { if (c.lock || c.done) continue; const want = c.m, q = R(4); spin(c, q); c.done = true; c.back = (4 - q) % 4; if (c.to) { spin(c.to, q); c.to.done = true; par += Math.min(q, 4 - q); } else { let t = 0, m = c.m; while (m !== want) { m = rot(m); t++; } par += Math.min(t, 4 - t); } }
+    if (solved()) { const c = cells.find(c => !c.lock && !c.to && c.m !== 15); c.m = rot(c.m); par++; }
   }
   function flow() {
-    full = new Set([src + '']); const q = [src];
-    while (q.length) {
-      const [x, y] = q.pop();
-      for (const [dx, dy, a, b] of DIRS) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= n || ny >= n || full.has([nx, ny] + '')) continue;
-        if ((G[y][x].m & a) && (G[ny][nx].m & b)) { full.add([nx, ny] + ''); q.push([nx, ny]); }
-      }
-    }
+    full = new Map(); both = false;
+    srcs.forEach(([sx, sy], w) => { const seen = new Set([sy * W + sx]), q = [[sx, sy]]; while (q.length) { const [x, y] = q.pop(), i = y * W + x; if (full.has(i) && full.get(i) !== w) both = true; full.set(i, w);
+      for (const [dx, dy, a, b] of DIRS) { const t = step(x, y, dx, dy); if (t && (G[y][x].m & a) && (G[t[1]][t[0]].m & b) && !seen.has(t[1] * W + t[0])) { seen.add(t[1] * W + t[0]); q.push(t); } } } });
   }
   function solved() {
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const [dx, dy, a, b] of DIRS) {
-      const has = G[y][x].m & a, nx = x + dx, ny = y + dy;
-      const other = nx >= 0 && ny >= 0 && nx < n && ny < n ? G[ny][nx].m & b : 0;
-      if (!!has !== !!other) return false;
-    }
-    flow(); return full.size === n * n;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = G[y][x]; if (c) for (const [dx, dy, a, b] of DIRS) { const t = step(x, y, dx, dy); if (!!(c.m & a) !== !!(t && G[t[1]][t[0]].m & b)) return false; } }
+    flow(); return !both && full.size === G.flat().filter(Boolean).length;
   }
-  function load(l) { cur = l; generate(l); turns = 0; $('lvl').value = l; $('win').classList.remove('on'); fit(); refresh(); }
+  function turn(c, k) { for (const t of c.to ? [c, c.to] : [c]) { for (let i = 0; i < k; i++) t.m = rot(t.m); t.a += k === 1 ? Math.PI / 2 : -Math.PI / 2; } turns++; refresh(); }
+  function load(l) { cur = l; generate(l); turns = 0; $('lvl').value = l; $('win').classList.remove('on'); const c = CHAPTERS[(l - 1) / 10 | 0]; $('tip').innerHTML = `<b>${c[0]}.</b> ${c[1]}`; fit(); refresh(); }
   function refresh() {
-    flow(); $('turns').textContent = turns; $('fill').textContent = Math.round(full.size / (n * n) * 100) + '%';
+    flow(); $('turns').textContent = `${turns} (par ${par})`; $('fill').textContent = both ? 'Mixed!' : Math.round(full.size / G.flat().filter(Boolean).length * 100) + '%';
     if (solved()) {
       if (cur >= unlocked) { window.SJG && (SJG.score(cur + 1, 'levels'), cur + 1 >= 10 && SJG.unlock('l10'), cur + 1 >= LEVELS && SJG.unlock('all')); unlocked = Math.min(LEVELS, cur + 1); try { localStorage.setItem('sj-pipes-unlocked', String(unlocked)); } catch {} fillSelect(); }
-      $('ws').textContent = `${turns} turns`; $('next').textContent = cur < LEVELS ? 'Next level' : 'All done! Back to 1';
+      $('ws').textContent = `${turns} turns` + (turns <= par ? ' ⭐ perfect!' : `, par ${par}`); $('next').textContent = cur < LEVELS ? 'Next level' : 'All done! Back to 1';
       setTimeout(() => $('win').classList.add('on'), 400);
     }
   }
-  function fit() { TS = Math.max(26, Math.min(72, Math.floor(Math.min(innerWidth - 20, innerHeight - 130) / n))); cv.width = cv.height = n * TS; }
+  function fit() { TS = Math.max(26, Math.min(72, Math.floor(Math.min((innerWidth - 20) / W, (innerHeight - 150) / H)))); cv.width = W * TS; cv.height = H * TS; }
   function draw() {
     ctx.fillStyle = '#0c4a6e'; ctx.fillRect(0, 0, cv.width, cv.height);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const c = G[y][x], cx = x * TS + TS / 2, cy = y * TS + TS / 2, on = full.has([x, y] + '');
-      ctx.fillStyle = (x + y) % 2 ? '#075985' : '#0369a1'; ctx.fillRect(x * TS, y * TS, TS, TS);
+    const LK = ['', '#facc15', '#a3e635', '#f472b6', '#fb923c', '#c084fc', '#2dd4bf', '#f8fafc'];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const c = G[y][x], cx = x * TS + TS / 2, cy = y * TS + TS / 2; if (!c) { ctx.fillStyle = '#082f49'; ctx.fillRect(x * TS, y * TS, TS, TS); continue; }
+      const f = full.get(y * W + x), on = f !== undefined, wet = both && on ? '#c084fc' : f === 1 ? '#f87171' : '#38bdf8';
+      ctx.fillStyle = c.lock ? '#334155' : (x + y) % 2 ? '#075985' : '#0369a1'; ctx.fillRect(x * TS, y * TS, TS, TS);
       c.a *= 0.75; // spin animation
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(-c.a);
       [[0, -1, U], [1, 0, Rt], [0, 1, D], [-1, 0, Lf]].forEach(([dx, dy, bit]) => {
         if (!(c.m & bit)) return;
         ctx.strokeStyle = '#1e293b'; ctx.lineWidth = TS * 0.34; ctx.lineCap = 'butt';
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dx * TS / 2, dy * TS / 2); ctx.stroke();
-        ctx.strokeStyle = on ? '#38bdf8' : '#94a3b8'; ctx.lineWidth = TS * 0.2;
+        ctx.strokeStyle = on ? wet : '#94a3b8'; ctx.lineWidth = TS * 0.2;
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dx * TS / 2, dy * TS / 2); ctx.stroke();
       });
-      ctx.fillStyle = on ? '#38bdf8' : '#94a3b8'; ctx.beginPath(); ctx.arc(0, 0, TS * 0.12, 0, 7); ctx.fill();
+      ctx.fillStyle = on ? wet : '#94a3b8'; ctx.beginPath(); ctx.arc(0, 0, TS * 0.12, 0, 7); ctx.fill();
       ctx.restore();
-      if (x === src[0] && y === src[1]) { ctx.fillStyle = '#f0f9ff'; ctx.beginPath(); ctx.arc(cx, cy, TS * 0.2, 0, 7); ctx.fill(); ctx.fillStyle = '#0284c7'; ctx.font = `${TS * 0.26}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💧', cx, cy + 1); }
+      if (c.lock) { ctx.fillStyle = '#94a3b8'; for (const [a, b] of [[.12, .12], [.88, .12], [.12, .88], [.88, .88]]) { ctx.beginPath(); ctx.arc((x + a) * TS, (y + b) * TS, TS * .05, 0, 7); ctx.fill(); } }
+      if (c.link) { ctx.fillStyle = LK[c.link]; ctx.beginPath(); ctx.arc((x + .84) * TS, (y + .16) * TS, TS * .11, 0, 7); ctx.fill(); ctx.fillStyle = '#0f172a'; ctx.font = `bold ${TS * .17}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.link, (x + .84) * TS, (y + .165) * TS); }
+      const si = srcs.findIndex(s => s[0] === x && s[1] === y); if (si >= 0) { ctx.fillStyle = '#f0f9ff'; ctx.beginPath(); ctx.arc(cx, cy, TS * 0.2, 0, 7); ctx.fill(); ctx.fillStyle = '#0284c7'; ctx.font = `${TS * 0.26}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(si ? '🔥' : '💧', cx, cy + 1); }
     }
     requestAnimationFrame(draw);
   }
   cv.addEventListener('click', e => {
     if ($('win').classList.contains('on')) return;
-    const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * n), y = Math.floor((e.clientY - r.top) / r.height * n);
-    const c = G[y]?.[x]; if (!c) return;
-    c.m = rot(c.m); c.a += Math.PI / 2; turns++; refresh();
+    const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * W), y = Math.floor((e.clientY - r.top) / r.height * H);
+    const c = G[y]?.[x]; if (!c || c.lock) return;
+    turn(c, 1);
   });
   cv.addEventListener('contextmenu', e => { // right-click turns the other way
     e.preventDefault();
-    const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * n), y = Math.floor((e.clientY - r.top) / r.height * n);
-    const c = G[y]?.[x]; if (!c || $('win').classList.contains('on')) return;
-    c.m = rot(rot(rot(c.m))); c.a -= Math.PI / 2; turns++; refresh();
+    const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * W), y = Math.floor((e.clientY - r.top) / r.height * H);
+    const c = G[y]?.[x]; if (!c || c.lock || $('win').classList.contains('on')) return;
+    turn(c, 3);
   });
   function fillSelect() { $('lvl').innerHTML = ''; for (let i = 1; i <= LEVELS; i++) { const o = document.createElement('option'); o.value = i; o.disabled = i > unlocked; o.textContent = `Level ${i}` + (i < unlocked ? ' ✓' : i > unlocked ? ' 🔒' : ''); $('lvl').appendChild(o); } $('lvl').value = cur; }
   $('lvl').onchange = () => load(+$('lvl').value);
@@ -115,6 +130,7 @@ p{margin:0;opacity:.7;text-align:center}
   $('next').onclick = () => load(cur < LEVELS ? cur + 1 : 1);
   addEventListener('keydown', e => { if (e.key === 'Enter' && $('win').classList.contains('on')) $('next').click(); });
   addEventListener('resize', fit);
+  window.__pipes = { load, turn, solved, get G() { return G; } };
   cur = Math.min(unlocked, LEVELS); fillSelect(); load(cur); requestAnimationFrame(draw);
 })();
 </script>

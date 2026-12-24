@@ -25,6 +25,7 @@ button.alt{background:#1e293b}
   </div>
   <div class="hint">Move: mouse, touch or ← → · Launch / fire laser: Space or tap · Pause: P · Catch the falling capsules!</div>
 </div>
+<script src="../sj-gamekit/fx.js" data-crisp="fit"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -34,7 +35,7 @@ button.alt{background:#1e293b}
   const kit = window.SJG ? SJG.init('breakout', { vs: { mode: 'score', live: '#sc' }, title: 'Breakout', trophies: [
     { id: 'lvl1', name: 'Brick by Brick', desc: 'Clear level 1', icon: '🧱' },
     { id: 'lvl6', name: 'Halfway There', desc: 'Clear level 6', icon: '🎯' },
-    { id: 'all', name: 'Demolition Expert', desc: 'Clear all 12 levels', icon: '🏆' },
+    { id: 'all', name: 'Demolition Expert', desc: 'Clear 12 levels', icon: '🏆' },
     { id: 'multi', name: 'Ball Juggler', desc: 'Have 5 balls in play', icon: '🤹' },
     { id: 'chain', name: 'Chain Blast', desc: 'Set off 3 explosive bricks in a row', icon: '💣' },
     { id: 'nolife', name: 'Untouchable', desc: 'Clear a level without losing a life', icon: '🛡️' },
@@ -57,6 +58,26 @@ button.alt{background:#1e293b}
     ['.SSSSSSSS.', '.S111111S.', '.S2XXXX2S.', '.S333333S.', '.STTTTTTS.', '.SSS..SSS.'],
     ['7654321234', '6543212345', 'UUXUUUUXUU', '4321234567', 'TTTTTTTTTT', 'S.S.S.S.S.'],
     ['UUUUUUUUUU', 'TXTXTXTXTX', 'UUUUUUUUUU', 'S1S2S3S4S5', 'XTXTXTXTXT', 'UUUUUUUUUU', '7777777777'],
+    // New Year 2027 set
+    ['333..5555.', '..3..5..5.', '333..5..5.', '3....5..5.', '333..5555.', '..........', 'XX.XX.XX.X'],
+    ['..T....T..', '.3T3..3T3.', 'TTXTTTTXTT', '.3T3..3T3.', '..T....T..', '5555555555'],
+    ['3.3.33.3.3', '.TTTTTTTT.', '.T5X55X5T.', '.T555555T.', '.TTT..TTT.', 'S........S'],
+    ['....33....', '...3XX3...', '..3UUUU3..', '.35555553.', '3TTTTTTTT3', '....SS....'],
+    ['5X5X5X5X5X', 'S.S.S.S.S.', '3U3U3U3U3U', '.S.S.S.S.S', '5T5T5T5T5T', 'XXXXXXXXXX'],
+    ['UUUU..UUUU', 'U3XU..UX3U', 'UUUU..UUUU', 'SS..XX..SS', 'TTTTTTTTTT', '5353535353', 'X3X3XX3X3X'],
+    // Machine set: one new brick at a time, then mixed. Rows that slide, bumpers, ghosts, keys and gates, healers, bosses
+    { name: 'Sliding Shelves', map: ['1111..1111', '..........', '.222222...', '..........', '...333333.', '..........', '4444..4444'], slide: { 0: 40, 2: -70, 4: 70, 6: -40 } },
+    { name: 'Pinball', map: ['T1T1..1T1T', '..O....O..', '22......22', '....OO....', '33......33', '..O....O..', '5555..5555'] },
+    { name: 'Ghost House', map: ['.GGGGGGGG.', 'G1G1GG1G1G', '.G.G..G.G.', 'S.GG..GG.S', 'T.G.TT.G.T', 'GG......GG'] },
+    { name: 'The Vault', map: ['LLLLLLLLLL', 'L7X7777X7L', 'L77UUUU77L', 'L7X7777X7L', 'LLLLLLLLLL', '..........', 'K1.T..T.1K', 'S.1.KK.1.S', '....SS....'] },
+    { name: 'Regrowth', map: ['HTTTHHTTTH', '1111111111', '22H2222H22', '3333333333', '..OO..OO..'] },
+    { name: 'Boss: Brick Baron', map: ['1.1....1.1', '..........', '..........', '..........', '2.2....2.2', 'O........O'], boss: 24 },
+    { name: 'Freight Yard', map: ['SS111111SS', '..........', 'X2T2..2T2X', '..........', 'S3S3S3S3..', '..........', '..4X4X4X4X'], slide: { 2: 90, 4: -55, 6: 110 } },
+    { name: 'Two Rooms', map: ['11U1SS2T22', '1X11SS22X2', '1111SS2222', 'KO11SS22OK', '1111LL2222', 'SSS1LL2SSS'] },
+    { name: 'Haunted Mill', map: ['G.G.G.G.G.', 'TTTHTTHTTT', '..........', 'G5G5G5G5G5', '..........', '.X.S..S.X.'], slide: { 0: 60, 3: -90, 5: 50 } },
+    { name: 'Bumper Alley', map: ['UTUTUUTUTU', 'T.T.TT.T.T', 'O...OO...O', '3X3.33.3X3', '..........', 'S.G.GG.G.S'], slide: { 2: 45 } },
+    { name: 'Lockdown', map: ['LLLLLLLLLL', 'LHUUXXUUHL', 'LUGGGGGGUL', 'LLLLOOLLLL', 'T.T.TT.T.T', 'KSS....SSK'], slide: { 4: 60 } },
+    { name: 'Boss: The Foreman', map: ['H........H', '..........', '..........', '..........', 'S.G.GG.G.S', '1X1....1X1'], boss: 46, slide: { 5: 55 } },
   ];
   const POWERS = { W: ['Wide', '#38bdf8'], M: ['Multi', '#f472b6'], L: ['Laser', '#f87171'], S: ['Slow', '#4ade80'], C: ['Catch', '#facc15'], '+': ['Life', '#e879f9'], N: ['Narrow', '#64748b'], F: ['Fireball', '#fb923c'] };
 
@@ -68,9 +89,35 @@ button.alt{background:#1e293b}
 
   let pad, balls, bricks, caps, lasers, parts, score, lives, level, state, keys = {}, last = 0, paused = false, eff, lostLife, explodeChain;
 
+  let drops = [], clock = 0, lastBreak = 0;
+  const bw = b => b.w || BW, bh = b => b.h || BH, solidG = b => b.kind !== 'g' || Math.sin(clock * 1.5 + b.ph) > -0.25;
+  /** things that move or act by themselves: sliding rows, healers, the boss and what it drops */
+  function machines(dt) {
+    clock += dt;
+    // nothing broken for a long while: crack the steel nearest to a brick that is left and drop a fireball, so no level can lock up
+    if (clock - lastBreak > 25) {
+      lastBreak = clock; const want = bricks.find(b => b.alive && b.hp !== Infinity && b.kind !== 'boss');
+      if (want) {
+        const wall = bricks.filter(b => b.alive && b.kind === 's' && !b.bump && !b.gate).sort((p, q) => Math.hypot(p.x - want.x, p.y - want.y) - Math.hypot(q.x - want.x, q.y - want.y))[0];
+        if (wall) { wall.hp = 1; wall.kind = 't'; wall.col = '#64748b'; sfx('pop'); }
+        caps.push({ x: want.x + BW / 2, y: want.y, k: 'F' });
+      }
+    }
+    for (const b of bricks) {
+      if (!b.alive) continue;
+      if (b.slide) b.x = b.x0 + Math.sin(clock * Math.abs(b.slide) / 45) * Math.sign(b.slide) * 38;
+      if (b.kind === 'h') { b.t += dt; if (b.t > 9) { b.t = 0; const o = bricks.find(o => !o.alive && !o.regrown && 'ntg'.includes(o.kind) && Math.abs(o.x0 - b.x0) < BW * 2.3 && Math.abs(o.y - b.y) < BH * 2.3 && !balls.some(q => Math.abs(q.x - o.x - BW / 2) < 40 && Math.abs(q.y - o.y) < 30)); if (o) { o.alive = o.regrown = true; o.hp = 1; sfx('pop'); } } }
+      if (b.kind === 'boss') {
+        const rage = b.hp < b.max * 0.34 ? 2 : b.hp < b.max * 0.67 ? 1 : 0; b.x += b.dir * (70 + rage * 55) * dt; if (b.x < 14) b.dir = 1; if (b.x + b.w > W - 14) b.dir = -1; b.y = TOP + 26 + Math.sin(clock * (1.2 + rage * 0.5)) * (10 + rage * 12);
+        b.t += dt; if (b.t > 2.4 - rage * 0.6) { b.t = 0; for (let k = 0; k <= rage; k++) drops.push({ x: b.x + b.w / 2, y: b.y + b.h, vx: (k - rage / 2) * 90 + clamp(pad.x + pad.w / 2 - b.x - b.w / 2, -110, 110) * 0.5, vy: 165 + rage * 25 }); if (rage && Math.random() < 0.4) { const o = bricks.find(o => !o.alive && o.kind !== 's'); if (o) { o.alive = true; o.hp = 1; } } }
+      }
+    }
+    for (const d of drops) { d.x += d.vx * dt; d.y += d.vy * dt; if (d.x < 6 || d.x > W - 6) d.vx = -d.vx; if (d.y > PAD_Y - 6 && d.y < PAD_Y + 14 && d.x > pad.x - 5 && d.x < pad.x + pad.w + 5) { d.y = 1e4; pad.stun = 0.7; eff.narrow = Math.max(eff.narrow, 5); eff.wide = 0; sfx('hurt'); for (let i = 0; i < 12; i++) parts.push({ x: d.x, y: PAD_Y, vx: (Math.random() - .5) * 260, vy: -Math.random() * 200, life: .5, col: '#fb923c' }); } }
+    drops = drops.filter(d => d.y < H + 20); if (pad.stun > 0) pad.stun -= dt;
+  }
   function buildBricks(n) {
     bricks = [];
-    const map = LEVELS[n], left = (W - (COLS * (BW + GAP) - GAP)) / 2;
+    const LV = LEVELS[n], map = Array.isArray(LV) ? LV : LV.map, left = (W - (COLS * (BW + GAP) - GAP)) / 2;
     map.forEach((row, r) => [...row].forEach((ch, c) => {
       if (ch === '.') return;
       const b = { x: left + c * (BW + GAP), y: TOP + r * (BH + GAP), alive: true, hp: 1, kind: 'n', col: COLORS[(r + c * 0) % COLORS.length] };
@@ -79,8 +126,15 @@ button.alt{background:#1e293b}
       else if (ch === 'U') { b.hp = 3; b.kind = 'u'; b.col = '#c084fc'; }
       else if (ch === 'S') { b.hp = Infinity; b.kind = 's'; b.col = '#475569'; }
       else if (ch === 'X') { b.kind = 'x'; b.col = '#ef4444'; }
-      bricks.push(b);
+      else if (ch === 'O') { b.hp = Infinity; b.kind = 's'; b.bump = 1; b.col = '#f472b6'; }          // round bumper: kicks the ball away faster
+      else if (ch === 'G') { b.kind = 'g'; b.col = '#c7d2fe'; b.ph = c * 0.5 + r; }                    // ghost: only solid part of the time
+      else if (ch === 'K') { b.kind = 'k'; b.col = '#fde047'; }                                        // key: all keys gone opens the gates
+      else if (ch === 'L') { b.hp = Infinity; b.kind = 's'; b.gate = 1; b.col = '#a16207'; }
+      else if (ch === 'H') { b.hp = 2; b.kind = 'h'; b.col = '#34d399'; b.t = -(c * 1.7 + r * 2.3) % 9; }                     // healer: grows bricks back next to it
+      b.x0 = b.x; b.slide = LV.slide && LV.slide[r] || 0; b.max = b.hp; bricks.push(b);
     }));
+    if (LV.boss) bricks.push({ x: W / 2 - 70, y: TOP + 26, x0: W / 2 - 70, w: 140, h: 46, alive: true, hp: LV.boss, max: LV.boss, kind: 'boss', col: '#dc2626', t: 0, dir: 1 });
+    drops = []; clock = lastBreak = 0;
   }
   const speed = () => (BASE_SPEED + level * 14) * (eff.slow > 0 ? .7 : 1);
   function resetBall() {
@@ -96,7 +150,7 @@ button.alt{background:#1e293b}
     pad = pad || { x: (W - 90) / 2, w: 90 };
     resetBall(); parts = []; paused = false;
     $('lvls').hidden = true;
-    show(`Level ${n + 1}. Tap or press Space to launch`);
+    show(`Level ${n + 1}${LEVELS[n].name ? ': ' + LEVELS[n].name : ''}. Tap or press Space to launch`);
     hud();
   }
   function newGame(n = 0) { score = 0; lives = 3; pad = { x: (W - 90) / 2, w: 90 }; startLevel(n); }
@@ -107,7 +161,7 @@ button.alt{background:#1e293b}
     const res = kit ? kit.score(score) : {};
     if (score >= 10000) kit && kit.unlock('score10k');
     state = won ? 'won' : 'over';
-    show(won ? `You beat all 12 levels! Score ${score}${res.isBest ? ' — new best!' : ''}` : `Game over on level ${level + 1}. Score ${score}${res.isBest ? ' — new best!' : ''}`, 'Play again');
+    show(won ? `You beat all ${LEVELS.length} levels! Score ${score}${res.isBest ? ' — new best!' : ''}` : `Game over on level ${level + 1}. Score ${score}${res.isBest ? ' — new best!' : ''}`, 'Play again');
     sfx(won ? 'win' : 'lose');
   }
 
@@ -131,11 +185,14 @@ button.alt{background:#1e293b}
     if (paused) show('Paused. Press P to continue', 'Continue'); else $('msg').hidden = true;
   }
   function hitBrick(b, ball) {
-    if (b.kind === 's') { sfx('click'); return; }
+    if (b.kind === 's') { sfx('click'); b.hitT = clock; return; }
+    lastBreak = clock;
+    if (b.kind === 'boss') { b.hp -= ball && ball.fire ? 2 : 1; b.hitT = clock; score += 15; sfx('hit'); if (b.hp > 0) return; b.hp = 1; score += 1000; for (let i = 0; i < 60; i++) parts.push({ x: b.x + Math.random() * b.w, y: b.y + Math.random() * b.h, vx: (Math.random() - .5) * 420, vy: (Math.random() - .5) * 420, life: .9, col: ['#dc2626', '#facc15', '#fb923c'][i % 3] }); sfx('boom'); drops = []; b.alive = false; return; }
     if (ball && ball.fire) b.hp = 0; else b.hp--;
     if (b.hp > 0) { score += 5; sfx('click'); return; }
     b.alive = false; score += b.kind === 'u' ? 50 : b.kind === 't' ? 25 : 10;
     for (let i = 0; i < 8; i++) parts.push({ x: b.x + BW / 2, y: b.y + BH / 2, vx: (Math.random() - .5) * 240, vy: (Math.random() - .5) * 240, life: .5, col: b.col });
+    if (b.kind === 'k' && !bricks.some(o => o.alive && o.kind === 'k')) { for (const o of bricks) if (o.gate && o.alive) { o.alive = false; parts.push({ x: o.x + BW / 2, y: o.y, vx: 0, vy: 60, life: .6, col: o.col }); } sfx('power'); }
     if (b.kind === 'x') {
       explodeChain++; if (explodeChain >= 3) kit && kit.unlock('chain');
       sfx('boom');
@@ -159,13 +216,15 @@ button.alt{background:#1e293b}
   function update(dt) {
     if (state !== 'playing' && state !== 'ready') return;
     if (paused) return;
-    if (keys.ArrowLeft) pad.x -= 600 * dt;
-    if (keys.ArrowRight) pad.x += 600 * dt;
+    const ps = pad.stun > 0 ? 260 : 600;   // slower for a moment after debris hits the paddle
+    if (keys.ArrowLeft) pad.x -= ps * dt;
+    if (keys.ArrowRight) pad.x += ps * dt;
     for (const k in eff) if (eff[k] > 0) eff[k] -= dt;
     const tw = eff.wide > 0 ? 140 : eff.narrow > 0 ? 60 : 90; pad.w += (tw - pad.w) * Math.min(1, dt * 8);
     pad.x = clamp(pad.x, 0, W - pad.w);
     for (const b of balls) if (b.stuck) { b.x = pad.x + pad.w / 2 + (b.off || 0); b.y = PAD_Y - b.r - 2; }
     if (state === 'ready') return;
+    machines(dt);
     explodeChain = 0;
     for (const ball of balls) {
       if (ball.stuck) continue;
@@ -185,13 +244,15 @@ button.alt{background:#1e293b}
         }
         let hit = false;
         for (const b of bricks) {
-          if (!b.alive) continue;
-          if (ball.x + ball.r < b.x || ball.x - ball.r > b.x + BW || ball.y + ball.r < b.y || ball.y - ball.r > b.y + BH) continue;
+          if (!b.alive || !solidG(b)) continue;
+          if (ball.x + ball.r < b.x || ball.x - ball.r > b.x + bw(b) || ball.y + ball.r < b.y || ball.y - ball.r > b.y + bh(b)) continue;
           hitBrick(b, ball);
-          if (!ball.fire || b.kind === 's') {
-            const ox = Math.min(ball.x + ball.r - b.x, b.x + BW - (ball.x - ball.r));
-            const oy = Math.min(ball.y + ball.r - b.y, b.y + BH - (ball.y - ball.r));
-            if (ox < oy) ball.vx = -ball.vx; else ball.vy = -ball.vy;
+          if (b.bump) { const cx = b.x + BW / 2, cy = b.y + BH / 2, a = Math.atan2(ball.y - cy, ball.x - cx) + (Math.random() - .5) * 0.2, sp = speed() * 1.18; ball.vx = Math.cos(a) * sp; ball.vy = Math.sin(a) * sp; ball.x += Math.cos(a) * 5; ball.y += Math.sin(a) * 5; score += 2; hit = true; }
+          else if (!ball.fire || b.kind === 's' || b.kind === 'boss') {
+            const ox = Math.min(ball.x + ball.r - b.x, b.x + bw(b) - (ball.x - ball.r));
+            const oy = Math.min(ball.y + ball.r - b.y, b.y + bh(b) - (ball.y - ball.r));
+            // turn away from the brick (not just the other way), so a moving brick can never swallow the ball
+            if (ox < oy) { const d = ball.x < b.x + bw(b) / 2 ? -1 : 1; ball.vx = d * Math.max(Math.abs(ball.vx), b.slide || b.w ? 60 : 0); if (b.slide || b.w) ball.x += d * ox; } else ball.vy = Math.abs(ball.vy) * (ball.y < b.y + bh(b) / 2 ? -1 : 1);
             hit = true;
           }
           break;
@@ -204,7 +265,7 @@ button.alt{background:#1e293b}
     // lasers
     for (let i = lasers.length - 1; i >= 0; i--) {
       const l = lasers[i]; l.y -= 700 * dt;
-      const b = bricks.find(b => b.alive && l.x >= b.x && l.x <= b.x + BW && l.y >= b.y && l.y <= b.y + BH);
+      const b = bricks.find(b => b.alive && solidG(b) && l.x >= b.x && l.x <= b.x + bw(b) && l.y >= b.y && l.y <= b.y + bh(b));
       if (b) { hitBrick(b, null); lasers.splice(i, 1); } else if (l.y < 0) lasers.splice(i, 1);
     }
     // capsules
@@ -222,7 +283,8 @@ button.alt{background:#1e293b}
       cleared = Math.max(cleared, level + 1); try { localStorage.setItem(progKey, String(cleared)); } catch {}
       score += 500 + lives * 100;
       sfx('win');
-      if (level >= LEVELS.length - 1) { kit && kit.unlock('all'); finish(true); return; }
+      if (level >= 11) kit && kit.unlock('all');
+      if (level >= LEVELS.length - 1) { finish(true); return; }
       state = 'cleared'; show(`Level ${level + 1} cleared! +${500 + lives * 100} bonus`, 'Next level'); return;
     }
     if (!balls.length) {
@@ -234,18 +296,25 @@ button.alt{background:#1e293b}
 
   function draw() {
     g.clearRect(0, 0, W, H);
+    for (const d of drops) { g.fillStyle = '#7c2d12'; g.beginPath(); g.arc(d.x, d.y, 8, 0, 7); g.fill(); g.fillStyle = '#fb923c'; g.beginPath(); g.arc(d.x, d.y, 4.5, 0, 7); g.fill(); }
     for (const b of bricks) if (b.alive) {
+      if (b.bump) { const k = 1 + Math.max(0, 0.25 - (clock - (b.hitT || -9))) * 1.4; g.fillStyle = '#831843'; g.beginPath(); g.arc(b.x + BW / 2, b.y + BH / 2, 13 * k, 0, 7); g.fill(); g.fillStyle = b.col; g.beginPath(); g.arc(b.x + BW / 2, b.y + BH / 2, 9 * k, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(b.x + BW / 2 - 3, b.y + BH / 2 - 3, 2.5, 0, 7); g.fill(); continue; }
+      if (b.kind === 'g') { const u = Math.sin(clock * 1.5 + b.ph); g.globalAlpha = u > -0.25 ? 0.95 : 0.16; g.fillStyle = b.col; g.beginPath(); g.roundRect(b.x, b.y, BW, BH, 7); g.fill(); g.fillStyle = '#312e81'; g.fillRect(b.x + 14, b.y + 6, 4, 6); g.fillRect(b.x + 24, b.y + 6, 4, 6); g.globalAlpha = 1; continue; }
+      if (b.kind === 'boss') { const flash = clock - (b.hitT || -9) < 0.08, rage = b.hp < b.max * 0.34 ? 2 : b.hp < b.max * 0.67 ? 1 : 0; g.fillStyle = flash ? '#fff' : ['#dc2626', '#c2410c', '#7e22ce'][rage]; g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 10); g.fill(); g.fillStyle = '#450a0a'; g.fillRect(b.x + 10, b.y + b.h - 13, b.w - 20, 6); g.fillStyle = '#facc15'; g.fillRect(b.x + 10, b.y + b.h - 13, (b.w - 20) * b.hp / b.max, 6); g.fillStyle = '#fff'; g.fillRect(b.x + 36, b.y + 10, 16, 14); g.fillRect(b.x + b.w - 52, b.y + 10, 16, 14); g.fillStyle = '#111'; const lx = balls[0] ? clamp((balls[0].x - b.x - b.w / 2) / 40, -4, 4) : 0; g.fillRect(b.x + 41 + lx, b.y + 14, 6, 8); g.fillRect(b.x + b.w - 47 + lx, b.y + 14, 6, 8); g.strokeStyle = '#111'; g.lineWidth = 3; g.beginPath(); g.moveTo(b.x + 32, b.y + 4); g.lineTo(b.x + 54, b.y + 9); g.moveTo(b.x + b.w - 32, b.y + 4); g.lineTo(b.x + b.w - 54, b.y + 9); g.stroke(); g.lineWidth = 1; continue; }
       g.fillStyle = b.col; g.fillRect(b.x, b.y, BW, BH);
       g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(b.x, b.y, BW, 4);
       if (b.kind === 't' || b.kind === 'u') { g.fillStyle = 'rgba(0,0,0,.35)'; g.font = 'bold 11px system-ui'; g.textAlign = 'center'; g.fillText(b.hp, b.x + BW / 2, b.y + 14); }
       if (b.kind === 's') { g.strokeStyle = '#94a3b8'; g.strokeRect(b.x + 2, b.y + 2, BW - 4, BH - 4); }
+      if (b.gate) { g.fillStyle = '#451a03'; g.fillRect(b.x + 17, b.y + 7, 8, 7); g.strokeStyle = '#451a03'; g.beginPath(); g.arc(b.x + 21, b.y + 7, 3, Math.PI, 0); g.stroke(); }
+      if (b.kind === 'k') { g.fillStyle = '#713f12'; g.font = '12px system-ui'; g.textAlign = 'center'; g.fillText('🔑', b.x + BW / 2, b.y + 14); }
+      if (b.kind === 'h') { g.fillStyle = '#fff'; g.fillRect(b.x + 19, b.y + 4, 4, 11); g.fillRect(b.x + 15, b.y + 7, 12, 4); }
       if (b.kind === 'x') { g.fillStyle = '#fff'; g.font = '11px system-ui'; g.textAlign = 'center'; g.fillText('✸', b.x + BW / 2, b.y + 14); }
     }
     for (const c of caps) { const [n, col] = POWERS[c.k]; g.fillStyle = col; g.beginPath(); g.roundRect(c.x - 18, c.y - 7, 36, 14, 7); g.fill(); g.fillStyle = '#0b1020'; g.font = 'bold 10px system-ui'; g.textAlign = 'center'; g.fillText(n, c.x, c.y + 4); }
     for (const l of lasers) { g.fillStyle = '#f87171'; g.fillRect(l.x - 1.5, l.y - 10, 3, 12); }
     g.fillStyle = eff && eff.laser > 0 ? '#fca5a5' : eff && eff.catch > 0 ? '#fde68a' : '#e2e8f0'; g.beginPath(); g.roundRect(pad.x, PAD_Y, pad.w, PAD_H, 6); g.fill();
     if (eff && eff.laser > 0) { g.fillStyle = '#ef4444'; g.fillRect(pad.x + 5, PAD_Y - 5, 6, 6); g.fillRect(pad.x + pad.w - 11, PAD_Y - 5, 6, 6); }
-    for (const b of balls) { g.fillStyle = b.fire ? '#fb923c' : '#fff'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2); g.fill(); if (b.fire) { g.fillStyle = 'rgba(251,146,60,.3)'; g.beginPath(); g.arc(b.x - b.vx * .02, b.y - b.vy * .02, b.r + 3, 0, 7); g.fill(); } }
+    for (const b of balls) { SJFX.streak(g, b, b.x, b.y, b.r, b.fire ? '#fb923c' : '#c7d2fe', 1.2); g.fillStyle = b.fire ? '#fb923c' : '#fff'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2); g.fill(); if (b.fire) { g.fillStyle = 'rgba(251,146,60,.3)'; g.beginPath(); g.arc(b.x - b.vx * .02, b.y - b.vy * .02, b.r + 3, 0, 7); g.fill(); } }
     for (const p of parts) { g.globalAlpha = p.life * 2; g.fillStyle = p.col; g.fillRect(p.x, p.y, 3, 3); } g.globalAlpha = 1;
     // active effects
     if (eff) { let x = 8; g.font = '11px system-ui'; g.textAlign = 'left'; for (const [k, n, col] of [['wide', 'Wide', '#38bdf8'], ['laser', 'Laser', '#f87171'], ['slow', 'Slow', '#4ade80'], ['catch', 'Catch', '#facc15'], ['fire', 'Fire', '#fb923c'], ['narrow', 'Narrow', '#94a3b8']]) if (eff[k] > 0) { g.fillStyle = col; g.fillText(`${n} ${Math.ceil(eff[k])}`, x, 20); x += 62; } }
@@ -278,7 +347,7 @@ button.alt{background:#1e293b}
   $('mute').onclick = () => { const m = kit ? kit.mute() : true; $('mute').textContent = m ? '🔇' : '🔊'; };
   if (kit && kit.muted) $('mute').textContent = '🔇';
   addEventListener('blur', () => { if (state === 'playing' && !paused) togglePause(); });
-  window.__breakout = () => ({ state, level, score, lives, balls: balls.length, bricks: bricks.filter(b => b.alive).length, power, startLevel, clear: () => bricks.forEach(b => { if (b.kind !== 's') b.alive = false; }) });
+  window.__breakout = () => ({ update, pad: () => pad, ballList: () => balls, brickList: () => bricks, action, LEVELS, state, level, score, lives, balls: balls.length, bricks: bricks.filter(b => b.alive).length, power, startLevel, clear: () => bricks.forEach(b => { if (b.kind !== 's') b.alive = false; }) });
 
   newGame();
   requestAnimationFrame(frame);

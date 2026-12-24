@@ -31,7 +31,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
       <h1>💥 Tank Duel</h1><p>Take turns lobbing shells over hills. Mind the wind, dig craters and knock your rivals out.</p>
       <div class="row"><label>Mode</label><button class="opt on" data-mode="cpu">vs CPU</button><button class="opt" data-mode="2p">2 Players</button><button class="opt" data-mode="ffa">Free-for-all (4)</button></div>
       <div class="row"><label>CPU skill</label><select id="skill"><option value="0">Rookie</option><option value="1" selected>Gunner</option><option value="2">Sharpshooter</option><option value="3">Artillery Ace</option></select></div>
-      <div class="row"><label>Land</label><select id="land"><option value="hills">Rolling hills</option><option value="peaks">Mountain peaks</option><option value="canyon">Canyon</option><option value="islands">Floating islands</option><option value="random">Random</option></select></div>
+      <div class="row"><label>Land</label><select id="land"></select></div>
       <div class="row"><label>Rounds</label><select id="rounds"><option>1</option><option selected>3</option><option>5</option></select></div>
       <div class="row"><button class="pri" id="start">Start battle</button></div>
       <p class="hint">Keys: ← → aim · ↑ ↓ power · Q / E weapon · A / D drive (uses fuel) · Space fire. Or drag on the field to aim.</p>
@@ -45,7 +45,9 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     <button class="pri" id="fire">🔥 Fire</button>
   </div>
 </div>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp="fit"></script>
 <script src="../sj-gamekit/kit.js"></script>
+<script src="lands.js"></script>
 <script>
 (() => {
   const W = 960, H = 540, G = 260;
@@ -79,34 +81,31 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   const COLORS = ['#38bdf8', '#f87171', '#facc15', '#a3e635'];
   const NAMES = ['Blue', 'Red', 'Gold', 'Lime'];
 
-  let land, tanks, cur, wind, round, shots, parts, booms, state, cfg = { mode: 'cpu', skill: 1, land: 'hills', rounds: 3 }, wins, dmgThisShot, hitTanks, roundStartHp;
+  let land, tanks, cur, wind, round, shots, parts, booms, state, tour = 0, cfg = { mode: 'cpu', skill: 1, land: 'tour', rounds: 3 }, wins, dmgThisShot, hitTanks, roundStartHp;
   const keys = {};
 
   /* ---------- terrain: heightmap (top of ground per column), ground below ---------- */
+  const LANDS = TankLands;
   function makeLand(kind, P) {
-    if (kind === 'random') kind = ['hills', 'peaks', 'canyon', 'islands'][Math.random() * 4 | 0];
-    P = P || { kind, ph: [Math.random() * 6, Math.random() * 6, Math.random() * 6], isl: [0, 1, 2, 3].map(() => Math.random() * 60) };
-    kind = P.kind;
-    const h = new Float32Array(W), ph = P.ph;
-    for (let x = 0; x < W; x++) {
-      const t = x / W;
-      let y;
-      if (kind === 'hills') y = 360 + Math.sin(t * 6 + ph[0]) * 45 + Math.sin(t * 13 + ph[1]) * 18;
-      else if (kind === 'peaks') y = 380 - Math.abs(Math.sin(t * 4.5 + ph[0])) * 190 + Math.sin(t * 23 + ph[2]) * 10;
-      else if (kind === 'canyon') y = 250 + (Math.abs(t - .5) < .14 ? 220 * Math.cos((t - .5) / .14 * Math.PI / 2) : 0) + Math.sin(t * 9 + ph[1]) * 25;
-      else y = 330 + Math.sin(t * 9 + ph[0]) * 90 + Math.sin(t * 17 + ph[1]) * 30;
-      h[x] = Math.max(90, Math.min(H - 20, y));
-    }
-    // ground as a column bitmap: solid[x] = list of [top,bottom] spans, simple 1-span + optional floating chunk via mask canvas
-    const m = document.createElement('canvas'); m.width = W; m.height = H;
-    const mg = m.getContext('2d');
-    const grd = mg.createLinearGradient(0, 100, 0, H); grd.addColorStop(0, '#92400e'); grd.addColorStop(1, '#3f1d0b');
-    mg.fillStyle = grd; mg.beginPath(); mg.moveTo(0, H);
-    for (let x = 0; x < W; x++) mg.lineTo(x, h[x]);
-    mg.lineTo(W, H); mg.closePath(); mg.fill();
-    mg.strokeStyle = '#65a30d'; mg.lineWidth = 8; mg.beginPath(); for (let x = 0; x < W; x++) mg.lineTo(x, h[x] + 2); mg.stroke();
-    if (kind === 'islands') { mg.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 4; i++) { mg.beginPath(); mg.ellipse(120 + i * 240 + P.isl[i], 470, 70, 60, 0, 0, 7); mg.fill(); } mg.globalCompositeOperation = 'source-over'; }
-    return { cv: m, g: mg, data: null, dirty: true, kind, P, ops: [], id: Math.random().toString(36).slice(2, 9) };
+    if (kind === 'tour') kind = LANDS[Math.min(LANDS.length - 1, tour + round - 1) % LANDS.length].id;
+    if (kind === 'random') kind = LANDS[Math.random() * LANDS.length | 0].id;
+    P = P || { kind, r: Array.from({ length: 8 }, Math.random) };
+    const D = LANDS.find(l => l.id === P.kind) || LANDS[0], m = document.createElement('canvas'); m.width = W; m.height = H;
+    const mg = m.getContext('2d', { willReadFrequently: true });
+    D.shape(mg, P.r || [.5, .5, .5, .5, .5, .5, .5, .5]); steel(mg, D);
+    return { cv: m, g: mg, data: null, dirty: true, kind: D.id, D, P, ops: [], ck: 0, id: Math.random().toString(36).slice(2, 9) };
+  }
+  function steel(c, D) { for (const [x, y, w, h] of D.steel || []) { c.fillStyle = '#64748b'; c.fillRect(x, y, w, h); c.fillStyle = '#cbd5e1'; c.fillRect(x, y, w, 3); c.fillStyle = '#334155'; for (let a = 5; a < Math.max(w, h); a += 14) c.fillRect(w > h ? x + a : x + w / 2 - 1.5, w > h ? y + h / 2 - 1.5 : y + a, 3, 3); } }
+  /* the ground under a tank that is standing at height y (not the roof, or the floor above it) */
+  function floorY(x, y) { let v = Math.max(0, Math.round(y) - 14); if (solidAt(x, v)) return -1; while (v < H && !solidAt(x, v)) v++; return v; }
+  const droneAt = (d, t) => { const a = Math.sin(t * Math.PI * 2 / d[5]); return [d[0] + d[3] * a, d[1] + d[4] * a, d[2]]; };
+  /* one small step of a shell: the same for real shells and for the CPU's guesses. Returns 'hit' when it runs into a drone. */
+  function fly(s, h, t) {
+    const D = land.D; s.vx += wind * h; s.vy += G * (D.low || 1) * h;
+    for (const [x, w, f] of D.up || []) if (s.x > x && s.x < x + w && s.y > 40) s.vy += f * h;
+    s.x += s.vx * h; s.y += s.vy * h; s.rg = Math.max(0, (s.rg || 0) - h);
+    if (!s.rg) for (const [ax, ay, bx, by] of D.rings || []) { if (Math.hypot(s.x - ax, s.y - ay) < 24) { s.x = bx; s.y = by; s.rg = .4; break; } if (Math.hypot(s.x - bx, s.y - by) < 24) { s.x = ax; s.y = ay; s.rg = .4; break; } }
+    for (const d of D.drones || []) { const [x, y, w] = droneAt(d, t); if (Math.abs(s.x - x) < w / 2 + 3 && Math.abs(s.y - y) < 9) return 'hit'; }
   }
   function solidAt(x, y) {
     x |= 0; y |= 0;
@@ -117,7 +116,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     return land.data[(y * W + x) * 4 + 3] > 100;
   }
   function surfaceY(x) { for (let y = 0; y < H; y++) if (solidAt(x, y)) return y; return H; }
-  function crater(x, y, r) { land.ops.push([0, x, y, r]); land.g.globalCompositeOperation = 'destination-out'; land.g.beginPath(); land.g.arc(x, y, r, 0, 7); land.g.fill(); land.g.globalCompositeOperation = 'source-over'; land.dirty = true; }
+  function crater(x, y, r) { land.ops.push([0, x, y, r]); land.g.globalCompositeOperation = 'destination-out'; land.g.beginPath(); land.g.arc(x, y, r, 0, 7); land.g.fill(); land.g.globalCompositeOperation = 'source-over'; steel(land.g, land.D); land.dirty = true; }
   function addDirt(x, y, r) { land.ops.push([1, x, y, r]); land.g.fillStyle = '#7c4a1e'; land.g.beginPath(); land.g.arc(x, y, r, 0, 7); land.g.fill(); land.dirty = true; }
 
   /* ---------- setup ---------- */
@@ -128,12 +127,13 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   }
   function newRound() {
     land = makeLand(cfg.land);
-    const n = wins.length;
+    const n = wins.length, sp = land.D.spots;
     tanks = [];
     for (let i = 0; i < n; i++) {
       const x = n === 2 ? (i ? W - 90 - Math.random() * 120 : 90 + Math.random() * 120) : 70 + i * (W - 140) / (n - 1) + (Math.random() - .5) * 40;
+      const spot = sp && sp[n === 2 ? i * 3 : i], sx = spot ? (spot[0] ?? spot) + (Math.random() - .5) * 30 : 0;
       const human = cfg.mode === '2p' || i === 0;
-      tanks.push({ i, x, y: surfaceY(x | 0), hp: 100, ang: i < n / 2 ? 50 : 130, pow: 60, w: 0, ammo: WEAPONS.map(w => w.ammo), fuel: 100, col: COLORS[i], name: cfg.mode === 'cpu' && i ? 'CPU' : cfg.mode === 'ffa' && i ? 'CPU ' + NAMES[i] : NAMES[i] + (cfg.mode === '2p' ? '' : ' (you)'), human, alive: true, vy: 0, fallFrom: null });
+      tanks.push({ i, x: spot ? sx : x, y: spot && spot[1] ? floorY(sx | 0, spot[1]) : land.kind === 'cavern' ? floorY(x | 0, 330) : surfaceY((spot ? sx : x) | 0), hp: 100, ang: i < n / 2 ? 50 : 130, pow: 60, w: 0, ammo: WEAPONS.map(w => w.ammo), fuel: 100, col: COLORS[i], name: cfg.mode === 'cpu' && i ? 'CPU' : cfg.mode === 'ffa' && i ? 'CPU ' + NAMES[i] : NAMES[i] + (cfg.mode === '2p' ? '' : ' (you)'), human, alive: true, vy: 0, fallFrom: null });
     }
     roundStartHp = tanks.map(t => t.hp);
     shots = []; parts = []; booms = [];
@@ -141,9 +141,9 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     nextWind();
     state = 'aim';
     $('rnd').textContent = round + '/' + cfg.rounds;
-    hud(); beginTurn();
+    hud(); beginTurn(); floatText(W / 2, 90, land.D.name + ': ' + land.D.tip, '#fef9c3'); floats[floats.length - 1].life = 3;
   }
-  function nextWind() { wind = Math.round((Math.random() - .5) * 2 * (cfg.land === 'peaks' ? 60 : 40)); $('wind').textContent = (wind < 0 ? '◀ ' : wind > 0 ? '▶ ' : '') + Math.abs(wind); }
+  function nextWind() { wind = Math.round((Math.random() - .5) * 2 * (land.D.wind ?? 40)); $('wind').textContent = (wind < 0 ? '◀ ' : wind > 0 ? '▶ ' : '') + Math.abs(wind); }
   function beginTurn() {
     const t = tanks[cur];
     t.fuel = Math.min(100, t.fuel + 20);
@@ -181,43 +181,49 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     hud();
   }
   function simulate(t, ang, pow) {   // CPU helper: where would a plain shell land?
-    const a = ang * Math.PI / 180, v = pow * 9.2, m = { x: t.x + Math.cos(a) * 20, y: t.y - 12 - Math.sin(a) * 20 };
-    let x = m.x, y = m.y, vx = Math.cos(a) * v, vy = -Math.sin(a) * v;
-    for (let i = 0; i < 1500; i++) {
-      const dt = 1 / 120; vx += wind * dt; vy += G * dt; x += vx * dt; y += vy * dt;
-      if (x < -50 || x > W + 50 || y > H) return { x, y };
-      for (const o of tanks) if (o !== t && o.alive && Math.hypot(o.x - x, o.y - 8 - y) < 14) return { x, y };
-      if (solidAt(x, y)) return { x, y };
+    const a = ang * Math.PI / 180, v = pow * 9.2, s = { x: t.x + Math.cos(a) * 20, y: t.y - 12 - Math.sin(a) * 20, vx: Math.cos(a) * v, vy: -Math.sin(a) * v };
+    if (solidAt(s.x, s.y)) return s;
+    for (let i = 0; i < 1100; i++) {
+      if (fly(s, 1 / 90, land.ck + .9 + i / 90) || s.x < -50 || s.x > W + 50 || s.y > H) return s;
+      for (const o of tanks) if (o !== t && o.alive && Math.abs(o.x - s.x) < 14 && Math.hypot(o.x - s.x, o.y - 8 - s.y) < 14) return s;
+      if (solidAt(s.x, s.y)) return s;
     }
-    return { x, y };
+    return s;
   }
-  function cpuTurn(t) {
+  /* roll a tank along the ground for a while, then go on */
+  function cpuDrive(t, dir, px, then) {
+    let left = px;
+    const go = () => { if (state !== 'cpu') return; const nx = t.x + dir * 1.4, ny = floorY(nx | 0, t.y); left -= 1.4; if (left > 0 && t.fuel > 0 && nx > 14 && nx < W - 14 && ny > 0 && Math.abs(ny - t.y) < 9 && !(land.D.lava && ny > land.D.lava - 12)) { t.x = nx; t.y = ny; t.fuel = Math.max(0, t.fuel - .9); setTimeout(go, 16); } else then(); };
+    go();
+  }
+  function cpuTurn(t, moved) {
     if (state !== 'cpu') return;
-    const foes = tanks.filter(o => o.alive && o !== t);
+    const foes = tanks.filter(o => o.alive && o !== t), sk = cfg.skill;
     if (!foes.length) return;
-    const target = foes.reduce((a, b) => (a.hp < b.hp ? a : b));
+    const near = foes.reduce((a, b) => Math.abs(a.x - t.x) < Math.abs(b.x - t.x) ? a : b);
+    // hit since last turn: the better gunners do not wait in the same crater
+    if (!moved && sk >= 2 && t.lastHp > t.hp && t.fuel > 30 && Math.random() < .65) { t.lastHp = t.hp; cpuDrive(t, t.x < 80 ? 1 : t.x > W - 80 ? -1 : Math.random() < .5 ? -1 : 1, 26 + Math.random() * 34, () => cpuTurn(t, true)); return; }
+    t.lastHp = t.hp;
     if (t.hp < 45 && t.ammo[8] > 0 && Math.random() < .6) { t.w = 8; hud(); setTimeout(fire, 500); return; }
-    // choose weapon
-    const pick = [1, 2, 3, 6, 7].filter(i => t.ammo[i] > 0);
-    t.w = pick.length && Math.random() < .5 ? pick[Math.random() * pick.length | 0] : 0;
-    const left = target.x < t.x;
-    let best = null;
-    for (let tries = 0; tries < 220; tries++) {
-      const ang = left ? 95 + Math.random() * 75 : 10 + Math.random() * 75, pow = 25 + Math.random() * 75;
-      const p = simulate(t, ang, pow), d = Math.hypot(p.x - target.x, p.y - target.y);
-      if (Math.hypot(p.x - t.x, p.y - t.y) < 45) continue;
-      if (!best || d < best.d) best = { ang, pow, d };
-    }
-    const err = [9, 4.5, 2, 0.6][cfg.skill];
-    const goal = { ang: best.ang + (Math.random() - .5) * err * 2, pow: Math.max(10, Math.min(100, best.pow + (Math.random() - .5) * err * 2.2)) };
+    // how good is a landing point: near a foe (the weak ones first), far from me
+    const worth = p => { let v = 0; for (const o of foes) { const d = Math.hypot(p.x - o.x, p.y - o.y + 6); v = Math.max(v, 100 - d + (d < 40 ? (100 - Math.max(0, o.hp)) * .25 : 0)); } const me = Math.hypot(p.x - t.x, p.y - t.y); return me < 55 ? v - (55 - me) * 3 : v; };
+    let best = null; const look = (ang, pow) => { const v = worth(simulate(t, ang, pow)); if (!best || v > best.v) best = { ang, pow, v }; };
+    for (let k = [130, 200, 260, 320][sk]; k--;) look(6 + Math.random() * 168, 22 + Math.random() * 78);
+    for (let k = [20, 50, 70, 90][sk], w = 9; k--; w *= .96) look(Math.max(3, Math.min(177, best.ang + (Math.random() - .5) * w)), Math.max(8, Math.min(100, best.pow + (Math.random() - .5) * w)));
+    if (best.v < 55 && !moved && t.fuel > 30) { cpuDrive(t, Math.sign(near.x - t.x) * (Math.random() < .8 ? 1 : -1) || 1, 40 + Math.random() * 40, () => cpuTurn(t, true)); return; }
+    // the right shell for the job: dig through when nothing reaches, big ones when it is sure to hit
+    const have = i => t.ammo[i] > 0, last = foes.find(o => o.hp <= 35);
+    t.w = best.v < 50 && have(4) ? 4 : best.v > 84 && !last && have(1) && Math.random() < .55 ? 1 : best.v > 78 && have(2) && Math.random() < .4 ? 2 : best.v > 70 && have(3) && foes.length > 1 && Math.random() < .5 ? 3 : best.v < 74 && have(6) && Math.random() < .4 ? 6 : 0;
+    const err = [9, 4.5, 2, 0.6][sk];
+    const goal = { ang: best.ang + (Math.random() - .5) * err * 2, pow: Math.max(8, Math.min(100, best.pow + (Math.random() - .5) * err * 2.2)) };
     hud();
     const step = () => {
       if (state !== 'cpu') return;
       let done = true;
-      if (Math.abs(t.ang - goal.ang) > 1) { t.ang += Math.sign(goal.ang - t.ang) * 1.5; done = false; }
-      if (Math.abs(t.pow - goal.pow) > 1) { t.pow += Math.sign(goal.pow - t.pow) * 1.2; done = false; }
+      if (Math.abs(t.ang - goal.ang) > 1.6) { t.ang += Math.sign(goal.ang - t.ang) * 2.4; done = false; }
+      if (Math.abs(t.pow - goal.pow) > 1.2) { t.pow += Math.sign(goal.pow - t.pow) * 1.8; done = false; }
       hud();
-      if (done) { t.ang = goal.ang; t.pow = goal.pow; setTimeout(fire, 250); } else setTimeout(step, 16);
+      if (done) { t.ang = goal.ang; t.pow = goal.pow; setTimeout(fire, 200); } else setTimeout(step, 16);
     };
     step();
   }
@@ -235,6 +241,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
         if (dmg > 0) { o.hp -= dmg; dmgThisShot += o !== owner ? dmg : 0; if (o !== owner) hitTanks.add(o); floatText(o.x, o.y - 40, '-' + dmg, '#fca5a5'); }
       }
     }
+    if (land.D.ice) for (const o of tanks) if (o.alive && Math.abs(o.x - x) < r + 50 && Math.abs(o.y - y) < 70) o.sl = (Math.sign(o.x - x) || 1) * 150 * (1 - Math.abs(o.x - x) / (r + 60));
     crater(x, y, r);
     settleTanks();
   }
@@ -245,6 +252,14 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
 
   function endTurn() {
     if (state === 'over') return;
+    const D = land.D;
+    if (D.embers && !land.burn && tanks.filter(t => t.alive && t.hp > 0).length > 1) {   // the mountain has its say after every shot
+      land.burn = true; state = 'fly'; sfx('boom');
+      for (let i = 0; i < D.embers + (round > 1); i++) shots.push({ x: D.vent[0], y: D.vent[1], vx: (Math.random() < .5 ? -1 : 1) * (60 + Math.random() * 240), vy: -230 - Math.random() * 130, w: { name: 'Ember', r: 20, dmg: 14, col: '#f97316' }, owner: null, bounces: 0, trail: [], age: 1 });
+      return;
+    }
+    land.burn = false;
+    if (D.lava) for (const o of tanks) if (o.alive && o.y > D.lava - 4) { const d = D.sea ? 100 : 25; o.hp -= d; floatText(o.x, o.y - 40, D.sea ? 'Splash!' : '-' + d, D.sea ? '#7dd3fc' : '#fb923c'); }
     // deaths
     for (const o of tanks) if (o.alive && o.hp <= 0) { o.alive = false; o.hp = 0; booms.push({ x: o.x, y: o.y, r: 50, t: 0, col: '#f97316' }); burst(o.x, o.y, '#f97316', 50); crater(o.x, o.y, 30); sfx('boom'); }
     if (dmgThisShot >= 50) kit && kit.unlock('direct');
@@ -269,6 +284,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
         if (cfg.skill === 3) kit && kit.unlock('ace');
         if (cfg.mode === 'ffa') kit && kit.unlock('ffa');
         kit && kit.stat('wins'); kit && kit.score(kit.getStat('wins'), 'wins');
+        if (cfg.land === 'tour') { tour = Math.min(LANDS.length - 1, tour + cfg.rounds); try { localStorage.setItem('sj-tanks-tour', tour); } catch {} fillLands(); }
         sfx('win');
       } else if (cfg.mode !== '2p') sfx('lose');
       showMenu(`${t.name} wins the battle! (${wins.join(' – ')})`);
@@ -294,12 +310,16 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
       if (keys.ArrowDown || keys.powD) t.pow = Math.max(5, t.pow - 30 * dt);
       const dir = (keys.a || keys.driveL ? -1 : 0) + (keys.d || keys.driveR ? 1 : 0);
       if (dir && t.fuel > 0) {
-        const nx = t.x + dir * 40 * dt, ny = surfaceY(nx | 0);
-        if (nx > 10 && nx < W - 10 && t.y - ny < 14) { t.x = nx; t.y = ny; t.fuel = Math.max(0, t.fuel - 25 * dt); }
+        const nx = t.x + dir * 40 * dt, ny = floorY(nx | 0, t.y);
+        if (nx > 10 && nx < W - 10 && ny > 0 && t.y - ny < 14) { t.x = nx; if (ny - t.y > 14) { t.fallFrom = t.y; t.vy = 0; } else t.y = ny; t.fuel = Math.max(0, t.fuel - 25 * dt); }
       }
       if (keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown || keys.aimL || keys.aimR || keys.powU || keys.powD || dir) hud();
     }
     if (tanks) {
+      land.ck += dt;
+      for (const o of tanks) if (o.alive && o.sl) {   // sliding on ice
+        const nx = o.x + o.sl * dt, ny = floorY(nx | 0, o.y); o.sl *= Math.pow(.25, dt); if (Math.abs(o.sl) < 8 || nx < 12 || nx > W - 12 || ny < 0) o.sl = 0; else { o.x = nx; if (ny - o.y > 14) { if (o.fallFrom === null) { o.fallFrom = o.y; o.vy = 0; } } else if (o.fallFrom === null) o.y = ny; }
+      }
       // falling tanks
       for (const o of tanks) {
         if (!o.alive || o.fallFrom === null) continue;
@@ -319,15 +339,15 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
         for (let k = 0; k < steps && !gone; k++) {
           const h = dt / steps;
           if (s.rolling) {
-            s.x += s.vx * h; const sy = surfaceY(s.x | 0); if (sy > s.y + 2) s.vx *= 1.01; s.y = sy - 4; s.life -= h;
+            s.x += s.vx * h; const sy = floorY(s.x | 0, s.y); if (sy > s.y + 2) s.vx *= 1.01; s.y = sy - 4; s.life -= h;
             const hitT = tanks.find(o => o.alive && o !== s.owner && Math.abs(o.x - s.x) < 14);
             if (s.life <= 0 || hitT || s.x < 0 || s.x > W || Math.abs(sy - s.lastY) > 20) { explode(s.x, s.y, s.w, s.owner); gone = true; }
             s.lastY = sy; continue;
           }
-          s.vx += wind * h; s.vy += G * h; s.x += s.vx * h; s.y += s.vy * h;
+          const dr = fly(s, h, land.ck);
           if (s.x < -60 || s.x > W + 60 || s.y > H + 20) { gone = true; break; }
           const hitT = tanks.find(o => o.alive && (o !== s.owner || s.age > .4) && Math.hypot(o.x - s.x, o.y - 8 - s.y) < 13);
-          if (hitT || solidAt(s.x, s.y)) {
+          if (hitT || dr || solidAt(s.x, s.y)) {
             if (s.w.roll && !hitT) { s.rolling = true; s.vx = Math.sign(s.vx || 1) * 90; s.life = 3; s.lastY = s.y; continue; }
             if (s.bounces > 0 && !hitT) { s.bounces--; s.vy = -Math.abs(s.vy) * .6; s.vx *= .8; s.y -= 4; sfx('pop'); continue; }
             if (s.w.cluster) { for (let c = 0; c < s.w.cluster; c++) shots.push({ x: s.x, y: s.y - 6, vx: (Math.random() - .5) * 260, vy: -150 - Math.random() * 150, w: WEAPONS[0] === s.w ? s.w : { ...WEAPONS[0], r: 18, dmg: 16, col: '#c4b5fd' }, owner: s.owner, bounces: 0, trail: [], age: 1 }); }
@@ -340,7 +360,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
         if (!gone) { s.trail.push(s.x, s.y); if (s.trail.length > 40) s.trail.splice(0, 2); }
         else shots.splice(i, 1);
       }
-      if (state === 'fly' && !shots.length && !tanks.some(o => o.fallFrom !== null) && booms.every(b => b.t > .3)) { state = 'wait'; setTimeout(endTurn, 400); }
+      if (state === 'fly' && !shots.length && !tanks.some(o => o.fallFrom !== null || o.sl) && booms.every(b => b.t > .3)) { state = 'wait'; setTimeout(endTurn, 400); }
       for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.vy += G * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) parts.splice(i, 1); }
       for (let i = booms.length - 1; i >= 0; i--) { booms[i].t += dt; if (booms[i].t > .6) booms.splice(i, 1); }
       for (let i = floats.length - 1; i >= 0; i--) { floats[i].y -= 30 * dt; floats[i].life -= dt; if (floats[i].life <= 0) floats.splice(i, 1); }
@@ -353,12 +373,16 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   /* ---------- drawing ---------- */
   const stars = Array.from({ length: 70 }, () => [Math.random() * W, Math.random() * 300, Math.random()]);
   function draw() {
-    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#0f172a'); sky.addColorStop(1, '#3b2a5a');
+    const sky = g.createLinearGradient(0, 0, 0, H); const D = land.D, K = D.sky || ['#0f172a', '#3b2a5a']; sky.addColorStop(0, K[0]); sky.addColorStop(1, K[1]);
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
     g.fillStyle = '#fff'; for (const [x, y, b] of stars) { g.globalAlpha = .3 + b * .5; g.fillRect(x, y, 1.5, 1.5); } g.globalAlpha = 1;
     // wind flag
     g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(W / 2 - 60, 12, 120, 6); g.fillStyle = '#93c5fd'; g.fillRect(W / 2, 12, wind, 6);
+    for (const [x, w] of D.up || []) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x, 40, w, H - 40); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; for (let i = 0; i < 9; i++) { const y = H - ((land.ck * 150 + i * 60) % (H - 40)), a = x + 14 + (i * 37) % (w - 28); g.beginPath(); g.moveTo(a, y); g.lineTo(a, y - 24); g.stroke(); } }
     g.drawImage(land.cv, 0, 0);
+    (D.rings || []).forEach(([a, b, c, d], i) => { for (const [x, y] of [[a, b], [c, d]]) { g.strokeStyle = i ? '#fb7185' : '#22d3ee'; g.fillStyle = 'rgba(5,3,20,.7)'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, 24, 0, 7); g.fill(); g.stroke(); g.lineWidth = 2; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x, y, 6 + k * 5, land.ck * (3 - k), land.ck * (3 - k) + 3.6); g.stroke(); } } });
+    for (const d of D.drones || []) { const [x, y, w] = droneAt(d, land.ck); g.fillStyle = '#0f172a'; g.beginPath(); g.roundRect(x - w / 2, y - 7, w, 14, 7); g.fill(); g.strokeStyle = '#facc15'; g.lineWidth = 2; g.stroke(); g.fillStyle = Math.floor(land.ck * 4) % 2 ? '#ef4444' : '#7f1d1d'; g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
+    if (D.lava) { const l = g.createLinearGradient(0, D.lava, 0, H); l.addColorStop(0, D.sea ? 'rgba(56,189,248,.85)' : '#fde047'); l.addColorStop(.3, D.sea ? 'rgba(2,132,199,.9)' : '#f97316'); l.addColorStop(1, D.sea ? '#0c4a6e' : '#7f1d1d'); g.fillStyle = l; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 16) g.lineTo(x, D.lava + Math.sin(x / 30 + land.ck * 2) * 3); g.lineTo(W, H); g.fill(); }
     // aim guide for humans
     const t = tanks[cur];
     if (state === 'aim' && t.human) {
@@ -378,7 +402,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
     }
     for (const s of shots) {
       g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1.5; g.beginPath(); for (let i = 0; i < s.trail.length; i += 2) i ? g.lineTo(s.trail[i], s.trail[i + 1]) : g.moveTo(s.trail[i], s.trail[i + 1]); g.stroke();
-      g.fillStyle = s.w.col; g.beginPath(); g.arc(s.x, s.y, 4, 0, 7); g.fill();
+      SJFX.streak(g, s, s.x, s.y, 5, s.w.col, 1.4); g.fillStyle = s.w.col; g.beginPath(); g.arc(s.x, s.y, 4, 0, 7); g.fill();
     }
     for (const b of booms) { g.globalAlpha = 1 - b.t / .6; g.fillStyle = b.col; g.beginPath(); g.arc(b.x, b.y, b.r * (0.5 + b.t), 0, 7); g.fill(); } g.globalAlpha = 1;
     for (const p of parts) { g.globalAlpha = Math.min(1, p.life * 2); g.fillStyle = p.col; g.fillRect(p.x, p.y, 3, 3); } g.globalAlpha = 1;
@@ -425,10 +449,11 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
       return { cfg, cur, wind, round, state, wins, menuOpen, msg: menuOpen ? $('menu').querySelector('p').textContent : '',
         tanks: tanks.map(t => ({ ...t, ammo: (t.ammo || []).map(a => a === Infinity ? -1 : a) })),
         shots: shots ? shots.map(x => ({ ...x, owner: x.owner ? x.owner.i : 0, trail: x.trail.slice(-24) })) : [],
-        parts: (parts || []).slice(-120), booms: booms || [], floats, L: { id: land.id, P: land.P, ops: land.ops } };
+        parts: (parts || []).slice(-120), booms: booms || [], floats, L: { id: land.id, P: land.P, ops: land.ops, ck: land.ck } };
     },
     load(s) {
       if (!land || land.id !== s.L.id) { land = makeLand(s.L.P.kind, s.L.P); land.id = s.L.id; }
+      land.ck = s.L.ck || 0;
       for (let i = land.ops.length; i < s.L.ops.length; i++) { const [k, x, y, r] = s.L.ops[i]; (k ? addDirt : crater)(x, y, r); }
       Object.assign(cfg, s.cfg); cur = s.cur; wind = s.wind; round = s.round; state = s.state; wins = s.wins; menuOpen = s.menuOpen;
       tanks = s.tanks.map(t => ({ ...t, ammo: t.ammo.map(a => a === -1 || a === null ? Infinity : a) }));
@@ -440,6 +465,8 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   };
 
   /* ---------- menu ---------- */
+  function fillLands() { try { tour = +localStorage.getItem('sj-tanks-tour') || 0; } catch {} $('land').innerHTML = `<option value="tour">Tour (from ${LANDS[tour].name})</option>` + LANDS.map(l => `<option value="${l.id}">${l.name}</option>`).join('') + '<option value="random">Random</option>'; }
+  fillLands();
   let menuOpen = true;
   function showMenu(msg) { menuOpen = true; $('menu').hidden = false; if (msg) $('menu').querySelector('p').textContent = msg; }
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { cfg.mode = b.dataset.mode; document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -450,7 +477,7 @@ select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:6px;
   // preview land behind the menu
   wins = [0, 0]; cfg.rounds = 3; land = makeLand('hills'); tanks = [{ i: 0, x: 150, y: surfaceY(150), hp: 100, ang: 50, pow: 60, w: 0, ammo: [], col: COLORS[0], name: '', alive: true, fallFrom: null, human: false }, { i: 1, x: 810, y: surfaceY(810), hp: 100, ang: 130, pow: 60, w: 0, ammo: [], col: COLORS[1], name: '', alive: true, fallFrom: null, human: false }];
   shots = []; parts = []; booms = []; cur = 0; state = 'menu'; wind = 0;
-  window.__tanks = () => ({ state, cur, tanks: tanks.map(t => ({ x: t.x, y: t.y, hp: t.hp, alive: t.alive })), shots: shots.length, fire, cfg });
+  window.__tanks = () => ({ LANDS, get land() { return land; }, raw: tanks, get wins() { return wins; }, draw, start: (c, ai) => { Object.assign(cfg, c); menuOpen = false; $('menu').hidden = true; newBattle(); if (ai) { tanks[0].human = false; if (cur === 0) { state = 'cpu'; setTimeout(() => cpuTurn(tanks[0]), 100); } } },  state, cur, tanks: tanks.map(t => ({ x: t.x, y: t.y, hp: t.hp, alive: t.alive })), shots: shots.length, fire, cfg });
   requestAnimationFrame(frame);
 })();
 </script>

@@ -11,6 +11,8 @@ body{display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px
 .pad:disabled{cursor:default}
 #g{background:#16a34a}#r{background:#dc2626}#y{background:#eab308}#b{background:#2563eb}
 #pads.ready .pad{opacity:.85}
+#pads.dark .pad{background:#475569}.pad.no{opacity:.9;filter:grayscale(1);background-image:linear-gradient(45deg,transparent 45%,#fff 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#fff 45% 55%,transparent 55%)!important}
+@keyframes simonspin{to{transform:rotate(360deg)}}
 .row{display:flex;gap:12px;align-items:center}
 button{background:#334155;color:#fff;border:none;border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer}
 button.primary{background:#7c3aed}
@@ -23,19 +25,45 @@ button.primary{background:#7c3aed}
   <button class="pad" id="y" data-k="2" aria-label="Yellow"></button>
   <button class="pad" id="b" data-k="3" aria-label="Blue"></button>
 </div>
-<div class="row"><button class="primary" id="start">Start</button><span style="opacity:.6;font-size:12px">Keys: Q W A S</span></div>
+<div class="row"><button class="primary" id="start">Start</button><span style="opacity:.6;font-size:12px">Keys: Q W A S, then E D</span></div>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
-<script>window.SJG && SJG.init("simon", { vs: { live: '#sc' }, title: "Simon", lower: false, trophies: [{"id": "s10", "name": "Good Ears", "desc": "Reach 10", "icon": "👂"}, {"id": "s20", "name": "Memory Master", "desc": "Reach 20", "icon": "🧠"}] });</script>
+<script>window.SJG && SJG.init("simon", { vs: { live: '#sc' }, title: "Simon", lower: false, trophies: [{"id": "s10", "name": "Good Ears", "desc": "Reach 10", "icon": "👂"}, {"id": "s20", "name": "Memory Master", "desc": "Reach 20", "icon": "🧠"}, {"id": "tour", "name": "Encore", "desc": "Finish the World Tour", "icon": "🌍"}] });</script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const pads = [$('g'), $('r'), $('y'), $('b')];
-  const FREQ = [392, 330, 262, 494];
-  const KEYS = { q: 0, w: 1, a: 2, s: 3 };
+  const FREQ = [392, 330, 262, 494, 587, 220];
+  /* World Tour. len: how long the tune gets. pads: 4 to 6. swap: pads trade places between rounds. dark: no colours, only sound and place.
+     decoy: a crossed-out pad flashes, do not repeat it. spin: the board turns. back: repeat it in reverse. from: notes at the start */
+  const TOUR = [
+    { name: 'First Notes', len: 6, from: 2, gap: 430 },
+    { name: 'Quickstep', len: 7, from: 3, gap: 280 },
+    { name: 'Five Stars', len: 7, from: 3, pads: 5, gap: 380 },
+    { name: 'Musical Chairs', len: 7, from: 3, swap: 1, gap: 400 },
+    { name: 'Red Herrings', len: 7, from: 3, decoy: .35, gap: 420 },
+    { name: 'Lights Out', len: 7, from: 3, dark: 1, gap: 420 },
+    { name: 'Carousel', len: 8, from: 4, spin: 14, pads: 5, gap: 380 },
+    { name: 'Rewind', len: 7, from: 3, back: 1, swap: 1, gap: 380 },
+    { name: 'Six Pack', len: 9, from: 4, pads: 6, decoy: .25, gap: 300 },
+    { name: 'Grand Finale', len: 9, from: 4, pads: 6, swap: 1, spin: 18, decoy: .2, gap: 280 },
+  ];
+  for (const [id, col, k, name] of [['o', '#ea580c', 4, 'Orange'], ['v', '#9333ea', 5, 'Violet']]) { const b = document.createElement('button'); b.className = 'pad'; b.id = id; b.dataset.k = k; b.style.background = col; b.style.display = 'none'; b.setAttribute('aria-label', name); $('pads').appendChild(b); pads.push(b); }
+  let leg = 0, slips = 0; try { leg = Math.min(9, +localStorage.getItem('sj-simon-leg') || 0); } catch {}
+  const L = () => M.value === 'tour' ? TOUR[leg] : null, count = () => (L() && L().pads) || 4, isBack = () => M.value === 'back' || !!(L() && L().back);
+  function layout() {
+    const l = L() || {}, n = count(), box = $('pads'); pads.forEach((p, i) => { p.style.display = i < n ? '' : 'none'; p.style.order = i; p.style.gridColumn = n === 5 && i === 4 ? '1 / -1' : ''; });
+    box.style.gridTemplateColumns = n === 6 ? '1fr 1fr 1fr' : '1fr 1fr'; box.classList.toggle('dark', !!l.dark); box.style.animation = l.spin ? `simonspin ${l.spin}s linear infinite` : '';
+  }
+  function swapPads() {   // two pads trade places, slowly enough to follow
+    const n = Math.min(4, count()), a = Math.random() * n | 0, b = (a + 1 + (Math.random() * (n - 1) | 0)) % n, P = [pads[a], pads[b]], was = P.map(p => [p.offsetLeft, p.offsetTop]), o = P[0].style.order; P[0].style.order = P[1].style.order; P[1].style.order = o;
+    P.forEach((p, i) => p.animate([{ transform: `translate(${was[i][0] - p.offsetLeft}px,${was[i][1] - p.offsetTop}px)` }, { transform: 'none' }], { duration: 650, easing: 'ease-in-out' }));
+  }
+  const KEYS = { q: 0, w: 1, a: 2, s: 3, e: 4, d: 5 };
   let ctx = null, seq = [], input = [], busy = true, playing = false, timers = [];
   let hi = 0;
-  try { hi = +localStorage.getItem('sj-simon-hi') || 0; } catch {}
-  $('hi').textContent = hi;
+  const M = SJFX.modes('simon', { classic: 'Classic', rush: 'Rush', back: 'Backwards', tour: 'World Tour' }, () => readHi()), hiKey = () => 'sj-simon-hi' + (M.value === 'classic' ? '' : '-' + M.value);
+  const readHi = () => { hi = 0; try { hi = +localStorage.getItem(hiKey()) || 0; } catch {} $('hi').textContent = hi; if (!playing) $('status').textContent = { classic: 'Press Start', rush: 'It gets faster every round', back: 'Repeat it in reverse order', tour: `${leg + 1}. ${TOUR[leg].name}: reach ${TOUR[leg].len}` }[M.value]; if (!playing) layout(); };
 
   function audio() {
     if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
@@ -60,24 +88,26 @@ button.primary{background:#7c3aed}
   }
   function playSeq() {
     busy = true; input = []; $('status').textContent = 'Watch…';
-    let i = 0;
+    let i = 0, fake = -1;
     const step = () => {
       if (!playing) return;
-      if (i < seq.length) { light(seq[i]); i++; later(step, 560); }
-      else { busy = false; $('status').textContent = 'Your turn'; }
+      const l = L(); if (l && l.decoy && i < seq.length && i !== fake && Math.random() < l.decoy) { fake = i; const p = pads[Math.random() * count() | 0]; p.classList.add('no'); later(() => p.classList.remove('no'), 300); later(step, 420); return; }
+      if (i < seq.length) { const gap = l ? l.gap : Math.max(M.value === 'rush' ? 200 : 330, 560 - seq.length * (M.value === 'rush' ? 30 : 8)); light(seq[i], gap * 0.68); i++; later(step, gap); }
+      else { busy = false; $('status').textContent = isBack() ? 'Your turn, backwards' : 'Your turn'; }
     };
     later(step, 500);
   }
   function start() {
-    clearTimers(); audio();
-    seq = []; playing = true; $('sc').textContent = 0;
-    seq.push(Math.random() * 4 | 0);
+    clearTimers(); pads.forEach(p => p.classList.remove('on', 'wrong')); M.show(false); audio();
+    seq = []; playing = true; slips = 0; $('sc').textContent = 0; layout();
+    for (let i = 0; i < (L() ? L().from : 1); i++) seq.push(Math.random() * count() | 0);
     playSeq();
   }
+  function wonLeg() { playing = false; busy = true; SJFX.confetti(); const last = leg === 9; if (last) window.SJG && SJG.unlock('tour'); leg = last ? 0 : leg + 1; try { localStorage.setItem('sj-simon-leg', leg); } catch {} later(() => { M.show(true); layout(); $('status').textContent = last ? 'World Tour finished!' : `Next stop: ${TOUR[leg].name}. Press Start`; }, 900); }
   function gameOver() {
-    playing = false; busy = true;
+    playing = false; busy = true; M.show(true); SJFX.shake(6);
     const score = seq.length - 1;
-    window.SJG && (SJG.score(score), score >= 10 && SJG.unlock('s10'), score >= 20 && SJG.unlock('s20')); if (score > hi) { hi = score; try { localStorage.setItem('sj-simon-hi', String(hi)); } catch {} $('hi').textContent = hi; }
+    window.SJG && (M.value === 'classic' ? SJG.score(score) : M.value !== 'tour' && SJG.score(score, M.value), score >= 10 && SJG.unlock('s10'), score >= 20 && SJG.unlock('s20')); if (score > hi) { hi = score; try { localStorage.setItem(hiKey(), String(hi)); } catch {} $('hi').textContent = hi; }
     $('status').textContent = `Wrong! Score ${score}. Press Start`;
     pads.forEach(p => p.classList.add('wrong'));
     later(() => pads.forEach(p => p.classList.remove('wrong')), 400);
@@ -87,12 +117,13 @@ button.primary{background:#7c3aed}
     light(k, 220);
     input.push(k);
     const n = input.length - 1;
-    if (input[n] !== seq[n]) { gameOver(); return; }
+    if (input[n] !== seq[isBack() ? seq.length - 1 - n : n]) { if (L() && ++slips < 3) { busy = true; SJFX.shake(4); $('status').textContent = `Not that one. ${3 - slips} ${slips === 2 ? 'try' : 'tries'} left`; later(playSeq, 1000); return; } gameOver(); return; }
     if (input.length === seq.length) {
       busy = true; $('sc').textContent = seq.length;
-      $('status').textContent = 'Nice!';
-      seq.push(Math.random() * 4 | 0);
-      later(playSeq, 900);
+      $('status').textContent = 'Nice!'; if (seq.length % 5 === 0) { SJFX.confetti(); SJFX.popup(`${seq.length} in a row!`); }
+      if (L() && seq.length >= L().len) return wonLeg();
+      seq.push(Math.random() * count() | 0); if (L() && L().swap) later(swapPads, 250);
+      later(playSeq, L() && L().swap ? 1150 : 900);
     }
   }
 
@@ -103,7 +134,8 @@ button.primary{background:#7c3aed}
     if (e.key === 'Enter' && !playing) start();
   });
   $('start').addEventListener('click', start);
-  $('status').textContent = 'Press Start';
+  readHi(); M.show(true);
+  window.__simon = { TOUR, start, press, pads, get seq() { return seq; }, get busy() { return busy; }, get playing() { return playing; }, isBack, set leg(v) { M.value = 'tour'; leg = v; }, get leg() { return leg; } };
 })();
 </script>
 </body></html>

@@ -7,6 +7,7 @@ body{display:flex;align-items:center;justify-content:center;user-select:none;-we
 canvas{display:block;touch-action:none;cursor:crosshair}
 </style></head><body>
 <canvas id="cv" width="720" height="400" aria-label="Archery range"></canvas>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>window.SJG && SJG.init("archery", { vs: {}, title: "Archery", lower: false, trophies: [{"id": "done", "name": "First Volley", "desc": "Finish a round", "icon": "🏹"}, {"id": "t80", "name": "Sharpshooter", "desc": "Score 80+ in a round", "icon": "🎯"}] });</script>
 <script>
@@ -14,15 +15,19 @@ canvas{display:block;touch-action:none;cursor:crosshair}
   const VW = 720, VH = 400, GROUND = 340, BOW = { x: 70, y: 280 }, G = 380, ARROWS = 10;
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   let state = 'title', arrow = null, stuck = [], aim = null, wind, target, shot, total, scores, msg = null, best = 0, birds = [];
-  try { best = +localStorage.getItem('sj-archery-best') || 0; } catch {}
+  const M = SJFX.modes('archery', { classic: 'Classic', storm: 'Storm winds', balloons: 'Balloon pop' }, () => { best = readBest(); }), key = () => 'sj-archery-best' + (M.value === 'classic' ? '' : '-' + M.value);
+  const readBest = () => { try { return +localStorage.getItem(key()) || 0; } catch { return 0; } };
+  best = readBest(); let balloons = [], popped = 0;
+  const balloon = low => ({ x: 270 + Math.random() * 410, y: low ? GROUND + 20 : 70 + Math.random() * 240, v: 16 + Math.random() * 26, gold: Math.random() < 0.15, c: ['#ef4444', '#3b82f6', '#22c55e', '#f472b6', '#8be9fd'][Math.random() * 5 | 0], p: Math.random() * 6 });
   function newRound() {
     // Targets get further away, higher/lower, and windier as the game goes on.
     const k = shot / ARROWS;
     target = { x: 360 + k * 280 + Math.random() * 40, y: 230 - Math.random() * 80 * k, r: 42 - k * 10, moving: shot >= 6 ? 30 + Math.random() * 20 : 0, phase: Math.random() * 6 };
-    wind = (Math.random() - 0.5) * (20 + k * 120);
+    wind = M.value === 'storm' ? (Math.random() < 0.5 ? -1 : 1) * (110 + Math.random() * 130) : (Math.random() - 0.5) * (20 + k * 120);
+    if (M.value === 'balloons') { target = null; popped = 0; }
     stuck = stuck.filter(a => a.ground);
   }
-  function startGame() { shot = 0; total = 0; scores = []; stuck = []; state = 'aim'; newRound(); }
+  function startGame() { shot = 0; total = 0; scores = []; stuck = []; balloons = Array.from({ length: 11 }, () => balloon()); state = 'aim'; newRound(); }
   function release() {
     if (!aim) return;
     const dx = aim.sx - aim.x, dy = aim.sy - aim.y, d = Math.min(180, Math.hypot(dx, dy)); aim = null;
@@ -37,7 +42,7 @@ canvas{display:block;touch-action:none;cursor:crosshair}
     msg = { text, t: 1.3 };
     state = 'wait';
     setTimeout(() => {
-      if (shot >= ARROWS) { state = 'done'; window.SJG && (SJG.score(total), SJG.unlock('done'), total >= 80 && SJG.unlock('t80')); if (total > best) { best = total; try { localStorage.setItem('sj-archery-best', String(best)); } catch {} } }
+      if (shot >= ARROWS) { state = 'done'; window.SJG && (M.value === 'classic' ? SJG.score(total) : SJG.score(total, M.value), SJG.unlock('done'), M.value === 'classic' && total >= 80 && SJG.unlock('t80')); if (total > best) { best = total; try { localStorage.setItem(key(), String(best)); } catch {} } }
       else { newRound(); state = 'aim'; }
     }, 1300);
   }
@@ -46,23 +51,26 @@ canvas{display:block;touch-action:none;cursor:crosshair}
     if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
     if (Math.random() < dt * 0.15 && birds.length < 2) birds.push({ x: -20, y: 40 + Math.random() * 80, v: 40 + Math.random() * 40 });
     birds.forEach(b => b.x += (b.v + wind * 0.3) * dt); birds = birds.filter(b => b.x < VW + 30 && b.x > -40);
+    if (M.value === 'balloons' && state !== 'title' && state !== 'done') for (const b of balloons) { b.y -= b.v * dt; b.x += (wind * 0.12 + Math.sin(t + b.p) * 8) * dt; if (b.y < -20 || b.x < 200 || b.x > VW + 20) Object.assign(b, balloon(true)); }
     if (state !== 'fly' || !arrow) return;
     for (let k = 0; k < 4; k++) {
       const h = dt / 4, px = arrow.x;
       arrow.vx += wind * h; arrow.vy += G * h;
       arrow.x += arrow.vx * h; arrow.y += arrow.vy * h;
       // Crossed the target's face?
-      if (px < target.x && arrow.x >= target.x) {
+      for (const b of balloons) if (M.value === 'balloons' && Math.hypot(b.x - arrow.x, b.y - arrow.y) < 19) { popped += b.gold ? 3 : 1; SJFX.confetti && SJFX.popup(b.gold ? '+3' : '+1'); window.SJG && SJG.sfx('hit'); Object.assign(b, balloon(true)); }
+      if (target && px < target.x && arrow.x >= target.x) {
         const ty = targetY(t), off = Math.abs(arrow.y - ty);
         if (off <= target.r) {
           const ring = Math.min(10, Math.max(1, 10 - Math.floor(off / (target.r / 10))));
           stuck.push({ x: target.x, y: arrow.y, a: Math.atan2(arrow.vy, arrow.vx), onTarget: true, dy: arrow.y - ty });
+          if (ring === 10) { SJFX.confetti(); window.SJG && SJG.sfx('win'); } else SJFX.shake(2);
           arrow = null; score(ring, ring === 10 ? 'BULLSEYE! 10' : String(ring)); return;
         }
       }
       if (arrow.y >= GROUND || arrow.x > VW + 40 || arrow.x < -40) {
         if (arrow.y >= GROUND) stuck.push({ x: arrow.x, y: GROUND, a: Math.atan2(arrow.vy, arrow.vx), ground: true });
-        arrow = null; score(0, 'Miss'); return;
+        arrow = null; if (M.value === 'balloons') score(popped, popped ? `${popped} point${popped > 1 ? 's' : ''}!` : 'Miss'); else score(0, 'Miss'); return;
       }
     }
   }
@@ -89,6 +97,7 @@ canvas{display:block;touch-action:none;cursor:crosshair}
       for (let i = 0; i < 10; i++) { ctx.fillStyle = rings[i]; ctx.beginPath(); ctx.ellipse(target.x, ty, 6, target.r * (1 - i / 10), 0, 0, 7); ctx.fill(); }
       stuck.forEach(a => drawArrow(a.x, a.onTarget ? ty + a.dy : a.y, a.a));
     }
+    if (M.value === 'balloons' && state !== 'title') for (const b of balloons) { ctx.strokeStyle = 'rgba(15,23,42,.45)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b.x, b.y + 17); ctx.lineTo(b.x + Math.sin(t * 2 + b.p) * 4, b.y + 38); ctx.stroke(); ctx.fillStyle = b.gold ? '#f4c542' : b.c; ctx.beginPath(); ctx.ellipse(b.x, b.y, 14, 17, 0, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(b.x - 5, b.y - 6, 3, 5, 0.4, 0, 7); ctx.fill(); }
     // Archer.
     ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(BOW.x - 22, GROUND); ctx.lineTo(BOW.x - 16, BOW.y + 18); ctx.lineTo(BOW.x - 10, GROUND); ctx.moveTo(BOW.x - 16, BOW.y + 18); ctx.lineTo(BOW.x - 16, BOW.y - 12); ctx.stroke();
@@ -105,7 +114,7 @@ canvas{display:block;touch-action:none;cursor:crosshair}
       ctx.fillStyle = 'rgba(255,255,255,.7)';
       for (let i = 0; i < 9; i++) { for (let k = 0; k < 4; k++) { vx += wind * 0.01; vy += G * 0.01; x += vx * 0.01; y += vy * 0.01; } ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill(); }
     }
-    if (arrow) drawArrow(arrow.x, arrow.y, Math.atan2(arrow.vy, arrow.vx));
+    if (arrow) SJFX.streak(ctx, arrow, arrow.x, arrow.y, 4, '#fff7e0', 1.2); if (arrow) drawArrow(arrow.x, arrow.y, Math.atan2(arrow.vy, arrow.vx));
     // HUD
     ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = 'bold 16px system-ui';
     if (state !== 'title') {
@@ -120,7 +129,7 @@ canvas{display:block;touch-action:none;cursor:crosshair}
       ctx.fillText(state === 'title' ? 'ARCHERY' : `Final score ${total}`, VW / 2, VH / 2 - 20);
       ctx.font = '15px system-ui';
       ctx.fillText(state === 'title' ? 'Drag back from anywhere to draw the bow, then let go. Watch the wind!' : `${scores.join(' · ')}   (best ${best})`, VW / 2, VH / 2 + 14);
-      ctx.fillText(state === 'title' ? '10 arrows. Later targets are further away and move.' : 'Tap to shoot again', VW / 2, VH / 2 + 40);
+      ctx.fillText(state === 'title' ? '10 arrows. Pick a mode below, then tap to start.' : 'Tap to shoot again', VW / 2, VH / 2 + 40);
     }
   }
   function pos(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * VW / r.width, y: (e.clientY - r.top) * VH / r.height }; }
@@ -136,7 +145,7 @@ canvas{display:block;touch-action:none;cursor:crosshair}
   function fit() { const s = Math.min(innerWidth / VW, innerHeight / VH); cv.style.width = Math.floor(VW * s) + 'px'; cv.style.height = Math.floor(VH * s) + 'px'; }
   addEventListener('resize', fit); fit();
   let last = performance.now();
-  function frame(t) { update(Math.min(0.05, (t - last) / 1000)); last = t; draw(); requestAnimationFrame(frame); }
+  function frame(t) { M.show(state === 'title' || state === 'done'); update(Math.min(0.05, (t - last) / 1000)); last = t; draw(); requestAnimationFrame(frame); }
   requestAnimationFrame(frame);
 })();
 </script>

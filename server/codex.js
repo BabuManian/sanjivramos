@@ -86,7 +86,7 @@ export function codexAsk(body, res) {
   const reply = (code, obj) => { if (res.headersSent) return; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   const prompt = String(body.prompt || '').trim().slice(0, 20000);
   if (!prompt) return reply(400, { error: 'Empty question' });
-  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', write && cwd ? 'workspace-write' : 'read-only',   // write: may edit files in cwd only (Requests builds)
+  const args = ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'read-only',
       '-C', os.homedir(), '-'];
   let out = '', err = '', child;
   try { child = spawn(CODEX, args, { cwd: os.homedir(), env: { ...process.env, CODEX_HOME: process.env.CODEX_HOME || path.join(os.homedir(), '.codex') }, stdio: ['pipe', 'pipe', 'pipe'] }); }

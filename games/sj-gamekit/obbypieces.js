@@ -24,10 +24,11 @@
     const FWD = [[0, -1], [-1, 0], [0, 1], [1, 0]], RIGHT = [[1, 0], [0, -1], [-1, 0], [0, 1]];
     const STAGES = o.stages, WS = o.worldSize || 10;
     let ox = 0, oy = 10, oz = 0, h = 0;
+    const deal = ObbySets.deck(GL3D.rng(90210), null), told = new Set();   // set pieces, dealt so none repeats soon
     for (let s = 0; s <= STAGES; s++) {
       const wi = Math.min(o.worlds.length - 1, Math.floor(s / WS)), w = o.worlds[wi], chunk = s;
       const df = Math.min(1, 0.15 + (s % WS) / Math.max(1, WS - 1) * 0.45 + wi / Math.max(1, o.worlds.length - 1) * 0.4);
-      const f = FWD[h], r = RIGHT[h], lat = r[0] !== 0 ? 'x' : 'z';
+      let f = FWD[h], r = RIGHT[h], lat = r[0] !== 0 ? 'x' : 'z';
       const wb = (u0, y0, v0, u1, y1, v1) => { const a = [ox + r[0] * u0 + f[0] * v0, oz + r[1] * u0 + f[1] * v0], b = [ox + r[0] * u1 + f[0] * v1, oz + r[1] * u1 + f[1] * v1]; return [Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1, Math.max(a[1], b[1])]; };
       const col = () => w.cols[(rng() * w.cols.length) | 0];
       const add = (k, u, y, v, wd, dp, extra = {}, th = 0.8) => api.add(Object.assign({ k, b: wb(u - wd / 2, y - th, v, u + wd / 2, y, v + dp), col: k === 'kill' ? w.kill : extra.col || col(), chunk }, extra));
@@ -41,7 +42,19 @@
       if (fresh && tips[fresh]) api.add({ k: 'msg', b: wb(-4, oy - 1, 0, 4, oy + 4, 3), chunk, text: tips[fresh] });
       let u = 0, y = oy, v = 6;
       const pad = (len = 3, wd = 3.6) => { add('solid', u, y, v, wd, len); v += len; };
-      for (const kind of kinds) {
+      const plan = s < 1 ? ['p', 'p'] : s % WS === WS - 1 ? ['p', 'set', 'p', 'turn', 'p', 'set', 'p', 'set', 'p'] : s < 5 ? ['p', 'set', 'p'] : [['p', 'set', 'p', 'turn', 'p'], ['p', 'turn', 'p', 'set', 'p'], ['p', 'set', 'p', 'set', 'p'], ['p', 'set', 'p', 'turn', 'p', 'set', 'p']][wi ? (s * 3 + wi) % 4 : s % 3];
+      const sc = ObbySets.frame({ api, chunk, rng, cols: w.cols, kill: w.kill, coinId: () => api.coinId(s), frame: () => ({ wb, f, r, lat: r[0] !== 0 ? 'x' : 'z' }) });
+      const special = step => {
+        if (step === 'set') { const n = deal(); sc.u = u; sc.y = y; sc.v = v; if (!told.has(n)) { told.add(n); api.add({ k: 'msg', b: wb(u - 4, y - 1, v - 3, u + 4, y + 4, v + 1), chunk, text: ObbySets.TIPS[n] }); } ObbySets.build(n, sc, df, Math.min(3, wi)); u = sc.u; y = sc.y; v = sc.v; return true; }
+        if (step === 'turn') {   // a corner: the stage carries on to the side
+          v += 0.9; add('solid', u, y, v, 4, 4); ox += r[0] * u + f[0] * (v + 2); oz += r[1] * u + f[1] * (v + 2); h = h ? 0 : rng() < 0.5 ? 1 : 3; f = FWD[h]; r = RIGHT[h]; lat = r[0] !== 0 ? 'x' : 'z'; u = 0; v = 2; return true;
+        }
+        return false;
+      };
+      let ki = 0;
+      for (const step of plan) {
+        if (special(step)) continue;
+        const kind = kinds[ki++ % kinds.length];
         switch (kind) {
           case 'hops': { const m = 3 + (rng() * 2 | 0), sz = 2.6 - df * 0.6; for (let i = 0; i < m; i++) { v += 1.1 + df * 0.9; u = Math.max(-3, Math.min(3, u + (rng() - 0.5) * 2.4)); add('solid', u, y, v, sz, sz); if (i === 1) coin(u, y, v + sz / 2 - 0.6); v += sz; } v += 1.2; pad(); break; }
           case 'stairs': { const m = 4; for (let i = 0; i < m; i++) { v += 1.1 + df * 0.5; y += 0.9; u = Math.max(-2.5, Math.min(2.5, u + (rng() - 0.5) * 1.6)); add('solid', u, y, v, 2.4, 2.4); v += 2.4; } coin(u, y, v - 1.6); v += 1.1; pad(); break; }

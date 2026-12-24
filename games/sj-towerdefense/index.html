@@ -38,6 +38,7 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
   <button class="go" id="next">Start wave 1</button>
 </div>
 <div id="maps"><h2 style="margin:0">Tower Guard — choose a map</h2><div class="grid" id="mapGrid"></div><small style="opacity:.7">Survive every wave to win and unlock the next map. You can keep playing after you win (endless).</small></div>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>window.SJG && SJG.init("towerdefense", { vs: { live: '#wave', final: false }, title: "Tower Guard", lower: false, trophies: [{"id": "clear", "name": "Defender", "desc": "Clear a map", "icon": "🏰"}] });</script>
 <script>
@@ -47,14 +48,23 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
   const $ = id => document.getElementById(id);
   // Each map: one or more paths of tile waypoints. Paths that start off-grid come in from the edge.
   const MAPS = [
-    { name: 'Meadow', goal: 15, gold: 200, grass: ['#3f7d3a', '#46883f'], paths: [[[-1, 2], [3, 2], [3, 7], [7, 7], [7, 1], [11, 1], [11, 6], [14, 6], [14, 3], [16, 3]]] },
-    { name: 'Switchback', goal: 20, gold: 220, grass: ['#4d7c0f', '#557f12'], paths: [[[-1, 1], [13, 1], [13, 4], [2, 4], [2, 8], [16, 8]]] },
-    { name: 'Twin Roads', goal: 20, gold: 260, grass: ['#3f6212', '#466c15'], paths: [[[-1, 2], [7, 2], [7, 5], [16, 5]], [[-1, 8], [7, 8], [7, 5], [16, 5]]] },
-    { name: 'Desert Spiral', goal: 25, gold: 240, grass: ['#b08949', '#bb9452'], road: '#e8d3a3', paths: [[[-1, 0], [15, 0], [15, 9], [0, 9], [0, 2], [13, 2], [13, 7], [2, 7], [2, 4], [10, 4]]] },
-    { name: 'Short Fuse', goal: 20, gold: 320, grass: ['#334155', '#3b4a60'], road: '#94a3b8', paths: [[[-1, 5], [16, 5]]] },
-    { name: 'Crossroads', goal: 25, gold: 300, grass: ['#166534', '#15803d'], paths: [[[-1, 3], [16, 3]], [[5, -1], [5, 10]], [[11, 10], [11, -1]]] },
-    { name: 'Serpent', goal: 30, gold: 260, grass: ['#0f766e', '#118278'], paths: [[[-1, 1], [3, 1], [3, 8], [6, 8], [6, 1], [9, 1], [9, 8], [12, 8], [12, 1], [16, 1]]] },
-    { name: 'Last Stand', goal: 30, gold: 380, grass: ['#3f3f46', '#47474f'], road: '#a8a29e', paths: [[[-1, 1], [8, 1], [8, 5]], [[16, 9], [8, 9], [8, 5]], [[-1, 9], [3, 9], [3, 5], [8, 5]]] },
+    { name: 'Meadow', goal: 15, gold: 200, grow: 1.12, grass: ['#3f7d3a', '#46883f'], paths: [[[-1, 2], [3, 2], [3, 7], [7, 7], [7, 1], [11, 1], [11, 6], [14, 6], [14, 3], [16, 3]]] },
+    { name: 'Switchback', goal: 20, gold: 220, grow: 1.135, grass: ['#4d7c0f', '#557f12'], paths: [[[-1, 1], [13, 1], [13, 4], [2, 4], [2, 8], [16, 8]]] },
+    { name: 'Twin Roads', goal: 20, gold: 260, grow: 1.12, grass: ['#3f6212', '#466c15'], paths: [[[-1, 2], [7, 2], [7, 5], [16, 5]], [[-1, 8], [7, 8], [7, 5], [16, 5]]] },
+    { name: 'Desert Spiral', goal: 25, gold: 240, grow: 1.13, grass: ['#b08949', '#bb9452'], road: '#e8d3a3', paths: [[[-1, 0], [15, 0], [15, 9], [0, 9], [0, 2], [13, 2], [13, 7], [2, 7], [2, 4], [10, 4]]] },
+    { name: 'Short Fuse', goal: 20, gold: 320, grow: 1.105, grass: ['#334155', '#3b4a60'], road: '#94a3b8', paths: [[[-1, 5], [16, 5]]] },
+    { name: 'Crossroads', goal: 25, gold: 420, grow: 1.07, grass: ['#166534', '#15803d'], paths: [[[-1, 3], [16, 3]], [[5, -1], [5, 10]], [[11, 10], [11, -1]]] },
+    { name: 'Serpent', goal: 30, gold: 260, grow: 1.1, grass: ['#0f766e', '#118278'], paths: [[[-1, 1], [3, 1], [3, 8], [6, 8], [6, 1], [9, 1], [9, 8], [12, 8], [12, 1], [16, 1]]] },
+    { name: 'Last Stand', goal: 30, gold: 680, grow: 1.05, grass: ['#3f3f46', '#47474f'], road: '#a8a29e', paths: [[[-1, 1], [8, 1], [8, 5]], [[16, 9], [8, 9], [8, 5]], [[-1, 9], [3, 9], [3, 5], [8, 5]]] },
+    // surf: road tiles with a twist (ice = they run, mud = they crawl, tun = a tunnel, nothing can hit them). rocks: no building. hills: towers see 35% further
+    { name: 'Frozen Pass', goal: 25, gold: 340, grow: 1.085, grass: ['#cbd5e1', '#d5dde7'], road: '#94a3b8', tip: 'Ice: they run', paths: [[[-1, 8], [4, 8], [4, 2], [9, 2], [9, 7], [13, 7], [13, 0], [16, 0]]], surf: { ice: [[4, 3, 4, 7], [9, 3, 9, 6], [13, 1, 13, 6]] }, rocks: [[6, 4], [6, 5], [7, 4], [2, 5], [11, 3], [11, 4], [15, 4]] },
+    { name: 'Old Mine', goal: 25, gold: 320, grow: 1.11, grass: ['#57534e', '#625d58'], road: '#a8a29e', tip: 'Nothing can hit them in the tunnels', paths: [[[-1, 1], [5, 1], [5, 5], [1, 5], [1, 8], [10, 8], [10, 3], [16, 3]]], surf: { tun: [[2, 1, 4, 1], [1, 6, 1, 8], [2, 8, 4, 8], [10, 5, 10, 7]] }, rocks: [[7, 3], [7, 4], [8, 1], [13, 5], [13, 6], [12, 8], [3, 3]] },
+    { name: 'Portal Keep', goal: 28, gold: 340, grow: 1.12, grass: ['#312e81', '#383491'], road: '#a5b4fc', tip: 'The road jumps', paths: [[[-1, 2], [6, 2], [6, 5], [12, 8, 1], [12, 4], [15, 4], [1, 8, 1], [8, 8], [8, 0], [16, 0]]], rocks: [[4, 5], [10, 5], [10, 6], [14, 7]], hills: [[10, 2], [3, 6]] },
+    { name: 'Swamp Fork', goal: 28, gold: 340, grow: 1.1, grass: ['#3f6212', '#365314'], road: '#a3e635', tip: 'They take the road you guard least', paths: [[[-1, 4], [3, 4], [3, 1], [12, 1], [12, 5], [16, 5]], [[-1, 4], [3, 4], [3, 8], [12, 8], [12, 5], [16, 5]]], surf: { mud: [[5, 1, 9, 1]], ice: [[5, 8, 10, 8]] }, rocks: [[6, 4], [7, 5], [8, 4], [9, 5]], hills: [[7, 3], [7, 6]] },
+    { name: 'High Ground', goal: 30, gold: 360, grow: 1.105, grass: ['#78716c', '#837c77'], road: '#e7e5e4', tip: 'Few places to build; the hills are best', paths: [[[2, -1], [2, 3], [13, 3], [13, 6], [2, 6], [2, 10]]], rocks: [[4, 1], [5, 1], [7, 1], [9, 1], [10, 1], [12, 1], [0, 2], [0, 4], [0, 7], [4, 4], [5, 5], [7, 4], [9, 5], [11, 4], [4, 8], [6, 8], [8, 8], [10, 8], [12, 8], [15, 2], [15, 5], [15, 8]], hills: [[6, 1], [11, 1], [6, 5], [10, 4], [5, 8], [9, 8]] },
+    { name: 'Canal Locks', goal: 30, gold: 360, grow: 1.1, grass: ['#0e7490', '#0f809e'], road: '#fde68a', tip: 'The roads cross again and again', paths: [[[-1, 1], [14, 1], [14, 8], [4, 8], [4, 3], [16, 3]], [[7, 10], [7, 5], [1, 5], [1, 3], [16, 3]]], surf: { mud: [[8, 8, 12, 8], [2, 5, 5, 5]], ice: [[8, 3, 13, 3]] }, rocks: [[10, 5], [11, 5], [10, 6], [2, 8]], hills: [[9, 5], [5, 6]] },
+    { name: 'Night Raid', goal: 32, gold: 460, grow: 1.085, grass: ['#1e293b', '#222f45'], road: '#64748b', tip: 'Three roads, tunnels under the walls', paths: [[[-1, 2], [5, 2], [5, 5], [16, 5]], [[-1, 8], [9, 8], [9, 5], [16, 5]], [[12, -1], [12, 2], [8, 2], [8, 5], [16, 5]]], surf: { tun: [[1, 2, 3, 2], [3, 8, 6, 8], [12, 0, 12, 1]], ice: [[13, 5, 14, 5]] }, rocks: [[3, 5], [10, 3], [14, 7], [14, 2]], hills: [[7, 6], [10, 6], [6, 3]] },
+    { name: 'Iron Citadel', goal: 35, gold: 520, grow: 1.08, grass: ['#3f1d1d', '#472222'], road: '#fca5a5', tip: 'Portals, tunnels, ice, and two gates', paths: [[[-1, 0], [6, 0], [6, 4], [1, 4], [1, 9], [9, 9], [14, 1, 1], [14, 5], [10, 5], [10, 2], [8, 2], [8, 6]], [[16, 8], [12, 8], [12, 3], [10, 3], [10, 2], [8, 2], [8, 6]]], surf: { ice: [[2, 4, 5, 4], [12, 4, 12, 7]], tun: [[1, 6, 1, 8], [14, 3, 14, 5]], mud: [[8, 3, 8, 5]] }, rocks: [[3, 2], [4, 7], [5, 7], [15, 3]], hills: [[7, 3], [9, 4], [4, 6]] },
   ];
   const TYPES = {
     arrow:  { name: 'Archer', cost: 50,  range: 105, rate: 0.45, dmg: 11, color: '#a3e635', speed: 520, desc: 'Fast single shots' },
@@ -73,9 +83,16 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
     healer: { hp: 60, speed: 42, gold: 12, r: 10, color: '#f0abfc', heal: 8 },
     split:  { hp: 70, speed: 44, gold: 8, r: 12, color: '#fb923c', split: 2 },
     flyer:  { hp: 45, speed: 60, gold: 9, r: 9, color: '#c4b5fd', fly: true },
+    digger: { hp: 85, speed: 46, gold: 11, r: 10, color: '#a16207', dig: true },
+    jammer: { hp: 120, speed: 38, gold: 15, r: 11, color: '#22d3ee', jam: 78 },
     boss:   { hp: 1100, speed: 26, gold: 120, r: 18, color: '#7c3aed', armor: 4 },
   };
 
+  // which tile has which twist, worked out once per map
+  const cellsOf = list => { const o = new Set(); for (const [a, b, c, d] of list || []) for (let x = Math.min(a, c); x <= Math.max(a, c); x++) for (let y = Math.min(b, d); y <= Math.max(b, d); y++) o.add(x + ',' + y); return o; };
+  const twist = m => m.tw || (m.tw = { ice: cellsOf(m.surf && m.surf.ice), mud: cellsOf(m.surf && m.surf.mud), tun: cellsOf(m.surf && m.surf.tun), rock: new Set((m.rocks || []).map(String)), hill: new Set((m.hills || []).map(String)) });
+  const at = (x, y) => Math.floor(x / S) + ',' + Math.floor(y / S);
+  const hidden = e => !e.fly && (twist(M).tun.has(at(e.x, e.y)) || e.under);
   let M, paths, pathTiles, gold, lives, wave, towers, enemies, shots, effects, queue, spawnT, waveOn, sel = null, picked = null, hover = null, speed = 1, over = false, won = false, auto = false, autoT = 0;
   let progress = { unlocked: 1, best: {} };
   try { progress = JSON.parse(localStorage.getItem('sj-td2') || 'null') || progress; } catch {}
@@ -86,13 +103,14 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
     const ps = map.paths.map(way => {
       const pts = way.map(([c, r]) => ({ x: c * S + S / 2, y: r * S + S / 2 }));
       for (let i = 0; i < way.length - 1; i++) {
+        if (way[i + 1][2]) { tiles.add(way[i].slice(0, 2) + ''); tiles.add(way[i + 1].slice(0, 2) + ''); continue; }   // a portal: no road between
         let [c, r] = way[i]; const [c2, r2] = way[i + 1];
         while (c !== c2 || r !== r2) { tiles.add(c + ',' + r); c += Math.sign(c2 - c); r += Math.sign(r2 - r); }
         tiles.add(c2 + ',' + r2);
       }
       const seg = []; let len = 0;
-      for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y); seg.push(l); len += l; }
-      return { pts, seg, len };
+      for (let i = 0; i < pts.length - 1; i++) { const l = way[i + 1][2] ? 0 : Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y); seg.push(l); len += l; }
+      return { pts, seg, len, jumps: way.map((w, i) => w[2] ? [pts[i - 1], pts[i]] : null).filter(Boolean) };
     });
     // Flyers go straight from each path's start to its end.
     ps.forEach(p => { const a = p.pts[0], b = p.pts[p.pts.length - 1]; const l = Math.hypot(b.x - a.x, b.y - a.y); p.fly = { pts: [a, b], seg: [l], len: l }; });
@@ -122,6 +140,9 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
       if (n >= 7 && i % 7 === 2) t = 'shield';
       if (n >= 8 && i % 8 === 5) t = 'split';
       if (n >= 10 && i % 9 === 6) t = 'healer';
+      if (n >= 9 && i % 10 === 7) t = 'digger';
+      if (n >= 13 && i % 12 === 9) t = 'jammer';
+      if (n % 5 === 4 && n > 6 && i < count / 2) t = 'fast';   // a rush at the start of every fifth wave
       if (n >= 12 && i % 4 === 0) t = ['tank', 'shield', 'split', 'flyer'][(i / 4 + n) % 4 | 0];
       q.push(t);
     }
@@ -133,9 +154,16 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
     if (waveOn || over) return;
     wave++; queue = buildWave(wave); spawnT = 0; waveOn = true; ui();
   }
+  /** enemies look at your towers: most of them take the road with the least firepower along it */
+  function pickPath(type) {
+    if (paths.length < 2 || Math.random() < Math.max(0.25, 0.8 - wave * 0.05)) return Math.random() * paths.length | 0;
+    let best = 0, bs = 1e9;
+    paths.forEach((p, i) => { const P = ENEMY[type].fly ? p.fly : p; let k = 0; for (let d = 0; d < P.len; d += 24) { const q = along(P, d); for (const t of towers) if (t.type !== 'bank' && Math.hypot(t.x - q.x, t.y - q.y) < statsOf(t).range) k += t.lvl; } k *= 0.9 + Math.random() * 0.2; if (k < bs) { bs = k; best = i; } });
+    return best;
+  }
   function spawn(type, from) {
-    const base = ENEMY[type], k = Math.pow(1.16, wave - 1);
-    const pi = from ? from.pi : (Math.random() * paths.length | 0);
+    const base = ENEMY[type], k = Math.pow(M.grow || 1.16, wave - 1) * Math.pow(1.09, Math.max(0, wave - M.goal));   // grow is tuned per map (long roads can take more); past the goal it climbs faster
+    const pi = from ? from.pi : pickPath(type);
     const e = { type, pi, d: from ? from.d : 0, hp: base.hp * k, max: base.hp * k, speed: base.speed, gold: base.gold, r: base.r, color: base.color, armor: (base.armor || 0) * (1 + wave * 0.03), heal: base.heal, split: base.split, fly: base.fly, slowT: 0, poisonT: 0, poisonD: 0 };
     const p = along(e.fly ? paths[pi].fly : paths[pi], e.d); e.x = p.x; e.y = p.y;
     if (from) { e.d += (Math.random() - 0.5) * 20; e.hp = e.max = from.max * 0.3; e.speed = 70; e.r = 7; e.split = 0; e.gold = 2; }
@@ -143,7 +171,8 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
   }
   const statsOf = t => {
     const b = TYPES[t.type], m = 1 + (t.lvl - 1) * 0.6;
-    return { ...b, dmg: b.dmg * m, dot: (b.dot || 0) * m, range: b.range * (1 + (t.lvl - 1) * 0.12), rate: b.rate * (1 - (t.lvl - 1) * 0.1), chain: (b.chain || 0) + (t.lvl - 1), income: (b.income || 0) * t.lvl };
+    const hill = M && twist(M).hill.has(t.c + ',' + t.r) ? 1.35 : 1;
+    return { ...b, dmg: b.dmg * m, dot: (b.dot || 0) * m, range: b.range * (1 + (t.lvl - 1) * 0.12) * hill, rate: b.rate * (1 - (t.lvl - 1) * 0.1), chain: (b.chain || 0) + (t.lvl - 1), income: (b.income || 0) * t.lvl };
   };
   const upCost = t => Math.round(TYPES[t.type].cost * 0.75 * t.lvl);
 
@@ -168,7 +197,10 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
       if (!queue.length && !enemies.length) waveCleared();
     } else if (auto && wave > 0) { autoT -= dt; if (autoT <= 0) startWave(); }
     for (const e of enemies) {
-      const sp = e.speed * (e.slowT > 0 ? 0.5 : 1);
+      const tw = twist(M), k0 = at(e.x, e.y);
+      if (e.type === 'digger') { e.digT = (e.digT || 0) + dt; e.under = e.digT % 4.2 > 2.6; }
+      if (e.type === 'boss' && !e.rage && e.hp < e.max * 0.5) { e.rage = true; e.speed *= 1.45; effects.push({ text: 'The boss is angry!', x: e.x, y: e.y - 24, t: 1.4 }); for (let q = 0; q < 4; q++) queue.unshift('fast'); }
+      const sp = e.speed * (e.slowT > 0 ? 0.5 : 1) * (e.fly ? 1 : tw.ice.has(k0) ? 1.7 : tw.mud.has(k0) ? 0.6 : 1);
       e.slowT -= dt; e.d += sp * dt;
       if (e.poisonT > 0) { e.poisonT -= dt; damage(e, e.poisonD * dt, true); }
       if (e.heal) for (const o of enemies) if (o !== e && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) < 60) o.hp = Math.min(o.max, o.hp + e.heal * dt);
@@ -178,9 +210,9 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
     }
     for (const t of towers) {
       if (t.type === 'bank') continue;
-      const st = statsOf(t); t.cd -= dt;
+      const st = statsOf(t); t.jam = enemies.some(e => !e.dead && ENEMY[e.type].jam && Math.hypot(e.x - t.x, e.y - t.y) < ENEMY[e.type].jam); if (t.jam) continue; t.cd -= dt;
       let target = null;
-      for (const e of enemies) if (!e.dead && !(st.ground && e.fly) && Math.hypot(e.x - t.x, e.y - t.y) <= st.range && (!target || e.d > target.d)) target = e;
+      for (const e of enemies) if (!e.dead && !hidden(e) && !(st.ground && e.fly) && Math.hypot(e.x - t.x, e.y - t.y) <= st.range && (!target || e.d > target.d)) target = e;
       if (target) t.angle = Math.atan2(target.y - t.y, target.x - t.x);
       if (target && t.cd <= 0) {
         t.cd = st.rate;
@@ -235,9 +267,15 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
     }
     b.ps.forEach(p => {
       c.strokeStyle = 'rgba(80,50,20,.3)'; c.lineWidth = S - 6; c.lineJoin = 'round'; c.lineCap = 'round';
-      c.beginPath(); p.pts.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
+      c.beginPath(); p.pts.forEach((q, i) => i && !p.jumps.some(([a, z]) => z.x === q.x && z.y === q.y && a.x === p.pts[i - 1].x && a.y === p.pts[i - 1].y) ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
       c.strokeStyle = m.road ? m.road : '#e4c590'; c.lineWidth = S - 12; c.stroke();
     });
+    const tw = twist(m), cell = (k, f) => { const [x, y] = k.split(',').map(Number); f(x * S, y * S); };
+    tw.ice.forEach(k => cell(k, (x, y) => { c.fillStyle = 'rgba(125,211,252,.75)'; c.fillRect(x + 5, y + 5, S - 10, S - 10); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(x + 11, y + 13, 12, 2); c.fillRect(x + 17, y + 23, 10, 2); }));
+    tw.mud.forEach(k => cell(k, (x, y) => { c.fillStyle = 'rgba(69,39,14,.8)'; c.fillRect(x + 4, y + 4, S - 8, S - 8); c.fillStyle = 'rgba(133,88,45,.9)'; for (const [a, b2] of [[12, 13], [26, 19], [16, 28]]) { c.beginPath(); c.arc(x + a, y + b2, 4, 0, 7); c.fill(); } }));
+    tw.rock.forEach(k => cell(k, (x, y) => { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(x + 21, y + 30, 16, 6, 0, 0, 7); c.fill(); c.fillStyle = '#6b7280'; c.beginPath(); c.moveTo(x + 5, y + 30); c.lineTo(x + 11, y + 12); c.lineTo(x + 24, y + 7); c.lineTo(x + 35, y + 19); c.lineTo(x + 34, y + 31); c.fill(); c.fillStyle = '#9ca3af'; c.beginPath(); c.moveTo(x + 11, y + 12); c.lineTo(x + 24, y + 7); c.lineTo(x + 20, y + 19); c.fill(); }));
+    tw.hill.forEach(k => cell(k, (x, y) => { c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.arc(x + 20, y + 23, 18, 0, 7); c.fill(); c.fillStyle = m.grass[0]; c.beginPath(); c.arc(x + 20, y + 19, 17, 0, 7); c.fill(); c.strokeStyle = 'rgba(253,224,71,.8)'; c.lineWidth = 2; c.stroke(); }));
+    b.ps.forEach(p => p.jumps.forEach(([a, z], n) => { for (const [q, col] of [[a, '#f97316'], [z, '#38bdf8']]) { c.strokeStyle = col; c.lineWidth = 4; c.beginPath(); c.arc(q.x, q.y, 13, 0, 7); c.stroke(); c.fillStyle = '#0b1020'; c.beginPath(); c.arc(q.x, q.y, 10, 0, 7); c.fill(); } }));
     const ends = new Set();
     b.ps.forEach(p => { const e = p.pts[p.pts.length - 1], k = e.x + ',' + e.y; if (ends.has(k)) return; ends.add(k);
       const x = Math.min(VW - 18, Math.max(18, e.x)), y = Math.min(VH - 18, Math.max(18, e.y));
@@ -255,6 +293,8 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
       if (TYPES[picked].range) ring(hover.c * S + S / 2, hover.r * S + S / 2, TYPES[picked].range, ok ? 'rgba(255,255,255,.5)' : 'rgba(239,68,68,.6)');
     }
     if (sel && sel.type !== 'bank') ring(sel.x, sel.y, statsOf(sel).range, 'rgba(250,204,21,.8)');
+    // tunnel roofs go over the enemies
+    const roofs = () => twist(M).tun.forEach(k => { const [x, y] = k.split(',').map(Number); ctx.fillStyle = '#44403c'; ctx.fillRect(x * S, y * S, S, S); ctx.fillStyle = '#57534e'; for (let q = 0; q < 4; q++) ctx.fillRect(x * S + 3 + (q % 2) * 18, y * S + 4 + (q >> 1) * 18, 15, 14); });
     for (const t of towers) {
       const b = TYPES[t.type];
       ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(t.x, t.y, 15, 0, 7); ctx.fill();
@@ -269,6 +309,8 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
       for (let i = 0; i < t.lvl; i++) { ctx.fillStyle = '#facc15'; ctx.fillRect(t.x - 8 + i * 6, t.y + 13, 4, 4); }
     }
     for (const e of enemies) {
+      if (e.under) { ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 4, 12, 6, 0, Math.PI, 0); ctx.fill(); continue; }
+      if (ENEMY[e.type].jam) { ctx.strokeStyle = `rgba(34,211,238,${0.25 + 0.15 * Math.sin(performance.now() / 120)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, ENEMY[e.type].jam, 0, 7); ctx.stroke(); }
       if (e.fly) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 12, e.r, e.r * 0.4, 0, 0, 7); ctx.fill(); }
       ctx.fillStyle = e.color; ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 7); ctx.fill();
       if (e.fly) { ctx.strokeStyle = '#ede9fe'; ctx.lineWidth = 2; const f = Math.sin(performance.now() / 60) * 4; ctx.beginPath(); ctx.moveTo(e.x - e.r - 6, e.y - f); ctx.lineTo(e.x - e.r + 2, e.y); ctx.moveTo(e.x + e.r + 6, e.y - f); ctx.lineTo(e.x + e.r - 2, e.y); ctx.stroke(); }
@@ -281,7 +323,9 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
       ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(e.x - w / 2, e.y - e.r - 8, w, 4);
       ctx.fillStyle = '#4ade80'; ctx.fillRect(e.x - w / 2, e.y - e.r - 8, w * Math.max(0, e.hp / e.max), 4);
     }
-    for (const s of shots) { ctx.fillStyle = TYPES[s.type].color; ctx.beginPath(); ctx.arc(s.x, s.y, s.type === 'cannon' ? 5 : 3, 0, 7); ctx.fill(); }
+    roofs();
+    for (const t of towers) if (t.jam) { ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center'; ctx.fillText('⚡', t.x, t.y - 14); }
+    for (const s of shots) { SJFX.streak(ctx, s, s.x, s.y, s.type === 'cannon' ? 5 : 3, TYPES[s.type].color, 1.3); ctx.fillStyle = TYPES[s.type].color; ctx.beginPath(); ctx.arc(s.x, s.y, s.type === 'cannon' ? 5 : 3, 0, 7); ctx.fill(); }
     for (const f of effects) {
       if (f.ring) { ctx.globalAlpha = f.t / 0.25; ring(f.x, f.y, f.ring * (1.2 - f.t), '#fb923c', 3); ctx.globalAlpha = 1; }
       else if (f.bolt) {
@@ -306,7 +350,7 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
     }
   }
   function ring(x, y, r, col, w = 1.5) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); }
-  function canBuild(c, r) { return c >= 0 && r >= 0 && c < COLS && r < ROWS && !pathTiles.has(c + ',' + r) && !towers.some(t => t.c === c && t.r === r); }
+  function canBuild(c, r) { return !twist(M).rock.has(c + ',' + r) && c >= 0 && r >= 0 && c < COLS && r < ROWS && !pathTiles.has(c + ',' + r) && !towers.some(t => t.c === c && t.r === r); }
 
   function ui() {
     if (!M) return;
@@ -344,7 +388,7 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
       const d = document.createElement('div'); d.className = 'm' + (lock ? ' lock' : '');
       const c = document.createElement('canvas'); c.width = 320; c.height = 200; drawMap(c.getContext('2d'), m, 0.5);
       d.appendChild(c);
-      d.insertAdjacentHTML('beforeend', `<b>${i + 1}. ${m.name}${lock ? ' 🔒' : (progress.best[i] || 0) >= m.goal ? ' 🏆' : ''}</b><small>${m.paths.length} path${m.paths.length > 1 ? 's' : ''} · goal wave ${m.goal} · best ${progress.best[i] || 0}</small>`);
+      d.insertAdjacentHTML('beforeend', `<b>${i + 1}. ${m.name}${lock ? ' 🔒' : (progress.best[i] || 0) >= m.goal ? ' 🏆' : ''}</b><small>${m.paths.length} path${m.paths.length > 1 ? 's' : ''} · goal wave ${m.goal} · best ${progress.best[i] || 0}</small>${m.tip ? `<small style="display:block;opacity:.75">${m.tip}</small>` : ''}`);
       if (!lock) { c.onclick = () => loadMap(i); d.style.cursor = 'pointer'; d.onclick = () => loadMap(i); }
       g.appendChild(d);
     });
@@ -399,6 +443,7 @@ button.go{background:#22c55e;color:#052e16;font-weight:700}
       { t: 'button', label: '🔓 Unlock every map', run: () => { progress.unlocked = 99; saveProg(); } },
     ]);
   });
+  window.__td = { MAPS, TYPES, loadMap, startWave, update, canBuild, statsOf, upCost, along, get s() { return { gold, lives, wave, towers, enemies, paths, waveOn, over, won }; }, set gold(v) { gold = v; }, set noSave(v) { progress = { unlocked: 1, best: {} }; } };
 })();
 </script>
 </body></html>

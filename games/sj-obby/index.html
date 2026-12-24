@@ -3,13 +3,15 @@
 <title>Sky Obby</title>
 </head>
 <body>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/obby3d.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
-<script src="../sj-gamekit/obbygame.js"></script>
+<script src="../sj-gamekit/obbysets.js"></script><script src="../sj-gamekit/obbygame.js"></script>
 <script>
 (() => {
 'use strict';
@@ -66,16 +68,17 @@ function generate(api) {
   const rng = GL3D.rng(20261124);
   const FWD = [[0, -1], [-1, 0], [0, 1], [1, 0]], RIGHT = [[1, 0], [0, -1], [-1, 0], [0, 1]];
   let ox = 0, oy = 10, oz = 0, h = 0;
+  const deal = ObbySets.deck(GL3D.rng(90210), null), told = new Set();   // set pieces, dealt so none repeats soon
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   for (let s = 0; s <= STAGES; s++) {
     const legacy = s < 40;   // stages 1–40: exactly the original Sky Obby
     const wi = Math.min(WORLDS.length - 1, Math.floor(s / WSIZE)), w = WORLDS[wi];
     const tier = legacy ? 0 : Math.min(4, Math.floor((s - 40) / 100));   // later = faster obstacles
     const df = legacy ? Math.min(1, (s % 10) / 9 * 0.6 + Math.floor(s / 10) * 0.14) : 0.45 + 0.5 * ((s % 10) / 9), chunk = s, sp = 1 + tier * 0.07;
-    const f = FWD[h], r = RIGHT[h];
+    let f = FWD[h], r = RIGHT[h];
     // local (u lateral, v forward) → world box
     const wb = (u0, y0, v0, u1, y1, v1) => { const a = [ox + r[0] * u0 + f[0] * v0, oz + r[1] * u0 + f[1] * v0], b = [ox + r[0] * u1 + f[0] * v1, oz + r[1] * u1 + f[1] * v1]; return [Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1, Math.max(a[1], b[1])]; };
-    const lat = h % 2 === 0 ? 'x' : 'z';
+    let lat = h % 2 === 0 ? 'x' : 'z';
     const col = () => w.cols[(rng() * w.cols.length) | 0];
     const add = (k, u, y, v, wd, dp, extra = {}, th = 0.8) => api.add(Object.assign({ k, b: wb(u - wd / 2, y - th, v, u + wd / 2, y, v + dp), col: k === 'kill' ? w.kill : extra.col || col(), chunk }, extra));
     const coin = (u, y, v) => api.add({ k: 'coin', b: wb(u - 0.3, y + 0.9, v + 0.3, u + 0.3, y + 1.5, v + 0.9), chunk, id: api.coinId(s) });
@@ -89,7 +92,17 @@ function generate(api) {
       pool = pool.concat(s >= 40 ? ['ice', 'icehops'] : [], s >= 50 ? ['blink'] : [], s >= 60 ? ['crusher'] : [], s >= 70 ? ['sweeper'] : [], s >= 80 ? ['swing'] : [], s >= 90 ? ['wind'] : [], s >= 100 ? ['boost'] : [], s >= 110 ? ['ghosts'] : [], s >= 120 ? ['colorhop'] : []);
       for (const k of w.fav || []) if (pool.includes(k)) pool.push(k, k, k);
     }
-    for (let p = 0; p < nPieces; p++) {
+    const plan = s < 1 ? ['small', 'small', 'small'] : s % 10 === 9 ? ['small', 'set', 'turn', 'small', 'set', 'small', 'set', 'small'] : s < 6 ? ['small', 'set', 'small'] : [['small', 'set', 'small', 'turn', 'small', 'small'], ['small', 'turn', 'small', 'set', 'small'], ['small', 'set', 'small', 'set', 'small'], ['small', 'set', 'small', 'turn', 'small', 'set', 'small']][s >= 60 ? 1 + (s % 3) : s % 3];
+      const sc = ObbySets.frame({ api, chunk, rng, cols: w.cols, kill: w.kill, coinId: () => api.coinId(s), frame: () => ({ wb, f, r, lat: r[0] !== 0 ? 'x' : 'z' }) });
+      const special = step => {
+        if (step === 'set') { const n = deal(); sc.u = u; sc.y = y; sc.v = v; if (!told.has(n)) { told.add(n); api.add({ k: 'msg', b: wb(u - 4, y - 1, v - 3, u + 4, y + 4, v + 1), chunk, text: ObbySets.TIPS[n] }); } ObbySets.build(n, sc, df, legacy ? 0 : tier); u = sc.u; y = sc.y; v = sc.v; return true; }
+        if (step === 'turn') {   // a corner: the stage carries on to the side
+          v += 0.9; add('solid', u, y, v, 4, 4); ox += r[0] * u + f[0] * (v + 2); oz += r[1] * u + f[1] * (v + 2); h = h ? 0 : rng() < 0.5 ? 1 : 3; f = FWD[h]; r = RIGHT[h]; lat = r[0] !== 0 ? 'x' : 'z'; u = 0; v = 2; return true;
+        }
+        return false;
+      };
+      for (const step of plan) {
+      if (special(step)) continue;
       const kind = pool[(rng() * pool.length) | 0];
       const gap = 1.6 + df * 1.9;
       switch (kind) {
@@ -103,7 +116,7 @@ function generate(api) {
         case 'spinner': { v += gap * 0.7; const len = 9; add('solid', u, y, v, 7, len); api.add({ k: 'spin', b: wb(u - 0.1, y, v + len / 2 - 0.1, u + 0.1, y + 1.2, v + len / 2 + 0.1), chunk, len: 3.4, speed: (1.4 + df * 1.6) * (legacy ? 1 : Math.min(1.12, sp)), y: y + 0.55, phase: rng() * 6 }); coin(u + 2.4, y, v + 1); v += len; break; }
         case 'killfloor': { v += gap * 0.7; const len = 10; add('solid', u, y, v, 5, len); for (let i = 1; i < 4; i++) api.add({ k: 'kill', b: wb(u - 2.5, y - 0.1, v + i * 2.4, u + 2.5, y + 0.22, v + i * 2.4 + 0.9 + df * 0.6), chunk, col: w.kill }); v += len; break; }
         case 'conveyor': { v += gap * 0.7; const len = 10, dir = rng() < 0.5 ? 1 : -1; api.add({ k: 'conv', b: wb(u - 2, y - 0.6, v, u + 2, y, v + len), chunk, dir: [r[0] * dir, r[1] * dir], speed: 2.4 + df * 2.4 }); coin(u, y, v + 4); v += len; break; }
-        case 'elevator': { v += gap * 0.7; api.add({ k: 'move', b: wb(u - 1.5, y - 0.6, v, u + 1.5, y, v + 3), chunk, axis: 'y', amp: 2.2, speed: 1.1, phase: 4.7 }); v += 3 + 1.4; y += 3.4; add('solid', u, y, v, 3.5, 3.5); v += 3.5; break; }
+        case 'elevator': { v += gap * 0.7; api.add({ k: 'move', b: wb(u - 1.5, y - 0.6, v, u + 1.5, y, v + 3), chunk, axis: 'y', amp: 2.6, speed: 1.1, phase: 4.7 }); v += 3 + 1.4; y += 3.4; add('solid', u, y, v, 3.5, 3.5); v += 3.5; break; }
         case 'lasers': { v += gap * 0.7; const len = 12; add('solid', u, y, v, 4.5, len); for (let i = 0; i < 3; i++) api.add({ k: 'laser', b: wb(u - 2.25, y, v + 2.5 + i * 3.3, u + 2.25, y + 2.2, v + 2.7 + i * 3.3), chunk, period: Math.max(1.6, 2.4 - df * 0.6), on: 0.45, phase: i * 0.8 }); v += len; break; }
         // ---- new pieces (stage 41 on) ----
         case 'ice': { v += gap * 0.7; const len = 8 + rng() * 4, wd = 2.6 - df * 0.6; add('ice', u, y, v, wd, len, { col: '#bae6fd' }); coin(u, y, v + len / 2); v += len; v += 0.6; add('solid', u, y, v, 3, 3); v += 3; break; }
@@ -113,7 +126,7 @@ function generate(api) {
         case 'sweeper': { v += gap * 0.7; const len = 10; add('solid', u, y, v, 7, len); for (let i = 0; i < 2; i++) api.add({ k: 'killmove', b: wb(u - 0.3, y, v + 3 + i * 4, u + 0.3, y + 0.7, v + 3.6 + i * 4), chunk, axis: lat, amp: 3.1, speed: (1.3 + df * 0.6) * sp, phase: i * 2.2, col: w.kill }); v += len; break; }
         case 'swing': { v += gap * 0.7; const len = 12; add('solid', u, y, v, 3, len); for (let i = 0; i < 3; i++) api.add({ k: 'swing', b: wb(u - 0.2, y + 6, v + 2.5 + i * 3.5, u + 0.2, y + 6.2, v + 2.9 + i * 3.5), chunk, len: 5, r: 0.85, axis: lat, speed: (1.7 + df * 0.5) * sp, phase: i * 1.9, col: w.kill }); coin(u, y, v + len - 1.2); v += len; break; }
         case 'wind': { v += gap * 0.7; const len = 14, wd = 2.6 - df * 0.4, dir = rng() < 0.5 ? 1 : -1; add('solid', u, y, v, wd, len); api.add({ k: 'wind', b: wb(u - 4, y - 0.5, v, u + 4, y + 4, v + len), chunk, dir: [r[0] * dir, 0, r[1] * dir], force: 9 + df * 5 }); coin(u, y, v + len / 2); v += len; break; }
-        case 'boost': { v += gap * 0.7; add('solid', u, y, v, 4, 6); api.add({ k: 'boost', b: wb(u - 1.5, y - 0.2, v + 0.8, u + 1.5, y, v + 4.8), chunk, dir: [f[0], f[1]] }); v += 6; v += 5.4 + df * 1.1; add('solid', u, y, v, 4.5, 5); coin(u, y, v + 2); v += 5; break; }
+        case 'boost': { v += gap * 0.7; add('solid', u, y, v, 4, 6); api.add({ k: 'boost', b: wb(u - 1.5, y - 0.2, v + 0.8, u + 1.5, y, v + 4.8), chunk, dir: [f[0], f[1]] }); v += 6; v += 5.4 + df * 0.8; add('solid', u, y, v, 4.5, 5); coin(u, y, v + 2); v += 5; break; }
         case 'ghosts': { const n = 4 + (rng() * 2 | 0); for (let i = 0; i < n; i++) { v += gap * 0.8; const sz = 2.6 - df * 0.5; u = clamp(u + (rng() - 0.5) * 1.6, -2.5, 2.5); api.add({ k: 'ghost', b: wb(u - sz / 2, y - 0.6, v, u + sz / 2, y, v + sz), chunk, hint: true, col: '#e0e7ff' }); v += sz; } v += gap * 0.6; add('solid', u, y, v, 3, 3); v += 3; break; }
         case 'colorhop': { const n = 3 + (rng() * 2 | 0); for (let i = 0; i < n; i++) { v += 1.0; api.add({ k: 'color', b: wb(u - 1.3, y - 0.5, v, u + 1.3, y, v + 2.6), chunk, ci: (s + i) % 3 }); v += 2.6; v += 1.0; add('solid', u, y, v, 2.6, 2.2); v += 2.2; } break; }
       }
@@ -128,6 +141,7 @@ function generate(api) {
 
 /* =================== THE GAME (sj-gamekit/obbygame.js) =================== */
 ObbyGame.start({
+  decor: { ground: '#5fae4a', models: [['oak', 0.75], ['pine', 0.7], ['palm', 0.7], ['bush', 1], ['rock_moss', 0.9], ['flower', 1.6, ['#f472b6', '#facc15', '#ffffff']]] },
   id: 'obby', name: 'Sky Obby', title: 'SKY OBBY', stages: STAGES, worldSize: WSIZE, worlds: WORLDS, generate,
   blurb: 'Five hundred floating stages across fifty worlds — ice, crushers, pendulums, wind, ghost bridges, colour platforms and more as you climb. Your custom character does the running; friends can join and race you online.',
   trophies: [

@@ -99,6 +99,7 @@ table.res{width:100%;border-collapse:collapse;margin:10px 0}table.res td,table.r
   </table>
 </div></div>
 
+<script src="../sj-gamekit/fx.js" data-ownshake></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -241,6 +242,13 @@ const STAGES = [
   { id: 'frost', name: 'Frost Peak', sky: ['#bae6fd', '#e2e8f0'], deco: 'snow', ice: 1, top: '#f8fafc', side: '#93c5fd', side2: '#1e3a8a', main: [-360, 360, 90], plats: [[-310, -160, -110], [40, 250, -200]], blast: [-960, 960, -760, 520] },
   { id: 'tower', name: 'Tiny Tower', sky: ['#f97316', '#fde68a'], deco: 'sunset', top: '#fbbf24', side: '#b45309', side2: '#451a03', main: [-230, 230, 200], plats: [[-95, 95, -140]], blast: [-820, 820, -700, 500] },
   { id: 'ferry', name: 'Cloud Ferry', sky: ['#7dd3fc', '#f0f9ff'], deco: 'clouds', top: '#fda4af', side: '#e2e8f0', side2: '#94a3b8', main: [-220, 220, 60], plats: [[-470, -300, -50, 120, 0, 420, 0], [300, 470, -50, 120, 0, 420, .5], [-70, 70, -200]], blast: [-1020, 1020, -760, 520] },
+  // platform = [x1, x2, y, move x, move y, period, phase, { cr: falls when stood on, belt: carries you, circ: goes round in a circle }]
+  { id: 'wreck', name: 'Wrecking Yard', sky: ['#fdba74', '#64748b'], deco: 'city', hazard: 'ball', top: '#facc15', side: '#57534e', side2: '#292524', main: [-430, 430, 60], plats: [[-400, -290, -150], [290, 400, -150], [-60, 60, -300]], blast: [-1040, 1040, -800, 520] },
+  { id: 'comet', name: 'Comet Belt', sky: ['#020617', '#0e7490'], deco: 'stars', hazard: 'comet', top: '#67e8f9', side: '#475569', side2: '#0f172a', main: [-170, 170, 60], plats: [[-420, -280, -40, 0, 0, 1, 0, { cr: 1 }], [280, 420, -40, 0, 0, 1, 0, { cr: 1 }], [-330, -210, -190, 0, 0, 1, 0, { cr: 1 }], [210, 330, -190, 0, 0, 1, 0, { cr: 1 }], [-60, 60, -290]], blast: [-1000, 1000, -820, 540] },
+  { id: 'mill', name: 'Belt Works', sky: ['#1f2937', '#b45309'], deco: 'sunset', hazard: 'press', belt: 1.5, top: '#94a3b8', side: '#374151', side2: '#111827', main: [-400, 400, 100], plats: [[-280, -90, -140, 0, 0, 1, 0, { belt: -2 }], [90, 280, -140, 0, 0, 1, 0, { belt: -2 }]], blast: [-990, 990, -760, 520] },
+  { id: 'gale', name: 'Gale Spires', sky: ['#0f766e', '#ccfbf1'], deco: 'clouds', wind: .2, top: '#5eead4', side: '#64748b', side2: '#334155', main: [-240, 240, 240], plats: [[-330, -210, -130], [210, 330, -210], [-150, -20, -300], [40, 170, -410], [-90, 30, -520, 90, 0, 380, 0]], blast: [-960, 960, -1010, 520] },
+  { id: 'bridge', name: 'Broken Bridge', sky: ['#7f1d1d', '#fca5a5'], deco: 'sunset', hazard: 'comet', top: '#d6d3d1', side: '#78716c', side2: '#292524', main: [-260, 260, 40], plats: [[-560, -420, 0, 0, 0, 1, 0, { cr: 1 }], [-410, -275, 0, 0, 0, 1, 0, { cr: 1 }], [275, 410, 0, 0, 0, 1, 0, { cr: 1 }], [420, 560, 0, 0, 0, 1, 0, { cr: 1 }], [-120, 120, -180, 0, 40, 260, 0]], blast: [-1140, 1140, -760, 520] },
+  { id: 'clock', name: 'Clockwork', sky: ['#1e1b4b', '#f59e0b'], deco: 'stars', hazard: 'ball', top: '#fbbf24', side: '#7c2d12', side2: '#431407', main: [-200, 200, 80], plats: [[-60, 60, -170, 330, 150, 620, 0, { circ: 1 }], [-60, 60, -170, 330, 150, 620, .25, { circ: 1 }], [-60, 60, -170, 330, 150, 620, .5, { circ: 1 }], [-60, 60, -170, 330, 150, 620, .75, { circ: 1 }]], blast: [-1060, 1060, -860, 560] },
 ];
 
 /* ======================= INPUT ======================= */
@@ -309,7 +317,7 @@ function newMatch(cfg) {
     cam: { x: 0, y: -150, z: .8 }, shakeT: 0, shakeA: 0, timeLeft: cfg.rules.mode === 'time' ? cfg.rules.time * 3600 : 0, itemT: 600, novaT: 1800, lava: { y: 900, t: 0 }, flash: 0, freeze: 0, slotsUsed: cfg.slots.length,
   };
   G.main = { x1: st.main[0], x2: st.main[1], y: 0, depth: st.main[2], solid: 1, dx: 0, dy: 0 };
-  G.plats = st.plats.map(a => ({ bx1: a[0], bx2: a[1], by: a[2], mx: a[3] || 0, my: a[4] || 0, per: a[5] || 1, ph: a[6] || 0, x1: a[0], x2: a[1], y: a[2], dx: 0, dy: 0 }));
+  G.plats = st.plats.map(a => ({ bx1: a[0], bx2: a[1], by: a[2], mx: a[3] || 0, my: a[4] || 0, per: a[5] || 1, ph: a[6] || 0, cr: a[7] && a[7].cr || 0, belt: a[7] && a[7].belt || 0, circ: a[7] && a[7].circ || 0, stood: 0, off: 0, x1: a[0], x2: a[1], y: a[2], dx: 0, dy: 0 }));
   G.ledges = [{ x: G.main.x1, side: -1, who: null }, { x: G.main.x2, side: 1, who: null }];
   cfg.slots.forEach((s, i) => G.players.push(makePlayer(s, i, st)));
   G.start = 120; // 3-2-1-GO
@@ -687,6 +695,8 @@ function cpuThink(p) {
   if (p.state === 'dead' || p.state === 'out') return I;
   const prev = p.prev;
   const keep = o => Object.assign(I, o);
+  // get out from under a comet, the press or the swinging ball
+  if (L > 2 && p.ground && G.rules.hazards) for (const h of hazardSpots(G.stage, G.frame + 14)) if (Math.abs(p.x - h.x) < h.r + 55 && (h.warn || h.on) && (h.warn || Math.abs(p.y - 35 - h.y) < 190)) { const away = Math.abs(p.x) > M.x2 - 110 ? -Math.sign(p.x) : p.x < h.x ? -1 : 1; I.x = away; if (!h.warn && !prev.jump && h.y > p.y - 90) I.jump = 1; return I; }
   // recovery
   const off = !p.ground && (p.x < M.x1 - 6 || p.x > M.x2 + 6) && p.state !== 'ledge';
   if (p.state === 'ledge') {
@@ -802,7 +812,9 @@ function update() {
   // moving platforms
   for (const pl of G.plats) {
     const ph = (G.frame / pl.per + pl.ph) * TAU;
-    const nx = pl.bx1 + Math.sin(ph) * pl.mx, ny = pl.by + Math.sin(ph) * pl.my;
+    const nx = pl.bx1 + Math.sin(ph) * pl.mx, ny = pl.off > 0 ? 9000 : pl.by + (pl.circ ? Math.cos(ph) : Math.sin(ph)) * pl.my;
+    if (pl.off > 0) pl.off--; if (pl.cr) { if (G.players.some(p => p.ground === pl)) pl.stood++; else if (pl.stood > 0 && G.frame % 3 === 0) pl.stood--; if (pl.stood > 75) { pl.stood = 0; pl.off = 260; for (const p of G.players) if (p.ground === pl) { p.ground = null; setState(p, 'fall'); } fx((pl.x1 + pl.x2) / 2, pl.y, '#fbbf24', 14); pl.y = 9000; pl.dx = pl.dy = 0; continue; } }
+    if (pl.off > 0) { pl.y = 9000; pl.dx = pl.dy = 0; continue; } if (pl.y > 8000) { pl.y = ny; pl.x1 = nx; }
     pl.dx = nx - pl.x1; pl.dy = ny - pl.y; pl.x1 = nx; pl.x2 = nx + (pl.bx2 - pl.bx1); pl.y = ny;
   }
   for (const p of G.players) {
@@ -923,8 +935,20 @@ function autoItem(p, it) {
   else if (it.type === 'giant') { p.buff.giant = 720; floatText(p.x, p.y - 100, 'GIANT!', '#fbbf24'); }
   else if (it.type === 'star') { p.buff.star = 480; floatText(p.x, p.y - 100, 'INVINCIBLE', '#fde047'); }
 }
+/** where the swinging ball, comets or press are at a frame: worked out from the frame alone, so online guests see the same */
+function hazardSpots(st, f) {
+  if (st.hazard === 'ball') { const a = Math.sin(f / 95) * 1.15, L = 520, py = st.id === 'clock' ? -640 : -590; return [{ x: Math.sin(a) * L, y: py + Math.cos(a) * L, r: 44, on: 1, px: 0, py, d: 15, vx: Math.cos(f / 95) }]; }
+  if (st.hazard === 'comet') { const out = [], per = 210; for (const o of [0, 105]) { const k = Math.floor((f + o) / per), t = (f + o) % per; if (k < 2) continue; const h = Math.abs(Math.sin(k * 127.1 + o) * 43758.5) % 1, x = (h * 2 - 1) * (st.main[1] + 180); if (t < 70) out.push({ x, y: -30, r: 40, warn: 1 }); else if (t < 125) out.push({ x: x + (125 - t) * 3, y: -30 - (125 - t) * 13, r: 34, on: 1, d: 13, vx: -1 }); else if (t < 134) out.push({ x, y: -20, r: 80, on: 1, blast: 1, d: 11, vx: 0 }); } return out; }
+  if (st.hazard === 'press') { const per = 300, k = Math.floor(f / per), t = f % per, x = [-240, 0, 240, 120, -120][(k * 3) % 5], top = -620; if (k < 1) return []; const y = t < 90 ? top : t < 102 ? lerp(top, -52, (t - 90) / 12) : t < 150 ? -52 : lerp(-52, top, Math.min(1, (t - 150) / 80)); return [{ x, y, r: 60, box: 1, warn: t < 90 ? 1 : 0, on: t >= 90 && t < 106 ? 1 : 0, d: 18, vx: 0, t }]; }
+  return [];
+}
 function hazards() {
   const st = G.stage;
+  if (G.rules.hazards) {
+    for (const h of hazardSpots(st, G.frame)) if (h.on) for (const p of G.players) { if (!alive(p) || p.state === 'respawn' || p.inv > 0 || p.buff.star > 0 || Math.hypot(p.x - h.x, (p.y - p.F.h / 2 || p.y - 35) - h.y) > h.r + 24) continue; applyHit(null, p, H(0, 0, 0, h.d, 9, .42, 55), h.vx ? Math.sign(h.vx) : p.x < h.x ? -1 : 1, { self: 1 }); p.inv = 34; fx(p.x, p.y - 30, '#f97316', 12); }
+    if (st.wind) { const w = G.frame % 720, dir = Math.floor(G.frame / 720) % 2 ? -1 : 1; if (w > 420) for (const p of G.players) if (alive(p) && p.state !== 'ledge' && p.state !== 'respawn') { if (p.ground) p.x += dir * .9; else p.vx += dir * st.wind; } }
+    for (const p of G.players) if (p.ground) { const b = p.ground === G.main ? st.belt || 0 : p.ground.belt || 0; if (b) p.x += b; }
+  }
   if (st.hazard === 'lava' && G.rules.hazards) {
     const L = G.lava; L.t++;
     const cyc = L.t % 1500; // 25 s cycle: rises at 18 s for 5 s
@@ -1054,7 +1078,16 @@ function drawStage() {
   ctx.fillStyle = st.top; rr(M.x1 - 6, M.y - 4, M.x2 - M.x1 + 12, 16, 6); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(M.x1, M.y - 3, M.x2 - M.x1, 3);
   if (st.deco === 'city') { ctx.fillStyle = '#f472b6'; for (let x = M.x1 + 30; x < M.x2; x += 90) { ctx.globalAlpha = .4 + .4 * Math.sin(G.frame / 15 + x); ctx.fillRect(x, M.y + 25, 40, 6); } ctx.globalAlpha = 1; }
-  for (const pl of G.plats) { ctx.fillStyle = st.top; rr(pl.x1, pl.y - 3, pl.x2 - pl.x1, 12, 6); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(pl.x1 + 6, pl.y + 9, pl.x2 - pl.x1 - 12, 4); }
+  for (const pl of G.plats) { if (pl.y > 5000) continue; ctx.fillStyle = pl.cr ? (pl.stood > 30 && G.frame % 8 < 4 ? '#ef4444' : '#f59e0b') : st.top; rr(pl.x1 + (pl.stood > 30 ? Math.sin(G.frame) * 2 : 0), pl.y - 3, pl.x2 - pl.x1, 12, 6); ctx.fill(); ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(pl.x1 + 6, pl.y + 9, pl.x2 - pl.x1 - 12, 4); }
+  if (G.rules && G.rules.hazards) for (const h of hazardSpots(st, G.frame)) {
+    if (h.px !== undefined) { ctx.strokeStyle = '#334155'; ctx.lineWidth = 6; ctx.setLineDash([12, 7]); ctx.beginPath(); ctx.moveTo(h.px, h.py); ctx.lineTo(h.x, h.y); ctx.stroke(); ctx.setLineDash([]); const g2 = ctx.createRadialGradient(h.x - 14, h.y - 16, 6, h.x, h.y, h.r); g2.addColorStop(0, '#94a3b8'); g2.addColorStop(1, '#1e293b'); ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.fill(); }
+    else if (h.box) { if (h.warn) { ctx.fillStyle = `rgba(239,68,68,${.15 + .15 * Math.sin(G.frame / 4)})`; ctx.fillRect(h.x - 62, -560, 124, 560); } ctx.fillStyle = '#475569'; ctx.fillRect(h.x - 16, h.y - 900, 32, 860); ctx.fillStyle = '#1f2937'; ctx.fillRect(h.x - 62, h.y - 50, 124, 100); ctx.fillStyle = '#facc15'; for (let q = 0; q < 4; q++) ctx.fillRect(h.x - 58 + q * 31, h.y + 36, 16, 12); }
+    else if (h.warn) { ctx.strokeStyle = `rgba(251,146,60,${.4 + .4 * Math.sin(G.frame / 4)})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(h.x, 0, 54, 12, 0, 0, TAU); ctx.stroke(); }
+    else if (h.blast) { ctx.fillStyle = 'rgba(253,186,116,.75)'; ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.fill(); }
+    else { const g2 = ctx.createLinearGradient(h.x, h.y, h.x + 60, h.y - 210); g2.addColorStop(0, 'rgba(251,146,60,.9)'); g2.addColorStop(1, 'rgba(251,146,60,0)'); ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(h.x - 26, h.y); ctx.lineTo(h.x + 70, h.y - 220); ctx.lineTo(h.x + 26, h.y); ctx.fill(); ctx.fillStyle = '#fef3c7'; ctx.beginPath(); ctx.arc(h.x, h.y, 26, 0, TAU); ctx.fill(); }
+  }
+  if (st.wind && G.frame % 720 > 340) { const dir = Math.floor(G.frame / 720) % 2 ? -1 : 1, on = G.frame % 720 > 420; ctx.strokeStyle = on ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.2)'; ctx.lineWidth = 3; for (let q = 0; q < 16; q++) { const x = ((q * 173 + G.frame * dir * (on ? 14 : 4)) % 1700 + 1700) % 1700 - 850, y = -720 + (q * 97 % 780); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 90 * dir, y); ctx.stroke(); } }
+  if (st.belt || G.plats.some(q => q.belt)) for (const q of [M, ...G.plats]) { const b = q === M ? st.belt : q.belt; if (!b) continue; ctx.fillStyle = 'rgba(15,23,42,.6)'; for (let x = 0; x < q.x2 - q.x1; x += 40) { const u = ((x + G.frame * b) % (q.x2 - q.x1) + (q.x2 - q.x1)) % (q.x2 - q.x1); ctx.fillRect(q.x1 + Math.min(u, q.x2 - q.x1 - 14), q.y - 2, 14, 5); } }
   if (st.hazard === 'lava') {
     const L = G.lava; const B = st.blast;
     const lg = ctx.createLinearGradient(0, L.y, 0, L.y + 200); lg.addColorStop(0, '#fde047'); lg.addColorStop(.15, '#f97316'); lg.addColorStop(1, '#7c2d12');
@@ -1151,6 +1184,7 @@ function drawPlayer(p) {
   else if (p.nova) { ctx.shadowColor = '#fde047'; ctx.shadowBlur = 20 + Math.sin(G.frame / 4) * 8; }
   else if (p.buff.power > 0) { ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 16; }
   if (p.state === 'hitstun' && p.tumble) { ctx.translate(p.x, p.y - p.F.h * p.scale / 2); ctx.rotate(p.t * .3 * Math.sign(p.vx || 1)); ctx.translate(-p.x, -(p.y - p.F.h * p.scale / 2)); }
+  SJFX.streak(ctx, p, p.x, p.y - p.F.h * p.scale / 2, p.F.h * p.scale * 0.3, p.F.col || '#e2e8f0', p.state === 'hitstun' ? 1.1 : 0.7);
   const sx = (p.hitlag > 0 && p.state === 'hitstun') ? rnd(-3, 3) : 0;
   drawFighter(p, p.x + sx, p.y, p.scale, p.face);
   ctx.restore();
@@ -1181,6 +1215,7 @@ function drawPlayer(p) {
 }
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
 function drawProj(q) {
+  SJFX.streak(ctx, q, q.x, q.y, (q.r || 8) * 0.8, q.kind === 'fire' ? '#f97316' : '#e2e8f0');
   ctx.save(); ctx.translate(q.x, q.y);
   const k = q.kind;
   if (k === 'fire') { ctx.fillStyle = '#f97316'; ctx.shadowColor = '#fde047'; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(0, 0, q.r, 0, TAU); ctx.fill(); ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(0, 0, q.r * .5, 0, TAU); ctx.fill(); }
@@ -1221,7 +1256,7 @@ function drawParts() {
 }
 function pctColor(v) { const k = clamp(v / 150, 0, 1); return `rgb(255,${Math.round(255 - k * 200)},${Math.round(255 - k * 230)})`; }
 function drawHUD() {
-  const ps = G.players, n = ps.length, cw = Math.min(200, (W - 20) / n), y0 = Hh - 80;
+  const ps = G.players, n = ps.length, cw = Math.min(200, (W - 20) / n), y0 = Hh - 80 - (W < 700 && $('touch').firstChild ? 134 : 0);   // on a phone held upright: above the touch buttons
   ps.forEach((p, i) => {
     const x = W / 2 - n * cw / 2 + i * cw;
     ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(x + 4, y0, cw - 8, 72, 10); ctx.fill();

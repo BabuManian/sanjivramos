@@ -16,6 +16,8 @@ header{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;align-items:c
 .hole.hit .mole{transform:translateY(40%) scale(.8);filter:grayscale(1)}
 .hole.gold{background:#a16207;box-shadow:0 0 18px #facc15}
 .hole.bomb{background:#3f3f46}
+.hole.king{background:#7e22ce;box-shadow:0 0 22px #c084fc}.hole.king .mole{font-size:clamp(34px,10vw,60px)}
+#grid{position:relative}#grid.dark::after{content:'';position:absolute;inset:-6px;pointer-events:none;z-index:4;border-radius:16px;background:radial-gradient(circle at var(--lx,50%) var(--ly,50%),transparent 26%,rgba(10,6,2,.93) 48%)}
 .pts{position:absolute;left:50%;top:20%;transform:translateX(-50%);font-weight:800;font-size:18px;z-index:2;pointer-events:none;animation:up .7s forwards}
 @keyframes up{to{top:-10%;opacity:0}}
 button.main{background:#f59e0b;color:#422006;border:none;border-radius:8px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
@@ -26,10 +28,11 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
 <header>
   <span>Score <b id="sc">0</b></span><span id="tml">Time <b id="tm">30</b></span><span>Best <b id="bs">0</b></span><span id="combo"></span><button id="mute">🔊</button>
 </header>
-<div id="modes"><button data-m="classic" class="on">Classic</button><button data-m="frenzy">Frenzy</button><button data-m="survival">Survival</button><button data-m="zen">Zen</button></div>
+<div id="modes"><button data-m="trek">Trek</button><button data-m="classic" class="on">Classic</button><button data-m="frenzy">Frenzy</button><button data-m="survival">Survival</button><button data-m="zen">Zen</button></div>
 <div id="grid"></div>
 <button class="main" id="go">Start</button>
 <p id="desc"></p>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -42,9 +45,26 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
     { id: 'frenzy100', name: 'Frenzied', desc: 'Score 100 in Frenzy', icon: '⚡' },
     { id: 'survive60', name: 'Survivor', desc: 'Last 60 seconds in Survival', icon: '❤️' },
     { id: 'nobomb', name: 'Careful Now', desc: 'Finish Frenzy without hitting a bomb', icon: '💣' },
+    { id: 'trek', name: 'Mole King', desc: 'Finish the Mole Trek', icon: '👑' },
   ] }) : null;
   const sfx = n => kit && kit.sfx(n);
+  /* Mole Trek: ten fields. map: # hole. need: points in 30 s. hat: helmet moles take two hits. bunny: never hit it. run: a missed mole dives and pops up next door.
+     belt: rows slide along. dark: only part of the field is lit. boss: one big mole with many hits that keeps moving */
+  const TREK = [
+    { name: 'Front Lawn', map: ['.#.', '###', '.#.'], need: 45, up: 950, gap: 560 },
+    { name: 'Molehill', map: ['..#..', '.#.#.', '#.#.#'], need: 46, up: 900, gap: 520, gold: 1 },
+    { name: 'Hard Hats', map: ['#.#.#', '.#.#.', '#.#.#'], need: 40, up: 950, gap: 480, hat: .4 },
+    { name: 'Rabbit Run', map: ['####', '#..#', '#..#', '####'], need: 38, up: 850, gap: 430, bunny: .25 },
+    { name: 'Conveyor', map: ['#####', '.....', '#####', '.....', '#####'], need: 46, up: 1000, gap: 420, belt: 2400, hat: .15 },
+    { name: 'Diggers', map: ['#.#.#.#', '.#.#.#.', '#.#.#.#'], need: 54, up: 720, gap: 420, run: .6 },
+    { name: 'Night Shift', map: ['####', '####', '####', '####'], need: 66, up: 900, gap: 380, dark: 1, bomb: .12 },
+    { name: 'The Spiral', map: ['#####', '#...#', '###.#', '....#', '#####'], need: 38, up: 780, gap: 340, bunny: .15, run: .4, hat: .2 },
+    { name: 'Factory Floor', map: ['######', '#....#', '######'], need: 45, up: 820, gap: 320, belt: 1500, bomb: .12, hat: .3 },
+    { name: 'King Mole', map: ['#.###.#', '.#...#.', '###.###', '.#...#.', '#.###.#'], need: 45, up: 800, gap: 420, boss: 15, bunny: .12, run: .3, hat: .2 },
+  ];
+  let field = 0, TF = null, beltT = 0, king = null; try { field = Math.min(9, +localStorage.getItem('sj-whack-field') || 0); } catch {}
   const MODES = {
+    trek: { size: 0, time: 30, desc: '', bombs: false },
     classic: { size: 3, time: 30, desc: 'Tap moles before they hide. 30 seconds. Golden moles are worth 5.', bombs: false },
     frenzy: { size: 4, time: 45, desc: '4×4 board, faster moles and combos. Don\'t hit the bombs (−5 and combo lost).', bombs: true },
     survival: { size: 3, time: 0, lives: 3, desc: 'No clock — but every mole that escapes costs a heart. It gets faster.', bombs: true },
@@ -54,7 +74,8 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
   const bestOf = m => (kit && kit.best(m)) || (m === 'classic' ? (+localStorage.getItem('sj-whack-best') || 0) : 0);
 
   function build() {
-    const n = MODES[mode].size;
+    const n = MODES[mode].size; TF = mode === 'trek' ? TREK[field] : null; clearInterval(beltT); grid.classList.toggle('dark', !!(TF && TF.dark));
+    if (TF) return buildTrek();
     grid.style.gridTemplateColumns = `repeat(${n},1fr)`;
     grid.innerHTML = ''; holes = [];
     for (let i = 0; i < n * n; i++) {
@@ -67,9 +88,34 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
     $('bs').textContent = bestOf(mode);
     $('tml').innerHTML = MODES[mode].time ? `Time <b id="tm">${MODES[mode].time}</b>` : mode === 'survival' ? `Hearts <b id="tm">❤️❤️❤️</b>` : `Time <b id="tm">0</b>`;
   }
+  function buildTrek() {
+    const cols = TF.map[0].length; grid.style.gridTemplateColumns = `repeat(${cols},1fr)`; grid.innerHTML = ''; holes = []; king = null;
+    TF.map.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '#') return; const h = document.createElement('button'); h.className = 'hole'; h.setAttribute('aria-label', 'Hole ' + (holes.length + 1)); h.innerHTML = '<span class="mole">🐹</span>'; h.x = x; h.y = y; h.style.gridColumn = x + 1; h.style.gridRow = y + 1; grid.appendChild(h); holes.push(h); }));
+    const t = [TF.hat && 'Helmets need two hits', TF.bunny && 'never hit the rabbits', TF.run && 'missed moles dig next door', TF.belt && 'the rows slide', TF.dark && 'only part of the field is lit', TF.bomb && 'watch the bombs', TF.boss && 'the King takes ' + TF.boss + ' hits'].filter(Boolean).join(', ');
+    $('desc').textContent = `Field ${field + 1} of 10: ${TF.name}. Get ${TF.need} points in 30 seconds.${t ? ' ' + t[0].toUpperCase() + t.slice(1) + '.' : ''}`; $('bs').textContent = bestOf(mode); $('tml').innerHTML = 'Time <b id="tm">30</b>';
+  }
+  function slide() {   // every row moves one hole along, the last one wraps round
+    for (const y of new Set(holes.map(h => h.y))) { const row = holes.filter(h => h.y === y).sort((a, b) => a.x - b.x); if (row.length < 2) continue; const d = y % 4 < 2 ? 1 : row.length - 1, xs = row.map(h => h.x), was = row.map(h => h.getBoundingClientRect().left); row.forEach((h, i) => { h.x = xs[(i + d) % row.length]; h.style.gridColumn = h.x + 1; }); row.forEach((h, i) => { const now = h.getBoundingClientRect().left; h.animate([{ transform: `translateX(${was[i] - now}px)` }, { transform: 'none' }], { duration: 420, easing: 'ease-in-out' }); }); }
+  }
+  const nextDoor = h => { const l = holes.filter(q => q !== h && !q.classList.contains('up') && Math.abs(q.x - h.x) <= 2 && Math.abs(q.y - h.y) <= 1); return l[Math.random() * l.length | 0]; };
+  function raise(h, kind, up, hp, hop) {
+    h.dataset.kind = kind; h.hp = hp || 1; h.classList.remove('hit', 'gold', 'bomb', 'king'); if (kind === 'gold' || kind === 'bomb' || kind === 'king') h.classList.add(kind);
+    h.querySelector('.mole').textContent = { gold: '🤩', bomb: '💣', bunny: '🐰', hat: '👷', king: '👑' }[kind] || ['🐹', '🐭', '🦫'][Math.random() * 3 | 0]; h.classList.add('up'); const id = h.up = Math.random();
+    hideT.push(setTimeout(() => {
+      if (!running || h.up !== id || !h.classList.contains('up') || h.classList.contains('hit')) return; h.classList.remove('up', 'king');
+      if (kind === 'king') { const q = nextDoor(h) || holes.find(k => !k.classList.contains('up')); if (q) raise(q, 'king', 1100 - (TF.boss - h.hp) * 25, h.hp); return; }
+      if (kind === 'bomb' || kind === 'bunny') return; const q = !hop && Math.random() < (TF.run || 0) && nextDoor(h); if (q) raise(q, kind, up * .8, h.hp, true); else setCombo(0);
+    }, up));
+  }
+  function trekPop() {
+    if (!running) return; const free = holes.filter(h => !h.classList.contains('up')), late = 1 - (30 - left) / 100;
+    if (free.length) { const r = Math.random(), a = TF.bomb || 0, b = a + (TF.bunny || 0), c = b + .06, kind = r < a ? 'bomb' : r < b ? 'bunny' : r < c ? 'gold' : r < c + (TF.hat || 0) ? 'hat' : 'mole'; raise(free[Math.random() * free.length | 0], kind, TF.up * late * (kind === 'gold' ? .7 : 1) + Math.random() * 200, kind === 'hat' ? 2 : 1); }
+    if (TF.dark) { const t = performance.now() / 900; grid.style.setProperty('--lx', 50 + Math.sin(t) * 34 + '%'); grid.style.setProperty('--ly', 50 + Math.cos(t * .8) * 34 + '%'); }
+    spawnT = setTimeout(trekPop, TF.gap * late * (.6 + Math.random() * .7));
+  }
   function setScore(v) { score = Math.max(0, v); $('sc').textContent = score; }
   function setCombo(v) { combo = v; $('combo').textContent = combo >= 3 ? `${combo} combo ×${mult()}` : ''; if (combo >= 15) kit && kit.unlock('combo15'); }
-  const mult = () => mode === 'zen' ? 1 : 1 + Math.floor(combo / 5);
+  const mult = () => mode === 'zen' ? 1 : TF ? Math.min(3, 1 + Math.floor(combo / 8)) : 1 + Math.floor(combo / 5);
   function pace() { const m = MODES[mode]; const t = mode === 'survival' ? elapsed : m.time ? (m.time - left) : 0; const k = mode === 'frenzy' ? .6 : 1; return { up: Math.max(350, (900 - t * 8) * k), gap: Math.max(160, (600 - t * 6) * k) }; }
   function popUp() {
     if (!running) return;
@@ -96,7 +142,8 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
   }
   function stop() {
     if (!running) return;
-    running = false;
+    running = false; clearInterval(beltT); let cleared = false;
+    if (TF) { cleared = score >= TF.need && (!TF.boss || king === 'down'); if (cleared) { SJFX.confetti(); if (field === 9) kit && kit.unlock('trek'); field = field === 9 ? 0 : field + 1; try { localStorage.setItem('sj-whack-field', field); } catch {} } }
     clearTimeout(spawnT); clearInterval(tickT); hideT.forEach(clearTimeout); hideT = [];
     holes.forEach(h => h.classList.remove('up'));
     const res = kit ? kit.score(score, mode) : { isBest: score > bestOf(mode) };
@@ -104,7 +151,7 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
     if (mode === 'frenzy') { if (score >= 100) kit && kit.unlock('frenzy100'); if (!bombHit) kit && kit.unlock('nobomb'); }
     if (mode === 'survival' && elapsed >= 60) kit && kit.unlock('survive60');
     $('bs').textContent = bestOf(mode);
-    $('go').textContent = 'Play again';
+    $('go').textContent = TF ? (cleared ? 'Next field' : 'Try again') : 'Play again'; if (TF) $('desc').textContent = cleared ? `${TF.name} cleared! Next: ${TREK[field].name}.` : `${TF.name} needs ${TF.need} points${TF.boss && king !== 'down' ? ' and the King beaten' : ''}. You got ${score}.`;
     $('sc').textContent = score + (res.isBest ? ' 🏆 new best!' : ' (done)');
     setCombo(0);
     sfx(res.isBest ? 'win' : 'lose');
@@ -122,15 +169,18 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
       if (m.time) { left--; $('tm').textContent = left; if (left <= 0) stop(); }
       else if (mode === 'zen') $('tm').textContent = elapsed;
     }, 1000);
-    popUp();
+    if (TF) { if (TF.belt) beltT = setInterval(slide, TF.belt); if (TF.boss) hideT.push(setTimeout(() => running && raise(holes[holes.length >> 1], 'king', 1100, TF.boss), 3000)); trekPop(); } else popUp();
   }
   function pts(h, text, col) { const s = document.createElement('span'); s.className = 'pts'; s.textContent = text; s.style.color = col; h.appendChild(s); setTimeout(() => s.remove(), 700); }
   grid.addEventListener('pointerdown', e => {
     const h = e.target.closest('.hole');
     if (!h || !running) return;
     if (!h.classList.contains('up') || h.classList.contains('hit')) { if (mode === 'frenzy') setCombo(0); return; }
-    h.classList.add('hit');
     const kind = h.dataset.kind;
+    if (TF && kind !== 'bomb' && --h.hp > 0) { sfx('hit'); setCombo(combo + 1); if (kind === 'hat') h.querySelector('.mole').textContent = '🐹'; else { setScore(score + 1); pts(h, h.hp + ' left', '#fde047'); } SJFX.shake(2); return; }
+    h.classList.add('hit');
+    if (kind === 'bunny') { setScore(score - 5); setCombo(0); pts(h, '−5', '#f87171'); sfx('hurt'); setTimeout(() => h.classList.remove('up'), 160); return; }
+    if (kind === 'king') { king = 'down'; setScore(score + 10); pts(h, 'KING DOWN +10', '#fde047'); SJFX.shake(10); sfx('win'); setTimeout(() => h.classList.remove('up', 'king'), 160); return; }
     if (kind === 'bomb') { bombHit = true; setScore(score - 5); setCombo(0); pts(h, '−5', '#f87171'); sfx('boom'); if (mode === 'survival') { lives--; $('tm').textContent = '❤️'.repeat(Math.max(0, lives)) || '—'; if (lives <= 0) stop(); } }
     else { setCombo(combo + 1); const v = (kind === 'gold' ? 5 : 1) * mult(); setScore(score + v); pts(h, '+' + v, kind === 'gold' ? '#fde047' : '#fff'); sfx(kind === 'gold' ? 'coin' : 'hit'); if (kind === 'gold' && ++golds >= 5) kit && kit.unlock('gold5'); }
     setTimeout(() => h.classList.remove('up'), 160);
@@ -141,6 +191,7 @@ p{opacity:.75;margin:0;text-align:center;max-width:420px}
   $('mute').onclick = () => { const m = kit ? kit.mute() : true; $('mute').textContent = m ? '🔇' : '🔊'; };
   if (kit && kit.muted) $('mute').textContent = '🔇';
   window.__whack = () => ({ mode, running, score, combo, holes: holes.length, start, stop });
+  window.__trek = { TREK, start, stop, get holes() { return holes; }, get running() { return running; }, get score() { return score; }, set field(v) { mode = 'trek'; field = v; build(); }, get field() { return field; } };
   build();
 })();
 </script>

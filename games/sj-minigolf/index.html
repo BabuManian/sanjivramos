@@ -15,12 +15,13 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
 #card button{background:#4ade80;color:#052e16;font-weight:700;padding:10px 18px}
 </style></head><body>
 <header>
-  <span>Hole <b id="hole">1</b>/9</span><span>Par <b id="par">2</b></span><span>Strokes <b id="strokes">0</b></span><span>Total <b id="total">0</b></span>
+  <span>Hole <b id="hole">1</b>/<span id="of">9</span></span><span>Par <b id="par">2</b></span><span>Strokes <b id="strokes">0</b></span><span>Total <b id="total">0</b></span>
   <button id="restart" title="Restart this hole (+1 stroke)">↺ Hole</button>
 </header>
 <canvas id="cv" width="640" height="400" aria-label="Mini golf course"></canvas>
 <div style="opacity:.75">Drag back from anywhere and let go to putt. The further you pull, the harder the shot.</div>
 <div id="card"><h2 style="margin:0">Round complete</h2><div id="tbl"></div><div id="sum"></div><button id="again">Play again</button></div>
+<script src="../sj-gamekit/fx.js" data-pause data-ownshake data-crisp></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>window.SJG && SJG.init("minigolf", { vs: { live: '#total' }, title: "Mini Golf", lower: true, trophies: [{"id": "par", "name": "Par for the Course", "desc": "Finish at or under par", "icon": "⛳"}, {"id": "pro", "name": "Golf Pro", "desc": "Finish 5 under par", "icon": "🏌️"}] });</script>
 <script>
@@ -29,7 +30,33 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   const $ = id => document.getElementById(id);
   // walls/sand/water: [x, y, w, h]
-  const HOLES = [
+  // move: walls that slide back and forth, [x, y, w, h, shift x, shift y, seconds for a full swing]
+  const MIDNIGHT = [
+    { par: 2, start: [80, 200], hole: [560, 200], walls: [], sand: [], water: [], move: [[310, 60, 20, 130, 0, 150, 4]] },
+    { par: 3, start: [80, 330], hole: [560, 70], walls: [[200, 120, 20, 268], [400, 12, 20, 268]], sand: [], water: [], move: [[290, 130, 20, 90, 0, 90, 3.4]] },
+    { par: 3, start: [70, 200], hole: [570, 200], walls: [], sand: [], water: [[250, 12, 140, 128], [250, 260, 140, 128]], move: [[420, 90, 18, 110, 0, 110, 3]] },
+    { par: 3, start: [320, 340], hole: [320, 60], walls: [[120, 190, 150, 18], [370, 190, 150, 18]], sand: [[270, 110, 100, 50]], water: [], move: [[270, 240, 60, 16, 40, 0, 2.6]] },
+    { par: 4, start: [70, 70], hole: [570, 70], walls: [[180, 12, 20, 250], [320, 138, 20, 250], [460, 12, 20, 250]], sand: [[200, 12, 120, 60]], water: [], move: [[340, 60, 120, 16, 0, 130, 5]] },
+    { par: 3, start: [80, 200], hole: [320, 200], walls: [[250, 130, 140, 16], [250, 254, 140, 16], [250, 130, 16, 140]], sand: [], water: [[480, 12, 60, 110], [480, 278, 60, 110]], move: [] },
+    { par: 3, start: [70, 340], hole: [570, 340], walls: [[300, 200, 40, 188]], sand: [[240, 40, 160, 60]], water: [[160, 12, 60, 120]], move: [[420, 150, 16, 90, 0, 120, 3.6]] },
+    { par: 4, start: [70, 60], hole: [560, 335], walls: [[12, 120, 440, 18], [190, 250, 438, 18]], sand: [], water: [[560, 150, 68, 60]], move: [[300, 138, 16, 50, 0, 60, 2.8], [360, 268, 16, 55, 0, 60, 3.2]] },
+    { par: 5, start: [70, 200], hole: [570, 200], walls: [[150, 12, 18, 140], [150, 248, 18, 140], [300, 110, 18, 180], [460, 12, 18, 140], [460, 248, 18, 140]], sand: [[330, 160, 90, 80]], water: [], move: [[225, 60, 16, 90, 0, 190, 3], [400, 60, 16, 80, 0, 200, 2.6]] },
+  ];
+  // Expedition: every hole has its own machine.
+  //   slope [x,y,w,h, push x, push y]   ice/belt [x,y,w,h(, speed x, speed y)]   mill [x, y, blade length, blades, turns/s]
+  //   tube [in x, in y, out x, out y, exit angle]   crate [x,y,w,h] breaks when hit hard   dome [x, y, radius, push outwards]
+  const EXPEDITION = [
+    { name: 'Over the Hill', par: 2, start: [80, 200], hole: [560, 200], walls: [[470, 140, 16, 120]], sand: [[590, 150, 38, 100]], water: [], slope: [[230, 12, 90, 376, -330, 0], [320, 12, 90, 376, 330, 0]] },
+    { name: 'Windmill', par: 3, start: [80, 320], hole: [560, 90], walls: [[300, 12, 22, 132], [300, 256, 22, 132], [440, 12, 18, 120]], sand: [[470, 150, 110, 40]], water: [], mill: [[311, 200, 50, 4, 0.22]] },
+    { name: 'Underpass', par: 3, start: [80, 200], hole: [560, 200], walls: [[300, 12, 26, 376], [470, 130, 16, 140]], sand: [], water: [[150, 12, 70, 120]], tube: [[262, 70, 520, 200, 0], [262, 340, 380, 340, 0]] },
+    { name: 'Frozen Pond', par: 3, start: [70, 70], hole: [570, 330], walls: [[210, 12, 18, 190], [330, 190, 18, 198], [450, 12, 18, 210]], sand: [[520, 270, 40, 40]], water: [[228, 330, 60, 58]], ice: [[180, 12, 330, 376]] },
+    { name: 'Factory Floor', par: 3, start: [70, 330], hole: [570, 70], walls: [[190, 130, 18, 258], [330, 12, 18, 250], [470, 130, 18, 258]], sand: [], water: [[348, 340, 60, 48]], belt: [[208, 150, 60, 238, 0, 190], [268, 150, 62, 238, 0, -190], [348, 60, 122, 60, 170, 0]] },
+    { name: 'Crate Yard', par: 3, start: [80, 200], hole: [560, 200], walls: [[200, 12, 18, 150], [200, 238, 18, 150], [420, 12, 18, 150], [420, 238, 18, 96]], sand: [[438, 330, 110, 58]], water: [], crate: [[200, 162, 18, 38], [200, 200, 18, 38], [300, 150, 34, 34], [300, 216, 34, 34], [420, 162, 18, 38], [420, 200, 18, 38]] },
+    { name: 'Two Roads', par: 3, start: [70, 200], hole: [570, 200], walls: [[180, 100, 290, 14], [180, 286, 290, 14]], sand: [[300, 12, 80, 88]], water: [[180, 114, 290, 66], [180, 220, 290, 66]], slope: [[250, 300, 120, 88, 160, 0]], mill: [[325, 200, 16, 2, 0.3]] },
+    { name: 'Volcano', par: 4, start: [70, 330], hole: [420, 170], walls: [[200, 200, 16, 188], [560, 60, 16, 200]], sand: [], water: [[12, 12, 110, 90]], dome: [[420, 170, 95, 260]], crate: [[200, 12, 16, 60], [200, 72, 16, 60]] },
+    { name: 'The Works', par: 5, start: [70, 60], hole: [570, 340], walls: [[150, 12, 16, 260], [290, 130, 16, 258], [306, 200, 170, 16], [476, 12, 16, 204]], sand: [[500, 230, 128, 40]], water: [[12, 330, 80, 58]], ice: [[166, 200, 124, 188]], belt: [[166, 12, 124, 90, 150, 0]], tube: [[440, 60, 345, 300, 0]], mill: [[400, 130, 40, 3, 0.25]], slope: [[380, 216, 80, 172, -230, 0]], crate: [[476, 280, 16, 50], [476, 330, 16, 58]] },
+  ];
+  const CLASSIC = [
     { par: 2, start: [90, 200], hole: [550, 200], walls: [], sand: [], water: [] },
     { par: 3, start: [90, 200], hole: [550, 200], walls: [[300, 0, 26, 300]], sand: [], water: [] },
     { par: 3, start: [80, 80], hole: [560, 320], walls: [[200, 0, 22, 270], [420, 130, 22, 270]], sand: [], water: [] },
@@ -40,13 +67,34 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
     { par: 3, start: [70, 200], hole: [580, 200], walls: [[160, 90, 30, 30], [160, 280, 30, 30], [250, 185, 30, 30], [340, 90, 30, 30], [340, 280, 30, 30], [430, 185, 30, 30], [500, 120, 30, 30], [500, 250, 30, 30]], sand: [], water: [] },
     { par: 4, start: [70, 60], hole: [560, 340], walls: [[150, 0, 22, 310], [300, 90, 22, 310], [450, 0, 22, 310]], sand: [[172, 330, 128, 70]], water: [[362, 150, 50, 60]] },
   ];
+  const M = SJFX.modes('minigolf', { classic: 'Classic 9', midnight: 'Midnight 9', expedition: 'Expedition 9', full: 'All 27' }, () => { scores = []; pick(); load(0); });
+  let HOLES = CLASSIC, T0 = 0;
+  const key = () => 'sj-golf-best' + (M.value === 'classic' ? '' : '-' + (M.value === 'full' ? 'full27' : M.value));
+  function pick() { HOLES = M.value === 'midnight' ? MIDNIGHT : M.value === 'expedition' ? EXPEDITION : M.value === 'full' ? CLASSIC.concat(MIDNIGHT, EXPEDITION) : CLASSIC; best = null; try { best = +localStorage.getItem(key()) || null; } catch {} $('of').textContent = HOLES.length; }
+  const movers = () => (H.move || []).map(([x, y, w, h, dx, dy, s]) => { const k = (1 - Math.cos(T0 / s * Math.PI * 2)) / 2; return [x + dx * k, y + dy * k, w, h]; });
   const BORDER = 12;
+  let crates = [];
+  const zone = l => (l || []).find(z => inRect(ball.x, ball.y, z)), dome = () => (H.dome || []).find(d => Math.hypot(ball.x - d[0], ball.y - d[1]) < d[2]);
+  const pushed = () => !!(zone(H.slope) || zone(H.belt) || (H.dome && dome() && Math.hypot(ball.x - H.hole[0], ball.y - H.hole[1]) > HOLE_R));
+  /** hills, belts, tunnels, crates and windmills: everything that moves the ball besides the putter */
+  function machinery(h) {
+    let z = zone(H.slope); if (z) { ball.vx += z[4] * h; ball.vy += z[5] * h; }
+    z = zone(H.belt); if (z) { ball.vx += (z[4] - ball.vx) * 2.6 * h; ball.vy += (z[5] - ball.vy) * 2.6 * h; }
+    const D = H.dome && dome(); if (D) { const dx = ball.x - D[0], dy = ball.y - D[1], d = Math.hypot(dx, dy) || 1; if (d > HOLE_R + 2) { ball.vx += dx / d * D[3] * h; ball.vy += dy / d * D[3] * h; } }
+    for (const t of H.tube || []) if (Math.hypot(ball.x - t[0], ball.y - t[1]) < 13) { const sp = Math.min(330, Math.max(170, Math.hypot(ball.vx, ball.vy) * 0.75)); ball.x = t[2] + Math.cos(t[4]) * 14; ball.y = t[3] + Math.sin(t[4]) * 14; ball.vx = Math.cos(t[4]) * sp; ball.vy = Math.sin(t[4]) * sp; window.SJG && SJG.sfx('whoosh'); break; }
+    for (const c of crates) if (!c.gone) { const [x, y, w, hh] = c.r, nx = Math.max(x, Math.min(ball.x, x + w)), ny = Math.max(y, Math.min(ball.y, y + hh)); if (Math.hypot(ball.x - nx, ball.y - ny) < R) { if (Math.hypot(ball.vx, ball.vy) > 250) { c.gone = T0; ball.vx *= 0.62; ball.vy *= 0.62; SJFX.shake(3); window.SJG && SJG.sfx('boom'); } else collideRect(...c.r); } }
+    for (const [x, y, len, n, tps] of H.mill || []) for (let i = 0; i < n; i++) {
+      const w = tps * Math.PI * 2, a = T0 * w + i * Math.PI * 2 / n, ux = Math.cos(a), uy = Math.sin(a), k = Math.max(0, Math.min(len, (ball.x - x) * ux + (ball.y - y) * uy));
+      const dx = ball.x - x - ux * k, dy = ball.y - y - uy * k, d = Math.hypot(dx, dy) || 1; if (d >= R + 3) continue;
+      const nx = dx / d, ny = dy / d, bx = -uy * k * w, by = ux * k * w, vn = (ball.vx - bx) * nx + (ball.vy - by) * ny; ball.x += nx * (R + 3 - d); ball.y += ny * (R + 3 - d);
+      if (vn < 0) { ball.vx -= 1.8 * vn * nx; ball.vy -= 1.8 * vn * ny; }
+    }
+  }
   let idx = 0, H, ball, strokes = 0, scores = [], aim = null, sunk = 0, msg = null, best = null;
-  try { best = +localStorage.getItem('sj-golf-best') || null; } catch {}
 
   function load(i) {
     idx = i; H = HOLES[i]; strokes = 0; sunk = 0; aim = null;
-    ball = { x: H.start[0], y: H.start[1], vx: 0, vy: 0, lastX: H.start[0], lastY: H.start[1], scale: 1 };
+    ball = { x: H.start[0], y: H.start[1], vx: 0, vy: 0, lastX: H.start[0], lastY: H.start[1], scale: 1, rest: true }; crates = (H.crate || []).map(r => ({ r, gone: 0 }));
     hud();
   }
   function hud() {
@@ -69,27 +117,33 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
     if (vn < 0) { ball.vx -= 1.8 * vn * nx; ball.vy -= 1.8 * vn * ny; }
   }
   function step(dt) {
+    T0 += dt;
+    if (!sunk && ball && H.move) for (const w of movers()) collideRect(...w);
     if (sunk) { sunk += dt; ball.scale = Math.max(0, 1 - sunk * 3); if (sunk > 1.2) next(); return; }
     if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
-    if (!moving()) { ball.vx = ball.vy = 0; return; }
+    if (ball.rest && H.mill && !moving()) { const x = ball.x, y = ball.y; machinery(0); if (ball.x === x && ball.y === y) { ball.vx = ball.vy = 0; return; } ball.rest = false; }
+    if (!moving() && (ball.rest || !pushed())) { ball.vx = ball.vy = 0; ball.rest = true; return; }
+    // a ball pinned against a wall by a slope counts as stopped
+    ball.st = (ball.st || 0) + dt; if (ball.st > 0.8) { if (Math.hypot(ball.x - ball.px, ball.y - ball.py) < 3) { ball.rest = true; ball.vx = ball.vy = 0; ball.st = 0; return; } ball.st = 0; ball.px = ball.x; ball.py = ball.y; }
     const sub = 4, h = dt / sub;
     for (let k = 0; k < sub; k++) {
       ball.x += ball.vx * h; ball.y += ball.vy * h;
-      [[0, 0, VW, BORDER], [0, VH - BORDER, VW, BORDER], [0, 0, BORDER, VH], [VW - BORDER, 0, BORDER, VH], ...H.walls].forEach(w => collideRect(...w));
+      [[0, 0, VW, BORDER], [0, VH - BORDER, VW, BORDER], [0, 0, BORDER, VH], [VW - BORDER, 0, BORDER, VH], ...H.walls, ...movers()].forEach(w => collideRect(...w));
+      machinery(h);
     }
     const sand = H.sand.some(s => inRect(ball.x, ball.y, s));
     const sp = Math.hypot(ball.vx, ball.vy);
-    const decel = (sand ? 520 : 120) * dt + sp * (sand ? 2.2 : 0.55) * dt;
-    if (sp <= decel || sp < 4) { ball.vx = ball.vy = 0; }
-    else { ball.vx *= (sp - decel) / sp; ball.vy *= (sp - decel) / sp; }
+    const ice = zone(H.ice), decel = (sand ? 520 : ice ? 14 : 120) * dt + sp * (sand ? 2.2 : ice ? 0.12 : 0.55) * dt;
+    if ((sp <= decel || sp < 4) && !pushed()) { ball.vx = ball.vy = 0; }
+    else if (sp > 0) { const k = Math.max(0, sp - decel) / sp; ball.vx *= k; ball.vy *= k; }
     // Hole: falls in if slow enough, otherwise lips out with a nudge.
     const hd = Math.hypot(ball.x - H.hole[0], ball.y - H.hole[1]);
     if (hd < HOLE_R) {
-      if (sp < 330) { sunk = 0.001; ball.vx = ball.vy = 0; ball.x = H.hole[0]; ball.y = H.hole[1]; flash(strokes === 1 ? 'Hole in one!' : name(strokes - H.par)); }
+      if (sp < 330) { sunk = 0.001; ball.vx = ball.vy = 0; ball.x = H.hole[0]; ball.y = H.hole[1]; if (strokes < H.par || strokes === 1) { SJFX.confetti(); window.SJG && SJG.sfx('win'); } flash(strokes === 1 ? 'Hole in one!' : name(strokes - H.par)); }
       else { ball.vx += (ball.x - H.hole[0]) * 4; ball.vy += (ball.y - H.hole[1]) * 4; }
     }
     if (H.water.some(w => inRect(ball.x, ball.y, w))) {
-      strokes++; ball.x = ball.lastX; ball.y = ball.lastY; ball.vx = ball.vy = 0; flash('Splash! +1'); hud();
+      strokes++; ball.x = ball.lastX; ball.y = ball.lastY; ball.vx = ball.vy = 0; ball.rest = true; flash('Splash! +1'); SJFX.shake(4); hud();
     }
   }
   function name(d) { return ({ '-3': 'Albatross!', '-2': 'Eagle!', '-1': 'Birdie!', 0: 'Par', 1: 'Bogey', 2: 'Double bogey' })[d] || `+${d}`; }
@@ -101,17 +155,23 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
   }
   function finish() {
     const total = scores.reduce((a, b) => a + b, 0), par = HOLES.reduce((a, h) => a + h.par, 0);
-    window.SJG && (SJG.score(total), total <= par && SJG.unlock('par'), total <= par - 5 && SJG.unlock('pro')); if (!best || total < best) { best = total; try { localStorage.setItem('sj-golf-best', String(best)); } catch {} }
+    window.SJG && (M.value === 'classic' ? SJG.score(total) : SJG.score(total, M.value), total <= par && SJG.unlock('par'), total <= par - 5 && SJG.unlock('pro')); if (!best || total < best) { best = total; try { localStorage.setItem(key(), String(best)); } catch {} }
     $('tbl').innerHTML = '<table><tr><th>Hole</th>' + HOLES.map((_, i) => `<th>${i + 1}</th>`).join('') + '<th>Total</th></tr>'
       + '<tr><td>Par</td>' + HOLES.map(h => `<td>${h.par}</td>`).join('') + `<td>${par}</td></tr>`
       + '<tr><td>You</td>' + scores.map(s => `<td>${s}</td>`).join('') + `<td><b>${total}</b></td></tr></table>`;
     const d = total - par;
     $('sum').textContent = `${d === 0 ? 'Even par' : d < 0 ? d + ' under par' : '+' + d + ' over par'} · best round ${best}`;
-    $('card').classList.add('on');
+    $('card').classList.add('on'); if (d <= 0) SJFX.celebrate();
   }
   function draw() {
     // Green with stripes.
     for (let i = 0; i < VW; i += 40) { ctx.fillStyle = (i / 40) % 2 ? '#22c55e' : '#16a34a'; ctx.fillRect(i, 0, 40, VH); }
+    const tm = performance.now() / 1000, chev = (x, y, w, h, dx, dy, col, sp) => { const a = Math.atan2(dy, dx), n = 26; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.strokeStyle = col; ctx.lineWidth = 3; const off = tm * sp % n; for (let yy = y + n / 2 - n; yy < y + h + n; yy += n) for (let xx = x + n / 2 - n; xx < x + w + n; xx += n) { ctx.save(); ctx.translate(xx + Math.sign(Math.round(dx)) * off, yy + Math.sign(Math.round(dy)) * off); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(4, 0); ctx.lineTo(-4, 6); ctx.stroke(); ctx.restore(); } ctx.restore(); };
+    (H.slope || []).forEach(([x, y, w, h, dx, dy]) => { const g = ctx.createLinearGradient(dx > 0 ? x : dx < 0 ? x + w : x, dy > 0 ? y : dy < 0 ? y + h : y, dx > 0 ? x + w : x, dy > 0 ? y + h : y); g.addColorStop(0, '#bbf7d0'); g.addColorStop(1, '#14532d'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); chev(x, y, w, h, dx, dy, 'rgba(255,255,255,.28)', 0); });
+    (H.ice || []).forEach(([x, y, w, h]) => { const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#e0f2fe'); g.addColorStop(.5, '#bae6fd'); g.addColorStop(1, '#e0f2fe'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2; for (let k = 0; k < 9; k++) { const a = x + (k * 71 % (w - 40)) + 8, b = y + (k * 97 % (h - 30)) + 10; ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(a + 26, b + 12); ctx.stroke(); } });
+    (H.belt || []).forEach(([x, y, w, h, dx, dy]) => { ctx.fillStyle = '#334155'; ctx.fillRect(x, y, w, h); chev(x, y, w, h, dx, dy, '#facc15', 60); });
+    (H.dome || []).forEach(([x, y, rad]) => { const g = ctx.createRadialGradient(x, y, 8, x, y, rad); g.addColorStop(0, '#fca5a5'); g.addColorStop(.35, '#b45309'); g.addColorStop(1, '#451a03'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 2; for (const k of [.4, .65, .88]) { ctx.beginPath(); ctx.arc(x, y, rad * k, 0, 7); ctx.stroke(); } });
+    (H.tube || []).forEach(([x, y, x2, y2], i) => { const col = ['#f97316', '#a855f7'][i % 2]; for (const [a, b, k] of [[x, y, 1], [x2, y2, 0]]) { ctx.fillStyle = '#0b1020'; ctx.beginPath(); ctx.arc(a, b, 13, 0, 7); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.stroke(); if (k) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a, b, 13 - tm * 10 % 13, 0, 7); ctx.stroke(); } } });
     H.sand.forEach(([x, y, w, h]) => { ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 18); ctx.fill(); });
     H.water.forEach(([x, y, w, h]) => {
       ctx.fillStyle = '#0ea5e9'; ctx.fillRect(x, y, w, h);
@@ -122,11 +182,16 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
     ctx.fillStyle = '#78350f';
     [[0, 0, VW, BORDER], [0, VH - BORDER, VW, BORDER], [0, 0, BORDER, VH], [VW - BORDER, 0, BORDER, VH]].forEach(w => ctx.fillRect(...w));
     H.walls.forEach(([x, y, w, h]) => { ctx.fillStyle = '#92400e'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#b45309'; ctx.fillRect(x, y, w, 4); });
+    movers().forEach(([x, y, w, h]) => { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(x + 3, y + 4, w, h); ctx.fillStyle = '#e9b949'; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#ffe9b0'; ctx.fillRect(x, y, w, 4); });
     // Hole and flag.
     ctx.fillStyle = '#052e16'; ctx.beginPath(); ctx.arc(H.hole[0], H.hole[1], HOLE_R, 0, 7); ctx.fill();
     ctx.fillStyle = '#e5e7eb'; ctx.fillRect(H.hole[0] - 1, H.hole[1] - 38, 2, 38);
     ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.moveTo(H.hole[0] + 1, H.hole[1] - 38); ctx.lineTo(H.hole[0] + 20, H.hole[1] - 31); ctx.lineTo(H.hole[0] + 1, H.hole[1] - 24); ctx.fill();
     // Aim line.
+    for (const c of crates) if (!c.gone) { const [x, y, w, h] = c.r; ctx.fillStyle = '#d97706'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3); ctx.beginPath(); ctx.moveTo(x + 2, y + 2); ctx.lineTo(x + w - 2, y + h - 2); ctx.moveTo(x + w - 2, y + 2); ctx.lineTo(x + 2, y + h - 2); ctx.stroke(); }
+      else if (T0 - c.gone < 0.5) { const k = (T0 - c.gone) * 2, [x, y, w, h] = c.r; ctx.globalAlpha = 1 - k; ctx.fillStyle = '#d97706'; for (let i = 0; i < 9; i++) ctx.fillRect(x + w / 2 + Math.cos(i * 2.4) * k * 46, y + h / 2 + Math.sin(i * 2.4) * k * 46, 7, 5); ctx.globalAlpha = 1; }
+    for (const [x, y, len, n, tps] of H.mill || []) { for (const [o, col] of [[3, 'rgba(0,0,0,.3)'], [0, '#f8fafc']]) { ctx.strokeStyle = col; ctx.lineWidth = 7; ctx.lineCap = 'round'; for (let i = 0; i < n; i++) { const a = T0 * tps * Math.PI * 2 + i * Math.PI * 2 / n; ctx.beginPath(); ctx.moveTo(x + o, y + o); ctx.lineTo(x + o + Math.cos(a) * len, y + o + Math.sin(a) * len); ctx.stroke(); } } ctx.lineCap = 'butt'; ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); }
+    if (H.name && !strokes && !msg) { ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillText(H.name, VW / 2 + 1, 39); ctx.fillStyle = '#fff'; ctx.fillText(H.name, VW / 2, 38); }
     if (aim && !moving() && !sunk) {
       const dx = aim.sx - aim.x, dy = aim.sy - aim.y, d = Math.min(150, Math.hypot(dx, dy));
       if (d > 4) {
@@ -140,7 +205,7 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
     }
     // Ball with shadow.
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(ball.x + 2, ball.y + 2, R * ball.scale, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ball.x, ball.y, R * ball.scale, 0, 7); ctx.fill();
+    SJFX.streak(ctx, cv, ball.x, ball.y, R * ball.scale, '#fff', 1.1); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ball.x, ball.y, R * ball.scale, 0, 7); ctx.fill();
     if (msg) {
       ctx.font = 'bold 30px system-ui'; ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillText(msg.text, VW / 2 + 2, 62);
@@ -160,6 +225,7 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
     if (d < 6 || moving() || sunk) return;
     const power = d / 150 * 760;
     ball.lastX = ball.x; ball.lastY = ball.y;
+    ball.rest = false; ball.st = 0; ball.px = ball.x; ball.py = ball.y;
     ball.vx = dx / Math.hypot(dx, dy) * power; ball.vy = dy / Math.hypot(dx, dy) * power;
     strokes++; hud();
   };
@@ -174,8 +240,9 @@ button{font:inherit;border:none;border-radius:6px;padding:6px 12px;cursor:pointe
   }
   addEventListener('resize', fit); fit();
   let last = performance.now();
-  function frame(now) { step(Math.min(0.033, (now - last) / 1000)); last = now; draw(); requestAnimationFrame(frame); }
-  load(0); requestAnimationFrame(frame);
+  function frame(now) { M.show(idx === 0 && !strokes && !aim && !sunk || $('card').classList.contains('on')); step(Math.min(0.033, (now - last) / 1000)); last = now; draw(); requestAnimationFrame(frame); }
+  pick(); load(0); requestAnimationFrame(frame);
+  window.__golf = { get H() { return H; }, get ball() { return ball; }, get idx() { return idx; }, get sunk() { return sunk; }, holes: { CLASSIC, MIDNIGHT, EXPEDITION }, load, step, shoot(vx, vy) { ball.lastX = ball.x; ball.lastY = ball.y; ball.vx = vx; ball.vy = vy; ball.rest = false; ball.st = 0; ball.px = ball.x; ball.py = ball.y; strokes++; }, get strokes() { return strokes; }, get crates() { return crates; }, get T0() { return T0; }, set T0(v) { T0 = v; }, set(l) { HOLES = l; }, setBall(x, y) { ball.x = x; ball.y = y; } };
 })();
 </script>
 </body></html>

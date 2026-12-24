@@ -72,7 +72,10 @@ button.sel{outline:2px solid #60a5fa;background:#334155}
 <div class="ov" id="pause"><h1>PAUSED</h1><button class="pri" id="resume">Resume</button><button id="quit">Quit to menu</button></div>
 <div class="ov" id="over"><h1 id="overT">VICTORY</h1><div id="overS"></div><button class="pri" id="again">Play again</button><button id="toMenu">Menu</button></div>
 
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/indoor.js"></script>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
+<script src="maps.js"></script>
 <script>window.SJG && SJG.init("arena", { vs: { finalModes: ['zombies'] }, title: "Arena Duels 3D", lower: false, trophies: [{"id": "z10", "name": "Zombie Slayer", "desc": "Survive 10 zombie waves", "icon": "🧟"}] });</script>
 <script>
 (() => {
@@ -265,17 +268,22 @@ const MAPS = [
   { name: 'Neon Grid', seed: 99, sky: '#1e1b4b', floor: ['#18181b', '#202024'], wall: '#312e81', props: ['#7c3aed', '#db2777', '#0891b2'], kind: 'blocks' },
   { name: 'Snow Fort', seed: 42, sky: '#e0f2fe', floor: ['#f1f5f9', '#e2e8f0'], wall: '#94a3b8', props: ['#cbd5e1', '#bae6fd', '#7dd3fc'], kind: 'walls' },
 ];
+MAPS.push({ name: 'Undermine', seed: 11, sky: '#3b2f2f', floor: ['#57463a', '#5f4d40'], wall: '#44342a', props: ['#a16207', '#78350f'], kind: 'crates' },
+  { name: 'Skyline', seed: 61, sky: '#fda4af', floor: ['#334155', '#3b4a61'], wall: '#475569', props: ['#0ea5e9', '#f97316'], kind: 'blocks' },
+  { name: 'Foundry', seed: 77, sky: '#fdba74', floor: ['#3f3f46', '#47474f'], wall: '#52525b', props: ['#dc2626', '#ca8a04', '#475569'], kind: 'containers' });
 const HALF = 30;
+let breaks = [], slides = [], zones = [], slideT = 0;   // breakable crates, moving walls, floor hazards
 let world = [], staticMesh = null, glowMesh = null, skyMesh = null, farMesh = null, LIGHT = null, MAP = null;
 const MAPLOOK = { // sun direction (azimuth, elevation), night?, scenery beyond the walls
   Crossfire: { az: 0.8, el: 0.7, far: 'hills', farCol: '#4d7c3a' }, Shipyard: { az: 2.4, el: 0.35, far: 'cranes', farCol: '#57534e', warm: 1 },
   Temple: { az: 4.0, el: 0.9, far: 'jungle', farCol: '#2f6b2a' }, 'Neon Grid': { az: 1.2, el: 0.6, night: 1, far: 'city', farCol: '#1e1b4b' },
-  'Snow Fort': { az: 5.2, el: 0.45, far: 'peaks', farCol: '#94a3b8', snow: 1 } };
+  'Snow Fort': { az: 5.2, el: 0.45, far: 'peaks', farCol: '#94a3b8', snow: 1 }, Undermine: { az: 1.2, el: 0.5, night: 1, far: 'hills', farCol: '#292019' }, Skyline: { az: 3.1, el: 0.3, warm: 1, far: 'city', farCol: '#7c3f58' }, Foundry: { az: 0.4, el: 0.4, warm: 1, far: 'cranes', farCol: '#57412f' } };
 function buildLook(rand) {
   const L = MAPLOOK[MAP.name] || MAPLOOK.Crossfire, sky = hexRgb(MAP.sky), night = !!L.night;
   const sun = [Math.cos(L.az) * Math.cos(L.el), Math.sin(L.el), Math.sin(L.az) * Math.cos(L.el)];
   LIGHT = night ? { sun, sunC: [0.3, 0.3, 0.45], skyA: [0.36, 0.34, 0.55], gndA: [0.18, 0.17, 0.24], disc: [0.92, 0.94, 1], halo: [0.6, 0.6, 1], r: 26, night }
     : { sun, sunC: L.warm ? [0.68, 0.56, 0.4] : [0.62, 0.6, 0.54], skyA: sky.map(v => 0.34 + v * 0.2), gndA: [0.3, 0.28, 0.26], disc: L.warm ? [1, 0.85, 0.55] : [1, 0.98, 0.88], halo: L.warm ? [1, 0.6, 0.3] : [1, 0.95, 0.75], r: 34, night };
+  if (MAP.name === 'Undermine') { LIGHT.skyA = [0.72, 0.62, 0.5]; LIGHT.gndA = [0.5, 0.42, 0.34]; LIGHT.sunC = [0.35, 0.3, 0.24]; }
   const R = 900, a = [], zen = night ? sky.map(v => v * 0.35) : [sky[0] * 0.5 + 0.04, sky[1] * 0.62 + 0.08, Math.min(1, sky[2] * 0.78 + 0.22)];
   const dir = (az, el) => [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], colAt = el => { const k = Math.pow(Math.max(0, el) / (Math.PI / 2), 0.55); return sky.map((v, i) => v + (zen[i] - v) * k); };
   const els = [-0.4, 0, 0.06, 0.15, 0.3, 0.5, 0.8, 1.15, Math.PI / 2], SEG = 24;
@@ -306,57 +314,97 @@ function buildLook(rand) {
   const g = hexRgb(MAP.floor[0]).map((v, i) => v * 0.7 + base[i] * 0.3); pushQuad(f, [-400, -0.02, -400], [400, -0.02, -400], [400, -0.02, 400], [-400, -0.02, 400], [0, 1, 0], g);
   farMesh = mesh(f);
 }
+const MD = window.GL3DModels, MDRAW = MD.drawer(d => mesh(d), (b, m, c, a, e) => { bindMesh(b); drawCube(m, c, a, e); });
+function model(n, m, o) { const ok = MDRAW(n, m, o); if (ok) bindMesh(CUBE); return ok; }   // false: draw the boxes instead
+/* which Blender model a weapon uses, from its numbers (the table has far more weapons than models) */
+function gunModel(w) {
+  if (w.slot === 3) return w.arch === 'fists' || w.arch === 'claw' ? null : /bat|hammer|club|mace|pipe|staff/i.test(w.name) ? 'bat' : 'w_blade';
+  if (w.slot === 2) return w.k === 'mine' || /mine/i.test(w.name) ? 'mine' : /med/i.test(w.name) ? 'medkit' : 'w_grenade';
+  if (w.zoom > 2) return 'w_sniper'; if (w.pellets) return 'w_shotgun'; if (w.proj) return 'w_launcher'; if (w.heavy || w.mag >= 75) return 'w_lmg';
+  const L = w.len || 0.6; return L < 0.42 ? 'w_pistol' : L < 0.66 ? 'w_smg' : 'w_rifle';
+}
+const gunLen = { w_pistol: 0.28, w_smg: 0.46, w_rifle: 0.84, w_shotgun: 0.79, w_sniper: 1.12, w_lmg: 0.99, w_launcher: 0.83 };
 function buildMap(mi) {
   MAP = MAPS[mi]; const rand = rng(MAP.seed), R = (a, b) => a + rand() * (b - a);
   world = []; const draw = [];
   const add = (x0, y0, z0, x1, y1, z1, col, solid = true) => { if (solid) world.push([x0, y0, z0, x1, y1, z1]); pushBox(draw, x0, y0, z0, x1, y1, z1, hexRgb(col)); };
+  const prop = (n, x0, y0, z0, x1, y1, z1, col, face) => { if (MD.fit(draw, n, x0, y0, z0, x1, y1, z1, { tint: col, face })) world.push([x0, y0, z0, x1, y1, z1]); else add(x0, y0, z0, x1, y1, z1, col); };
+  const PROP = b => { const w = b[3] - b[0], d = b[5] - b[2], h = b[4], n = MAP.kind === 'crates' ? (Math.round(w * 10) % 3 ? 'crate_tint' : 'crate_supply') : MAP.kind === 'containers' ? 'container' : MAP.kind === 'pillars' && w < 2 ? 'pillar' : null; return n; };
   // floor tiles (not solid; the ground is y=0)
   for (let x = -HALF; x < HALF; x += 4) for (let z = -HALF; z < HALF; z += 4) add(x, -1, z, x + 4, 0, z + 4, MAP.floor[((x + z) / 4 & 1)], false);
   // outer walls
   add(-HALF - 1, 0, -HALF - 1, HALF + 1, 5, -HALF, MAP.wall); add(-HALF - 1, 0, HALF, HALF + 1, 5, HALF + 1, MAP.wall);
   add(-HALF - 1, 0, -HALF, -HALF, 5, HALF, MAP.wall); add(HALF, 0, -HALF, HALF + 1, 5, HALF, MAP.wall);
-  // Mirrored props: generate one half, copy it rotated 180° so both teams get the same map.
-  const half = [];
-  const ok = (x0, z0, x1, z1) => !(z1 > 19 || z0 < -19 && false) && Math.abs(x0) < HALF - 1 && Math.abs(x1) < HALF - 1 && !half.some(b => x0 < b[3] + 1.2 && x1 > b[0] - 1.2 && z0 < b[5] + 1.2 && z1 > b[2] - 1.2);
-  const tries = { crates: 26, containers: 12, pillars: 18, blocks: 20, walls: 16 }[MAP.kind];
-  for (let i = 0; i < tries * 6 && half.length < tries; i++) {
-    let w, d, h;
-    if (MAP.kind === 'crates') { w = d = R(1.5, 3); h = rand() < 0.3 ? 2.6 : R(1, 1.6); }
-    else if (MAP.kind === 'containers') { const long = R(5, 8); [w, d] = rand() < 0.5 ? [long, 2.4] : [2.4, long]; h = rand() < 0.25 ? 5 : 2.5; }
-    else if (MAP.kind === 'pillars') { w = d = R(1, 1.8); h = R(3, 5); if (rand() < 0.3) { w = R(3, 5); d = 1; h = 1.2; } }
-    else if (MAP.kind === 'blocks') { w = R(2, 5); d = R(2, 5); h = [0.9, 1.8, 2.7, 3.6][rand() * 4 | 0]; }
-    else { [w, d] = rand() < 0.5 ? [R(4, 9), 0.8] : [0.8, R(4, 9)]; h = rand() < 0.3 ? 1.1 : 2.2; }
-    const x0 = R(-HALF + 2, HALF - 2 - w), z0 = R(-2, 18 - d);
-    if (!ok(x0, z0, x0 + w, z0 + d)) continue;
-    half.push([x0, 0, z0, x0 + w, h, z0 + d, MAP.props[rand() * MAP.props.length | 0]]);
+  // the hand-drawn plan: cells of the same kind are joined into big boxes, then everything is copied turned round
+  const plan = window.ArenaMaps.find(m => m.name === MAP.name), G2 = plan.plan.map(l => l.padEnd(30, '.').slice(0, 30).split(''));
+  breaks = []; slides = []; zones = []; slideT = 0; const lamps = [];
+  const both = (x0, z0, x1, z1, f) => { f(x0, z0, x1, z1, 1); f(-x1, -z1, -x0, -z0, -1); };
+  const KIND = { '#': 4, H: 5, c: 1.1, b: 2, C: 2.5, D: 5, o: 4.2, '=': 0, r: 0 }, ZK = { i: 'ice', m: 'mud', z: 'zap', j: 'jump', '>': 'x1', '<': 'x-1', v: 'z1', '^': 'z-1' };
+  for (let r = 0; r < G2.length; r++) for (let c = 0; c < 30; c++) {
+    const ch = G2[r][c]; if (ch === '.' || ch === ' ') continue;
+    let w = 1, d = 1; const one = ch === 'x' || ch === 'j' || ch === 'o', same = (cc, rr) => G2[rr] && G2[rr][cc] === ch, lim = ch === 'C' || ch === 'D' ? 4 : 30;
+    if (!one) { while (w < lim && same(c + w, r)) w++; while (d < (w > 2 && (ch === 'C' || ch === 'D') ? 1 : lim) && Array.from({ length: w }, (_, k) => same(c + k, r + d)).every(Boolean)) d++; }
+    for (let a = 0; a < d; a++) for (let b = 0; b < w; b++) G2[r + a][c + b] = '.';
+    const X0 = -HALF + c * 2, Z0 = r * 2, X1 = X0 + w * 2, Z1 = Z0 + d * 2, col = MAP.props[(r * 7 + c * 3) % MAP.props.length];
+    both(X0, Z0, X1, Z1, (x0, z0, x1, z1, sg) => {
+      if (ZK[ch]) { let k = ZK[ch]; if (sg < 0 && k.length > 1 && /^[xz]-?1$/.test(k)) k = k[0] + (k.endsWith('-1') ? '1' : '-1'); zones.push({ x0, z0, x1, z1, k }); return; }
+      if (ch === 'x') { const b = [x0 + 0.15, 0, z0 + 0.15, x1 - 0.15, 1.7, z1 - 0.15]; world.push(b); breaks.push({ b, hp: 90, col: hexRgb(col) }); return; }
+      if (ch === 'r') { add(x0, 3.1, z0, x1, 3.5, z1, MAP.wall); for (let x = x0 + 1; x < x1; x += 6) for (let z = z0 + 1; z < z1; z += 6) lamps.push([x, z]); return; }
+      if (ch === '=') { add(x0, 2.15, z0, x1, 2.5, z1, MAP.props[0]); return; }
+      if (ch >= '1' && ch <= '9') { add(x0, 0, z0, x1, +ch * 0.5, z1, +ch % 2 ? MAP.wall : MAP.floor[0]); return; }
+      if (ch === 'o') { const m = 0.35, b = [x0 + m, 0, z0 + m, x1 - m, 4.2, z1 - m]; prop('pillar', ...b, col); return; }
+      const h = KIND[ch], b = [x0, 0, z0, x1, h, z1, col], face = x1 - x0 >= z1 - z0 ? 'n' : 'e';
+      if (ch === 'D') for (const y of [0, 2.5]) prop('container', x0, y, z0, x1, y + 2.5, z1, y ? MAP.props[1] : col, face);
+      else if (ch === 'C') prop('container', x0, 0, z0, x1, h, z1, col, face);
+      else if (ch === 'b' && MAP.kind === 'crates') for (let x = x0; x < x1 - 0.1; x += 2) for (let z = z0; z < z1 - 0.1; z += 2) prop((x + z) % 4 ? 'crate_tint' : 'crate_supply', x, 0, z, x + 2, 2, z + 2, col);
+      else add(...b.slice(0, 6), ch === '#' || ch === 'H' ? MAP.wall : col);
+    });
   }
-  // A centre piece
-  half.push([-2, 0, -0.5, 2, 1.1, 0.5, MAP.props[0]]);
-  for (const b of half) {
-    add(b[0], b[1], b[2], b[3], b[4], b[5], b[6]);
-    if (b[2] !== -0.5) add(-b[3], b[1], -b[5], -b[0], b[4], -b[2], b[6]);
-  }
+  for (const m of plan.movers) for (const sg of [1, -1]) { const b = [0, 0, 0, 0, m.h, 0]; world.push(b); slides.push({ ...m, sg, b, col: hexRgb(MAP.props[1] || MAP.props[0]) }); }
+  placeSlides(0);
   // spawn cover
   for (const s of [-1, 1]) { add(-6, 0, s * 22 - 0.4, -3, 1.2, s * 22 + 0.4, MAP.wall); add(3, 0, s * 22 - 0.4, 6, 1.2, s * 22 + 0.4, MAP.wall); }
   // wall caps + (Neon Grid) glowing edges
   const glow = [];
+  for (const [x, z] of lamps) { pushBox(glow, x - 0.5, 3.0, z - 0.12, x + 0.5, 3.1, z + 0.12, [1, 0.85, 0.5]); pushBox(draw, x - 0.8, 0.004, z - 0.8, x + 0.8, 0.012, z + 0.8, hexRgb(MAP.floor[0]).map((v, i) => Math.min(1, v * 1.5 + [0.16, 0.11, 0.03][i]))); }
   for (const b of world) { const [x0, y0, z0, x1, y1, z1] = b; if (y1 - y0 < 0.5) continue;
-    const top = hexRgb(MAP.wall).map(v => Math.min(1, v * 1.35)); pushBox(draw, x0 - 0.04, y1, z0 - 0.04, x1 + 0.04, y1 + 0.08, z1 + 0.04, top);
+    const top = hexRgb(MAP.wall).map(v => Math.min(1, v * 1.35)); if (MAP.kind !== 'crates' && MAP.kind !== 'containers' && MAP.kind !== 'pillars' || x1 - x0 > 9 || z1 - z0 > 9 || Math.abs(z0) > 21) pushBox(draw, x0 - 0.04, y1, z0 - 0.04, x1 + 0.04, y1 + 0.08, z1 + 0.04, top);
     if (MAP.name === 'Neon Grid') { const c = [[0.7, 0.35, 1], [1, 0.3, 0.7], [0.3, 0.85, 1]][Math.abs(Math.round(x0 * 3 + z0)) % 3]; pushBox(glow, x0 - 0.06, y1 + 0.02, z0 - 0.06, x1 + 0.06, y1 + 0.12, z0 + 0.06, c); pushBox(glow, x0 - 0.06, y1 + 0.02, z1 - 0.06, x1 + 0.06, y1 + 0.12, z1 + 0.06, c); pushBox(glow, x0 - 0.06, y1 + 0.02, z0, x0 + 0.06, y1 + 0.12, z1, c); pushBox(glow, x1 - 0.06, y1 + 0.02, z0, x1 + 0.06, y1 + 0.12, z1, c); } }
   if (MAP.name === 'Neon Grid') for (let x = -HALF; x <= HALF; x += 4) { pushBox(glow, x - 0.03, 0.005, -HALF, x + 0.03, 0.02, HALF, [0.35, 0.2, 0.7]); pushBox(glow, -HALF, 0.005, x - 0.03, HALF, 0.02, x + 0.03, [0.35, 0.2, 0.7]); }
+  // lamps in the corners, spare barrels by the walls (outside the playing lanes), trees and an arch for New Year
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { MD.push(draw, 'lamp', sx * (HALF + 0.4), 0, sz * (HALF - 9), { ry: sx > 0 ? Math.PI : 0 }); if (MAP.kind === 'crates' || MAP.kind === 'containers') for (const k of [0, 0.95]) MD.push(draw, 'barrel', sx * (HALF - 0.5), 0, sz * (HALF - 3 - k), { tint: k ? '#b45309' : '#1d4ed8' }); }
+  if (window.SJFX && SJFX.ny) for (const s of [-1, 1]) { MD.push(draw, 'arch_ny', 0, 0.4, s * (HALF + 0.55), { ry: s > 0 ? 0 : Math.PI, s: 1.5, always: 1 }); for (const x of [-17, -11, 11, 17]) MD.push(draw, 'festive_tree', x, 5, s * (HALF + 0.5), { s: 1.6, ry: x }); }
   staticMesh = mesh(draw); glowMesh = glow.length ? mesh(glow) : null;
   buildLook(rand);
   gl.clearColor(...hexRgb(MAP.sky), 1);
   buildNav();
 }
 
-// Walkable grid (1 m cells) for bot pathfinding.
+/** move the sliding walls; anyone in the way is pushed along, anyone on top rides */
+function placeSlides(dt) {
+  slideT += dt;
+  for (const m of slides) {
+    const u = Math.sin(slideT * m.sp + (m.ph || 0)), ox = m.b[0], oz = m.b[2], x = m.sg * (m.x + m.w / 2 + (m.ax || 0) * u), z = m.sg * (m.z + m.d / 2 + (m.az || 0) * u);
+    m.b[0] = x - m.w / 2; m.b[3] = x + m.w / 2; m.b[2] = z - m.d / 2; m.b[5] = z + m.d / 2; if (!dt) continue;
+    const dx = m.b[0] - ox, dz = m.b[2] - oz;
+    for (const e of ents) if (e.alive && e.x + R_ > m.b[0] && e.x - R_ < m.b[3] && e.z + R_ > m.b[2] && e.z - R_ < m.b[5] && e.y < m.b[4] + 0.08) {
+      if (e.y > m.b[4] - 0.3) { e.x += dx; e.z += dz; } else if (Math.abs(dx) > Math.abs(dz)) e.x = dx > 0 ? m.b[3] + R_ + 0.01 : m.b[0] - R_ - 0.01; else e.z = dz > 0 ? m.b[5] + R_ + 0.01 : m.b[2] - R_ - 0.01;
+    }
+  }
+}
+const zapOn = () => slideT % 4.5 > 2.7;   // the live floor: a warning flicker, then 1.8 s on
+const zoneAt = e => e.onGround && e.y < 0.1 ? zones.find(z => e.x > z.x0 && e.x < z.x1 && e.z > z.z0 && e.z < z.z1) : null;
+/** a hit on a breakable crate */
+function chip(b, dmg) { const k = breaks.findIndex(q => q.b === b); if (k < 0) return; const q = breaks[k]; q.hp -= dmg; q.hit = 0.12; if (q.hp > 0) return; breaks.splice(k, 1); world.splice(world.indexOf(b), 1); fx.push({ kind: 'boom', x: (b[0] + b[3]) / 2, y: 0.9, z: (b[2] + b[5]) / 2, r: 1.5, t: 0.3, col: q.col }); buildNav(); }
+// Walkable grid (1 m cells) for bot pathfinding. floorH: how high the ground is there, so bots can climb steps.
 const NAV_N = HALF * 2; let nav = null;
+let floorH = null;
 function buildNav() {
-  nav = new Uint8Array(NAV_N * NAV_N);
+  nav = new Uint8Array(NAV_N * NAV_N); floorH = new Float32Array(NAV_N * NAV_N); const still = world.filter(b => !slides.some(m => m.b === b));
   for (let j = 0; j < NAV_N; j++) for (let i = 0; i < NAV_N; i++) {
-    const x0 = -HALF + i - 0.4, x1 = x0 + 1.8, z0 = -HALF + j - 0.4, z1 = z0 + 1.8;
-    if (world.some(b => b[4] > 0.6 && b[1] < 1.8 && x0 < b[3] && x1 > b[0] && z0 < b[5] && z1 > b[2])) nav[j * NAV_N + i] = 1;
+    const x0 = -HALF + i + 0.05, x1 = x0 + 0.9, z0 = -HALF + j + 0.05, z1 = z0 + 0.9; let h = 0;
+    for (const b of still) if (b[1] < 1.8 && x0 < b[3] && x1 > b[0] && z0 < b[5] && z1 > b[2]) h = Math.max(h, b[4]);
+    floorH[j * NAV_N + i] = h; if (h > 2.6 || h < 0.1 && zones.some(q => q.k === 'zap' && x0 < q.x1 && x1 > q.x0 && z0 < q.z1 && z1 > q.z0)) nav[j * NAV_N + i] = 1;
   }
 }
 const cellOf = (x, z) => [Math.max(0, Math.min(NAV_N - 1, Math.floor(x + HALF))), Math.max(0, Math.min(NAV_N - 1, Math.floor(z + HALF)))];
@@ -370,8 +418,8 @@ function findPath(fx, fz, tx, tz) {
     if (c === goal) { found = c; break; }
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= NAV_N || nj >= NAV_N) continue;
-      const n = nj * NAV_N + ni; if (prev[n] !== -1 || (nav[n] && n !== goal)) continue;
-      if (di && dj && (nav[cj * NAV_N + ni] || nav[nj * NAV_N + ci])) continue; // no corner cutting
+      const n = nj * NAV_N + ni; if (prev[n] !== -1 || (nav[n] && n !== goal) || floorH[n] - floorH[c] > 0.6) continue;
+      if (di && dj && (nav[cj * NAV_N + ni] || nav[nj * NAV_N + ci] || Math.abs(floorH[cj * NAV_N + ni] - floorH[c]) > 0.6 || Math.abs(floorH[nj * NAV_N + ci] - floorH[c]) > 0.6)) continue; // no corner cutting
       prev[n] = c; q.push(n);
     }
   }
@@ -514,6 +562,7 @@ function damage(t, amt, by, w, head) {
   }
 }
 function explode(x, y, z, r, dmg, by, w, kind = 'boom') {
+  for (const q of breaks.slice()) if (Math.hypot((q.b[0] + q.b[3]) / 2 - x, (q.b[2] + q.b[5]) / 2 - z) < r + 0.8) chip(q.b, dmg);
   fx.push({ kind: 'boom', x, y, z, r, t: 0.45, col: w && w.cryo ? [0.5, 0.9, 1] : [1, 0.6, 0.2] });
   for (const e of ents) {
     if (!e.alive) continue;
@@ -585,6 +634,7 @@ function shoot(e, w) {
     const sp = spread * Math.PI / 180, a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * sp;
     const d = dirOf(e.yaw + Math.cos(a) * r, e.pitch + Math.sin(a) * r);
     let maxT = rayWorld(o, d, w.range || 80);
+    if (breaks.length) for (const q of breaks) { const t = rayBox(o, d, q.b); if (t !== null && t <= maxT + 0.01) { q.want = w.dmg; break; } }
     const victims = [];
     for (const t of ents) {
       if (t === e || !t.alive || t.team === e.team) continue;
@@ -666,6 +716,7 @@ function updProjs(dt) {
     let hitB = p.y <= 0 ? [-1e3, -1, -1e3, 1e3, 0, 1e3] : null;
     if (!hitB) for (const b of solids()) if (p.x > b[0] && p.x < b[3] && p.y > b[1] && p.y < b[4] && p.z > b[2] && p.z < b[5]) { hitB = b; break; }
     if (!hitB) continue;
+    if (breaks.length) chip(hitB, p.w.dmg || 20);
     if (p.util && p.w.remote) { p.x = px; p.y = py; p.z = pz; p.stuck = true; p.by.satchel = p; continue; }
     if (p.bounce) {
       p.x = px; p.y = py; p.z = pz;
@@ -707,10 +758,15 @@ function updEnt(e, dt, input) {
   const f = [-Math.sin(e.yaw), -Math.cos(e.yaw)], r = [Math.cos(e.yaw), -Math.sin(e.yaw)];
   let wx = f[0] * input.fwd + r[0] * input.side, wz = f[1] * input.fwd + r[1] * input.side;
   const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
-  const k = Math.min(1, dt * (e.onGround ? 12 : 2.5));
+  const zn = zones.length ? zoneAt(e) : null, zk = zn && zn.k;
+  if (zk === 'mud') speed *= 0.5;
+  const k = Math.min(1, dt * (zk === 'ice' ? 1.7 : e.onGround ? 12 : 2.5));
+  if (zk === 'zap' && zapOn() && state === 'fight') { e.zapT = (e.zapT || 0) - dt; if (e.zapT <= 0) { e.zapT = 0.3; damage(e, 9, e, { name: 'Live floor', slot: 9 }); } }
   e.vx += (wx * speed - e.vx) * k; e.vz += (wz * speed - e.vz) * k;
   if (input.jump && e.onGround) { e.vy = 7; e.onGround = false; }
-  moveEnt(e, dt);
+  if (zk === 'jump') { e.vy = 11.5; e.onGround = false; e.vx *= 1.25; e.vz *= 1.25; }
+  const bx = zk && zk[0] === 'x' ? +zk.slice(1) * 4.5 : 0, bz = zk && zk.length > 1 && zk[0] === 'z' && zk !== 'zap' ? +zk.slice(1) * 4.5 : 0;
+  e.vx += bx; e.vz += bz; moveEnt(e, dt); e.vx -= bx; e.vz -= bz;
   e.walk += Math.hypot(e.vx, e.vz) * dt;
   e.trigPrev = e.trig; e.trig = input.fire;
   e.ads = input.ads && w.slot < 2;
@@ -768,6 +824,9 @@ function botThink(e, dt) {
     const ideal = w.slot === 3 ? 1.2 : w.arch === 'shotgun' || w.arch === 'shorty' || w.arch === 'flamer' ? 6 : w.zoom ? 30 : 16;
     input.fwd = td > ideal + 3 ? 1 : td < ideal - 3 ? -1 : 0;
     input.side = ai.strafe;
+    // hurt and still under fire: break the line of sight, reload, come back from another side
+    if (e.hp < 38 && D[3] >= 0.8 && w.slot !== 3) { ai.hideT = ai.hideT > 0 ? ai.hideT : 0; if (!ai.cover || ai.coverT <= 0) { ai.cover = findCover(e, tgt); ai.coverT = 1.5; } ai.coverT -= dt; if (ai.cover) { const a = Math.atan2(-(ai.cover.x - e.x), -(ai.cover.z - e.z)) - e.yaw; input.fwd = Math.cos(a); input.side = -Math.sin(a); input.sprint = !input.fire; } }
+    else if (D[3] >= 1 && tgt.reloadT > 0 && td > 7) { input.fwd = 1; input.sprint = true; }   // they are reloading: push
     if (e.blocked) { ai.strafe = -ai.strafe; input.jump = true; }
     if (e.hp < 40 && e.ld[2].arch === 'medkit' && e.ammo[2] > 0 && e.slot !== 2) { swap(e, 2); ai.utilT = 1; }
     if (Math.random() < dt * 0.3) input.jump = true;
@@ -782,6 +841,9 @@ function botThink(e, dt) {
       for (const o of ents) if (o.alive && o.team !== e.team) { const d = Math.hypot(o.x - e.x, o.z - e.z); if (d < fd) { fd = d; foe = o; } }
       const g = ai.goal && Math.hypot(ai.goal.x - e.x, ai.goal.z - e.z) > 2 ? ai.goal : foe ? { x: foe.x + (Math.random() - 0.5) * 6, z: foe.z + (Math.random() - 0.5) * 6 } : { x: 0, z: 0 };
       if (ai.goal && Math.hypot(ai.goal.x - e.x, ai.goal.z - e.z) <= 2) ai.goal = null;
+      // first approach of a round: some go up the middle, some round the left or right side
+      if (ai.flank === undefined || ai.flankR !== round) { ai.flankR = round; ai.flank = D[3] >= 0.8 ? [-1, 1, 0][Math.random() * 3 | 0] : 0; }
+      if (ai.flank && !ai.goal) { const fx0 = ai.flank * 25; if (Math.abs(e.x - fx0) < 4 || Math.abs(e.z) < 5) ai.flank = 0; else { g.x = fx0; g.z = e.z * 0.35; } }
       ai.path = findPath(e.x, e.z, g.x, g.z); ai.pi = 0; ai.pathT = 1.2;
     }
     let wp = ai.path[ai.pi];
@@ -799,6 +861,13 @@ function botThink(e, dt) {
   return input;
 }
 
+/** the nearest open cell the enemy cannot see */
+function findCover(e, foe) {
+  let best = null, bd = 1e9;
+  for (let k = 0; k < 28; k++) { const a = k * 2.4, d = 2.5 + (k % 7) * 1.4, x = e.x + Math.cos(a) * d, z = e.z + Math.sin(a) * d; if (Math.abs(x) > HALF - 1 || Math.abs(z) > HALF - 1) continue; const [ci, cj] = cellOf(x, z); if (nav[cj * NAV_N + ci] || Math.abs(floorH[cj * NAV_N + ci] - e.y) > 0.6) continue;
+    const dx = x - foe.x, dz = z - foe.z, L = Math.hypot(dx, dz) || 1; if (d < bd && rayWorld([foe.x, foe.y + EYE, foe.z], [dx / L, (0.9 - EYE) / L, dz / L], L) < L - 0.5) { bd = d; best = { x, z }; } }
+  return best;
+}
 function zombieThink(e, dt) {
   const ai = e.ai, input = { fwd: 0, side: 0, jump: false, fire: false, ads: false, sprint: false };
   if (state !== 'fight') return input;
@@ -915,6 +984,8 @@ function update(dt) {
     if (zQueue > 0 && zSpawnT <= 0 && living < 10 + Math.min(10, zWave)) { spawnZombie(); zQueue--; zSpawnT = Math.max(0.35, 1.1 - zWave * 0.05); }
     if (zQueue <= 0 && !living) { addFeed(`Wave ${zWave} cleared!`, '#4ade80'); newRound(); return; }
   }
+  placeSlides(dt);
+  for (const q of breaks.slice()) { if (q.want) { chip(q.b, q.want); q.want = 0; } q.hit = Math.max(0, (q.hit || 0) - dt); }
   const frozen = state === 'count';
   for (const e of ents) {
     if (frozen) { e.vx = e.vz = 0; const inp = { fwd: 0, side: 0, jump: false, fire: false, ads: false }; moveEnt(e, dt); if (e === me) e.ads = false; continue; }
@@ -1004,28 +1075,35 @@ function render() {
     if (!e.alive || (e === me && camEnt === me)) continue;
     const tc = e.zombie ? (e.brute ? [0.35, 0.2, 0.25] : [0.3, 0.38, 0.22]) : TEAM_COL[e.team], skin = e.zombie ? [0.45, 0.65, 0.35] : [0.98, 0.8, 0.62], swing = Math.sin(e.walk * 2.2) * 0.6 * Math.min(1, Math.hypot(e.vx, e.vz) / 5);
     const base = chain(T(e.x, e.y, e.z), RY(e.yaw));
-    const part = (m, col) => drawCube(chain(base, m), col, 1, e.hitFlash > 0 ? 0.8 : 0);
-    part(chain(T(-0.16, 0.85, 0), RX(swing), T(0, -0.4, 0), Sc(0.24, 0.85, 0.26)), [0.15, 0.17, 0.22]);
-    part(chain(T(0.16, 0.85, 0), RX(-swing), T(0, -0.4, 0), Sc(0.24, 0.85, 0.26)), [0.15, 0.17, 0.22]);
-    part(chain(T(-0.16, 0.85, 0), RX(swing), T(0, -0.82, -0.05), Sc(0.26, 0.12, 0.36)), [0.08, 0.08, 0.09]);
-    part(chain(T(0.16, 0.85, 0), RX(-swing), T(0, -0.82, -0.05), Sc(0.26, 0.12, 0.36)), [0.08, 0.08, 0.09]);
-    gl.uniform1f(U.uSpec, 0.35); part(chain(T(0, 1.15, 0), Sc(0.62, 0.62, 0.34)), tc); gl.uniform1f(U.uSpec, 0);
+    const part = (m, col, shape) => { const em = e.hitFlash > 0 ? 0.8 : 0; if (!shape || !model(shape, chain(base, m), { tint: col, emit: em })) drawCube(chain(base, m), col, 1, em); };
+    part(chain(T(-0.16, 0.85, 0), RX(swing), T(0, -0.4, 0), Sc(0.24, 0.85, 0.26)), [0.15, 0.17, 0.22], 'u_limb');
+    part(chain(T(0.16, 0.85, 0), RX(-swing), T(0, -0.4, 0), Sc(0.24, 0.85, 0.26)), [0.15, 0.17, 0.22], 'u_limb');
+    part(chain(T(-0.16, 0.85, 0), RX(swing), T(0, -0.82, -0.05), Sc(0.26, 0.14, 0.38)), [0.08, 0.08, 0.09], 'u_body');
+    part(chain(T(0.16, 0.85, 0), RX(-swing), T(0, -0.82, -0.05), Sc(0.26, 0.14, 0.38)), [0.08, 0.08, 0.09], 'u_body');
+    gl.uniform1f(U.uSpec, 0.35); part(chain(T(0, 1.15, 0), Sc(0.62, 0.64, 0.36)), tc, 'u_body'); gl.uniform1f(U.uSpec, 0);
     part(chain(T(0, 0.86, 0), Sc(0.64, 0.08, 0.36)), [0.12, 0.12, 0.14]);
     if (!e.zombie) part(chain(T(0, 1.2, -0.18), Sc(0.3, 0.3, 0.02)), TEAM_COL[e.team].map(v => Math.min(1, v * 0.6 + 0.35)));
-    part(chain(T(0, 1.68, 0), Sc(0.42, 0.42, 0.42)), skin);
-    if (e.zombie) part(chain(T(0, 1.73, -0.22), Sc(0.3, 0.08, 0.02)), [0.1, 0.1, 0.12]); else { part(chain(T(0, 1.72, -0.215), Sc(0.34, 0.11, 0.02)), [0.08, 0.1, 0.14]); part(chain(T(0, 1.9, 0), Sc(0.46, 0.08, 0.46)), TEAM_COL[e.team].map(v => v * 0.7)); }
+    part(chain(T(0, 1.68, 0), Sc(0.42, 0.44, 0.42)), skin, 'u_head');
+    if (e.zombie) part(chain(T(0, 1.73, -0.22), Sc(0.3, 0.08, 0.02)), [0.1, 0.1, 0.12]); else { part(chain(T(0, 1.72, -0.215), Sc(0.34, 0.11, 0.02)), [0.08, 0.1, 0.14]); part(chain(T(0, 1.9, 0), Sc(0.48, 0.16, 0.48)), TEAM_COL[e.team].map(v => v * 0.7), 'u_body'); }
     if (e.zombie) { part(chain(T(-0.09, 1.73, -0.22), Sc(0.07, 0.07, 0.02)), [1, 0.3, 0.2]); part(chain(T(0.09, 1.73, -0.22), Sc(0.07, 0.07, 0.02)), [1, 0.3, 0.2]); }
     const wpn = W(e), wc = hexRgb(wpn.color);
     const armPitch = e.pitch * 0.8 - (e.swing ? Math.sin(e.swing * Math.PI) * 1.2 : 0);
-    part(chain(T(0.36, 1.35, -0.05), RX(armPitch + 1.4), T(0, -0.3, 0), Sc(0.18, 0.62, 0.18)), tc);
-    part(chain(T(-0.36, 1.35, -0.05), RX(armPitch + 1.3), T(0, -0.3, 0), Sc(0.18, 0.58, 0.18)), tc);
+    part(chain(T(0.36, 1.35, -0.05), RX(armPitch + 1.4), T(0, -0.3, 0), Sc(0.18, 0.62, 0.18)), tc, 'u_limb');
+    part(chain(T(-0.36, 1.35, -0.05), RX(armPitch + 1.3), T(0, -0.3, 0), Sc(0.18, 0.58, 0.18)), tc, 'u_limb');
     const L = wpn.slot === 3 ? 0.9 : (wpn.len || 0.6);
-    part(chain(T(0.22, 1.32, -0.55), RX(armPitch), T(0, 0, -L / 2 + 0.2), Sc(0.1, 0.14, L)), wc);
+    const gm = gunModel(wpn), gs = wpn.slot === 3 ? Math.max(0.8, (wpn.reach || 2) * 0.4) : wpn.slot === 2 ? 1.3 : 1.1;
+    if (!gm || !model(gm, chain(base, T(0.22, 1.32, -0.5), RX(armPitch), Sc(gs, gs, gs)), { tint: wc, emit: wpn.energy ? 0.6 : 0 })) part(chain(T(0.22, 1.32, -0.55), RX(armPitch), T(0, 0, -L / 2 + 0.2), Sc(0.1, 0.14, L)), wc);
     // name + hp bar drawn on HUD
   }
+  for (const q of breaks) { const k = q.hit > 0 ? 1.5 : 0.75 + 0.25 * q.hp / 90; box(...q.b, q.col.map(v => Math.min(1, v * k))); const b = q.b; for (const y of [0.25, 1.35]) box(b[0] - 0.04, y, b[2] - 0.04, b[3] + 0.04, y + 0.14, b[5] + 0.04, q.col.map(v => v * 0.55)); }
+  for (const q of slides) { const b = q.b; box(...b, q.col); box(b[0] - 0.03, b[4] - 0.35, b[2] - 0.03, b[3] + 0.03, b[4] - 0.15, b[5] + 0.03, [0.98, 0.8, 0.1], 1, 0.5); }
+  for (const z of zones) { const c = { ice: [0.66, 0.9, 1], mud: [0.3, 0.2, 0.12], jump: [0.3, 1, 0.5] }[z.k]; if (c) { if (z.k === 'jump') { const p = 0.3 + 0.15 * Math.sin(slideT * 5); box(z.x0 + p, 0, z.z0 + p, z.x1 - p, 0.09, z.z1 - p, c, 1, 0.7); } else box(z.x0, 0, z.z0, z.x1, 0.03, z.z1, c); }
+    else if (z.k === 'zap') { const on = zapOn(), warn = !on && slideT % 4.5 > 2 && Math.sin(slideT * 40) > 0; box(z.x0, 0, z.z0, z.x1, 0.03, z.z1, on ? [0.2, 0.9, 1] : warn ? [0.9, 0.8, 0.2] : [0.12, 0.16, 0.2], 1, on ? 0.9 : warn ? 0.5 : 0); }
+    else { box(z.x0, 0, z.z0, z.x1, 0.03, z.z1, [0.16, 0.18, 0.22]); const ax = z.k[0], sg = +z.k.slice(1), L = ax === 'x' ? z.x1 - z.x0 : z.z1 - z.z0; for (let a = 0; a < L - 0.4; a += 1.6) { const u = ((a + sg * slideT * 4.5) % (L - 0.4) + L - 0.4) % (L - 0.4); if (ax === 'x') box(z.x0 + u, 0.03, z.z0 + 0.2, z.x0 + u + 0.4, 0.05, z.z1 - 0.2, [0.98, 0.8, 0.1], 1, 0.4); else box(z.x0 + 0.2, 0.03, z.z0 + u, z.x1 - 0.2, 0.05, z.z0 + u + 0.4, [0.98, 0.8, 0.1], 1, 0.4); } } }
   for (const d of dynBoxes) { if (d.alpha) { gl.enable(gl.BLEND); gl.depthMask(false); } box(...d.b, d.col, d.alpha || 1, 0.3); gl.disable(gl.BLEND); gl.depthMask(true); }
-  for (const p of projs) { const s = p.size; drawCube(chain(T(p.x, p.y, p.z), RY(Math.atan2(p.vx, p.vz)), Sc(s, s, p.util ? s : s * 2.5)), p.col, 1, 0.5); }
+  for (const p of projs) { const s = p.size; if (p.util && model('w_grenade', chain(T(p.x, p.y, p.z), RY(now * 6), RX(now * 8), Sc(1.5, 1.5, 1.5)), { tint: p.col })) continue; if (!p.util && s > 0.2 && model('rocket', chain(T(p.x, p.y, p.z), RY(Math.atan2(-p.vx, -p.vz)), Sc(s * 2.2, s * 2.2, s * 2.2)), { tint: p.col, emit: 0.4 })) continue; drawCube(chain(T(p.x, p.y, p.z), RY(Math.atan2(p.vx, p.vz)), Sc(s, s, p.util ? s : s * 2.5)), p.col, 1, 0.5); }
   for (const a of areas) {
+    if (a.kind === 'mine' && model('mine', T(a.x, a.y, a.z), { tint: a.by.team === me?.team ? [0.3, 0.6, 1] : [1, 0.25, 0.25] })) continue;
     if (a.kind === 'mine') { box(a.x - 0.25, a.y, a.z - 0.25, a.x + 0.25, a.y + 0.12, a.z + 0.25, a.by.team === me?.team ? [0.3, 0.6, 1] : [1, 0.25, 0.25], 1, 0.6); continue; }
     if (a.kind === 'fire' || a.kind === 'ice') {
       for (let i = 0; i < 10; i++) { const ang = i * 0.628 + now, rr = a.r * (0.3 + (i % 3) * 0.25); const fh = a.kind === 'fire' ? 0.4 + Math.abs(Math.sin(now * 8 + i)) * 0.6 : 0.12; box(a.x + Math.cos(ang) * rr - 0.3, 0, a.z + Math.sin(ang) * rr - 0.3, a.x + Math.cos(ang) * rr + 0.3, fh, a.z + Math.sin(ang) * rr + 0.3, a.kind === 'fire' ? [1, 0.45 + (i % 2) * 0.3, 0.1] : [0.7, 0.95, 1], 1, 1); }
@@ -1049,9 +1127,14 @@ function render() {
     const rel = me.reloadT > 0 ? Math.sin(Math.min(1, 1 - me.reloadT / wp.rel) * Math.PI) * 0.5 : 0;
     const sw = me.swapT > 0 ? me.swapT * 1.2 : 0;
     const ads = me.ads ? 1 : 0;
-    const base = chain(T(0.22 - ads * 0.22 + bobX, -0.22 + ads * 0.08 - bobY - sw - rel * 0.1, -0.45 + (me.kick || 0) * 0.06), RX(rel * 0.8 + (me.kick || 0) * 0.08 + sw));
+    const side = Math.min(0.22, 0.05 + 0.13 * w / h);   // closer to the middle on tall phone screens, so the weapon stays in view
+    const base = chain(T(side - ads * side + bobX, -0.22 + ads * 0.08 - bobY - sw - rel * 0.1, -0.45 + (me.kick || 0) * 0.06), RX(rel * 0.8 + (me.kick || 0) * 0.08 + sw));
     const part = (m, c, e = 0) => drawCube(chain(base, m), c, 1, e);
-    if (wp.slot === 3) {
+    const vm = gunModel(wp), tintW = { tint: col, emit: wp.energy ? 0.7 : 0 };
+    if (vm && wp.slot === 3 && MD.has(vm)) { const s = me.swing ? Math.sin(me.swing * Math.PI) : 0, k = 0.55 + Math.min(0.5, wp.reach * 0.1); model(vm, chain(base, RZ(-0.4 - s * 1.2), RX(-0.1 - s * 0.6), RX(0.35), T(0, 0, vm === 'bat' ? 0.15 : 0), Sc(k, k, k)), tintW); }
+    else if (vm && wp.slot === 2 && MD.has(vm)) model(vm, chain(base, T(0, 0, -0.1), RY(0.4), Sc(1, 1, 1)), tintW);
+    else if (vm && wp.slot !== 3 && wp.slot !== 2 && MD.has(vm)) { model(vm, chain(base, T(0, ads && vm === 'w_sniper' ? -0.06 : 0, -0.12), Sc(0.8, 0.8, 0.8)), tintW); if ((me.kick || 0) > 0.6 && !wp.proj) { const L = gunLen[vm] * 0.8 + 0.2; part(chain(T(0, 0.02, -L), RZ(now * 9), Sc(0.09, 0.09, 0.12)), [1, 0.85, 0.4], 1); part(chain(T(0, 0.02, -L), RZ(now * 9 + 0.8), Sc(0.13, 0.03, 0.05)), [1, 0.7, 0.25], 1); } }
+    else if (wp.slot === 3) {
       const s = me.swing ? Math.sin(me.swing * Math.PI) : 0;
       const mb = chain(RZ(-0.4 - s * 1.2), RX(-0.3 - s * 0.6));
       part(chain(mb, T(0, -0.02, 0), Sc(0.05, 0.05, 0.16)), [0.25, 0.18, 0.12]);
@@ -1205,6 +1288,7 @@ function renderArmory() {
     el.appendChild(d);
   }
 }
+window.__arenaT = { buildMap, findPath, nav: () => nav, floorH: () => floorH, start: startMatch, opts, get ents() { return ents; }, update, get state() { return state; }, set state(v) { state = v; }, world: () => world, get me() { return me; }, botThink, set meBot(v) { me.ai = me.ai || {}; me.bot = v; } };
 window.__arenaDbg = () => ({ sky: skyMesh && skyMesh.n, far: farMesh && farMesh.n, glow: glowMesh && glowMesh.n, LIGHT, render });
 window.__arena = () => ({ state, round, score: score.slice(), kills: ents.map(e => e.name + ':' + e.kills + (e.alive ? '' : '✝')), hp: ents.map(e => Math.round(e.hp)), projs: projs.length, areas: areas.length, w: WEAPONS.length });
 showMenu();

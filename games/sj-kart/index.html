@@ -40,7 +40,8 @@ body:not(.racing) .hud,body:not(.racing) #tags{display:none}
 #board div.me{background:rgba(253,224,71,.35)}
 .panel{position:fixed;inset:0;z-index:6;display:flex;overflow:auto}
 .panel[hidden]{display:none}
-.side{width:min(560px,100%);min-height:100%;padding:22px 24px;background:linear-gradient(90deg,rgba(9,11,30,.94) 0,rgba(9,11,30,.86) 80%,rgba(9,11,30,0))}
+.side{width:min(560px,100%);min-height:100%;padding:22px 24px;background:linear-gradient(90deg,rgba(9,11,30,.94) 0,rgba(9,11,30,.86) 80%,rgba(9,11,30,0));align-self:flex-start;box-sizing:border-box}
+@media (max-width:620px){.side{background:rgba(9,11,30,.9)}}
 .full{margin:auto;width:min(1000px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;padding:20px 22px;background:var(--card);border:1px solid rgba(255,255,255,.12);border-radius:24px;backdrop-filter:blur(12px);box-shadow:0 30px 80px rgba(0,0,0,.5)}
 .logo{margin:0;font:70px/0.95 "Titan One",system-ui;letter-spacing:1px;color:#fff;-webkit-text-stroke:5px #1e1b4b;paint-order:stroke fill;text-shadow:0 8px 0 #1e1b4b}
 .logo b{color:#f43f5e;font-weight:400}.logo i{color:var(--y);font-style:normal}
@@ -92,6 +93,7 @@ table.res tr.me td{background:rgba(253,224,71,.2);font-weight:900}
 #touch .g{display:flex;gap:12px;pointer-events:auto}
 #touch button{width:76px;height:76px;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);font:900 15px system-ui}
 #touch button.on{background:rgba(253,224,71,.5)}
+@media (max-width:460px){#touch{padding:12px 8px}#touch .g{gap:7px}#touch button{width:min(68px,17.2vw);height:min(68px,17.2vw);font-size:13px;padding:0}}
 body.touch.racing #touch{display:flex}
 body.touch #pos{bottom:104px}body.touch #spd{bottom:104px}
 .trtabs{margin-top:0}.trk .tcard{cursor:pointer}.tcard.tnew{background:rgba(255,255,255,.07);display:flex;flex-direction:column;justify-content:space-between;min-height:160px}.tcard .big{font-size:54px;text-align:center;padding-top:18px}
@@ -131,7 +133,7 @@ body.touch #pos{bottom:104px}body.touch #spd{bottom:104px}
   <p class="sub">Drift through hills, glide off ramps, throw everything you’ve got — on your own or online with friends.</p>
   <div class="menu">
     <button class="mb hot" data-m="gp"><span class="e">🏆</span><span><b>Grand Prix</b><small>4 races, points, a trophy — 19 cups</small></span></button>
-    <button class="mb" data-m="race"><span class="e">🏁</span><span><b>Versus</b><small>64 tracks, random tracks, your own and AI-made ones</small></span></button>
+    <button class="mb" data-m="race"><span class="e">🏁</span><span><b>Versus</b><small>64 tracks, no two alike, plus random, your own and AI-made ones</small></span></button>
     <button class="mb" data-m="online"><span class="e">🌐</span><span><b>Online</b><small>Race or battle with friends</small></span></button>
     <button class="mb" data-m="battle"><span class="e">🎈</span><span><b>Balloon Battle</b><small>Pop everyone else’s balloons</small></span></button>
     <button class="mb" data-m="tt"><span class="e">⏱</span><span><b>Time Trial</b><small>Three peppers vs your ghost</small></span></button>
@@ -177,10 +179,12 @@ body.touch #pos{bottom:104px}body.touch #spd{bottom:104px}
 <div class="panel" id="pResult" hidden><div class="full"><h2 id="resTitle"></h2><div id="resBody"></div><div class="btns" style="margin-top:14px" id="resBtns"></div></div></div>
 <div class="panel" id="pPause" hidden><div class="full" style="max-width:420px"><h2>Paused</h2><div class="btns"><button class="btn pri" id="bResume">Resume</button><button class="btn" id="bRestart">Restart</button><button class="btn red" id="bQuit">Quit</button></div></div></div>
 
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="tracks.js"></script><script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/cars.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script>
 (() => {
 'use strict';
@@ -246,27 +250,25 @@ const THEMES = {
   jungle: { sky: { skyTop: '#065f46', skyHorizon: '#bbf7d0', skyGround: '#14532d', clouds: 0.6, sun: [0.4, 0.8, 0.3], sunCol: [0.7, 0.78, 0.6], amb: [0.45, 0.55, 0.45], fog: [110, 360] }, grass: ['#15803d', '#166534'], road: '#57534e', curb: ['#facc15', '#14532d'], deco: 'jungle', wall: 'rocks', water: '#0f766e' },
   sky: { sky: { skyTop: '#2563eb', skyHorizon: '#e0f2fe', skyGround: '#e0f2fe', clouds: 1, sun: [0.5, 0.8, 0.3], sunCol: [0.8, 0.76, 0.66], amb: [0.6, 0.62, 0.68], fog: [220, 600] }, grass: ['#f8fafc', '#e0f2fe'], road: '#94a3b8', curb: ['#f472b6', '#f8fafc'], deco: 'clouds', wall: 'rail' },
   castle: { sky: { skyTop: '#450a0a', skyHorizon: '#f97316', skyGround: '#1c1917', clouds: 0.4, cloudCol: [0.4, 0.2, 0.2], sun: [-0.4, 0.4, 0.5], sunCol: [0.85, 0.5, 0.35], amb: [0.42, 0.34, 0.34], sunGlow: [1, 0.4, 0.2], fog: [120, 380] }, grass: ['#44403c', '#292524'], road: '#57534e', curb: ['#dc2626', '#facc15'], deco: 'castle', wall: 'castle', lava: true, night: true },
+  ny: { sky: { skyTop: '#050919', skyHorizon: '#3b4fa0', skyGround: '#0b1330', stars: 1, clouds: 0.15, cloudCol: [0.3, 0.34, 0.55], sun: [0.3, 0.6, 0.5], sunCol: [0.72, 0.64, 0.5], amb: [0.46, 0.46, 0.6], sunGlow: [1, 0.86, 0.5], fog: [180, 500] }, grass: ['#141d42', '#1b2757'], road: '#2b3350', curb: ['#f4d58d', '#8be9fd'], deco: 'city', night: true, wall: 'neon' },
   arena: { sky: { skyTop: '#312e81', skyHorizon: '#f0abfc', skyGround: '#1e1b4b', stars: 1, clouds: 0.3, sun: [0.4, 0.7, 0.4], sunCol: [0.75, 0.65, 0.8], amb: [0.5, 0.46, 0.58], fog: [150, 420] }, grass: ['#334155', '#475569'], road: '#475569', curb: ['#f472b6', '#22d3ee'], deco: 'trees', wall: 'neon' },
 };
-const TRACKS = [
-  { n: 'Sunny Speedway', th: 'sunny', seed: 4102, tw: 0.45, obs: 0.5, elev: 3, hills: 14, w: 16 },
-  { n: 'Candy Canyon', th: 'candy', seed: 777, tw: 0.7, obs: 0.8, elev: 6, hills: 22, w: 15 },
-  { n: 'Frostbite Pass', th: 'frost', seed: 9203, tw: 0.8, obs: 1, elev: 9, hills: 30, w: 15 },
-  { n: 'Magma Loop', th: 'lava', seed: 5150, tw: 0.75, obs: 1.2, elev: 5, hills: 18, w: 14 },
-  { n: 'Neon Boulevard', th: 'neon', seed: 3031, tw: 0.5, obs: 1, elev: 2, hills: 4, w: 17 },
-  { n: 'Coconut Bay', th: 'beach', seed: 1408, tw: 0.55, obs: 0.7, elev: 4, hills: 10, w: 16 },
-  { n: 'Orbit Ring', th: 'space', seed: 6610, tw: 0.65, obs: 1.1, elev: 7, hills: 8, w: 15 },
-  { n: 'Haunted Hollow', th: 'haunt', seed: 2666, tw: 0.85, obs: 1.3, elev: 5, hills: 16, w: 14 },
-  { n: 'Dune Rally', th: 'desert', seed: 8122, tw: 0.6, obs: 1, elev: 8, hills: 26, w: 17 },
-  { n: 'Jungle Falls', th: 'jungle', seed: 4545, tw: 0.9, obs: 1.2, elev: 10, hills: 34, w: 14 },
-  { n: 'Cloud Highway', th: 'sky', seed: 7007, tw: 0.6, obs: 1.1, elev: 12, hills: 6, w: 15 },
-  { n: 'Iron Keep', th: 'castle', seed: 1313, tw: 0.9, obs: 1.6, elev: 6, hills: 20, w: 14 },
-];
+const TRACKS = KartTracks.TRACKS.map(([n, th]) => ({ n, th }));   // drawn by hand in tracks.js
 const CUPS = [
   { n: 'Sprout Cup', e: '🌱', t: [0, 1, 5, 2] }, { n: 'Flame Cup', e: '🔥', t: [3, 7, 4, 6] }, { n: 'Leaf Cup', e: '🍃', t: [8, 9, 0, 10] },
   { n: 'Crown Cup', e: '👑', t: [11, 2, 6, 9] }, { n: 'Star Cup', e: '⭐', t: [4, 1, 7, 10] }, { n: 'Special Cup', e: '💎', t: [10, 11, 8, 3] },
 ];
-const ARENAS = [{ n: 'Party Plaza', th: 'arena', r: 78 }, { n: 'Frosty Rink', th: 'frost', r: 70 }, { n: 'Sand Pit', th: 'desert', r: 82 }];
+/* battle arenas: each has its own floor plan. obs: [type, x, z] in fractions of the arena's radius */
+const ring = (t, n, r, a0 = 0) => Array.from({ length: n }, (_, k) => [t, Math.cos(k / n * 6.2832 + a0) * r, Math.sin(k / n * 6.2832 + a0) * r]);
+const row = (t, x0, z0, x1, z1, n) => Array.from({ length: n }, (_, k) => [t, x0 + (x1 - x0) * k / Math.max(1, n - 1), z0 + (z1 - z0) * k / Math.max(1, n - 1)]);
+const ARENAS = [
+  { n: 'Party Plaza', th: 'arena', r: 78, obs: [...ring('pillar', 4, 0.2, 0.785), ...ring('bumper', 6, 0.62), ...ring('crate', 8, 0.42, 0.4)] },
+  { n: 'Frosty Rink', th: 'frost', r: 70, slick: 1, obs: [['spinner', 0, 0], ...ring('bumper', 3, 0.45, 0.5), ...ring('pillar', 9, 0.82)] },
+  { n: 'Sand Pit', th: 'desert', r: 82, obs: [...row('pillar', -0.62, -0.25, -0.1, -0.25, 6), ...row('pillar', 0.1, 0.25, 0.62, 0.25, 6), ...row('pillar', 0.25, -0.62, 0.25, -0.1, 6), ...row('pillar', -0.25, 0.1, -0.25, 0.62, 6), ...ring('geyser', 4, 0.72, 0.785)] },
+  { n: 'Clockwork Court', th: 'castle', r: 76, obs: [['crusher', 0, 0], ...ring('spinner', 4, 0.42, 0.785), ...ring('crusher', 4, 0.68), ...ring('pillar', 8, 0.25, 0.39)] },
+  { n: 'Magma Bowl', th: 'lava', r: 74, obs: [...ring('geyser', 7, 0.5), ...ring('geyser', 3, 0.18), ...ring('pillar', 5, 0.8, 0.3), ...ring('pillar', 5, 0.34, 0.6)] },
+  { n: 'Pinball Palace', th: 'neon', r: 72, obs: [...ring('bumper', 5, 0.25), ...ring('bumper', 8, 0.52, 0.2), ...ring('bumper', 10, 0.8), ...ring('spinner', 2, 0.38, 0.9)] },
+];
 const NPT = 640;
 let TK = null;
 function shapeOf(t, mirror) {
@@ -294,9 +296,19 @@ const OBJ = {
   crusher: { e: '🧱', n: 'Crusher', tip: 'Slams down every few seconds — watch its shadow', r: 2.6 },
   tree: { e: '🌳', n: 'Tree', tip: 'Scenery — solid if you put it on the road', r: 1 },
   arch: { e: '⛩️', n: 'Arch', tip: 'A gate over the road' },
-  tunnel: { e: '🚇', n: 'Tunnel', tip: 'A covered stretch (walls close in)' },
+  tunnel: { e: '🚇', n: 'Tunnel', tip: 'A dark covered stretch (walls close in)', len: 0.05 },
+  split: { e: '🔀', n: 'Split route', tip: 'A wall splits the road: a raised fast lane with a hazard, or the wide safe lane', len: 0.07 },
+  ice: { e: '🧊', n: 'Ice', tip: 'Slippery: steer early, drifting still grips', len: 0.03 },
+  mud: { e: '🟤', n: 'Mud', tip: 'Slows you down unless you boost through it', len: 0.02 },
+  sand: { e: '🏜️', n: 'Quicksand', tip: 'Drags you down and pulls you to its middle', len: 0.025 },
+  belt: { e: '⏩', n: 'Conveyor', tip: 'One half pushes you on, the other half holds you back', len: 0.03 },
+  hammer: { e: '🔨', n: 'Swinging hammer', tip: 'Swings from side to side across the road', r: 1.9 },
+  mover: { e: '🛢', n: 'Rolling barrel', tip: 'Rolls back and forth across the road', r: 1.7 },
+  gate: { e: '🚪', n: 'Sliding gate', tip: 'A wall with one gap, and the gap moves', r: 1 },
+  geyser: { e: '♨️', n: 'Geyser', tip: 'Rumbles, then throws karts into the air', r: 2.4 },
 };
-const SOLID = { cone: 1, crate: 1, pillar: 1, bumper: 1, tree: 1, crusher: 1 };
+const SOLID = { cone: 1, crate: 1, pillar: 1, bumper: 1, tree: 1, crusher: 1, hammer: 1, mover: 1, gate: 1, geyser: 1 };
+const ZONES = { ice: 1, mud: 1, sand: 1, belt: 1 };
 const THEME_KEYS = Object.keys(THEMES).filter(k => k !== 'arena');
 const THEME_NAMES = { sunny: 'Sunny fields', candy: 'Candy land', frost: 'Snow & ice', lava: 'Volcano', neon: 'Neon city', beach: 'Beach', space: 'Space', haunt: 'Haunted', desert: 'Desert', jungle: 'Jungle', sky: 'Sky clouds', castle: 'Castle' };
 const hashStr = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
@@ -318,6 +330,7 @@ function crSpline(C, per = 24) {
 }
 /** spec → NPT evenly spaced road points P, heights H and half-widths W */
 function specPoly(spec) {
+  if (spec.poly) { const q = spec.poly; return { P: q.P.map(p => p.slice()), H: q.H.slice(), W: q.W.slice(), L: q.L }; }   // built-in tracks carry their exact road
   const C = spec.pts.map(p => [+p[0] || 0, +p[1] || 0, +p[2] || 0, clamp(+p[3] || spec.w || 16, 8, 34)]);
   const D = crSpline(C), M = D.length, cum = [0];
   for (let i = 1; i <= M; i++) cum.push(cum[i - 1] + Math.hypot(D[i % M][0] - D[i - 1][0], D[i % M][1] - D[i - 1][1]));
@@ -328,11 +341,11 @@ function specPoly(spec) {
 const curvOf = P => { const N = P.length, T = P.map((_, i) => { const a = P[(i + N - 1) % N], b = P[(i + 1) % N], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }); return T.map((a, i) => { const b = T[(i + 20) % N]; return a[0] * b[1] - a[1] * b[0]; }); };
 /** problems with a layout: road sections too close together (their walls would overlap) and hairpins too tight to drive */
 function polyIssues(poly) {
-  const { P, W, L } = poly, N = P.length, S = [0], bad = [], tight = [];
+  const { P, W, L, H } = poly, N = P.length, S = [0], bad = [], tight = [];
   for (let i = 1; i < N; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   for (let i = 0; i < N; i += 3) for (let j = i + 3; j < N; j += 3) {
     let ds = Math.abs(S[j] - S[i]); ds = Math.min(ds, L - ds);
-    const need = W[i] + W[j] + 24; if (ds < need * 2) continue;
+    const need = W[i] + W[j] + 24; if (ds < need * 2 || (H && Math.abs(H[i] - H[j]) > 7)) continue;   // well above or below each other: that is a bridge
     const dx = P[i][0] - P[j][0], dz = P[i][1] - P[j][1]; if (dx * dx + dz * dz < need * need) bad.push([i, j]);
   }
   for (let i = 0; i < N; i += 2) if (circR(P[(i - 5 + N) % N], P[i], P[(i + 5) % N]) < 11) tight.push(i);
@@ -390,6 +403,10 @@ function autoObjects(spec, poly, r, dens = 1) {
     else obj.push({ t: kind, u: U(i), l: 0, g: 1 });
   }
   for (const o of obj) delete o.g;
+  const zone = { frost: 'ice', sky: 'belt', neon: 'belt', space: 'belt', desert: 'sand', beach: 'sand' }[spec.th] || 'mud', mt = m => Math.round(m / L * N);
+  for (let k = 0; k < 2 + (dens > 1 ? 1 : 0); k++) { const i = find((r() * N) | 0, i => ac[i] < cH, 24); if (i >= 0) { used.push(i, i + mt(24)); obj.push(Object.assign({ t: zone, u: U(i), len: +(mt(42) / N).toFixed(4) }, zone === 'mud' || zone === 'sand' ? { l: r() < 0.5 ? -0.5 : 0.5 } : {})); } }
+  for (let k = 0; k < Math.round(dens * 2.2); k++) { const i = find((r() * N) | 0, i => flat(i, 14, cH), 22); if (i >= 0) { used.push(i); obj.push({ t: rp(['hammer', 'mover', 'gate', 'geyser']), u: U(i), l: 0 }); } }
+  if (r() < 0.7) { const n = mt(100), i = find((r() * N) | 0, i => flat(i, n, cH) && !used.some(u => u > i - 20 && u < i + n + 20) && i + n < N - 40, 20, 300); if (i >= 0) { const s = r() < 0.5 ? -1 : 1; used.push(i, i + (n >> 1), i + n); obj.push({ t: 'split', u: U(i), len: +(n / N).toFixed(4), l: 0.3 * s }, { t: 'pad', u: U(i + Math.round(n * 0.35)), l: 0.68 * s }, { t: 'hammer', u: U(i + Math.round(n * 0.62)), l: 0.68 * s }); } }
   const na = 2 + ((r() * 3) | 0); for (let k = 0; k < na; k++) { const i = find(Math.floor((k + 0.5) / na * N), () => true, 10, 40); if (i >= 0) obj.push({ t: 'arch', u: U(i) }); }
   if (dens > 0 && r() < 0.6) { const i = find((r() * N) | 0, i => flat(i, 40, cH), 30, 200); if (i >= 0) { obj.push({ t: 'tunnel', u: U(i), len: 0.06 }); } }
   return obj;
@@ -400,8 +417,8 @@ function specWorld(spec, poly, mirror) {
   const nrm = i => { const a = P[(i + N - 1) % N], b = P[(i + 1) % N], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
   for (const o of spec.obj || []) {
     if (!OBJ[o.t]) continue;
-    const u = o.t === 'tunnel' ? (+o.u || 0) + (+o.len || 0.05) / 2 : +o.u || 0, i = ((Math.round(u * N) % N) + N) % N, n = nrm(i), lat = clamp(+o.l || 0, -1.6, 1.6) * W[i];
-    out.push({ t: o.t, x: (P[i][0] + n[0] * lat) * (mirror ? -1 : 1), z: P[i][1] + n[1] * lat, l: clamp(+o.l || 0, -1.6, 1.6), half: o.t === 'tunnel' ? Math.round((+o.len || 0.05) * N / 2) : 0 });
+    const long = OBJ[o.t].len, u = long ? (+o.u || 0) + (+o.len || long) / 2 : +o.u || 0, i = ((Math.round(u * N) % N) + N) % N, n = nrm(i), lat = clamp(+o.l || 0, -1.6, 1.6) * W[i];
+    out.push({ t: o.t, x: (P[i][0] + n[0] * lat) * (mirror ? -1 : 1), z: P[i][1] + n[1] * lat, l: clamp(+o.l || 0, -1.6, 1.6), i: mirror ? (N - 1 - i) : i, half: long ? Math.max(2, Math.round((+o.len || long) * N / 2)) : 0 });
   }
   return out;
 }
@@ -410,12 +427,10 @@ function cleanSpec(sp) {
   const num = (v, a, b, d = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
   return { v: 1, n: String(sp.n || 'My Track').slice(0, 40), th: THEMES[sp.th] && sp.th !== 'arena' ? sp.th : 'sunny', w: num(sp.w, 10, 28, 16), laps: num(sp.laps, 1, 9, 3) | 0, seed: sp.seed,
     pts: sp.pts.slice(0, 80).map(p => [num(p[0], -900, 900), num(p[1], -900, 900), num(p[2], -10, 40), num(p[3], 9, 34, +sp.w || 16)].map(v => Math.round(v * 10) / 10)),
-    obj: (Array.isArray(sp.obj) ? sp.obj : []).filter(o => o && OBJ[o.t]).slice(0, 400).map(o => { const r = { t: o.t, u: +num(o.u, 0, 0.9999).toFixed(4) }; if (o.l) r.l = +num(o.l, -1.6, 1.6).toFixed(2); if (o.t === 'tunnel') r.len = +num(o.len, 0.01, 0.25, 0.05).toFixed(3); return r; }) };
+    obj: (Array.isArray(sp.obj) ? sp.obj : []).filter(o => o && OBJ[o.t]).slice(0, 400).map(o => { const r = { t: o.t, u: +num(o.u, 0, 0.9999).toFixed(4) }; if (o.l) r.l = +num(o.l, -1.6, 1.6).toFixed(2); if (OBJ[o.t].len) r.len = +num(o.len, 0.005, 0.25, OBJ[o.t].len).toFixed(4); return r; }) };
 }
-const BUILTIN = {};
 function builtinSpec(ti) {
-  if (!BUILTIN[ti]) { const t = TRACKS[ti]; BUILTIN[ti] = genSpec(t.seed, { th: t.th, w: t.w, elev: t.elev, n: t.n, size: t.size || 1, twist: t.tw, obs: t.obs }); }
-  return BUILTIN[ti];
+  return KartTracks.spec(ti);
 }
 function trackPreviewPoly(spec, mirror) { const p = specPoly(spec); if (mirror) { p.P = p.P.map(q => [-q[0], q[1]]).reverse(); } return p; }
 function buildSpec(spec, mirror, ti = 200) {
@@ -423,26 +438,24 @@ function buildSpec(spec, mirror, ti = 200) {
   let { P, H, W } = poly;
   if (mirror) { P = P.map(q => [-q[0], q[1]]).reverse(); H = H.slice().reverse(); W = W.slice().reverse(); }
   const minH = Math.min(...H);
-  setupTrack({ ti, t: { n: spec.n, th: spec.th }, th: THEMES[spec.th] || THEMES.sunny, P, H: H.map(h => h - minH + 1), W, mirror, hw: W.reduce((a, b) => a + b, 0) / W.length, elev: 0, hills: 8 + (spec.pts.length % 5) * 4, seed: (hashStr(spec.n) % 1000) / 100 + 0.5, objs, spec });
+  setupTrack({ ti, tier: spec.tier || 0, t: { n: spec.n, th: spec.th }, th: THEMES[spec.th] || THEMES.sunny, P, H: H.map(h => h - minH + 1), W, mirror, hw: W.reduce((a, b) => a + b, 0) / W.length, elev: 0, hills: 8 + (spec.pts.length % 5) * 4, seed: (hashStr(spec.n) % 1000) / 100 + 0.5, objs, spec });
 }
 
-/* 52 more built-in tracks (64 in all) and 13 more cups — every one a generated layout from a fixed seed */
+/* 13 more cups for tracks 13-64, harder one by one */
 (() => {
-  const order = ['sunny', 'candy', 'frost', 'lava', 'neon', 'beach', 'space', 'haunt', 'desert', 'jungle', 'sky', 'castle'], seen = new Set(TRACKS.map(t => t.n));
-  for (let k = 0; k < 52; k++) {
-    const th = order[(k * 5) % 12], seed = 10007 + k * 7919, A = NAME_A[th], B = NAME_B;
-    let n = A[(seed >> 2) % A.length] + ' ' + B[(seed >> 5) % B.length], m = 2; while (seen.has(n)) n = A[(seed >> 2) % A.length] + ' ' + B[(seed >> 5) % B.length] + ' ' + ['II', 'III', 'IV', 'V'][m++ - 2];
-    seen.add(n);
-    TRACKS.push({ n, th, seed, tw: +(0.4 + (k % 5) * 0.14).toFixed(2), obs: +(0.5 + (k % 4) * 0.4 + Math.floor(k / 13) * 0.15).toFixed(2), elev: 2 + (k * 7) % 14, hills: 10 + (k * 5) % 25, w: 14 + k % 5, size: [0.95, 1.05, 1.15, 1.3][k % 4] });
-  }
   const NEW_CUPS = [['Comet Cup', '☄️'], ['Shell Cup', '🐚'], ['Bolt Cup', '⚡'], ['Snow Cup', '❄️'], ['Moon Cup', '🌙'], ['Gem Cup', '💠'], ['Rocket Cup', '🚀'], ['Thunder Cup', '🌩️'], ['Sun Cup', '☀️'], ['Wave Cup', '🌊'], ['Skull Cup', '💀'], ['Rainbow Cup', '🌈'], ['Legend Cup', '🐉']];
   NEW_CUPS.forEach(([n, e], c) => CUPS.push({ n, e, t: [12 + c * 4, 13 + c * 4, 14 + c * 4, 15 + c * 4] }));
 })();
 
+/* New Year 2027 cup, added last so every older track keeps its number (records and cups use them) */
+TRACKS.push({ n: 'Midnight Mile', th: 'ny', seed: 20270, tw: 0.5, obs: 0.8, elev: 3, hills: 8, w: 17 }, { n: 'Champagne Heights', th: 'ny', seed: 31127, tw: 0.75, obs: 1, elev: 11, hills: 22, w: 15 },
+  { n: 'Icicle Countdown', th: 'frost', seed: 12312, tw: 0.8, obs: 1.2, elev: 8, hills: 20, w: 15 }, { n: 'Twelve Strokes', th: 'ny', seed: 24127, tw: 0.95, obs: 1.5, elev: 7, hills: 14, w: 14, size: 1.15 });
+CUPS.push({ n: 'Countdown Cup 2027', e: '🎆', t: [TRACKS.length - 4, TRACKS.length - 3, TRACKS.length - 2, TRACKS.length - 1] });
+
 function buildTrack(ti, mirror) { buildSpec(builtinSpec(ti), mirror, ti); }
 function buildArena(ai) {
   const a = ARENAS[ai], P = []; for (let i = 0; i < NPT; i++) { const th = i / NPT * Math.PI * 2; P.push([Math.cos(th) * a.r * 0.55, Math.sin(th) * a.r * 0.55]); }
-  setupTrack({ ti: 100 + ai, t: { n: a.n, th: a.th }, th: THEMES[a.th], P, mirror: false, hw: a.r * 0.55, elev: 0, hills: 6, seed: ai + 9, arena: a.r });
+  setupTrack({ ti: 100 + ai, t: { n: a.n, th: a.th }, th: THEMES[a.th], P, mirror: false, hw: a.r * 0.55, elev: 0, hills: 6, seed: ai + 9, arena: a.r, plan: a.obs, slick: a.slick });
 }
 function setupTrack(o) {
   const { P } = o, N = P.length, T = [], Nr = [], S = [0]; let L = 0;
@@ -450,50 +463,85 @@ function setupTrack(o) {
   for (let i = 1; i <= N; i++) { L += Math.hypot(P[i % N][0] - P[i - 1][0], P[i % N][1] - P[i - 1][1]); S.push(L); }
   // bend over the next ~20 points: every closed loop always turns a little, so "straight" and "sharp" are measured against this track's own spread
   const curv = []; for (let i = 0; i < N; i++) { const a = T[i], b = T[(i + 20) % N]; curv.push(a[0] * b[1] - a[1] * b[0]); }
-  const sortedC = curv.map(Math.abs).sort((x, y) => x - y), cStraight = sortedC[Math.floor(N * 0.3)], cSharp = sortedC[Math.floor(N * 0.72)];
+  const sortedC = curv.map(Math.abs).sort((x, y) => x - y), cStraight = Math.max(0.12, sortedC[Math.floor(N * 0.3)]), cSharp = Math.max(0.42, sortedC[Math.floor(N * 0.72)]);
   const hR = []; for (let i = 0; i < N; i++) { const u = i / N * Math.PI * 2; hR.push(o.H ? o.H[i] : o.elev * (1 + 0.6 * Math.sin(u * 2 + o.seed) + 0.4 * Math.sin(u * 3 + o.seed * 2.1))); }
   for (let pass = 0; pass < 4; pass++) for (let i = 0; i < N; i++) hR[i] = (hR[(i + N - 1) % N] + hR[i] * 2 + hR[(i + 1) % N]) / 4;
   const W = o.W ? o.W.slice() : new Array(N).fill(o.hw); for (let pass = 0; pass < 3; pass++) for (let i = 0; i < N; i++) W[i] = (W[(i + N - 1) % N] + W[i] * 2 + W[(i + 1) % N]) / 4;
-  TK = Object.assign(o, { T, Nr, S, L, N, curv, cStraight, cSharp, hR, W, lim: W.map(w => w + 12.4), boxes: [], coins: [], pads: [], ramps: [], lamps: [], obs: [], arches: [], tunnels: [] });
+  TK = Object.assign(o, { T, Nr, S, L, N, curv, cStraight, cSharp, hR, W, boxes: [], coins: [], pads: [], ramps: [], lamps: [], obs: [], arches: [], tunnels: [], splits: [], zones: [], zi: new Array(N), deck: new Uint8Array(N), M: new Array(N).fill(13), dark: 0 });
+  if (!o.arena) roadLayers(o.objs || []);
+  TK.lim = W.map((w, i) => w + TK.M[i] - 0.6);
   const rand = GL3D.rng(Math.floor(o.seed * 1000) + 3);
   if (o.arena) {
-    for (let ring = 0; ring < 2; ring++) for (let k = 0; k < (ring ? 10 : 6); k++) { const an = k / (ring ? 10 : 6) * 6.28 + ring * 0.3, r = ring ? o.arena * 0.72 : o.arena * 0.3; TK.boxes.push({ i: 0, lat: k, x: Math.cos(an) * r, z: Math.sin(an) * r, t: 0 }); }
+    for (let ring = 0; ring < 2; ring++) for (let k = 0; k < (ring ? 10 : 6); k++) { const an = k / (ring ? 10 : 6) * 6.28 + ring * 0.3, r = ring ? o.arena * 0.72 : o.arena * 0.3; TK.boxes.push({ i: 0, y: 0, lat: k, x: Math.cos(an) * r, z: Math.sin(an) * r, t: 0 }); }
     for (let k = 0; k < 4; k++) { const an = k / 4 * 6.28 + 0.78, r = o.arena * 0.52; TK.ramps.push({ x: Math.cos(an) * r, z: Math.sin(an) * r, yaw: Math.atan2(Math.sin(an), -Math.cos(an)), w: 6 }); }
+    (o.plan || []).forEach(([t, x, z], n) => TK.obs.push({ t, i: 0, lat: 0, x: x * o.arena, z: z * o.arena, y: 0, amp: 0, gw: 3, r: OBJ[t].r || 1, ph: (n * 1.618) % 1 * 3.2, len: 5.5, yaw: n * 1.1, hitT: 0, kx: 0, kz: 0 }));
   } else if (o.objs) placeObjs(o.objs);
-  else {
-    const hw = o.hw;
-    for (const f of [0.16, 0.41, 0.63, 0.86]) { const i = Math.floor(f * N); for (const lat of [-0.72, -0.24, 0.24, 0.72]) TK.boxes.push({ i, lat: lat * hw, x: P[i][0] + Nr[i][0] * lat * hw, z: P[i][1] + Nr[i][1] * lat * hw, t: 0 }); }
-    for (const f of [0.08, 0.3, 0.52, 0.74, 0.95]) { const i0 = Math.floor(f * N), lat = (rand() - 0.5) * hw; for (let k = 0; k < 6; k++) { const i = (i0 + k * 3) % N; TK.coins.push({ i, x: P[i][0] + Nr[i][0] * lat, z: P[i][1] + Nr[i][1] * lat, t: 0 }); } }
-    const straight = []; for (let i = 30; i < N - 30; i += 8) if (Math.abs(curv[i]) <= cStraight && Math.abs(curv[(i + 24) % N]) <= cStraight * 1.3) straight.push(i);
-    for (let k = 0; k < 3 && straight.length; k++) { const i = straight[Math.floor((k + 0.5) / 3 * straight.length)], lat = pick([-0.5, 0, 0.5]) * hw; TK.pads.push({ i, lat, x: P[i][0] + Nr[i][0] * lat, z: P[i][1] + Nr[i][1] * lat }); }
-    // two jump ramps on gentle stretches (glide after them), away from the start, pads and item boxes
-    const rampAt = []; for (let i = 50; i < N - 60; i += 6) if (Math.abs(curv[i]) <= (cStraight + cSharp) / 2 && Math.abs(curv[(i + 24) % N]) <= cSharp && !TK.pads.some(p => Math.abs(p.i - i) < 30) && !TK.boxes.some(b => Math.abs(b.i - i) < 26)) rampAt.push(i);
-    const used = []; for (const f of [0.3, 0.8, 0.55, 0.1]) { if (used.length >= 2 || !rampAt.length) break; const i = rampAt[Math.floor(f * rampAt.length)]; if (used.some(u => Math.abs(u - i) < 90)) continue; used.push(i); TK.ramps.push({ i, x: P[i][0], z: P[i][1], yaw: Math.atan2(-T[i][0], -T[i][1]), w: hw * 1.2 }); }
-  }
   if (!o.arena) {
-    if (o.th.night || o.th.lava) for (let i = 0; i < N; i += 22) for (const s of [-1, 1]) { const lat = s * (W[i] + 3); TK.lamps.push({ i, x: P[i][0] + Nr[i][0] * lat, z: P[i][1] + Nr[i][1] * lat, y: hR[i] }); }
+    if (o.th.night || o.th.lava) for (let i = 0; i < N; i += 22) for (const s of [-1, 1]) { if (splitAt(i)) continue; const lat = s * (W[i] + Math.min(3, TK.M[i] - 0.2)); TK.lamps.push({ i, x: P[i][0] + Nr[i][0] * lat, z: P[i][1] + Nr[i][1] * lat, y: hR[i] }); }
   }
+  if (!o.arena) racingLine();
   buildMesh(rand);
+}
+/** split routes widen the road; crossings become bridges; every point learns how much grass it has beside it */
+function roadLayers(objs) {
+  const { P, N, W, hR, M, deck, L } = TK, mpi = L / N, cyc = (a, b) => { const d = Math.abs(a - b); return Math.min(d, N - d); };
+  for (const ob of objs) if (ob.t === 'split') {
+    const sp = { i: ob.i, half: ob.half, s: ob.l < 0 ? -1 : 1, c: 4, hw: 1.1, top: 4.2 }, ease = 20 / mpi; TK.splits.push(sp);
+    for (let d = -ob.half - Math.ceil(ease); d <= ob.half + ease; d++) { const i = ((ob.i + d) % N + N) % N, out = Math.max(0, Math.abs(d) - ob.half) / ease, k = 1 - out * out * (3 - 2 * out); W[i] = Math.max(W[i], lerp(W[i], 13.5, k)); M[i] = Math.min(M[i], lerp(13, 3, k)); }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j += 2) {
+    if (cyc(i, j) * mpi < 60) continue;
+    const d = Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]), dh = hR[i] - hR[j], w = W[i] + W[j];
+    if (dh > 5.5 && d < w + 15) deck[i] = 1;
+    if (Math.abs(dh) <= 6.5) M[i] = Math.min(M[i], Math.max(1.4, (d - w) / 2 - 0.2));
+  }
+  for (let i = 0; i < N; i++) if (deck[i]) M[i] = 1.3;
+}
+/** which split route (if any) point i is in: { sp, u } with u going 0 to 1 in the driving direction */
+function splitAt(i, pad = 0) {
+  for (const sp of TK.splits) { let d = i - sp.i; const N = TK.N; if (d > N / 2) d -= N; if (d < -N / 2) d += N; if (d >= -sp.half - pad && d <= sp.half) return { sp, u: (d + sp.half) / (2 * sp.half) }; }
+  return null;
+}
+/** height of the raised lane above the road */
+function laneH(i, lat) {
+  if (!TK.splits.length) return 0;
+  const q = splitAt(i); if (!q || lat * q.sp.s < q.sp.c) return 0;
+  return q.u > 0.84 ? 0 : sstep(0.04, 0.3, q.u) * q.sp.top;
+}
+const roadY = (i, lat) => TK.hR[i] + laneH(i, lat);
+/** the quickest line round the lap: pull a string tight inside the road, then measure how hard it bends */
+function racingLine() {
+  const { P, Nr, N, W, L } = TK, st = 4, n = N / st, o = new Array(n).fill(0), at = (k, v) => { const i = ((k % n) + n) % n * st; return [P[i][0] + Nr[i][0] * v, P[i][1] + Nr[i][1] * v]; };
+  for (let it = 0; it < 260; it++) for (let k = 0; k < n; k++) {
+    const i = k * st, a = at(k - 1, o[(k + n - 1) % n]), b = at(k + 1, o[(k + 1) % n]), lim = Math.max(0.5, Math.min(W[i], 9) * 0.68);
+    const mx = (a[0] + b[0]) / 2 - P[i][0], mz = (a[1] + b[1]) / 2 - P[i][1]; o[k] = clamp(lerp(o[k], mx * Nr[i][0] + mz * Nr[i][1], 0.7), -lim, lim);
+  }
+  TK.rl = new Array(N); for (let i = 0; i < N; i++) { const k = (i / st) | 0, u = i / st - k; TK.rl[i] = lerp(o[k], o[(k + 1) % n], u); }
+  const Q = P.map((p, i) => [p[0] + Nr[i][0] * TK.rl[i], p[1] + Nr[i][1] * TK.rl[i]]), g = Math.max(2, Math.round(9 / (L / N)));
+  TK.rk = Q.map((q, i) => 1 / Math.min(1e4, circR(Q[(i - g + N) % N], q, Q[(i + g) % N])));
 }
 function placeObjs(objs) {
   const { P, Nr, T, N, W, hR } = TK, at = (i, lat) => [P[i][0] + Nr[i][0] * lat, P[i][1] + Nr[i][1] * lat];
   let n = 0;
   for (const ob of objs) {
-    const i = nearestIdx(ob.x, ob.z), lat = (ob.x - P[i][0]) * Nr[i][0] + (ob.z - P[i][1]) * Nr[i][1]; n++;
-    if (ob.t === 'box') for (const f of [-0.72, -0.24, 0.24, 0.72]) { const q = at(i, f * W[i]); TK.boxes.push({ i, lat: f * W[i], x: q[0], z: q[1], t: 0 }); }
-    else if (ob.t === 'coin') for (let k = 0; k < 6; k++) { const ii = (i + k * 3) % N, q = at(ii, ob.l * W[ii]); TK.coins.push({ i: ii, x: q[0], z: q[1], t: 0 }); }
-    else if (ob.t === 'pad') TK.pads.push({ i, lat, x: ob.x, z: ob.z });
+    const i = ob.i, lat = ob.l * W[i]; n++;
+    if (ob.t === 'split') continue;
+    if (ZONES[ob.t]) { const z = { t: ob.t, i, half: ob.half, l0: ob.l < 0 || !ob.l ? -1 : -0.04, l1: ob.l > 0 || !ob.l ? 1 : 0.04, s: n % 2 ? 1 : -1 }; TK.zones.push(z); for (let d = -z.half; d <= z.half; d++) TK.zi[((i + d) % N + N) % N] = z; continue; }
+    { const q = at(i, lat); ob.x = q[0]; ob.z = q[1]; }
+    if (ob.t === 'box') for (const f of [-0.72, -0.24, 0.24, 0.72]) { const q = at(i, f * W[i]); TK.boxes.push({ i, y: roadY(i, f * W[i]), lat: f * W[i], x: q[0], z: q[1], t: 0 }); }
+    else if (ob.t === 'coin') for (let k = 0; k < 6; k++) { const ii = (i + k * 3) % N, q = at(ii, ob.l * W[ii]); TK.coins.push({ i: ii, y: roadY(ii, ob.l * W[ii]), lat: ob.l * W[ii], x: q[0], z: q[1], t: 0 }); }
+    else if (ob.t === 'pad') TK.pads.push({ i, lat, y: roadY(i, lat), x: ob.x, z: ob.z });
     else if (ob.t === 'ramp') TK.ramps.push({ i, x: P[i][0], z: P[i][1], yaw: Math.atan2(-T[i][0], -T[i][1]), w: W[i] * 1.2 });
     else if (ob.t === 'arch') TK.arches.push({ i });
     else if (ob.t === 'tunnel') { TK.tunnels.push({ i, half: Math.max(4, ob.half) }); for (let d = -ob.half; d <= ob.half; d++) { const ii = (i + d + N) % N; TK.lim[ii] = Math.min(TK.lim[ii], W[ii] + 1.1); } }
-    else TK.obs.push({ t: ob.t, i, lat, x: ob.x, z: ob.z, y: hR[i], r: OBJ[ob.t].r || 1, ph: (n * 1.618) % 1 * 3.2, len: Math.min(W[i] * 0.6, 5.5), yaw: Math.atan2(-T[i][0], -T[i][1]), hitT: 0, kx: 0, kz: 0 });
+    else TK.obs.push({ t: ob.t, i, lat, x: ob.x, z: ob.z, y: roadY(i, lat), amp: splitAt(i) && ob.l ? 2.6 : W[i] * (ob.t === 'hammer' ? 0.82 : 0.7), gw: Math.max(3, W[i] * 0.4), r: OBJ[ob.t].r || 1, ph: (n * 1.618) % 1 * 3.2, len: Math.min(W[i] * 0.6, 5.5), yaw: Math.atan2(-T[i][0], -T[i][1]), hitT: 0, kx: 0, kz: 0 });
   }
 }
 /** ground height: the road follows hR; the land blends into rolling hills away from it */
 function groundAt(x, z, i, lat) {
   if (TK.arena) { const d = Math.hypot(x, z); return d < TK.arena + 2 ? 0 : sstep(TK.arena + 2, TK.arena + 40, d) * (4 + hillsAt(x, z, TK.hills, TK.seed)); }
-  const a = Math.abs(lat), road = TK.hR[i], hw = TK.W[i];
-  if (a <= hw + 1.4) return road;
+  const a = Math.abs(lat), road = TK.hR[i] + laneH(i, lat), hw = TK.W[i];
+  if (a <= hw + 1.4 || TK.deck[i]) return road;
   return lerp(road - 0.05, road * 0.35 + hillsAt(x, z, TK.hills, TK.seed), sstep(hw + 3, hw + 55, a));
 }
 function nearestIdx(x, z, hint) {
@@ -502,19 +550,25 @@ function nearestIdx(x, z, hint) {
   bd = 1e18; for (let d = -8; d <= 8; d++) { const i = (hint + d + N) % N, dx = x - P[i][0], dz = z - P[i][1], dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = i; } }
   return best;
 }
+const MD = window.GL3DModels;   // Blender models; every call falls back to boxes when it returns false
 const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm3 = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
 let trackMesh = null, R = null;
 function buildMesh(rand) {
   const a = [], th = TK.th, { P, Nr, N, hR, hw, W } = TK, up = [0, 1, 0], rd = hex(th.road), c1 = hex(th.curb[0]), c2 = hex(th.curb[1]), g1 = hex(th.grass[0]), g2 = hex(th.grass[1]);
   const shade = (c, k) => c.map(v => clamp(v * k, 0, 1));
-  const E = (i, lat, dy = 0) => { i = ((i % N) + N) % N; return [P[i][0] + Nr[i][0] * lat, hR[i] + dy, P[i][1] + Nr[i][1] * lat]; };
+  const E = (i, lat, dy = 0) => { i = ((i % N) + N) % N; return [P[i][0] + Nr[i][0] * lat, hR[i] + laneH(i, lat) + dy, P[i][1] + Nr[i][1] * lat]; };
   const quad = (A, B, C, D, col) => { let n = norm3(cross3(sub3(C, A), sub3(B, A))); if (n[1] < 0) n = n.map(v => -v); tri(a, A, C, B, n, col); tri(a, B, C, D, n, col); };
   // rolling terrain
   let mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9; for (const p of P) { mnx = Math.min(mnx, p[0]); mxx = Math.max(mxx, p[0]); mnz = Math.min(mnz, p[1]); mxz = Math.max(mxz, p[1]); }
   if (TK.arena) { mnx = mnz = -TK.arena; mxx = mxz = TK.arena; }
   const MG = 170, step = TK.arena ? 7 : 9, x0 = mnx - MG, z0 = mnz - MG, nx = Math.ceil((mxx - mnx + MG * 2) / step), nz = Math.ceil((mxz - mnz + MG * 2) / step);
   const H = [], Cg = [];
-  for (let gz = 0; gz <= nz; gz++) for (let gx = 0; gx <= nx; gx++) { const x = x0 + gx * step, z = z0 + gz * step; let h; if (TK.arena) h = groundAt(x, z, 0, 0) - 0.05; else { const i = nearestIdx(x, z); const lat = (x - P[i][0]) * Nr[i][0] + (z - P[i][1]) * Nr[i][1]; h = groundAt(x, z, i, lat) - (Math.abs(lat) < W[i] + 3 ? 0.2 : 0); } H.push(h); const n = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05) * Math.cos(z * 0.09); Cg.push(g1.map((v, k) => clamp(lerp(v, g2[k], n * 0.7) * (0.9 + clamp(h / 60, -0.15, 0.2)), 0, 1))); }
+  for (let gz = 0; gz <= nz; gz++) for (let gx = 0; gx <= nx; gx++) { const x = x0 + gx * step, z = z0 + gz * step; let h; if (TK.arena) h = groundAt(x, z, 0, 0) - 0.05; else {
+    let i = 0, bd = 1e18; for (let q = 0; q < N; q += 3) { if (TK.deck[q]) continue; const dx = x - P[q][0], dz = z - P[q][1], d = dx * dx + dz * dz; if (d < bd) { bd = d; i = q; } }
+    const lat = (x - P[i][0]) * Nr[i][0] + (z - P[i][1]) * Nr[i][1]; h = groundAt(x, z, i, clamp(lat, -1e9, 1e9)) - laneH(i, lat) - (Math.abs(lat) < W[i] + 3 ? 0.2 : 0);
+    // land never pokes through a road that runs beside or under a higher one
+    if (bd < 3600) for (let q = 0; q < N; q += 3) { const d = Math.hypot(x - P[q][0], z - P[q][1]), over = d - W[q] - 11; if (over < 0) h = Math.min(h, hR[q] - 0.2); else if (over < 14) h = Math.min(h, hR[q] - 0.2 + over * 1.1); }
+  } H.push(h); const n = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05) * Math.cos(z * 0.09); Cg.push(g1.map((v, k) => clamp(lerp(v, g2[k], n * 0.7) * (0.9 + clamp(h / 60, -0.15, 0.2)), 0, 1))); }
   const V = (gx, gz) => [x0 + gx * step, H[gz * (nx + 1) + gx], z0 + gz * step];
   for (let gz = 0; gz < nz; gz++) for (let gx = 0; gx < nx; gx++) quad(V(gx, gz), V(gx + 1, gz), V(gx, gz + 1), V(gx + 1, gz + 1), Cg[gz * (nx + 1) + gx]);
   const F = 1600; quad([-F, -10, -F], [F, -10, -F], [-F, -10, F], [F, -10, F], shade(g2, 0.8));
@@ -527,41 +581,65 @@ function buildMesh(rand) {
       const cx = Math.cos(a0) * (r + 1), cz = Math.sin(a0) * (r + 1); pushBox(a, cx - 1, 0, cz - 1, cx + 1, 2.2, cz + 1, k % 2 ? c1 : c2); }
     for (let k = 0; k < 14; k++) { const an = k / 14 * 6.28, x = Math.cos(an) * (r + 16), z = Math.sin(an) * (r + 16); stands(a, x, z, an + Math.PI / 2, rand, 0); }
     for (const rp of TK.ramps) rampMesh(a, rp);
+    pillarMesh(a, c1, c2);
   } else {
     const Wx = i => W[((i % N) + N) % N], inTunnel = i => TK.tunnels.some(t => { const d = Math.abs(i - t.i); return Math.min(d, N - d) <= t.half + 1; });
     for (let i = 0; i < N; i++) {
-      const j = i + 1, band = Math.floor(i / 6) % 2, wi = Wx(i), wj = Wx(j);
-      quad(E(i, -wi, 0.03), E(i, wi, 0.03), E(j, -wj, 0.03), E(j, wj, 0.03), band ? rd : shade(rd, 1.08));
+      const j = i + 1, band = Math.floor(i / 6) % 2, wi = Wx(i), wj = Wx(j), q = splitAt(i), bridge = TK.deck[i];
+      if (q) {   // two lanes with a wall between them
+        const { sp } = q, inn = sp.s * (sp.c - sp.hw), out = sp.s * (sp.c + sp.hw);
+        quad(E(i, -sp.s * wi, 0.03), E(i, inn, 0.03), E(j, -sp.s * wj, 0.03), E(j, inn, 0.03), band ? rd : shade(rd, 1.08));
+        quad(E(i, out, 0.03), E(i, sp.s * wi, 0.03), E(j, out, 0.03), E(j, sp.s * wj, 0.03), band ? shade(rd, 1.3) : shade(rd, 1.18));
+        const top = Math.max(1.6, laneH(i, sp.s * 12) + 0.7), wc = Math.floor(i / 3) % 2 ? c1 : c2, A = E(i, inn), B2 = E(j, inn), C2 = E(i, out), D2 = E(j, out), up2 = (v, y) => [v[0], hR[((i % N) + N) % N] + y, v[2]];
+        const side = (a0, b0, col) => { tri(a, up2(a0, -0.3), up2(a0, top), up2(b0, top), up, col); tri(a, up2(a0, -0.3), up2(b0, top), up2(b0, -0.3), up, col); };
+        side(A, B2, shade(wc, 0.85)); side(D2, C2, shade(wc, 0.85)); quad(up2(A, top), up2(C2, top), up2(B2, top), up2(D2, top), wc);
+        if (q.u < 0.02) { const m = E(i, sp.s * sp.c); pushBox(a, m[0] - 1.3, hR[i], m[2] - 1.3, m[0] + 1.3, hR[i] + 3.4, m[2] + 1.3, [0.98, 0.8, 0.1]); pushBox(a, m[0] - 1.36, hR[i] + 1.2, m[2] - 1.36, m[0] + 1.36, hR[i] + 2.1, m[2] + 1.36, [0.08, 0.08, 0.1]); }
+        if (q.u > 0.82 && q.u < 0.9) { const y0 = hR[i], a0 = E(i, out), b0 = E(i, sp.s * (wi + 1.4)); tri(a, [a0[0], y0, a0[2]], [a0[0], y0 + sp.top, a0[2]], [b0[0], y0 + sp.top, b0[2]], up, shade(rd, 0.7)); tri(a, [a0[0], y0, a0[2]], [b0[0], y0 + sp.top, b0[2]], [b0[0], y0, b0[2]], up, shade(rd, 0.7)); }
+      } else quad(E(i, -wi, 0.03), E(i, wi, 0.03), E(j, -wj, 0.03), E(j, wj, 0.03), band ? rd : shade(rd, 1.08));
+      const zn = TK.zi[i]; if (zn && TK.zi[j % N] === zn) {
+        const zc = { ice: [0.66, 0.88, 1], mud: [0.33, 0.2, 0.1], sand: [0.86, 0.66, 0.32], belt: [0.16, 0.17, 0.2] }[zn.t], v = 0.92 + ((i * 7919) % 13) / 80;
+        quad(E(i, zn.l0 * (wi - 0.3), 0.045), E(i, zn.l1 * (wi - 0.3), 0.045), E(j, zn.l0 * (wj - 0.3), 0.045), E(j, zn.l1 * (wj - 0.3), 0.045), shade(zc, v));
+      }
+      // sides: bridges get a slab, rails and pillars; banks get a skirt down to the land
+      if (bridge || TK.M[i] < 12.5 || q) for (const s of [-1, 1]) {
+        const ed = 1.42, dn = bridge ? 1.1 : 9, y0 = hR[((i % N) + N) % N], y1 = hR[j % N], A = E(i, s * (wi + ed), 0.06), B2 = E(j, s * (wj + ed), 0.06), col = shade(rd, bridge ? 0.8 : 0.62), lo = v => [v[0], v[1] - dn, v[2]];
+        const f = (p1, p2, p3) => { tri(a, p1, p2, p3, up, col); tri(a, p1, p3, p2, up, col); }; f(A, lo(A), lo(B2)); f(A, lo(B2), B2);
+        if (bridge && i % 2 === 0) wallPiece(a, E(i, s * (wi + 1.2)), E(i + 2, s * (Wx(i + 2) + 1.2)), 'rail', c1);
+        if (bridge && i % 9 === 0) { const p = E(i, s * (wi + 0.6)); let clear = true, gy = -1; for (let q2 = 0; q2 < N; q2 += 2) { if (TK.deck[q2]) continue; const d = Math.hypot(p[0] - P[q2][0], p[2] - P[q2][1]); if (d < W[q2] + 1.8) { clear = false; break; } } if (clear) pushBox(a, p[0] - 0.8, gy - 3, p[2] - 0.8, p[0] + 0.8, p[1] - 0.9, p[2] + 0.8, [0.55, 0.54, 0.53]); }
+      }
+      if (bridge) { const A = E(i, -wi - 1.42, -1.04), B2 = E(i, wi + 1.42, -1.04), C2 = E(j, -wj - 1.42, -1.04), D2 = E(j, wj + 1.42, -1.04), col = shade(rd, 0.5); tri(a, A, B2, C2, [0, -1, 0], col); tri(a, B2, D2, C2, [0, -1, 0], col); tri(a, A, C2, B2, [0, -1, 0], col); tri(a, B2, C2, D2, [0, -1, 0], col); }
       const cc = Math.floor(i / 3) % 2 ? c1 : c2;
       quad(E(i, -wi - 1.4, 0.08), E(i, -wi, 0.08), E(j, -wj - 1.4, 0.08), E(j, -wj, 0.08), cc);
       quad(E(i, wi, 0.08), E(i, wi + 1.4, 0.08), E(j, wj, 0.08), E(j, wj + 1.4, 0.08), cc);
-      if (i % 10 < 4) quad(E(i, -0.18, 0.05), E(i, 0.18, 0.05), E(j, -0.18, 0.05), E(j, 0.18, 0.05), [0.95, 0.95, 0.88]);
+      if (i % 10 < 4 && !q) quad(E(i, -0.18, 0.05), E(i, 0.18, 0.05), E(j, -0.18, 0.05), E(j, 0.18, 0.05), [0.95, 0.95, 0.88]);
       for (const s of [-1, 1]) if (i % 10 < 5) quad(E(i, s * (wi - 0.6) - 0.12, 0.05), E(i, s * (wi - 0.6) + 0.12, 0.05), E(j, s * (wj - 0.6) - 0.12, 0.05), E(j, s * (wj - 0.6) + 0.12, 0.05), [0.95, 0.95, 0.88]);
-      if (i % 2 === 0 && !inTunnel(i)) for (const s of [-1, 1]) wallPiece(a, E(i, s * (wi + 13)), E(i + 2, s * (Wx(i + 2) + 13)), th.wall, Math.floor(i / 8) % 2 ? c1 : c2);
-      if (i % 24 === 0 && Math.abs(TK.curv[i]) > TK.cSharp && !inTunnel(i + 8)) { const s = TK.curv[i] > 0 ? -1 : 1, p = E(i + 8, s * (Wx(i + 8) + 5)); pushBox(a, p[0] - 0.15, p[1], p[2] - 0.15, p[0] + 0.15, p[1] + 2.2, p[2] + 0.15, [0.3, 0.3, 0.3]); pushBox(a, p[0] - 1.4, p[1] + 2, p[2] - 1.4, p[0] + 1.4, p[1] + 3.1, p[2] + 1.4, [0.98, 0.8, 0.1]); }
+      if (i % 2 === 0 && !bridge && !inTunnel(i)) for (const s of [-1, 1]) wallPiece(a, E(i, s * (wi + TK.M[i])), E(i + 2, s * (Wx(i + 2) + TK.M[(i + 2) % N])), th.wall, Math.floor(i / 8) % 2 ? c1 : c2);
+      if (i % 24 === 0 && Math.abs(TK.curv[i]) > TK.cSharp && !inTunnel(i + 8) && TK.M[(i + 8) % N] > 7) { const s = TK.curv[i] > 0 ? -1 : 1, p = E(i + 8, s * (Wx(i + 8) + 5)), Tk = TK.T[(i + 8) % N]; if (MD.push(a, 'arrow_sign', p[0], p[1], p[2], { ry: Math.atan2(Tk[0], Tk[1]), sx: -s * Math.sign(Nr[(i + 8) % N][0] * -Tk[1] + Nr[(i + 8) % N][1] * Tk[0]) || 1 })) continue; pushBox(a, p[0] - 0.15, p[1], p[2] - 0.15, p[0] + 0.15, p[1] + 2.2, p[2] + 0.15, [0.3, 0.3, 0.3]); pushBox(a, p[0] - 1.4, p[1] + 2, p[2] - 1.4, p[0] + 1.4, p[1] + 3.1, p[2] + 1.4, [0.98, 0.8, 0.1]); }
     }
     { const hw = W[0]; for (let k = 0; k < 10; k++) for (let r = 0; r < 2; r++) { const l0 = -hw + k * hw / 5; quad(E(r, l0, 0.06), E(r, l0 + hw / 5, 0.06), E(r + 1, l0, 0.06), E(r + 1, l0 + hw / 5, 0.06), (k + r) % 2 ? [0.05, 0.05, 0.05] : [0.97, 0.97, 0.97]); } }
-    { const p = E(0, -W[0] - 2.5), q = E(0, W[0] + 2.5); for (const e of [p, q]) pushBox(a, e[0] - 0.6, e[1], e[2] - 0.6, e[0] + 0.6, e[1] + 8, e[2] + 0.6, [0.92, 0.92, 0.95]); const n = 14; for (let k = 0; k <= n; k++) { const x = lerp(p[0], q[0], k / n), y = lerp(p[1], q[1], k / n), z = lerp(p[2], q[2], k / n); pushBox(a, x - 0.85, y + 7, z - 0.85, x + 0.85, y + 8.6, z + 0.85, k % 2 ? [0.05, 0.05, 0.05] : [0.97, 0.97, 0.97]); } }
-    for (const s of [-1, 1]) for (const di of [-14, 6]) { const ii = (di + N) % N, p = E(di, s * (W[ii] + 24)); stands(a, p[0], p[2], Math.atan2(TK.T[ii][1], TK.T[ii][0]), rand, p[1]); }
+    if (window.SJFX && SJFX.ny) { const m = E(0, 0); MD.push(a, 'arch_ny', m[0], m[1], m[2], { ry: Math.atan2(TK.T[0][0], TK.T[0][1]), sx: (W[0] + 2.5) / 6, always: 1 }); for (const s of [-1, 1]) for (const di of [10, 22, 34, 46]) { if (TK.M[di % N] < 6) continue; const t = E(di, s * (W[di % N] + 4)); MD.push(a, 'festive_tree', t[0], t[1], t[2], { s: 1.7, ry: di }); } }
+    else { const p = E(0, -W[0] - 2.5), q = E(0, W[0] + 2.5); for (const e of [p, q]) pushBox(a, e[0] - 0.6, e[1], e[2] - 0.6, e[0] + 0.6, e[1] + 8, e[2] + 0.6, [0.92, 0.92, 0.95]); const n = 14; for (let k = 0; k <= n; k++) { const x = lerp(p[0], q[0], k / n), y = lerp(p[1], q[1], k / n), z = lerp(p[2], q[2], k / n); pushBox(a, x - 0.85, y + 7, z - 0.85, x + 0.85, y + 8.6, z + 0.85, k % 2 ? [0.05, 0.05, 0.05] : [0.97, 0.97, 0.97]); } }
+    for (const s of [-1, 1]) for (const di of [-14, 6]) { const ii = (di + N) % N, p = E(di, s * (W[ii] + 24)), nr = nearestIdx(p[0], p[2]); if (Math.hypot(p[0] - P[nr][0], p[2] - P[nr][1]) < W[nr] + 20) continue; stands(a, p[0], p[2], Math.atan2(TK.T[ii][1], TK.T[ii][0]), rand, p[1]); }
     for (const rp of TK.ramps) rampMesh(a, rp);
     trackExtras(a, E, Wx, rand);
-    for (const l of TK.lamps) if (!l.arch && !l.tun) { pushBox(a, l.x - 0.15, l.y, l.z - 0.15, l.x + 0.15, l.y + 6, l.z + 0.15, [0.25, 0.25, 0.3]); pushBox(a, l.x - 0.5, l.y + 6, l.z - 0.5, l.x + 0.5, l.y + 6.3, l.z + 0.5, [0.95, 0.9, 0.7]); }
+    for (const l of TK.lamps) if (!l.arch && !l.tun) { const li = nearestIdx(l.x, l.z); if (MD.push(a, 'lamp', l.x, l.y, l.z, { ry: Math.atan2(-(P[li][1] - l.z), P[li][0] - l.x) })) continue; pushBox(a, l.x - 0.15, l.y, l.z - 0.15, l.x + 0.15, l.y + 6, l.z + 0.15, [0.25, 0.25, 0.3]); pushBox(a, l.x - 0.5, l.y + 6, l.z - 0.5, l.x + 0.5, l.y + 6.3, l.z + 0.5, [0.95, 0.9, 0.7]); }
   }
   // scenery
   const deco = th.deco, place = (fn, count) => { for (let k = 0; k < count; k++) { let x, z, gy; if (TK.arena) { const an = rand() * 6.28, d = TK.arena + 34 + rand() * 120; x = Math.cos(an) * d; z = Math.sin(an) * d; gy = groundAt(x, z, 0, 0); } else { const i = (rand() * N) | 0, side = rand() < 0.5 ? -1 : 1, d = W[i] + 18 + rand() * 90; [x, , z] = E(i, side * d); const ni = nearestIdx(x, z), lat = (x - P[ni][0]) * Nr[ni][0] + (z - P[ni][1]) * Nr[ni][1]; if (Math.abs(lat) < W[ni] + 16) continue; gy = groundAt(x, z, ni, lat); } fn(x, z, gy); } };
-  const tree = (x, z, y) => { const h = 5 + rand() * 5; pushBox(a, x - 0.45, y - 1, z - 0.45, x + 0.45, y + h * 0.4, z + 0.45, [0.45, 0.3, 0.16]); pushCone(a, x, y + h * 0.3, z, 2.2 + rand() * 1.2, h, deco === 'pines' ? [0.1, 0.38, 0.25] : [0.13 + rand() * 0.08, 0.5 + rand() * 0.15, 0.2], 7); if (th.snow) pushCone(a, x, y + h * 0.85, z, 1.1, h * 0.45, [0.97, 0.98, 1], 7); };
+  const mdl = (n, x, y, z, s, tint, more) => MD.push(a, n, x, y, z, Object.assign({ s, ry: rand() * 6.28, tint }, more));
+  const tree = (x, z, y) => { const h = 5 + rand() * 5; if (mdl(th.snow ? 'pine_snow' : deco === 'pines' ? 'pine' : deco === 'jungle' ? 'jungle' : deco === 'spooky' ? 'dead_tree' : rand() < 0.7 ? 'oak' : 'pine', x, y - 0.3, z, h * 0.27)) return; pushBox(a, x - 0.45, y - 1, z - 0.45, x + 0.45, y + h * 0.4, z + 0.45, [0.45, 0.3, 0.16]); pushCone(a, x, y + h * 0.3, z, 2.2 + rand() * 1.2, h, deco === 'pines' ? [0.1, 0.38, 0.25] : [0.13 + rand() * 0.08, 0.5 + rand() * 0.15, 0.2], 7); if (th.snow) pushCone(a, x, y + h * 0.85, z, 1.1, h * 0.45, [0.97, 0.98, 1], 7); };
   const decos = {
     trees: [tree, 150], pines: [tree, 170],
-    candy: [(x, z, y) => { const h = 4 + rand() * 7, c = pick([[0.96, 0.3, 0.5], [0.6, 0.4, 0.95], [0.3, 0.8, 0.6], [1, 0.8, 0.2]]); pushBox(a, x - 0.22, y, z - 0.22, x + 0.22, y + h, z + 0.22, [0.97, 0.97, 0.97]); pushBox(a, x - 1.8, y + h, z - 0.45, x + 1.8, y + h + 3.6, z + 0.45, c); pushBox(a, x - 1.2, y + h + 0.6, z - 0.5, x + 1.2, y + h + 3, z + 0.5, [1, 1, 1]); }, 130],
-    rocks: [(x, z, y) => { const s = 2 + rand() * 6; pushCone(a, x, y - 1, z, s, s * 1.7, [0.22, 0.19, 0.18], 5); if (rand() < 0.4) pushBox(a, x - s * 0.3, y + s * 1.4, z - s * 0.3, x + s * 0.3, y + s * 1.6, z + s * 0.3, [1, 0.45, 0.1]); }, 120],
-    city: [(x, z, y) => { const w = 5 + rand() * 10, h = 14 + rand() * 50, c = pick([[0.15, 0.1, 0.3], [0.1, 0.15, 0.3], [0.2, 0.1, 0.25]]); pushBox(a, x - w, y - 1, z - w, x + w, y + h, z + w, c); for (let yy = 3; yy < h - 2; yy += 4) pushBox(a, x - w - 0.05, y + yy, z - w * 0.7, x + w + 0.05, y + yy + 1.3, z + w * 0.7, pick([[0.95, 0.3, 0.8], [0.2, 0.85, 0.95], [0.95, 0.85, 0.3]])); }, 80],
-    palms: [(x, z, y) => { const h = 7 + rand() * 4; for (let k = 0; k < 6; k++) pushBox(a, x - 0.35 + k * 0.14, y + k * h / 6, z - 0.35, x + 0.35 + k * 0.14, y + (k + 1) * h / 6, z + 0.35, [0.55, 0.4, 0.22]); for (let k = 0; k < 6; k++) { const an = k / 6 * 6.28, cx = x + 0.8 + Math.cos(an) * 1.8, cz = z + Math.sin(an) * 1.8; pushBox(a, cx - 1.6, y + h - 0.4, cz - 0.45, cx + 1.6, y + h, cz + 0.45, [0.15, 0.62, 0.25]); } }, 110],
-    asteroids: [(x, z, y) => { const s = 2 + rand() * 7, yy = y + 4 + rand() * 40; pushBox(a, x - s, yy, z - s, x + s, yy + s * 1.4, z + s, pick([[0.35, 0.33, 0.4], [0.5, 0.45, 0.55], [0.3, 0.3, 0.38]])); if (rand() < 0.15) pushBox(a, x - s * 2.6, yy + s * 0.6, z - s * 2.6, x + s * 2.6, yy + s * 0.75, z + s * 2.6, [0.6, 0.5, 0.95]); }, 130],
-    spooky: [(x, z, y) => { if (rand() < 0.6) { const h = 5 + rand() * 4; pushBox(a, x - 0.35, y, z - 0.35, x + 0.35, y + h, z + 0.35, [0.2, 0.15, 0.12]); pushBox(a, x - 2, y + h * 0.7, z - 0.2, x + 0.1, y + h * 0.7 + 0.3, z + 0.2, [0.2, 0.15, 0.12]); pushBox(a, x - 0.1, y + h * 0.85, z - 1.5, x + 0.2, y + h * 0.85 + 0.3, z + 0.1, [0.2, 0.15, 0.12]); } else { pushBox(a, x - 0.9, y, z - 0.9, x + 0.9, y + 1.4, z + 0.9, [0.95, 0.5, 0.1]); pushBox(a, x - 0.12, y + 1.4, z - 0.12, x + 0.12, y + 1.8, z + 0.12, [0.2, 0.5, 0.2]); } }, 140],
-    cactus: [(x, z, y) => { if (rand() < 0.7) { const h = 3 + rand() * 4; pushBox(a, x - 0.45, y, z - 0.45, x + 0.45, y + h, z + 0.45, [0.2, 0.55, 0.25]); pushBox(a, x - 1.6, y + h * 0.5, z - 0.3, x - 0.45, y + h * 0.5 + 0.6, z + 0.3, [0.2, 0.55, 0.25]); pushBox(a, x - 1.6, y + h * 0.5, z - 0.3, x - 1.0, y + h * 0.85, z + 0.3, [0.2, 0.55, 0.25]); } else { const s = 3 + rand() * 6; pushBox(a, x - s, y - 1, z - s * 0.6, x + s, y + s * 0.8, z + s * 0.6, [0.75, 0.45, 0.25]); } }, 120],
-    jungle: [(x, z, y) => { const h = 8 + rand() * 7; pushBox(a, x - 0.6, y - 1, z - 0.6, x + 0.6, y + h, z + 0.6, [0.4, 0.28, 0.15]); for (let k = 0; k < 3; k++) pushBox(a, x - 3.5 + k, y + h - k * 1.4, z - 3.5 + k, x + 3.5 - k, y + h + 1.2 - k * 1.4, z + 3.5 - k, [0.08 + k * 0.04, 0.45 + k * 0.06, 0.15]); }, 170],
-    clouds: [(x, z, y) => { const s = 4 + rand() * 7, yy = y - 6 - rand() * 10; for (let k = 0; k < 4; k++) pushBox(a, x - s + k * s * 0.5, yy + (k % 2) * 1.5, z - s * 0.6, x + k * s * 0.5, yy + s * 0.8 + (k % 2) * 1.5, z + s * 0.6, [0.98, 0.98, 1]); }, 120],
-    castle: [(x, z, y) => { const w = 4 + rand() * 5, h = 10 + rand() * 18; pushBox(a, x - w, y - 1, z - w, x + w, y + h, z + w, [0.32, 0.3, 0.3]); for (let k = 0; k < 4; k++) { const dx = (k % 2 ? 1 : -1) * (w - 0.8), dz = (k < 2 ? 1 : -1) * (w - 0.8); pushBox(a, x + dx - 0.8, y + h, z + dz - 0.8, x + dx + 0.8, y + h + 1.6, z + dz + 0.8, [0.35, 0.33, 0.33]); } if (rand() < 0.5) { pushBox(a, x - 0.1, y + h, z - 0.1, x + 0.1, y + h + 5, z + 0.1, [0.2, 0.2, 0.2]); pushBox(a, x + 0.1, y + h + 3.6, z - 0.05, x + 2.4, y + h + 5, z + 0.05, [0.85, 0.1, 0.15]); } }, 70],
+    candy: [(x, z, y) => { const h = 4 + rand() * 7, c = pick([[0.96, 0.3, 0.5], [0.6, 0.4, 0.95], [0.3, 0.8, 0.6], [1, 0.8, 0.2]]), q = rand(); if (q < 0.55 ? mdl('lollipop', x, y, z, h * 0.27, c) : q < 0.8 ? mdl('candy_cane', x, y, z, h * 0.32) : mdl('cupcake', x, y, z, h * 0.42, c)) return; pushBox(a, x - 0.22, y, z - 0.22, x + 0.22, y + h, z + 0.22, [0.97, 0.97, 0.97]); pushBox(a, x - 1.8, y + h, z - 0.45, x + 1.8, y + h + 3.6, z + 0.45, c); pushBox(a, x - 1.2, y + h + 0.6, z - 0.5, x + 1.2, y + h + 3, z + 0.5, [1, 1, 1]); }, 130],
+    rocks: [(x, z, y) => { const s = 2 + rand() * 6; if (mdl(th.lava ? 'lava_rock' : 'rock', x, y - 0.6, z, s)) return; pushCone(a, x, y - 1, z, s, s * 1.7, [0.22, 0.19, 0.18], 5); if (rand() < 0.4) pushBox(a, x - s * 0.3, y + s * 1.4, z - s * 0.3, x + s * 0.3, y + s * 1.6, z + s * 0.3, [1, 0.45, 0.1]); }, 120],
+    city: [(x, z, y) => { const w = 5 + rand() * 10, h = 14 + rand() * 50, c = pick([[0.15, 0.1, 0.3], [0.1, 0.15, 0.3], [0.2, 0.1, 0.25]]); if (MD.push(a, 'tower_' + pick(['a', 'b', 'c']), x, y - 1, z, { sx: w * 2, sz: w * 2, sy: (h + 1) / 3 })) return; pushBox(a, x - w, y - 1, z - w, x + w, y + h, z + w, c); for (let yy = 3; yy < h - 2; yy += 4) pushBox(a, x - w - 0.05, y + yy, z - w * 0.7, x + w + 0.05, y + yy + 1.3, z + w * 0.7, pick([[0.95, 0.3, 0.8], [0.2, 0.85, 0.95], [0.95, 0.85, 0.3]])); }, 80],
+    palms: [(x, z, y) => { const h = 7 + rand() * 4; if (mdl('palm', x, y - 0.2, z, h * 0.24)) return; for (let k = 0; k < 6; k++) pushBox(a, x - 0.35 + k * 0.14, y + k * h / 6, z - 0.35, x + 0.35 + k * 0.14, y + (k + 1) * h / 6, z + 0.35, [0.55, 0.4, 0.22]); for (let k = 0; k < 6; k++) { const an = k / 6 * 6.28, cx = x + 0.8 + Math.cos(an) * 1.8, cz = z + Math.sin(an) * 1.8; pushBox(a, cx - 1.6, y + h - 0.4, cz - 0.45, cx + 1.6, y + h, cz + 0.45, [0.15, 0.62, 0.25]); } }, 110],
+    asteroids: [(x, z, y) => { const s = 2 + rand() * 7, yy = y + 4 + rand() * 40; if (rand() < 0.12 ? mdl('planet', x, yy + s, z, s * 1.2, pick([[0.95, 0.6, 0.2], [0.4, 0.6, 0.95], [0.9, 0.45, 0.7]])) : mdl('asteroid', x, yy + s, z, s, pick([[0.45, 0.43, 0.5], [0.6, 0.52, 0.6], [0.4, 0.4, 0.5]]))) return; pushBox(a, x - s, yy, z - s, x + s, yy + s * 1.4, z + s, pick([[0.35, 0.33, 0.4], [0.5, 0.45, 0.55], [0.3, 0.3, 0.38]])); if (rand() < 0.15) pushBox(a, x - s * 2.6, yy + s * 0.6, z - s * 2.6, x + s * 2.6, yy + s * 0.75, z + s * 2.6, [0.6, 0.5, 0.95]); }, 130],
+    spooky: [(x, z, y) => { const sp = rand(); if (sp < 0.6 ? mdl('dead_tree', x, y - 0.3, z, 1.1 + rand() * 0.9) : mdl('pumpkin', x, y, z, 1.2 + rand() * 0.8)) return; if (rand() < 0.6) { const h = 5 + rand() * 4; pushBox(a, x - 0.35, y, z - 0.35, x + 0.35, y + h, z + 0.35, [0.2, 0.15, 0.12]); pushBox(a, x - 2, y + h * 0.7, z - 0.2, x + 0.1, y + h * 0.7 + 0.3, z + 0.2, [0.2, 0.15, 0.12]); pushBox(a, x - 0.1, y + h * 0.85, z - 1.5, x + 0.2, y + h * 0.85 + 0.3, z + 0.1, [0.2, 0.15, 0.12]); } else { pushBox(a, x - 0.9, y, z - 0.9, x + 0.9, y + 1.4, z + 0.9, [0.95, 0.5, 0.1]); pushBox(a, x - 0.12, y + 1.4, z - 0.12, x + 0.12, y + 1.8, z + 0.12, [0.2, 0.5, 0.2]); } }, 140],
+    cactus: [(x, z, y) => { const cq = rand(); if (cq < 0.7 ? mdl('cactus', x, y, z, 1.2 + rand() * 1.4) : mdl('mesa', x, y - 1, z, 4 + rand() * 6)) return; if (rand() < 0.7) { const h = 3 + rand() * 4; pushBox(a, x - 0.45, y, z - 0.45, x + 0.45, y + h, z + 0.45, [0.2, 0.55, 0.25]); pushBox(a, x - 1.6, y + h * 0.5, z - 0.3, x - 0.45, y + h * 0.5 + 0.6, z + 0.3, [0.2, 0.55, 0.25]); pushBox(a, x - 1.6, y + h * 0.5, z - 0.3, x - 1.0, y + h * 0.85, z + 0.3, [0.2, 0.55, 0.25]); } else { const s = 3 + rand() * 6; pushBox(a, x - s, y - 1, z - s * 0.6, x + s, y + s * 0.8, z + s * 0.6, [0.75, 0.45, 0.25]); } }, 120],
+    jungle: [(x, z, y) => { const h = 8 + rand() * 7; if (rand() < 0.75 ? mdl('jungle', x, y - 0.5, z, h * 0.23) : mdl('palm', x, y - 0.2, z, h * 0.2)) return; pushBox(a, x - 0.6, y - 1, z - 0.6, x + 0.6, y + h, z + 0.6, [0.4, 0.28, 0.15]); for (let k = 0; k < 3; k++) pushBox(a, x - 3.5 + k, y + h - k * 1.4, z - 3.5 + k, x + 3.5 - k, y + h + 1.2 - k * 1.4, z + 3.5 - k, [0.08 + k * 0.04, 0.45 + k * 0.06, 0.15]); }, 170],
+    clouds: [(x, z, y) => { const s = 4 + rand() * 7, yy = y - 6 - rand() * 10; if (mdl('cloud', x, yy, z, s)) return; for (let k = 0; k < 4; k++) pushBox(a, x - s + k * s * 0.5, yy + (k % 2) * 1.5, z - s * 0.6, x + k * s * 0.5, yy + s * 0.8 + (k % 2) * 1.5, z + s * 0.6, [0.98, 0.98, 1]); }, 120],
+    castle: [(x, z, y) => { const w = 4 + rand() * 5, h = 10 + rand() * 18; if (rand() < 0.75 ? mdl('castle_tower', x, y - 1, z, w, pick([[0.75, 0.12, 0.15], [0.2, 0.3, 0.7], [0.85, 0.65, 0.2]]), { sy: h / w / 4 }) : mdl('dead_tree', x, y, z, h * 0.16)) return; pushBox(a, x - w, y - 1, z - w, x + w, y + h, z + w, [0.32, 0.3, 0.3]); for (let k = 0; k < 4; k++) { const dx = (k % 2 ? 1 : -1) * (w - 0.8), dz = (k < 2 ? 1 : -1) * (w - 0.8); pushBox(a, x + dx - 0.8, y + h, z + dz - 0.8, x + dx + 0.8, y + h + 1.6, z + dz + 0.8, [0.35, 0.33, 0.33]); } if (rand() < 0.5) { pushBox(a, x - 0.1, y + h, z - 0.1, x + 0.1, y + h + 5, z + 0.1, [0.2, 0.2, 0.2]); pushBox(a, x + 0.1, y + h + 3.6, z - 0.05, x + 2.4, y + h + 5, z + 0.05, [0.85, 0.1, 0.15]); } }, 70],
   };
   const [fn, n] = decos[deco] || decos.trees; place(fn, n);
   for (const o of TK.obs) if (o.t === 'tree') { const y = o.y; if (deco === 'pines' || deco === 'trees' || deco === 'jungle' || deco === 'spooky') tree(o.x, o.z, y); else fn(o.x, o.z, y); }
@@ -569,21 +647,28 @@ function buildMesh(rand) {
   trackMesh = R.mesh(a);
   drawMapBg();
 }
+/** a box laid along the line p to q (both ends keep their own height), so walls follow curves instead of stepping */
+function beam(a, p, q, w, y0, y1, col) {
+  const dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l * w, nz = dx / l * w, up = [0, 1, 0];
+  const c = (e, s, y) => [e[0] + nx * s, e[1] + y, e[2] + nz * s];
+  const f = (A, B, C, D) => { const n = norm3(cross3(sub3(C, A), sub3(B, A))); tri(a, A, B, C, n, col); tri(a, B, D, C, n, col); tri(a, A, C, B, n.map(v => -v), col); tri(a, B, C, D, n.map(v => -v), col); };
+  f(c(p, -1, y1), c(p, 1, y1), c(q, -1, y1), c(q, 1, y1)); for (const s of [-1, 1]) f(c(p, s, y0), c(p, s, y1), c(q, s, y0), c(q, s, y1));
+}
 function wallPiece(a, p, q, kind, col) {
-  const x0 = Math.min(p[0], q[0]) - 0.45, x1 = Math.max(p[0], q[0]) + 0.45, z0 = Math.min(p[2], q[2]) - 0.45, z1 = Math.max(p[2], q[2]) + 0.45, y = Math.min(p[1], q[1]);
-  if (kind === 'tires') { for (let k = 0; k < 2; k++) pushBox(a, x0, y + k * 0.55, z0, x1, y + k * 0.55 + 0.5, z1, k % 2 ? [0.08, 0.08, 0.1] : col); }
-  else if (kind === 'rail') { pushBox(a, x0, y + 0.7, z0, x1, y + 1.0, z1, [0.85, 0.87, 0.9]); pushBox(a, p[0] - 0.12, y, p[2] - 0.12, p[0] + 0.12, y + 1, p[2] + 0.12, [0.5, 0.52, 0.55]); }
-  else if (kind === 'neon') { pushBox(a, x0, y, z0, x1, y + 0.6, z1, [0.1, 0.1, 0.18]); pushBox(a, x0, y + 0.6, z0, x1, y + 0.8, z1, col); }
-  else if (kind === 'snow') pushBox(a, x0, y - 0.2, z0, x1, y + 1.2, z1, [0.97, 0.98, 1]);
-  else if (kind === 'fence') { pushBox(a, p[0] - 0.1, y, p[2] - 0.1, p[0] + 0.1, y + 1.6, p[2] + 0.1, [0.3, 0.22, 0.16]); pushBox(a, x0, y + 1.1, z0, x1, y + 1.25, z1, [0.3, 0.22, 0.16]); }
-  else if (kind === 'castle') pushBox(a, x0, y, z0, x1, y + 1.6, z1, [0.4, 0.38, 0.38]);
-  else pushBox(a, x0, y - 0.3, z0, x1, y + 1.2, z1, [0.3, 0.27, 0.25]);
+  if (kind === 'tires') { for (let k = 0; k < 2; k++) beam(a, p, q, 0.45, k * 0.55, k * 0.55 + 0.5, k % 2 ? [0.08, 0.08, 0.1] : col); }
+  else if (kind === 'rail') { beam(a, p, q, 0.12, 0.7, 1.05, [0.85, 0.87, 0.9]); pushBox(a, p[0] - 0.12, p[1], p[2] - 0.12, p[0] + 0.12, p[1] + 1, p[2] + 0.12, [0.5, 0.52, 0.55]); }
+  else if (kind === 'neon') { beam(a, p, q, 0.4, 0, 0.6, [0.1, 0.1, 0.18]); beam(a, p, q, 0.42, 0.6, 0.8, col); }
+  else if (kind === 'snow') beam(a, p, q, 0.6, -0.2, 1.2, [0.97, 0.98, 1]);
+  else if (kind === 'fence') { pushBox(a, p[0] - 0.1, p[1], p[2] - 0.1, p[0] + 0.1, p[1] + 1.6, p[2] + 0.1, [0.3, 0.22, 0.16]); beam(a, p, q, 0.08, 1.1, 1.28, [0.3, 0.22, 0.16]); beam(a, p, q, 0.08, 0.55, 0.7, [0.27, 0.2, 0.14]); }
+  else if (kind === 'castle') beam(a, p, q, 0.6, 0, 1.6, [0.4, 0.38, 0.38]);
+  else beam(a, p, q, 0.55, -0.3, 1.2, [0.3, 0.27, 0.25]);
 }
 function stands(a, x, z, an, rand, y) {
-  const fx = Math.cos(an), fz = Math.sin(an), w = 9;
+  const fx = Math.cos(an), fz = Math.sin(an), w = 9, seats = MD.push(a, 'stand', x, y, z, { ry: Math.atan2(fz, -fx) });
   for (let r = 0; r < 4; r++) { const ox = -fz * r * 1.4, oz = fx * r * 1.4;
-    for (let k = -w; k <= w; k += 1.5) { const cx = x + ox + fx * k, cz = z + oz + fz * k; pushBox(a, cx - 0.8, y, cz - 0.8, cx + 0.8, y + 0.8 + r * 0.9, cz + 0.8, [0.5, 0.52, 0.58]); if (rand() < 0.7) pushBox(a, cx - 0.3, y + 0.8 + r * 0.9, cz - 0.3, cx + 0.3, y + 1.6 + r * 0.9, cz + 0.3, pick([[0.95, 0.3, 0.3], [0.3, 0.6, 0.95], [0.95, 0.85, 0.3], [0.4, 0.85, 0.4], [0.9, 0.9, 0.9]])); } }
+    for (let k = -w; k <= w; k += 1.5) { const cx = x + ox + fx * k, cz = z + oz + fz * k; if (seats) { if (rand() < 0.75) fan(a, cx - fz * 0.6, y + 0.9 + r * 0.9, cz + fx * 0.6, rand); continue; } pushBox(a, cx - 0.8, y, cz - 0.8, cx + 0.8, y + 0.8 + r * 0.9, cz + 0.8, [0.5, 0.52, 0.58]); if (rand() < 0.7) pushBox(a, cx - 0.3, y + 0.8 + r * 0.9, cz - 0.3, cx + 0.3, y + 1.6 + r * 0.9, cz + 0.3, pick([[0.95, 0.3, 0.3], [0.3, 0.6, 0.95], [0.95, 0.85, 0.3], [0.4, 0.85, 0.4], [0.9, 0.9, 0.9]])); } }
 }
+function fan(a, x, y, z, rand) { const c = pick([[0.95, 0.3, 0.3], [0.3, 0.6, 0.95], [0.95, 0.85, 0.3], [0.4, 0.85, 0.4], [0.9, 0.9, 0.9]]); pushBox(a, x - 0.24, y, z - 0.18, x + 0.24, y + 0.6, z + 0.18, c); pushBox(a, x - 0.15, y + 0.62, z - 0.15, x + 0.15, y + 0.92, z + 0.15, pick([[0.95, 0.78, 0.62], [0.6, 0.42, 0.3], [0.82, 0.62, 0.46]])); }
 function rampMesh(a, r) {
   const f = dirOf(r.yaw), rt = [-f[2], 0, f[0]], y0 = groundRamp(r), len = 7, h = 1.6, w = r.w / 2;
   const P = (u, v, y) => [r.x + f[0] * u + rt[0] * v, y0 + y, r.z + f[2] * u + rt[2] * v];
@@ -592,7 +677,7 @@ function rampMesh(a, r) {
   const fr = [f[0], 0, f[2]]; tri(a, P(0, -w, h), P(0, -w, 0), P(0, w, h), fr, [0.7, 0.5, 0.1]); tri(a, P(0, w, h), P(0, -w, 0), P(0, w, 0), fr, [0.7, 0.5, 0.1]);
   for (let k = 0; k < 3; k++) { const u = -len + 1.5 + k * 2; tri(a, P(u, -0.8, 0.08 + (u + len) / len * h), P(u + 0.9, 0, 0.08 + (u + 0.9 + len) / len * h), P(u, 0.8, 0.08 + (u + len) / len * h), n, [0.15, 0.1, 0.05]); }
 }
-function groundRamp(r) { return TK.arena ? 0 : TK.hR[nearestIdx(r.x, r.z)]; }
+function groundRamp(r) { return TK.arena ? 0 : TK.hR[r.i != null ? r.i : nearestIdx(r.x, r.z)]; }
 
 /* ===================== karts ===================== */
 let karts = [], me = null, race = null, items = [], fx = [], parts = [], ghost = null, ghostRec = [], paused = false;
@@ -653,12 +738,12 @@ function startRace(o) {
   } else {
     const pool = DRIVERS.filter(d => !d.me && d.id !== build.d), n = race.mode === 'tt' ? 0 : race.nAi;
     karts.push(me = makeKart(myD, 'me', false, build, { name: 'You' }));
-    for (let i = 0; i < n; i++) { const d0 = pool[i % pool.length], d = i >= pool.length ? Object.assign({}, d0, { n: d0.n + ' II', id: d0.id + '2' }) : d0; const k = makeKart(d, 'ai' + i, true, { b: (rnd() * BODIES.length) | 0, w: (rnd() * WHEELS.length) | 0, g: (rnd() * GLIDERS.length) | 0 }); k.aiSkill = race.cc === 50 ? 0.9 : race.cc === 200 ? 1.02 : 0.97 + rnd() * 0.04; karts.push(k); }
+    for (let i = 0; i < n; i++) { const d0 = pool[i % pool.length], d = i >= pool.length ? Object.assign({}, d0, { n: d0.n + ' II', id: d0.id + '2' }) : d0; const k = makeKart(d, 'ai' + i, true, { b: (rnd() * BODIES.length) | 0, w: (rnd() * WHEELS.length) | 0, g: (rnd() * GLIDERS.length) | 0 }); k.aiSkill = (race.cc === 50 ? 0.9 : race.cc === 100 ? 0.965 : race.cc === 200 ? 1.03 : 1) + (TK.tier || 0) / 63 * 0.025 + (rnd() - 0.5) * 0.04 - i * 0.004; karts.push(k); }
   }
   if (TK.arena) karts.forEach((k, j) => { const an = j / karts.length * 6.28; k.x = Math.cos(an) * TK.arena * 0.85; k.z = Math.sin(an) * TK.arena * 0.85; k.yaw = Math.atan2(k.x, k.z); k.idx = nearestIdx(k.x, k.z); k.lastS = 0; });
   else { const order = online ? karts : karts.slice(1).concat([me]); order.forEach((k, j) => { const row = Math.floor(j / 2), i = (TK.N - 6 - row * 5) % TK.N, lat = (j % 2 ? 0.4 : -0.4) * TK.W[i]; k.idx = i; k.x = TK.P[i][0] + TK.Nr[i][0] * lat; k.z = TK.P[i][1] + TK.Nr[i][1] * lat; k.yaw = Math.atan2(-TK.T[i][0], -TK.T[i][1]); k.lastS = TK.S[i]; k.prog = -(TK.S[TK.N] - TK.S[i]); }); }
   karts.forEach(k => { trackAt(k); k.y = groundAt(k.x, k.z, k.idx, k.lat); });
-  if (race.mode === 'tt') { me.item = 'pepper3'; me.uses = 3; ghost = LS.get('gh3_' + ttKey() + (race.mirror ? 'm' : ''), null); ghostRec = []; } else ghost = null;
+  if (race.mode === 'tt') { me.item = 'pepper3'; me.uses = 3; ghost = LS.get('gh4_' + ttKey() + (race.mirror ? 'm' : ''), null); ghostRec = []; } else ghost = null;
   for (const b of TK.boxes) b.t = 0; for (const c of TK.coins) c.t = 0;
   $('balloons').hidden = race.mode !== 'battle'; $('coins').hidden = race.mode === 'battle'; $('lap').hidden = race.mode === 'battle';
   hideAll(); document.body.classList.add('racing'); paused = false; cam.init = false; showroom = false; engine(true);
@@ -681,29 +766,50 @@ function myInput() {
 }
 function aiInput(k) {
   if (TK.arena) return aiBattle(k);
-  const { P, Nr, N, curv } = TK, ipm = N / TK.L;
-  let bend = 0; for (let d = 4; d < (20 + k.v * 1.1) * ipm; d += 3) bend = Math.max(bend, Math.abs(curv[(k.idx + d) % N]));
-  const hot = bend / Math.max(1e-4, TK.cSharp), near = Math.abs(curv[k.idx]) / Math.max(1e-4, TK.cSharp);
-  // look less far ahead in hairpins, or the target point sits across the grass on the inside
-  let ahead = Math.max(4, Math.round((11 + k.v * 0.62) * ipm / (1 + Math.max(0, near - 0.8) * 0.45)));
-  // never aim across the grass: shorten the look-ahead until the straight line to it stays on the road
-  for (let tries = 0; tries < 6 && ahead > 4; tries++) { const ti = (k.idx + ahead) % N, mi = (k.idx + (ahead >> 1)) % N, mx = (k.x + P[ti][0]) / 2, mz = (k.z + P[ti][1]) / 2, ml = (mx - P[mi][0]) * Nr[mi][0] + (mz - P[mi][1]) * Nr[mi][1]; if (Math.abs(ml) < TK.W[mi] * 0.8) break; ahead = Math.round(ahead * 0.72); }
-  const i = (k.idx + ahead) % N, hw = TK.W[i];
-  const c = curv[(k.idx + Math.round(15 * ipm * 1.4)) % N];
-  let line = clamp(k.line * hw - Math.sign(c) * hw * 0.4 * clamp(Math.abs(c) / TK.cSharp, 0, 1) / (1 + Math.max(0, near - 1) * 0.5), -hw * 0.75, hw * 0.75);
-  if (!k.item && !k.held) { const bx = TK.boxes.find(b => b.t <= 0 && ((b.i - k.idx + N) % N) < 60 && ((b.i - k.idx + N) % N) > 8); if (bx) line = bx.lat; }
-  // dodge obstacles coming up: pass on whichever side has more room
-  for (const o of TK.obs) {
-    const di = (o.i - k.idx + N) % N; if (di < 3 || di > 26 + k.v * 0.5 || o.hitT > 0) continue;
-    const r = (o.t === 'spinner' ? o.len : o.t === 'crusher' ? 3 : o.r) + (o.t === 'spinner' ? 1.7 : 2.2); if (o.t === 'spinner' && Math.abs(line - o.lat) > r) continue;
-    if (Math.abs(line - o.lat) < r) { const wi = TK.W[o.i] * (o.t === 'spinner' ? 0.97 : 0.88), left = o.lat - r, right = o.lat + r; line = (Math.abs(left) <= wi && (Math.abs(right) > wi || Math.abs(left - line) < Math.abs(right - line))) ? left : right; line = clamp(line, -wi, wi); }
+  const { P, Nr, N, curv, W, rl, rk, T } = TK, ipm = N / TK.L, hard = race.cc >= 150 ? 1 : race.cc === 100 ? 0.6 : 0.3, t = race.t;
+  const c = curv[(k.idx + Math.round(15 * ipm * 1.4)) % N], tight = clamp(rk[k.idx] * 40, 0, 1.5);
+  const ahead = Math.max(3, Math.round((9 + k.v * 0.5) * ipm / (1 + tight * 0.55))), i = (k.idx + ahead) % N, hw = W[i];
+  // pick a side before a split: the fast lane is worth it for good drivers, and with a boost ready
+  const q = splitAt(i, Math.round(34 * ipm)) || splitAt(k.idx);
+  if (q && k.splitAt !== q.sp) { k.splitAt = q.sp; k.lane = rnd() < 0.3 + hard * 0.45 ? 1 : 0; } else if (!q) k.splitAt = null;
+  let want = clamp(rl[i] + k.line * 1.6, -hw * 0.78, hw * 0.78);
+  // defend: a rival who is ahead of the player drifts across to cover the player's line
+  if (hard > 0.5 && me && !me.done && k.prog > me.prog && k.prog - me.prog < 16 && !q) want = lerp(want, clamp(me.lat, -hw * 0.7, hw * 0.7), 0.4 * hard);
+  let lo = -hw + 1.3, hi = hw - 1.3;
+  if (q) { const sp = q.sp, a = sp.c + sp.hw + 1.2, b = sp.c - sp.hw - 1.2; if (k.lane) { if (sp.s > 0) lo = a; else hi = -a; } else if (sp.s > 0) hi = b; else lo = -b; want = clamp(want, lo, hi); if (k.lane) want = (lo + hi) / 2; }
+  // look at lines across the road and take the one that costs least: hazards where they will be, mud, belts, pads, boxes, slower karts
+  let best = want, bc = 1e9; const cand = 11, reach = 30 + k.v * 0.9;
+  const near = []; for (const o of TK.obs) { const di = ((o.i - k.idx + N) % N) / ipm; if (di > 1.5 && di < reach && !(o.hitT > 0 && (o.t === 'cone' || o.t === 'crate'))) near.push([o, di]); }
+  const zs = []; for (let d = 2; d < 34 * ipm; d += 4) { const z = TK.zi[(k.idx + d) % N]; if (z && !zs.includes(z)) zs.push(z); }
+  const goods = []; for (const b of TK.boxes) if (b.t <= 0 && !k.item && !k.held) { const di = ((b.i - k.idx + N) % N) / ipm; if (di > 5 && di < 60) goods.push([b.lat, 1.5]); }
+  for (const b of TK.pads) { const di = ((b.i - k.idx + N) % N) / ipm; if (di > 6 && di < 42) goods.push([b.lat, 2.2 * hard + 0.6]); }
+  if (k.coins < 10) for (const b of TK.coins) if (b.t <= 0) { const di = ((b.i - k.idx + N) % N) / ipm; if (di > 6 && di < 26) goods.push([b.lat, 0.35]); }
+  for (let n = 0; n <= cand; n++) {
+    const L = n === cand ? want : lerp(lo, hi, n / (cand - 1)); let cost = Math.abs(L - want) * 0.32 + Math.abs(L - k.lat) * 0.1;
+    for (const [o, di] of near) {
+      const eta = t + di / Math.max(8, k.v), g = o.t; let r0 = o.r + 1.7, at = o.lat, w = 7;
+      if (g === 'hammer' || g === 'mover') at += hazLat(o, eta);
+      else if (g === 'gate') { const gp = hazLat(o, eta); if (Math.abs(L - gp) > o.gw - 1) cost += 6 + Math.abs(L - gp) * 0.8; continue; }
+      else if (g === 'geyser') { const st = geyserState(o, eta); w = st.up || st.warn ? 3.5 : 0.4; }
+      else if (g === 'spinner') r0 = o.len + 1.4;
+      else if (g === 'crusher') { r0 = 3.9; w = crushState(o, eta).h < 4 ? 9 : 2; }
+      else if (g === 'cone') w = 2.5; else if (g === 'crate') w = 3;
+      const m = Math.abs(L - at); if (m < r0) cost += w * (1.25 - m / r0) * (di < 12 ? 1.4 : 1);
+    }
+    for (const z of zs) { const u = L / hw; if (u < z.l0 || u > z.l1) continue; if (z.t === 'mud' || z.t === 'sand') cost += k.boost > 0.4 ? 0.2 : 3.2; else if (z.t === 'belt') cost += u * z.s > 0 ? -1.6 : 2.4; }
+    for (const [la, g] of goods) if (Math.abs(L - la) < 1.7) cost -= g;
+    for (const o of karts) { if (o === k || o.out) continue; const al = o.prog - k.prog; if (al > 1 && al < 9 && Math.abs(o.lat - L) < 2 && o.v < k.v - 1) cost += 1.8; }
+    if (cost < bc) { bc = cost; best = L; }
   }
-  const tx = P[i][0] + Nr[i][0] * line, tz = P[i][1] + Nr[i][1] * line, want = Math.atan2(-(tx - k.x), -(tz - k.z));
-  let steer = clamp(-angDiff(want, k.yaw) * 2.6, -1, 1);
+  k.aim = k.aim == null ? best : lerp(k.aim, best, 0.22);
+  let line = q ? clamp(k.aim, lo, hi) : k.aim;
+  const tx = P[i][0] + Nr[i][0] * line, tz = P[i][1] + Nr[i][1] * line, dirTo = Math.atan2(-(tx - k.x), -(tz - k.z)), from = k.icy > 0 && k.hd != null ? lerp(0, angDiff(k.hd, k.yaw), 0.5) + k.yaw : k.yaw;
+  let steer = clamp(-angDiff(dirTo, from) * 2.7, -1, 1);
   if (k.ink > 0) steer += Math.sin(race.t * 7 + k.idx) * 0.4;
-  const drift = Math.abs(c) > TK.cSharp && k.v > 14 && (k.drift ? steer * k.dDir > -0.25 && Math.abs(k.lat) < TK.W[k.idx] * 0.9 : Math.abs(steer) > 0.35);   // let go before the drift spins it onto the grass
-  // ease off before hairpins instead of sailing into the grass
-  const slow = hot > 1.1 && k.v > 37 - hot * 5.5 && k.boost <= 0, brake = hot > 2.2 && k.v > 30 - hot * 3 && !k.drift;
+  // brake for a bend only as hard as it needs: how fast can this kart go round it, and is there still room to slow down?
+  let vOk = 99, kMax = 0; for (let d = 0; d < 46; d += 4) { const kk = rk[(k.idx + Math.round(d * ipm)) % N]; if (kk < 0.012) continue; const v0 = k.turn * (k.drift ? 1.55 : 1.22) * (TK.zi[(k.idx + Math.round(d * ipm)) % N]?.t === 'ice' ? 0.72 : 1) / kk; vOk = Math.min(vOk, Math.sqrt(v0 * v0 + 2 * 15 * d)); if (d < 26) kMax = Math.max(kMax, kk); }
+  const drift = kMax > 0.019 && k.v > 14 && !(k.icy > 0) && (k.drift ? steer * k.dDir > -0.25 && Math.abs(k.lat) < W[k.idx] * 0.92 : Math.abs(steer) > 0.3 && !q);
+  const slow = k.v > vOk && k.boost <= 0, brake = k.v > vOk * 1.22 && !k.drift;
   return { steer: clamp(steer, -1, 1), gas: !slow, brake, drift, item: aiItem(k, c) };
 }
 function aiItem(k, c) {
@@ -721,6 +827,9 @@ function aiBattle(k) {
   const want = Math.atan2(-(tx - k.x), -(tz - k.z)), steer = clamp(-angDiff(want, k.yaw) * 2.2, -1, 1);
   const d = Math.hypot(k.x, k.z), wallSteer = d > TK.arena * 0.85 ? clamp(-angDiff(Math.atan2(k.x, k.z), k.yaw) * 2, -1, 1) : 0;
   let item = false; if (k.item && !k.roll) { const f = dirOf(k.yaw), aim = foes.some(o => { const dx = o.x - k.x, dz = o.z - k.z, dd = Math.hypot(dx, dz) || 1; return dd < 45 && (dx * f[0] + dz * f[2]) / dd > 0.9; }); item = ITEMS[k.item].hold ? (!k.held || rnd() < 0.01) : aim || k.item === 'shield' || k.item === 'pepper' || (k.item.startsWith('homing') && rnd() < 0.03) || (k.item === 'boom' && foes.some(o => Math.hypot(o.x - k.x, o.z - k.z) < 10)); }
+  // steer round pillars, bumpers and spinners on the way, and stay off a geyser that is about to blow
+  let dodge = 0; { const f = dirOf(k.yaw); for (const o of TK.obs) { if (o.t === 'crate') continue; const dx = o.x - k.x, dz = o.z - k.z, al = dx * f[0] + dz * f[2], sd = -dx * f[2] + dz * f[0], rr = (o.t === 'spinner' ? 6 : o.t === 'crusher' ? 3.6 : o.r + 1.6); if (al > 0 && al < 13 && Math.abs(sd) < rr) { if (o.t === 'geyser') { const st = geyserState(o, race.t); if (!st.up && !st.warn) continue; } dodge += (sd >= 0 ? -1 : 1) * (1 - al / 15); } } }
+  if (dodge && !wallSteer) return { steer: clamp(steer * 0.35 + dodge * 1.6, -1, 1), gas: true, brake: false, drift: false, item };
   return { steer: wallSteer || steer, gas: true, brake: false, drift: Math.abs(steer) > 0.85 && k.v > 12, item };
 }
 
@@ -773,6 +882,15 @@ function hit(k, byId, kind) {
 
 /* ===================== obstacles ===================== */
 function crushState(o, t) { const p = ((t + o.ph) % 3.4 + 3.4) % 3.4; return p < 2.2 ? { h: 7, warn: p > 1.4 } : p < 2.35 ? { h: 7 * (1 - (p - 2.2) / 0.15), warn: true } : p < 2.9 ? { h: 0, down: true } : { h: 7 * (p - 2.9) / 0.5 }; }
+/** sideways position of a hazard's moving part (hammer head, barrel, gap in a gate) */
+function hazLat(o, t) {
+  if (o.t === 'hammer') return Math.sin(t * 1.75 + o.ph * 2) * o.amp;
+  if (o.t === 'mover') return Math.sin(t * 1.15 + o.ph * 2) * o.amp;
+  if (o.t === 'gate') return Math.sin(t * 0.8 + o.ph * 2) * (TK.W[o.i] - o.gw);
+  return 0;
+}
+/** geyser clock: quiet, then a rumble as a warning, then it blows */
+function geyserState(o, t) { const p = ((t + o.ph) % 3.8 + 3.8) % 3.8; return { warn: p > 2 && p < 2.8, up: p >= 2.8 && p < 3.5, u: p }; }
 function knock(k, nx, nz, power) { k.kbx = (k.kbx || 0) + nx * power; k.kbz = (k.kbz || 0) + nz * power; if (k.drift) { k.drift = 0; k.tier = 0; k.charge = 0; } }
 function obstacles(k, dt) {
   if (k.rocket > 0) return;
@@ -798,6 +916,21 @@ function obstacles(k, dt) {
       const a = t * 1.6 + o.ph, ax = Math.cos(a), az = Math.sin(a), along = clamp(dx * ax + dz * az, -o.len, o.len), px = dx - ax * along, pz = dz - az * along, pd = Math.hypot(px, pz);
       if (d < 1.4) { k.x = o.x + nx * 1.4; k.z = o.z + nz * 1.4; k.v *= 0.6; }
       else if (pd < 1.3 && k.y - o.y < 2.2 && !star) { const s = Math.sign(-az * dx + ax * dz) || 1; knock(k, -az * s, ax * s, 12); k.v *= 0.45; if (k.spin <= 0) { k.spin = 0.45; } if (k === me) sfx('hurt'); }
+    } else if (o.t === 'hammer' || o.t === 'mover') {
+      const n = TK.Nr[o.i], off = hazLat(o, t), hx = o.x + n[0] * off, hz = o.z + n[1] * off, ex = k.x - hx, ez = k.z - hz, ed = Math.hypot(ex, ez) || 0.01;
+      if (ed > o.r + 0.9 || k.y - o.y > 3) continue;
+      if (star) { o.hitT = 0.3; continue; }
+      const sw = Math.sign(hazLat(o, t + 0.05) - off) || 1;
+      if (o.t === 'hammer') { if (hit(k, null, 'hammer')) knock(k, n[0] * sw, n[1] * sw, 17); }
+      else { k.x = hx + ex / ed * (o.r + 0.9); k.z = hz + ez / ed * (o.r + 0.9); knock(k, ex / ed, ez / ed, 9); k.v *= 0.5; if (k === me) sfx('hurt'); }
+    } else if (o.t === 'gate') {
+      const T = TK.T[o.i], n = TK.Nr[o.i], al = dx * T[0] + dz * T[1], la = dx * n[0] + dz * n[1], gap = hazLat(o, t);
+      if (Math.abs(al) > 1.5 || k.y - o.y > 3.2 || Math.abs(la - gap) < o.gw - 0.8 || Math.abs(la) > TK.W[o.i] + 1.2) continue;
+      if (star) continue;
+      const sd = al < 0 ? -1 : 1, push = (1.5 - Math.abs(al)) * sd; k.x += T[0] * push; k.z += T[1] * push; if (k.v > 8) { if (k === me) sfx('hurt'); burstAt(k.x, k.y + 1, k.z, [1, 0.85, 0.3], 6); } k.v *= 0.25; const to = Math.sign(gap - la); k.x += n[0] * to * 0.12; k.z += n[1] * to * 0.12;
+    } else if (o.t === 'geyser') {
+      if (d > o.r || k.air > 0.2 || !geyserState(o, t).up) continue;
+      k.air = 0.01; k.vy = 14; k.fromRamp = true; k.trick = 0; k.hop = false; k.v *= star ? 1 : 0.8; if (k === me) sfx('boom');
     } else if (o.t === 'crusher') {
       const cs = crushState(o, t), ins = Math.abs(dx) < 2.6 && Math.abs(dz) < 2.6;
       if (ins && cs.h < 1.5 && !star) { if (hit(k, null, 'crush')) k.shrink = Math.max(k.shrink, 1.2); }
@@ -821,9 +954,13 @@ function updKart(k, inp, dt) {
   }
   k.ibPrev = ib;
   let vmax = k.vmax * ccm * (1 + k.coins * 0.009) * (k.aiSkill || 1);
-  if (k.ai && !k.done && me && !me.done && !TK.arena) vmax *= 1 + clamp((me.prog - k.prog) / 900, -0.08, 0.1);
+  if (k.ai && !k.done && me && !me.done && !TK.arena) vmax *= 1 + clamp((me.prog - k.prog) / 900, -0.05, 0.11);
   const off = !TK.arena && Math.abs(k.lat) > TK.W[k.idx] + 1.4 && k.air <= 0;
   if (off && k.boost <= 0 && k.star <= 0) vmax *= k.trac;
+  const zn = !TK.arena && TK.zi[k.idx], ratio = zn ? k.lat / TK.W[k.idx] : 0, inZone = zn && k.air <= 0 && ratio > zn.l0 - 0.02 && ratio < zn.l1 + 0.02 && Math.abs(ratio) < 1.05 ? zn.t : null;
+  if (inZone && k.boost <= 0 && k.star <= 0 && k.rocket <= 0) { if (inZone === 'mud') vmax *= 0.56; else if (inZone === 'sand') vmax *= 0.62; }
+  if (inZone && inZone !== k.zonePrev && k === me) sfx(inZone === 'belt' ? 'click' : inZone === 'ice' ? 'tick' : 'pop');
+  k.zonePrev = inZone;
   if (k.shrink > 0) vmax *= 0.72; if (k.star > 0) vmax *= 1.12; if (k.boost > 0) vmax *= 1.32;
   if (race.t < 0 || k.stall > 0) { if (k === me && race.t < 0) { if (inp.gas) { if (k.gasAt == null) k.gasAt = race.t; } else k.gasAt = null; } k.v = 0; inp = Object.assign({}, inp, { gas: false }); }
   const grounded = k.air <= 0;
@@ -854,8 +991,20 @@ function updKart(k, inp, dt) {
     } else k.yaw -= inp.steer * k.turn * grip * dt * (1 - Math.min(0.35, k.v / 140));
   }
   k.dPrev = inp.drift; k.steerV = lerp(k.steerV, inp.steer, Math.min(1, dt * 10));
-  const mv = dirOf(k.yaw);
+  // on ice the kart keeps going the way it was going; everywhere else it goes where it points
+  if (inZone === 'ice' || (TK.slick && grounded)) k.icy = 0.35; else if (k.icy > 0) k.icy = Math.max(0, k.icy - dt);
+  if (k.icy > 0 && k.hd != null) k.hd += angDiff(k.yaw, k.hd) * Math.min(1, dt * (inZone === 'ice' || TK.slick ? (k.drift ? 3.4 : 1.9) : 9)); else k.hd = k.yaw;
+  const mv = dirOf(k.hd);
   k.x += mv[0] * k.v * dt; k.z += mv[2] * k.v * dt;
+  if (inZone === 'belt') { const sg = ratio * zn.s > 0 ? 9 : -9, T = TK.T[k.idx]; k.x += T[0] * sg * dt; k.z += T[1] * sg * dt; if (k === me && rnd() < 0.3) dust(k, 1); }
+  else if (inZone === 'sand') { const mid = (zn.l0 + zn.l1) / 2 * TK.W[k.idx], n = TK.Nr[k.idx], pull = clamp(mid - k.lat, -1, 1) * 2.4 * dt; k.x += n[0] * pull; k.z += n[1] * pull; if (rnd() < 0.4) dust(k, 1); }
+  else if (inZone === 'mud' && k.v > 6 && rnd() < 0.5) parts.push({ x: k.x, y: k.y + 0.3, z: k.z, vx: (rnd() - 0.5) * 4, vy: 2 + rnd() * 2, vz: (rnd() - 0.5) * 4, life: 0.5, max: 0.5, col: [0.33, 0.2, 0.1], sz: 0.45 });
+  // slipstream: sit right behind another kart for a second and get pulled past it
+  if (!TK.arena && race.t > 3 && k.v > 18 && k.boost <= 0) {
+    let draft = false; for (const o of karts) { if (o === k || o.out || o.done) continue; const ex = o.x - k.x, ez = o.z - k.z, al = ex * mv[0] + ez * mv[2]; if (al > 3 && al < 17 && Math.abs(-ex * mv[2] + ez * mv[0]) < 1.9 && Math.abs(o.y - k.y) < 2) { draft = true; break; } }
+    k.draft = draft ? (k.draft || 0) + dt : Math.max(0, (k.draft || 0) - dt * 2);
+    if (k.draft > 1.2) { k.draft = -1.5; k.boost = Math.max(k.boost, 0.75); if (k === me) { sfx('power'); banner('DRAFT!', 'slipstream boost'); } }
+  }
   const ds = trackAt(k); if (!TK.arena) k.prog += ds;
   if (!TK.arena && ds < -0.05 && k.v > 3 && !k.ai) k.wrongT = Math.min(3, (k.wrongT || 0) + dt * 2);
   // ground, hills, jumps and gliding
@@ -877,7 +1026,7 @@ function updKart(k, inp, dt) {
     if (k.prevVyG != null && vyG < k.prevVyG - 10 && k.v > 16) { k.air = 0.01; k.vy = k.prevVyG; k.y = prev + k.prevVyG * dt; }   // over a crest → a little air
     k.prevVyG = vyG;
   }
-  for (const r of TK.ramps) { const f = dirOf(r.yaw), dx = k.x - r.x, dz = k.z - r.z, u = dx * f[0] + dz * f[2], vv = -dx * f[2] + dz * f[0]; if (u > -1.5 && u < 0.4 && Math.abs(vv) < r.w / 2 && (k.air <= 0 || k.hop) && k.v > 6 && !k.fromRamp) { k.air = 0.01; k.vy = 7.5 + k.v * 0.16; k.fromRamp = true; k.trick = 0; k.hop = false; } }
+  for (const r of TK.ramps) { const f = dirOf(r.yaw), dx = k.x - r.x, dz = k.z - r.z, u = dx * f[0] + dz * f[2], vv = -dx * f[2] + dz * f[0]; if (u > -1.5 && u < 0.4 && Math.abs(vv) < r.w / 2 && (k.air <= 0 || k.hop) && k.v > 6 && !k.fromRamp && (TK.arena || Math.abs(k.y - TK.hR[r.i]) < 4)) { k.air = 0.01; k.vy = 7.5 + k.v * 0.16; k.fromRamp = true; k.trick = 0; k.hop = false; } }
   const ahead = groundAt(k.x + mv[0] * 1.6, k.z + mv[2] * 1.6, k.idx, k.lat), behindG = groundAt(k.x - mv[0] * 1.6, k.z - mv[2] * 1.6, k.idx, k.lat);
   k.pitch = lerp(k.pitch, k.air > 0 && !k.hop ? clamp(k.vy * 0.03, -0.35, 0.35) : Math.atan2(ahead - behindG, 3.2), Math.min(1, dt * 8));
   k.roll2 = lerp(k.roll2, (k.drift ? k.dDir * 0.12 : k.steerV * 0.06) * clamp(k.v / 25, 0, 1), Math.min(1, dt * 6));
@@ -886,14 +1035,16 @@ function updKart(k, inp, dt) {
   else { const lim = TK.lim[k.idx]; if (Math.abs(k.lat) > lim) { const i = k.idx, push = Math.abs(k.lat) - lim, s = Math.sign(k.lat); k.x -= TK.Nr[i][0] * push * s; k.z -= TK.Nr[i][1] * push * s; k.lat = lim * s;
     // scrape along the wall: turn back toward the track instead of getting stuck against it
     const along = Math.atan2(-TK.T[i][0], -TK.T[i][1]), back = along + (k.v >= 0 ? 0 : Math.PI); k.yaw += angDiff(back, k.yaw) * 0.12; k.v *= 0.985; if (k.drift) { k.drift = 0; k.tier = 0; k.charge = 0; } } }
+  if (TK.splits.length) { const q = splitAt(k.idx); if (q) { const { sp } = q, m = sp.s * sp.c, off2 = k.lat - m, lim = sp.hw + 0.95; if (Math.abs(off2) < lim && k.y - TK.hR[k.idx] < sp.top + 0.4) { const side = Math.sign(off2) || 1, n = TK.Nr[k.idx], push = (lim - Math.abs(off2)) * side; k.x += n[0] * push; k.z += n[1] * push; k.lat += push; if (q.u < 0.05 && Math.abs(off2) < 1.2 && k.v > 10) { k.v *= 0.55; knock(k, n[0] * side, n[1] * side, 8); if (k === me) sfx('hurt'); } else { const al = Math.atan2(-TK.T[k.idx][0], -TK.T[k.idx][1]); k.yaw += angDiff(al, k.yaw) * 0.14; k.v *= 0.99; } } } }
+  if (k.ai && !TK.arena && !k.done && race.t > 2) { k.stuckT = k.v < 2.5 && k.spin <= 0 ? (k.stuckT || 0) + dt : 0; if (k.stuckT > 2.6) { const i = (k.idx + 5) % TK.N, q = splitAt(i), la = q ? -q.sp.s * 5 : 0; k.x = TK.P[i][0] + TK.Nr[i][0] * la; k.z = TK.P[i][1] + TK.Nr[i][1] * la; k.yaw = k.hd = Math.atan2(-TK.T[i][0], -TK.T[i][1]); k.v = 8; k.stuckT = 0; k.rescues = (k.rescues || 0) + 1; } }
   if (!TK.arena) {
     const lapNow = Math.floor(k.prog / TK.L);
     if (lapNow > k.lap && k.prog >= 0) { k.lap = lapNow; if (k === me && k.lap < race.laps) { banner(k.lap === race.laps - 1 ? 'FINAL LAP' : 'LAP ' + (k.lap + 1)); sfx('win'); } }
     if (!k.done && k.prog >= race.laps * TK.L) { k.done = true; k.finishT = race.t; race.results.push(k); if (k === me) finishMe(); if (online && (k === me || (online.host && k.ai))) netSend({ t: 'fin', id: k.id, ft: k.finishT }); }
   }
-  for (const b of TK.boxes) if (b.t <= 0 && Math.abs(b.x - k.x) < 2.3 && Math.abs(b.z - k.z) < 2.3 && race.items && Math.abs(k.y - (TK.arena ? 0 : TK.hR[b.i])) < 3) { b.t = 2; if (!k.item && !k.held && race.mode !== 'tt') { k.item = rollItem(k); k.uses = ITEMS[k.item].uses || 1; k.roll = k === me ? 1.4 : 0.6; if (k === me) sfx('pop'); } burstAt(b.x, k.y + 1.3, b.z, [0.5, 0.75, 1], 10); }
-  if (race.mode !== 'battle') for (const c of TK.coins) if (c.t <= 0 && Math.abs(c.x - k.x) < 1.9 && Math.abs(c.z - k.z) < 1.9) { c.t = 9; if (k.coins < 10) { k.coins++; k.boost = Math.max(k.boost, 0.12); } if (k === me) { sfx('coin'); if (k.coins >= 10) unlock('coins10'); } }
-  for (const p of TK.pads) if (Math.abs(p.x - k.x) < 2.5 && Math.abs(p.z - k.z) < 2.5) { if (k.boost < 0.6 && k === me) sfx('power'); k.boost = Math.max(k.boost, 0.9); }
+  for (const b of TK.boxes) if (b.t <= 0 && Math.abs(b.x - k.x) < 2.3 && Math.abs(b.z - k.z) < 2.3 && race.items && Math.abs(k.y - b.y) < 3) { b.t = 2; if (!k.item && !k.held && race.mode !== 'tt') { k.item = rollItem(k); k.uses = ITEMS[k.item].uses || 1; k.roll = k === me ? 1.4 : 0.6; if (k === me) sfx('pop'); } burstAt(b.x, k.y + 1.3, b.z, [0.5, 0.75, 1], 10); }
+  if (race.mode !== 'battle') for (const c of TK.coins) if (c.t <= 0 && Math.abs(c.x - k.x) < 1.9 && Math.abs(c.z - k.z) < 1.9 && Math.abs((c.y || 0) - k.y) < 4) { c.t = 9; if (k.coins < 10) { k.coins++; k.boost = Math.max(k.boost, 0.12); } if (k === me) { sfx('coin'); if (k.coins >= 10) unlock('coins10'); } }
+  for (const p of TK.pads) if (Math.abs(p.x - k.x) < 2.5 && Math.abs(p.z - k.z) < 2.5 && Math.abs(p.y - k.y) < 3) { if (k.boost < 0.6 && k === me) sfx('power'); k.boost = Math.max(k.boost, 0.9); }
   if (TK.obs.length) obstacles(k, dt);
   if (k.kbx || k.kbz) { k.x += k.kbx * dt; k.z += k.kbz * dt; const f = Math.pow(0.02, dt); k.kbx *= f; k.kbz *= f; if (Math.abs(k.kbx) + Math.abs(k.kbz) < 0.2) k.kbx = k.kbz = 0; }
   if (k.drift && k.tier > 0 && rnd() < 0.8) { const c = [[0, 0, 0], [0.3, 0.6, 1], [1, 0.55, 0.1], [1, 0.3, 0.8]][k.tier]; for (const sx of [-1, 1]) spark(kartPoint(k, sx * 0.85, 0.15, 1.2), c); }
@@ -1062,8 +1213,12 @@ function step(dt) {
 /* ===================== rendering ===================== */
 function envNow() {
   const th = TK.th, e = Object.assign({ sun: [0.4, 1, 0.3] }, th.sky); e.lights = [];
-  for (const p of TK.pads) e.lights.push({ p: [p.x, (TK.hR[p.i] || 0) + 1, p.z], c: [1, 0.6, 0.1], r: 9 });
-  for (const l of TK.lamps) e.lights.push({ p: [l.x, l.y + 5.5, l.z], c: th.lava ? [1, 0.5, 0.2] : [1, 0.85, 0.55], r: 16 });
+  // tunnels: daylight drops away as you drive in, the lamps take over, and the light comes back at the exit
+  let inT = 0; if (me && !TK.arena) for (const t of TK.tunnels) { let d = Math.abs(me.idx - t.i); d = Math.min(d, TK.N - d); inT = Math.max(inT, clamp((t.half + 2 - d) / 5, 0, 1)); }
+  TK.dark = lerp(TK.dark || 0, inT, 0.12);
+  if (TK.dark > 0.01) { const f = 1 - TK.dark * 0.68, g = 1 - TK.dark * 0.85; e.amb = (e.amb || [0.5, 0.5, 0.5]).map(v => v * f); e.sunCol = (e.sunCol || [0.7, 0.7, 0.7]).map(v => v * g); if (e.fog) e.fog = [lerp(e.fog[0], 30, TK.dark), lerp(e.fog[1], 190, TK.dark)]; }
+  for (const p of TK.pads) e.lights.push({ p: [p.x, (p.y || 0) + 1, p.z], c: [1, 0.6, 0.1], r: 9 });
+  for (const l of TK.lamps) e.lights.push({ p: [l.x, l.y + 5.5, l.z], c: th.lava ? [1, 0.5, 0.2] : [1, 0.85, 0.55], r: l.tun ? 13 : 16 });
   for (const k of karts) if (k.star > 0) e.lights.push({ p: [k.x, k.y + 1.5, k.z], c: [1, 0.6, 1], r: 10 });
   return e;
 }
@@ -1090,14 +1245,17 @@ function render() {
 }
 const hslRgb = h => { const f = n => { const k = (n + h * 12) % 12; return 0.62 - 0.38 * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
 function drawWorld(t) {
-  for (const b of TK.boxes) if (b.t <= 0) { const y = (TK.arena ? 0 : TK.hR[b.i]) + 1.4 + Math.sin(t * 2 + b.lat) * 0.15, c = hslRgb((t * 0.3 + b.lat * 0.1) % 1); R.cube(M.chain(M.T(b.x, y, b.z), M.RY(t * 1.6), M.RX(0.6), M.RZ(0.4), M.S(1.6)), c, 0.55, 0.45); R.cube(M.chain(M.T(b.x, y, b.z), M.RY(-t * 2), M.S(0.55, 0.8, 0.2)), [1, 0.95, 0.6], 1, 0.9); R.glow([b.x, y, b.z], 2, c, 0.35); }
-  for (const c of TK.coins) if (c.t <= 0) { const y = (TK.arena ? 0 : TK.hR[c.i]) + 1; R.cube(M.chain(M.T(c.x, y, c.z), M.RY(t * 3 + c.i), M.S(0.8, 0.8, 0.14)), [1, 0.78, 0.1], 1, 0.5); R.cube(M.chain(M.T(c.x, y, c.z), M.RY(t * 3 + c.i), M.S(0.4, 0.4, 0.17)), [1, 0.92, 0.5], 1, 0.6); }
-  for (const p of TK.pads) { const a = Math.atan2(-TK.T[p.i][0], -TK.T[p.i][1]), y = TK.hR[p.i] + 0.09; R.cube(M.chain(M.T(p.x, y - 0.02, p.z), M.RY(a), M.S(3.2, 0.04, 4.4)), [0.2, 0.1, 0.05], 1, 0.2); for (let n = 0; n < 3; n++) R.cube(M.chain(M.T(p.x, y, p.z), M.RY(a), M.T(0, 0, 1.3 - n * 1.3), M.RX(-Math.PI / 2), M.RZ(Math.PI / 4), M.S(1.6, 1.6, 0.05)), [1, 0.5 + 0.4 * ((t * 4 + n) % 1), 0.1], 1, 0.95); }
+  for (const b of TK.boxes) if (b.t <= 0) { const y = b.y + 1.4 + Math.sin(t * 2 + b.lat) * 0.15, c = hslRgb((t * 0.3 + b.lat * 0.1) % 1); if (MD.draw(R, 'itembox', M.chain(M.T(b.x, y, b.z), M.RY(t * 1.4), M.RZ(Math.sin(t * 2) * 0.15), M.S(1.5)), { tint: nyC(c), emit: 0.45 })) { R.glow([b.x, y, b.z], 2, nyC(c), 0.35); continue; } R.cube(M.chain(M.T(b.x, y, b.z), M.RY(t * 1.6), M.RX(0.6), M.RZ(0.4), M.S(1.6)), c, 0.55, 0.45); R.cube(M.chain(M.T(b.x, y, b.z), M.RY(-t * 2), M.S(0.55, 0.8, 0.2)), [1, 0.95, 0.6], 1, 0.9); R.glow([b.x, y, b.z], 2, c, 0.35); }
+  for (const c of TK.coins) if (c.t <= 0) { const y = (c.y || 0) + 1; if (MD.draw(R, window.SJFX && SJFX.ny ? 'star' : 'coin', M.chain(M.T(c.x, y, c.z), M.RY(t * 3 + c.i), M.S(1.7)), { tint: [1, 0.78, 0.2], emit: 0.45 })) continue; R.cube(M.chain(M.T(c.x, y, c.z), M.RY(t * 3 + c.i), M.S(0.8, 0.8, 0.14)), [1, 0.78, 0.1], 1, 0.5); R.cube(M.chain(M.T(c.x, y, c.z), M.RY(t * 3 + c.i), M.S(0.4, 0.4, 0.17)), [1, 0.92, 0.5], 1, 0.6); }
+  for (const p of TK.pads) { const a = Math.atan2(-TK.T[p.i][0], -TK.T[p.i][1]), y = p.y + 0.09; R.cube(M.chain(M.T(p.x, y - 0.02, p.z), M.RY(a), M.S(3.2, 0.04, 4.4)), [0.2, 0.1, 0.05], 1, 0.2); for (let n = 0; n < 3; n++) R.cube(M.chain(M.T(p.x, y, p.z), M.RY(a), M.T(0, 0, 1.3 - n * 1.3), M.RX(-Math.PI / 2), M.RZ(Math.PI / 4), M.S(1.6, 1.6, 0.05)), [1, 0.5 + 0.4 * ((t * 4 + n) % 1), 0.1], 1, 0.95); }
   for (const l of TK.lamps) R.glow([l.x, l.y + 6.6, l.z], 3, TK.th.lava ? [1, 0.5, 0.2] : [1, 0.9, 0.6], 0.5);
   drawObstacles(t);
   for (const it of items) {
     const c = { puddle: [0.2, 0.85, 0.3], bouncer: [0.2, 0.5, 1], homing: [1, 0.25, 0.25], comet: [0.3, 0.5, 1], boom: [0.2, 0.2, 0.25] }[it.k] || [1, 1, 1], y = it.y || 0.7;
-    if (it.k === 'puddle') { R.cube(M.chain(M.T(it.x, y + 0.08, it.z), M.RY(it.t), M.S(2.2, 0.1, 2.2)), c, 0.9, 0.3); R.cube(M.chain(M.T(it.x, y + 0.12, it.z), M.RY(-it.t), M.S(1.3, 0.12, 1.3)), [0.5, 1, 0.5], 0.9, 0.4); }
+    if (it.k === 'puddle' && MD.draw(R, 'slime', M.chain(M.T(it.x, y + 0.02, it.z), M.RY(it.t), M.S(1.9)), { tint: c, emit: 0.25 })) {}
+    else if (it.k === 'boom' && MD.draw(R, 'bomb', M.chain(M.T(it.x, y + 0.7 + Math.abs(Math.sin(it.t * 9)) * 0.2, it.z), M.RY(it.t), M.S(1.5)), {})) R.glow([it.x, y + 1.6, it.z], 1.2, [1, 0.3, 0.1], 0.6 + 0.4 * Math.sin(it.t * 20));
+    else if (it.k !== 'puddle' && it.k !== 'boom' && MD.draw(R, 'ball_orb', M.chain(M.T(it.x, y, it.z), M.RY(it.t * 9), M.RX(it.t * 5), M.S(it.k === 'comet' ? 2 : 1.25)), { tint: c, emit: 0.5 })) R.glow([it.x, y, it.z], it.k === 'comet' ? 4.5 : 1.8, c, 0.55);
+    else if (it.k === 'puddle') { R.cube(M.chain(M.T(it.x, y + 0.08, it.z), M.RY(it.t), M.S(2.2, 0.1, 2.2)), c, 0.9, 0.3); R.cube(M.chain(M.T(it.x, y + 0.12, it.z), M.RY(-it.t), M.S(1.3, 0.12, 1.3)), [0.5, 1, 0.5], 0.9, 0.4); }
     else if (it.k === 'boom') { R.cube(M.chain(M.T(it.x, y + 0.6 + Math.abs(Math.sin(it.t * 9)) * 0.2, it.z), M.S(1.1)), c, 1, 0); R.glow([it.x, y + 1.4, it.z], 1.2, [1, 0.3, 0.1], 0.6 + 0.4 * Math.sin(it.t * 20)); }
     else { R.cube(M.chain(M.T(it.x, y, it.z), M.RY(it.t * 9), M.RX(it.t * 5), M.S(it.k === 'comet' ? 1.8 : 1.15)), c, 1, 0.6); R.glow([it.x, y, it.z], it.k === 'comet' ? 4.5 : 1.8, c, 0.55); if (it.k === 'homing') R.cube(M.chain(M.T(it.x, y + 0.6, it.z), M.RY(it.t * 9), M.S(0.2, 0.5, 1.4)), [1, 1, 1], 1, 0.3); }
   }
@@ -1105,6 +1263,8 @@ function drawWorld(t) {
 }
 function drawObstacles(t) {
   const cx = me ? me.x : 0, cz = me ? me.z : 0;
+  // conveyor arrows run the way the belt pushes
+  for (const z of TK.zones) if (z.t === 'belt') { const p0 = TK.P[z.i]; if (Math.abs(p0[0] - cx) > 170 || Math.abs(p0[1] - cz) > 170) continue; const n = z.half * 2; for (const sd of [-1, 1]) for (let q = 0; q < 6; q++) { const go = sd * z.s, f = ((q / 6 + go * t * 0.25) % 1 + 1) % 1, i = ((z.i - z.half + Math.floor(f * n)) % TK.N + TK.N) % TK.N, la = sd * TK.W[i] * 0.5, yaw = Math.atan2(-TK.T[i][0], -TK.T[i][1]) + (go > 0 ? 0 : Math.PI); for (const w of [-1, 1]) R.cube(M.chain(M.T(TK.P[i][0] + TK.Nr[i][0] * la, TK.hR[i] + 0.09, TK.P[i][1] + TK.Nr[i][1] * la), M.RY(yaw), M.T(w * 0.75, 0, 0.3), M.RY(-w * 0.8), M.S(2.2, 0.04, 0.5)), go > 0 ? [0.25, 1, 0.45] : [1, 0.3, 0.25], 1, 0.8); } }
   for (const o of TK.obs) {
     if (Math.abs(o.x - cx) > 260 || Math.abs(o.z - cz) > 260) continue;
     const y = o.y, B = (m, c, a = 1, e = 0) => R.cube(m, c, a, e);
@@ -1129,6 +1289,28 @@ function drawObstacles(t) {
       B(M.chain(M.T(o.x, y + 1.25, o.z), M.RY(-a), M.S(o.len * 2, 0.7, 0.7)), [0.95, 0.2, 0.25], 1, 0.15);
       for (let n = -2; n <= 2; n++) if (n) B(M.chain(M.T(o.x, y + 1.25, o.z), M.RY(-a), M.T(n * o.len * 0.4, 0, 0), M.S(0.5, 0.74, 0.74)), [0.98, 0.98, 0.98]);
       for (const s of [-1, 1]) R.glow([o.x + Math.cos(a) * o.len * s, y + 1.3, o.z + Math.sin(a) * o.len * s], 1.4, [1, 0.3, 0.3], 0.6);
+    } else if (o.t === 'hammer') {
+      const n = TK.Nr[o.i], off = hazLat(o, t), top = 9.5, hx = o.x + n[0] * off, hz = o.z + n[1] * off, an = Math.atan2(off, top - 1.6), len = Math.hypot(off, top - 1.6), wd = o.amp + 2.4;
+      for (const sd of [-1, 1]) { const px = o.x + n[0] * wd * sd, pz = o.z + n[1] * wd * sd; B(M.chain(M.T(px, y + top / 2, pz), M.RY(o.yaw), M.S(0.7, top, 0.7)), [0.32, 0.3, 0.34]); }
+      B(M.chain(M.T(o.x, y + top + 0.2, o.z), M.RY(o.yaw), M.S(wd * 2 + 0.9, 0.7, 0.8)), [0.95, 0.75, 0.12]);
+      const flip = Math.sign(Math.cos(o.yaw) * n[0] - Math.sin(o.yaw) * n[1]) || 1;
+      B(M.chain(M.T(o.x + n[0] * off / 2, y + (top + 1.6) / 2, o.z + n[1] * off / 2), M.RY(o.yaw), M.RZ(an * flip), M.S(0.34, len, 0.34)), [0.6, 0.6, 0.65]);
+      B(M.chain(M.T(hx, y + 1.7, hz), M.RY(o.yaw), M.RZ(an * flip), M.S(3.5, 2.3, 2.3)), [0.42, 0.44, 0.52], 1, 0.05); for (const sd of [-1, 1]) B(M.chain(M.T(hx, y + 1.7, hz), M.RY(o.yaw), M.RZ(an * flip), M.T(sd * 1.55, 0, 0), M.S(0.55, 2.5, 2.5)), [0.95, 0.25, 0.2], 1, 0.2);
+      B(M.chain(M.T(hx, y + 0.08, hz), M.RY(o.yaw), M.S(3.2, 0.03, 2.4)), [0, 0, 0], 0.35);
+    } else if (o.t === 'mover') {
+      const n = TK.Nr[o.i], off = hazLat(o, t), hx = o.x + n[0] * off, hz = o.z + n[1] * off, m0 = M.chain(M.T(hx, y + 1.5, hz), M.RY(o.yaw), M.RZ(-off / 1.5 * (Math.sign(Math.cos(o.yaw) * n[0] - Math.sin(o.yaw) * n[1]) || 1)));
+      for (let q = 0; q < 3; q++) B(M.chain(m0, M.RZ(q * Math.PI / 6), M.S(2.65, 2.65, 3.4)), TK.th.snow ? [0.92, 0.95, 1] : TK.th.lava ? [0.3, 0.16, 0.12] : [0.62, 0.38, 0.18]);
+      for (const zz of [-1.1, 1.1]) for (let q = 0; q < 3; q++) B(M.chain(m0, M.RZ(q * Math.PI / 6), M.T(0, 0, zz), M.S(2.8, 2.8, 0.35)), [0.25, 0.26, 0.3]);
+      B(M.chain(M.T(hx, y + 0.07, hz), M.RY(o.yaw), M.S(3, 0.03, 3.6)), [0, 0, 0], 0.3);
+    } else if (o.t === 'gate') {
+      const n = TK.Nr[o.i], W0 = TK.W[o.i] + 1.2, gp = hazLat(o, t), a0 = gp - o.gw, b0 = gp + o.gw;
+      for (const [l, h] of [[-W0, a0], [b0, W0]]) { if (h - l < 0.3) continue; const m = (l + h) / 2; B(M.chain(M.T(o.x + n[0] * m, y + 1.6, o.z + n[1] * m), M.RY(o.yaw), M.S(h - l, 3.2, 0.8)), [0.78, 0.2, 0.22]); B(M.chain(M.T(o.x + n[0] * m, y + 2.1, o.z + n[1] * m), M.RY(o.yaw), M.S(h - l, 0.6, 0.9)), [0.98, 0.96, 0.9]); }
+      for (const e of [a0, b0]) { B(M.chain(M.T(o.x + n[0] * e, y + 1.9, o.z + n[1] * e), M.RY(o.yaw), M.S(0.6, 3.8, 1.2)), [0.98, 0.8, 0.1], 1, 0.35); R.glow([o.x + n[0] * e, y + 3.9, o.z + n[1] * e], 1.6, [0.3, 1, 0.45], 0.6); }
+    } else if (o.t === 'geyser') {
+      const st = geyserState(o, t), hot = TK.th.lava, c = hot ? [1, 0.42, 0.08] : [0.75, 0.92, 1];
+      B(M.chain(M.T(o.x, y + 0.07, o.z), M.RY(o.ph), M.S(o.r * 1.9, 0.08, o.r * 1.9)), hot ? [0.25, 0.1, 0.06] : [0.3, 0.33, 0.36]); B(M.chain(M.T(o.x, y + 0.1, o.z), M.RY(o.ph + 0.785), M.S(o.r * 1.25, 0.08, o.r * 1.25)), c, 1, st.up ? 1 : st.warn ? 0.5 + 0.5 * Math.sin(t * 30) : 0.15);
+      if (st.warn) R.glow([o.x, y + 0.6, o.z], 3, c, 0.4 + 0.3 * Math.sin(t * 26));
+      if (st.up) { const e = Math.min(1, (st.u - 2.8) / 0.12), hh = 9 * e; for (let q = 0; q < 3; q++) B(M.chain(M.T(o.x, y + hh / 2, o.z), M.RY(t * 5 + q), M.S(1.9 - q * 0.4, hh * (1 + q * 0.12), 1.9 - q * 0.4)), c, 0.5, 0.7); R.glow([o.x, y + hh, o.z], 6, c, 0.6); }
     } else if (o.t === 'crusher') {
       const cs = crushState(o, t), yy = y + cs.h + 1.6;
       B(M.chain(M.T(o.x, y + 0.05, o.z), M.RY(o.yaw), M.S(5.2 - cs.h * 0.3, 0.04, 5.2 - cs.h * 0.3)), [0, 0, 0], 0.25 + (7 - cs.h) / 14);
@@ -1141,10 +1323,13 @@ function drawObstacles(t) {
     }
   }
 }
+function pillarMesh(a, c1, c2) {
+  for (const o of TK.obs) if (o.t === 'pillar') { const y = o.y; pushBox(a, o.x - 1.5, y - 0.5, o.z - 1.5, o.x + 1.5, y + 7, o.z + 1.5, [0.62, 0.6, 0.58]); for (let k = 0; k < 3; k++) pushBox(a, o.x - 1.58, y + 1 + k * 2, o.z - 1.58, o.x + 1.58, y + 1.6 + k * 2, o.z + 1.58, k % 2 ? c1 : c2); pushBox(a, o.x - 1.9, y + 7, o.z - 1.9, o.x + 1.9, y + 7.6, o.z + 1.9, [0.5, 0.48, 0.46]); }
+}
 function trackExtras(a, E, Wx, rand) {
   const th = TK.th, c1 = hex(th.curb[0]), c2 = hex(th.curb[1]), rd = hex(th.road), N = TK.N;
   const wallC = th.night ? [0.16, 0.16, 0.24] : rd.map(v => clamp(v * 1.25 + 0.08, 0, 1));
-  for (const o of TK.obs) if (o.t === 'pillar') { const y = o.y; pushBox(a, o.x - 1.5, y - 0.5, o.z - 1.5, o.x + 1.5, y + 7, o.z + 1.5, [0.62, 0.6, 0.58]); for (let k = 0; k < 3; k++) pushBox(a, o.x - 1.58, y + 1 + k * 2, o.z - 1.58, o.x + 1.58, y + 1.6 + k * 2, o.z + 1.58, k % 2 ? c1 : c2); pushBox(a, o.x - 1.9, y + 7, o.z - 1.9, o.x + 1.9, y + 7.6, o.z + 1.9, [0.5, 0.48, 0.46]); }
+  pillarMesh(a, c1, c2);
   for (const ar of TK.arches) {
     const i = ar.i, w = Wx(i) + 2, l = E(i, -w), r = E(i, w), y = Math.min(l[1], r[1]);
     for (const p of [l, r]) { pushBox(a, p[0] - 0.7, y - 0.5, p[2] - 0.7, p[0] + 0.7, y + 8, p[2] + 0.7, c1); pushBox(a, p[0] - 0.9, y + 7.6, p[2] - 0.9, p[0] + 0.9, y + 8.2, p[2] + 0.9, c2); }
@@ -1175,7 +1360,9 @@ function drawKart(k) {
   const B = (x, y, z, w, h, d, c, e = 0, rot) => R.cube(rot ? M.chain(base, M.T(x, y, z), rot, M.S(w, h, d)) : M.chain(base, M.T(x, y, z), M.S(w, h, d)), c, alpha, e);
   const body = k.body || 0, wheel = k.wheel || 0;
   const dims = [[1.7, 2.7], [1.6, 3.0], [1.9, 2.5], [1.8, 2.3], [2.1, 3.1], [0.7, 2.6], [1.9, 2.8]][body], W = dims[0], L = dims[1];
-  if (body === 5) { B(0, 0.55, 0, 0.5, 0.5, L * 0.8, col); B(0, 0.95, -L * 0.3, 0.6, 0.35, 0.8, col); B(0, 0.55, L * 0.38, 0.55, 0.4, 0.5, metal); }
+  const trim2 = col.map(v => Math.min(1, v * 0.35 + 0.62)), solidK = MD.draw(R, 'kart' + body, base, { tint: col, tint2: trim2, alpha });
+  if (solidK) { if (body === 6) R.glow(kartPoint(k, 0, 0.25, 0), 2.2 * sc, [0.3, 0.9, 1], 0.6); if (body !== 5) MD.draw(R, 'steering', M.chain(base, M.T(0, 0.92, -0.42), M.RX(0.95), M.RY((k.steerV || 0) * 0.9)), { alpha }); }
+  else if (body === 5) { B(0, 0.55, 0, 0.5, 0.5, L * 0.8, col); B(0, 0.95, -L * 0.3, 0.6, 0.35, 0.8, col); B(0, 0.55, L * 0.38, 0.55, 0.4, 0.5, metal); }
   else if (body === 6) { B(0, 0.75, 0, W, 0.45, L, col); B(0, 0.5, 0, W * 0.8, 0.2, L * 0.8, dark); R.glow(kartPoint(k, 0, 0.25, 0), 2.2 * sc, [0.3, 0.9, 1], 0.6); B(0, 1.0, -L * 0.2, W * 0.7, 0.3, L * 0.4, trim); }
   else {
     B(0, 0.38, 0, W * 0.9, 0.16, L, dark);
@@ -1187,27 +1374,31 @@ function drawKart(k) {
     if (body === 4) { B(0, 0.85, -0.2, W, 0.55, L * 0.62, col); B(0, 1.2, 0.7, W * 0.9, 0.12, 1.2, trim); }
     if (body === 1) { B(0, 1.05, L / 2 - 0.2, W * 1.05, 0.08, 0.45, col); B(-W * 0.35, 0.85, L / 2 - 0.2, 0.08, 0.4, 0.1, dark); B(W * 0.35, 0.85, L / 2 - 0.2, 0.08, 0.4, 0.1, dark); }
   }
+  if (!solidK) {
   if (body !== 5 && body !== 3) B(0, 0.82, 0.42, 0.75, 0.62, 0.16, [0.15, 0.15, 0.18]);
   B(0, 0.62, L / 2 - 0.35, 0.85, 0.42, 0.55, metal);
   for (const sx of [-0.25, 0.25]) B(sx, 0.75, L / 2 - 0.02, 0.14, 0.14, 0.3, [0.35, 0.35, 0.38]);
   if (body !== 5) B(0, 0.98, -0.32, 0.44, 0.06, 0.06, dark, 0, M.chain(M.RX(-0.9), M.RZ(-(k.steerV || 0) * 0.9)));
+  }
   const wr = [0.36, 0.33, 0.56, 0.3, 0.44, 0.42][wheel] * (body === 6 ? 0.6 : 1), ww = [0.32, 0.38, 0.52, 0.26, 0.4, 0.34][wheel];
   const rimC = wheel === 5 ? [1, 0.8, 0.2] : wheel === 4 ? [0.95, 0.85, 0.3] : [0.75, 0.75, 0.8];
   const wpos = body === 5 ? [[0, -L / 2 + 0.3, true], [0, L / 2 - 0.3, false]] : [[-1, -L / 2 + 0.42, true], [1, -L / 2 + 0.42, true], [-1, L / 2 - 0.42, false], [1, L / 2 - 0.42, false]];
   if (body !== 6) for (const [sx, wz, front] of wpos) {
     const wx = sx * (W / 2 + ww / 2 - 0.02), steer = front ? -(k.steerV || 0) * 0.35 : 0;
     const wm = M.chain(base, M.T(wx, wr, wz), M.RY(steer), M.RX(-(k.wheelA || 0)));
+    if (MD.draw(R, wheel === 2 ? 'wheel_off' : 'wheel_kart', M.chain(wm, M.S(ww / 0.42, wr * 2, wr * 2)), { tint: rimC, alpha })) continue;
     R.cube(M.chain(wm, M.S(ww, wr * 2, wr * 2)), [0.08, 0.08, 0.1], alpha); R.cube(M.chain(wm, M.S(ww + 0.02, wr * 1.1, wr * 0.35)), rimC, alpha); R.cube(M.chain(wm, M.S(ww + 0.02, wr * 0.35, wr * 1.1)), rimC, alpha);
   }
   if (!k.ghost) { const seat = M.chain(base, M.T(0, body === 5 ? 0.55 : 0.3, 0.3)); R.person(k.look || null, seat[12], seat[13], seat[14], yaw, { scale: 0.62 * sc, sit: 1, steer: k.steerV || 0, shadow: false, walk: 0, speed: 0 }); }
-  if (k.glide > 0) { const gc = hex(['#f8fafc', '#fde047', '#f472b6', '#fb7185', '#60a5fa'][k.glider || 0]); B(0, 2.6, 0.1, 3.6, 0.1, 1.4, gc, 0.1); B(0, 2.65, 0.1, 3.2, 0.12, 0.25, col); for (const sx of [-1, 1]) B(sx * 0.9, 1.9, 0.1, 0.05, 1.4, 0.05, [0.3, 0.3, 0.3], 0, M.RZ(sx * 0.5)); }
-  if (race && race.mode === 'battle' && !k.out) for (let b = 0; b < k.balloons; b++) { const bx = (b - (k.balloons - 1) / 2) * 0.7, by = 2.6 + Math.sin((race.t || 0) * 3 + b) * 0.1; B(bx, by, 0.9, 0.6, 0.75, 0.6, col.map(v => Math.min(1, v + 0.2)), 0.15); B(bx, by - 0.8, 0.9, 0.03, 0.9, 0.03, [0.9, 0.9, 0.9]); }
-  if (k.held) { const c = k.item === 'puddle' ? [0.2, 0.85, 0.3] : [0.2, 0.5, 1]; B(0, 0.6, L / 2 + 0.6, 0.9, 0.9, 0.9, c, 0.4); }
-  if (k.rocket > 0) { B(0, 1.0, 0, 2.4, 1.8, 4.2, [0.85, 0.15, 0.2], 0.2); B(0, 1.0, -2.4, 1.3, 1.3, 0.8, [0.95, 0.95, 0.95]); for (const sx of [-1, 1]) B(sx * 1.3, 1.0, 1.6, 0.4, 1.4, 0.9, [0.9, 0.9, 0.95]); }
+  if (k.glide > 0) { const gc = hex(['#f8fafc', '#fde047', '#f472b6', '#fb7185', '#60a5fa'][k.glider || 0]); if (!MD.draw(R, 'glider', M.chain(base, M.T(0, 2.5, 0.1)), { tint: gc, tint2: col, alpha, emit: 0.1 })) { B(0, 2.6, 0.1, 3.6, 0.1, 1.4, gc, 0.1); B(0, 2.65, 0.1, 3.2, 0.12, 0.25, col); for (const sx of [-1, 1]) B(sx * 0.9, 1.9, 0.1, 0.05, 1.4, 0.05, [0.3, 0.3, 0.3], 0, M.RZ(sx * 0.5)); } }
+  if (race && race.mode === 'battle' && !k.out) for (let b = 0; b < k.balloons; b++) { const bx = (b - (k.balloons - 1) / 2) * 0.7, by = 2.6 + Math.sin((race.t || 0) * 3 + b) * 0.1; if (!MD.draw(R, 'balloon', M.chain(base, M.T(bx, by, 0.9)), { tint: col.map(v => Math.min(1, v + 0.2)), alpha, emit: 0.15 })) B(bx, by, 0.9, 0.6, 0.75, 0.6, col.map(v => Math.min(1, v + 0.2)), 0.15); B(bx, by - 0.8, 0.9, 0.03, 0.9, 0.03, [0.9, 0.9, 0.9]); }
+  if (k.held) { const c = k.item === 'puddle' ? [0.2, 0.85, 0.3] : [0.2, 0.5, 1]; if (!MD.draw(R, k.item === 'puddle' ? 'slime' : 'ball_orb', M.chain(base, M.T(0, k.item === 'puddle' ? 0.3 : 0.6, L / 2 + 0.6), M.S(k.item === 'puddle' ? 0.8 : 0.95)), { tint: c, emit: 0.35 })) B(0, 0.6, L / 2 + 0.6, 0.9, 0.9, 0.9, c, 0.4); }
+  if (k.rocket > 0 && !MD.draw(R, 'rocket', M.chain(base, M.T(0, 1, 0.3), M.S(5.6)), { tint: [0.85, 0.15, 0.2], emit: 0.2 })) { B(0, 1.0, 0, 2.4, 1.8, 4.2, [0.85, 0.15, 0.2], 0.2); B(0, 1.0, -2.4, 1.3, 1.3, 0.8, [0.95, 0.95, 0.95]); for (const sx of [-1, 1]) B(sx * 1.3, 1.0, 1.6, 0.4, 1.4, 0.9, [0.9, 0.9, 0.95]); }
   if (k.star > 0) R.glow(kartPoint(k, 0, 1, 0), 4, hslRgb((performance.now() / 300) % 1), 0.5);
   if (TK && TK.th.night && !k.ghost) for (const sx of [-0.5, 0.5]) R.glow(kartPoint(k, sx, 0.6, -L / 2 - 0.1), 1.1, [1, 0.95, 0.7], 0.8);
   if (!k.ghost && TK && !k.show) R.shadow(k.x, k.air > 0 ? groundAt(k.x, k.z, k.idx || 0, k.lat || 0) + 0.06 : k.y + 0.06, k.z, 1.5 * sc, k.air > 0 ? 0.2 : 0.4);
 }
+const nyC = c => window.SJFX && SJFX.ny ? [0.55 + c[0] * 0.45, 0.6 + c[0] * 0.2, 0.95 - c[0] * 0.55] : c;   // New Year: gold and ice instead of the rainbow
 let showKart = null;
 function renderShowroom(t) {
   const key = [pickD.b, pickD.w, pickD.g, pickD.d, LS.get('color', '#ef4444')].join('|');
@@ -1284,10 +1475,10 @@ function finishMe() {
   for (let i = 0; i < 40; i++) parts.push({ x: me.x, y: me.y + 2, z: me.z, vx: (rnd() - 0.5) * 12, vy: 4 + rnd() * 8, vz: (rnd() - 0.5) * 12, life: 1.6, max: 1.6, col: hslRgb(rnd()), sz: 0.3 });
   unlock('first'); if (online) unlock('online'); if (r === 1 && race.mode !== 'tt') { unlock('win'); if (!me.hits) unlock('clean'); }
   if (race.mode === 'tt') {
-    const key = 'gh3_' + ttKey() + (race.mirror ? 'm' : ''), old = LS.get(key, null);
+    const key = 'gh4_' + ttKey() + (race.mirror ? 'm' : ''), old = LS.get(key, null);
     if (!old || me.finishT < old.time) { LS.set(key, { time: me.finishT, rec: ghostRec }); if (old) unlock('tt'); race.newBest = true; }
-    const bt = LS.get('best3', {}), bk = ttKey(); bt[bk] = Math.min(bt[bk] || 1e9, me.finishT); LS.set('best3', bt);
-    try { if (!race.spec) kit && SJG.score(Math.round(me.finishT * 100), 'tt3-' + race.track); } catch {}
+    const bt = LS.get('best4', {}), bk = ttKey(); bt[bk] = Math.min(bt[bk] || 1e9, me.finishT); LS.set('best4', bt);
+    try { if (!race.spec) kit && SJG.score(Math.round(me.finishT * 100), 'tt4-' + race.track); } catch {}
   }
 }
 function endRace(fromNet) {
@@ -1349,7 +1540,7 @@ function hideAll() { document.querySelectorAll('.panel').forEach(p => p.hidden =
 function showMenu() {
   hideAll(); $('pMenu').hidden = false; if (race) race.over = true; showroom = true; document.body.classList.remove('racing'); engine();
   $('ccSel').innerHTML = [50, 100, 150, 200].map(c => `<button class="btn${cc === c ? ' pri' : ''}" data-cc="${c}">${c}cc</button>`).join('');
-  const cups = LS.get('cups', {}), best = LS.get('best3', {});
+  const cups = LS.get('cups', {}), best = LS.get('best4', {});
   $('records').innerHTML = '<b>Cups (' + cc + 'cc):</b> ' + CUPS.map((c, i) => `${c.e} ${['', '🏆', '🥈', '🥉'][cups[i + '@' + cc]] || '—'}`).join(' · ') + '<br><b>Best Time Trials:</b> ' + (Object.keys(best).filter(k => /^b\d+$/.test(k) && TRACKS[+k.slice(1)]).slice(0, 8).map(k => `${esc(TRACKS[+k.slice(1)].n)} ${fmtT(best[k])}`).join(' · ') || 'none yet');
 }
 $('ccSel').onclick = e => { const b = e.target.closest('[data-cc]'); if (b) { cc = +b.dataset.cc; LS.set('cc', cc); showMenu(); } };
@@ -1417,7 +1608,7 @@ function drawTrackArt(c, spec, opt = {}) {
   const path = () => { g.beginPath(); P.forEach((p, i) => { const q = X(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); };
   const avgW = W.reduce((x, y) => x + y, 0) / W.length, lw = Math.max(4, avgW * 2 * s);
   g.lineJoin = 'round'; path(); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = lw + 8; g.stroke(); g.strokeStyle = th.curb[0]; g.lineWidth = lw + 3; g.stroke(); g.strokeStyle = th.road; g.lineWidth = lw; g.stroke();
-  if (opt.objects !== false) for (const o of specWorld(spec, poly, false)) { const q = X([o.x, o.z]), col = { box: '#a5b4fc', coin: '#facc15', pad: '#fb923c', ramp: '#fde047', tunnel: '#94a3b8', arch: th.curb[0] }[o.t] || (SOLID[o.t] || o.t === 'oil' || o.t === 'spinner' ? '#f43f5e' : null); if (!col || o.t === 'tree') continue; g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], Math.max(2, lw * 0.28), 0, 7); g.fill(); }
+  if (opt.objects !== false) for (const o of specWorld(spec, poly, false)) { const q = X([o.x, o.z]), col = { box: '#a5b4fc', coin: '#facc15', pad: '#fb923c', ramp: '#fde047', tunnel: '#94a3b8', arch: th.curb[0], split: '#facc15', ice: '#bae6fd', mud: '#92400e', sand: '#fbbf24', belt: '#4ade80' }[o.t] || (SOLID[o.t] || o.t === 'oil' || o.t === 'spinner' ? '#f43f5e' : null); if (!col || o.t === 'tree') continue; g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], Math.max(2, lw * 0.28), 0, 7); g.fill(); }
   const q0 = X(P[0]); g.fillStyle = '#fff'; g.fillRect(q0[0] - 4, q0[1] - 4, 8, 8); g.fillStyle = '#111'; g.fillRect(q0[0] - 4, q0[1] - 4, 4, 4); g.fillRect(q0[0], q0[1], 4, 4);
   return poly;
 }
@@ -1438,7 +1629,7 @@ function trackTabs() {
   return `<div class="tabs trtabs">${tabs.map(([k, n]) => `<button class="tab${trkTab === k ? ' on' : ''}" data-ttab="${k}">${n}</button>`).join('')}<button class="tab" data-ttab="build">✏️ Track Builder</button></div>`;
 }
 function renderTrackTab() {
-  const best = LS.get('best3', {}), box = $('trkList');
+  const best = LS.get('best4', {}), box = $('trkList');
   if (trkTab === 'tracks') { box.innerHTML = trackTabs() + `<div class="trk">${TRACKS.map((t, i) => `<button class="tcard" data-trk="${i}"><canvas width="420" height="220" data-pc="${i}"></canvas><div class="ti"><b>${esc(t.n)}</b><small>${esc(THEME_NAMES[t.th] || '')}${best['b' + i] ? ' · ⏱ ' + fmtT(best['b' + i]) : ''}</small></div></button>`).join('')}</div>`; lazyCards(); return; }
   if (trkTab === 'mine') {
     const l = myTracks();
@@ -1483,7 +1674,7 @@ async function aiDesign(desc) {
   const prompt = `Design a kart track from this idea: "${desc}".
 Return JSON: {"n": "track name, max 28 characters", "th": one of ${JSON.stringify(THEME_KEYS)}, "w": road width 12-22,
 "pts": [[x, z, height, width], ...] 10 to 22 control points of ONE CLOSED LOOP in metres (x and z between -280 and 280; neighbouring points 35-95 m apart; height 0-22; width 11-24). The loop must never cross itself and separate parts of the road must stay at least 55 m apart. Make it interesting — hairpins, S-bends, long straights, hills — never a plain circle or oval.
-"obj": 20 to 45 objects [{"t": type, "u": 0-1 position along the lap, "l": -1 to 1 across the road}] with types: box (row of item boxes, 3-4 of these), coin (line of coins), pad (boost pad), ramp (jump), cone, crate, pillar, bumper, oil, spinner, crusher, tree, arch, tunnel (add "len": 0.03-0.1). Keep u between 0.05 and 0.95 clear of the start.
+"obj": 20 to 45 objects [{"t": type, "u": 0-1 position along the lap, "l": -1 to 1 across the road}] with types: box (row of item boxes, 3-4 of these), coin (line of coins), pad (boost pad), ramp (jump), cone, crate, pillar, bumper, oil, spinner, crusher, tree, arch, tunnel (add "len": 0.03-0.1), split (a wall down the middle with a raised fast lane, "len": 0.06-0.09, l -0.3 or 0.3 picks the fast side, straight road only), ice, mud, sand, belt (surfaces, "len": 0.015-0.04), hammer, mover (rolling barrel), gate, geyser. Keep u between 0.05 and 0.95 clear of the start.
 "about": one fun sentence about the track}`;
   const r = await fetch('/gemini/api/text', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ prompt, system: sys, json: true, big: true }) });
   const j = await r.json().catch(() => ({}));
@@ -1552,7 +1743,7 @@ function edDraw() {
   { const a = edge(0, -W[0]), b = edge(0, W[0]); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.strokeStyle = '#111'; g.setLineDash([4, 4]); g.lineWidth = 5; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]); }
   if (ED.issues) { g.fillStyle = 'rgba(239,68,68,.55)'; for (const [i, j] of ED.issues.bad) for (const k of [i, j]) { const q = edW2S(P[k][0], P[k][1]); g.beginPath(); g.arc(q[0], q[1], Math.max(6, W[k] * s), 0, 7); g.fill(); } for (const i of ED.issues.tight) { const q = edW2S(P[i][0], P[i][1]); g.beginPath(); g.arc(q[0], q[1], Math.max(8, 10 * s), 0, 7); g.fill(); } }
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const o of specWorld(sp, poly, false)) { const q = edW2S(o.x, o.z), fs = clamp(s * (o.t === 'box' ? 12 : 7), 12, 34); if (o.t === 'tunnel') { const i = nearestIdxIn(P, o.x, o.z); g.strokeStyle = 'rgba(30,30,40,.7)'; g.lineWidth = Math.max(6, W[i] * 2.6 * s); g.beginPath(); for (let d = -o.half; d <= o.half; d++) { const p = P[(i + d + N) % N], qq = edW2S(p[0], p[1]); d === -o.half ? g.moveTo(...qq) : g.lineTo(...qq); } g.stroke(); } g.font = fs + 'px system-ui'; g.fillText(OBJ[o.t].e, q[0], q[1]); }
+  for (const o of specWorld(sp, poly, false)) { const q = edW2S(o.x, o.z), fs = clamp(s * (o.t === 'box' ? 12 : 7), 12, 34); if (OBJ[o.t].len) { const i = nearestIdxIn(P, o.x, o.z); g.strokeStyle = { ice: 'rgba(150,220,255,.75)', mud: 'rgba(95,60,30,.75)', sand: 'rgba(225,175,90,.75)', belt: 'rgba(60,220,110,.55)', split: 'rgba(250,204,21,.55)' }[o.t] || 'rgba(30,30,40,.7)'; g.lineWidth = Math.max(6, W[i] * 2.6 * s); g.beginPath(); for (let d = -o.half; d <= o.half; d++) { const p = P[(i + d + N) % N], qq = edW2S(p[0], p[1]); d === -o.half ? g.moveTo(...qq) : g.lineTo(...qq); } g.stroke(); } g.font = fs + 'px system-ui'; g.fillText(OBJ[o.t].e, q[0], q[1]); }
   sp.pts.forEach((p, k) => { const q = edW2S(p[0], p[1]); g.fillStyle = k === ED.sel ? '#fde047' : '#fff'; g.strokeStyle = '#1e1b4b'; g.lineWidth = 3; g.beginPath(); g.arc(q[0], q[1], k === ED.sel ? 11 : 8, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#1e1b4b'; g.font = '800 10px system-ui'; g.fillText(k + 1, q[0], q[1] + 0.5); if (p[2] > 0.5) { g.fillStyle = '#fff'; g.font = '700 10px system-ui'; g.fillText('⛰' + p[2], q[0], q[1] - 17); } });
   const pp = $('edPt');
   if (ED.sel >= 0 && sp.pts[ED.sel]) { const p = sp.pts[ED.sel]; pp.hidden = false; $('edPtN').textContent = 'Bend ' + (ED.sel + 1); $('edPh').value = p[2]; $('edPhV').textContent = p[2] + ' m'; $('edPw').value = p[3]; $('edPwV').textContent = p[3] + ' m'; }
@@ -1574,7 +1765,7 @@ function edPointer() {
     if (t === 'add') { const ri = edRoadAt(wx, wz), n = ED.spec.pts.length, seg = Math.floor(ri.u * n) % n; edSnap(); ED.spec.pts.splice(seg + 1, 0, [Math.round(wx), Math.round(wz), ED.spec.pts[seg][2], ED.spec.pts[seg][3]]); ED.sel = seg + 1; edCheck(); sfx('click'); return; }
     if (t === 'del') { const k = edHitPt(sx, sy); if (k >= 0) { if (ED.spec.pts.length <= 4) { banner('Need 4 bends'); return; } edSnap(); ED.spec.pts.splice(k, 1); ED.sel = -1; edCheck(); sfx('click'); } return; }
     if (t === 'erase') { const k = edHitObj(sx, sy); if (k >= 0) { edSnap(); ED.spec.obj.splice(k, 1); edCheck(); sfx('click'); } return; }
-    if (t.startsWith('o:')) { const ri = edRoadAt(wx, wz), ty = t.slice(2); if (ri.d > (ty === 'tree' ? 40 : 6)) { banner('Tap on the road'); return; } edSnap(); const o = { t: ty, u: +ri.u.toFixed(4) }; if (!['box', 'ramp', 'arch', 'tunnel'].includes(ty)) o.l = +clamp(ri.l, -1.6, 1.6).toFixed(2); if (ty === 'tunnel') o.len = 0.05; ED.spec.obj.push(o); edCheck(); sfx('pop'); }
+    if (t.startsWith('o:')) { const ri = edRoadAt(wx, wz), ty = t.slice(2); if (ri.d > (ty === 'tree' ? 40 : 6)) { banner('Tap on the road'); return; } edSnap(); const o = { t: ty, u: +ri.u.toFixed(4) }; if (!['box', 'ramp', 'arch', 'tunnel', 'ice', 'belt', 'gate'].includes(ty)) o.l = +clamp(ri.l, -1.6, 1.6).toFixed(2); if (OBJ[ty].len) o.len = OBJ[ty].len; ED.spec.obj.push(o); edCheck(); sfx('pop'); }
   });
   c.addEventListener('pointermove', e => {
     if (!ED.ptrs.has(e.pointerId)) return; const [sx, sy] = pos(e); ED.ptrs.set(e.pointerId, [sx, sy]); const d = ED.drag; if (!d) return;
@@ -1582,7 +1773,7 @@ function edPointer() {
     if (d.pan) { ED.cam.x = d.cx - (sx - d.sx) / ED.cam.s; ED.cam.z = d.cz - (sy - d.sy) / ED.cam.s; edDraw(); return; }
     const [wx, wz] = edS2W(sx, sy);
     if (d.pt != null) { const p = ED.spec.pts[d.pt]; p[0] = Math.round(wx); p[1] = Math.round(wz); d.moved = true; ED.poly = specPoly(ED.spec); edDraw(); edCheck(); }
-    else if (d.obj != null) { const ri = edRoadAt(wx, wz), o = ED.spec.obj[d.obj]; o.u = +ri.u.toFixed(4); if ('l' in o || !['box', 'ramp', 'arch', 'tunnel'].includes(o.t)) o.l = +clamp(ri.l, -1.6, 1.6).toFixed(2); edDraw(); }
+    else if (d.obj != null) { const ri = edRoadAt(wx, wz), o = ED.spec.obj[d.obj]; o.u = +ri.u.toFixed(4); if ('l' in o || !['box', 'ramp', 'arch', 'tunnel', 'ice', 'belt', 'gate'].includes(o.t)) o.l = +clamp(ri.l, -1.6, 1.6).toFixed(2); edDraw(); }
   });
   const up = e => { ED.ptrs.delete(e.pointerId); if (ED.ptrs.size < 2 && ED.drag && ED.drag.pinch) ED.drag = null; if (!ED.ptrs.size) { if (ED.drag && ED.drag.pt != null && !ED.drag.moved) ED.undo.pop(); ED.drag = null; edCheck(); } };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('contextmenu', e => e.preventDefault());

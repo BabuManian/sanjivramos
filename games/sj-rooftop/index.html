@@ -44,10 +44,12 @@ h2{margin:0 0 8px;font:900 24px system-ui}
 </div></div>
 <div class="panel" id="done" hidden><div class="card" style="text-align:center"><div id="doneText"></div><div class="btns" style="justify-content:center"><button class="btn pri" id="again">Run again</button><button class="btn" id="next">Next city</button><button class="btn" id="toMenu">Menu</button></div></div></div>
 
+<script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/nature.js"></script>
 <script src="../sj-gamekit/obby3d.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
@@ -75,7 +77,14 @@ const CITIES = [
   { name: 'Neon Night', seed: 303, n: 34, sky: { skyTop: '#020617', skyHorizon: '#4c1d95', stars: 1, sun: [0.3, 0.7, 0.5], sunCol: [0.3, 0.32, 0.55], amb: [0.3, 0.3, 0.45], sunGlow: [0.6, 0.4, 1], fog: [70, 220] }, cols: ['#1e293b', '#312e81', '#0f172a', '#164e63'], grad: 'linear-gradient(135deg,#0f172a,#db2777)', neon: true },
   { name: 'Endless', seed: 0, n: 0, sky: { skyTop: '#0c4a6e', skyHorizon: '#bae6fd', clouds: 0.7, sun: [0.5, 0.7, 0.3], sunCol: [0.7, 0.68, 0.6], amb: [0.45, 0.46, 0.52], fog: [90, 260] }, cols: ['#94a3b8', '#a8a29e', '#64748b', '#cbd5e1'], grad: 'linear-gradient(135deg,#0ea5e9,#22c55e)', endless: true },
 ];
-const TIPS = { climb: '🧗 Jump at the ledge and keep running — you’ll pull yourself up', wallrun: '🧱 Jump toward the billboard and keep running along it — Space to jump off', slide: '🛝 Run, then press C (or SLIDE) to slide under the pipe', vault: '🤸 Just run into low vents — you vault them', beam: '🎯 Careful on the crane beam', drop: '⬇ Big drop — land and keep going' };
+/* Each city's route, written by hand. Every city brings new tricks and mixes them with the old ones; Endless deals from all of them. */
+const ROUTES = [
+  'gap vault climb slide wallrun drop gap cranes beam stairs slide fork gap vaultgap wallrun drop belt climb beam cranes fork gap',
+  'climb fork drop glass wallrun belt slide cranes stairs steam beam gap fan plaza vault fork wallrun glass drop crates belt steam stairs beam cranes fan fork gap',
+  'glass lasers wallrun steam fork cranes zigwall fan lasers drop belt train stairs glass zigwall slide train crates fork lasers beam steam fan cranes zigwall belt train wallrun glass lasers fork stairs zigwall gap',
+].map(t => t.split(' '));
+const TRICKS = ['gap', 'climb', 'drop', 'wallrun', 'slide', 'vault', 'beam', 'cranes', 'stairs', 'fork', 'belt', 'glass', 'steam', 'fan', 'crates', 'lasers', 'zigwall', 'train', 'plaza', 'vaultgap'];
+const TIPS = { cranes: '🏗️ Ride the crane loads across', fork: '🔀 Left is a thin pipe and quick, right is the safe way round', stairs: '🪜 Hop up the scaffold', belt: '⬅️ The roof belt runs against you', glass: '🪟 Glass roof: do not stop', steam: '♨️ Steam vents: wait for the gap', fan: '🌀 The fan lifts you: jump in', zigwall: '🧱 Two billboards: jump from one to the other', train: '🚆 Trains cross this roof', lasers: '🔴 Cross while the beam is off',  climb: '🧗 Jump at the ledge and keep running — you’ll pull yourself up', wallrun: '🧱 Jump toward the billboard and keep running along it — Space to jump off', slide: '🛝 Run, then press C (or SLIDE) to slide under the pipe', vault: '🤸 Just run into low vents — you vault them', beam: '🎯 Careful on the crane beam', drop: '⬇ Big drop — land and keep going' };
 
 /* =================== COURSE =================== */
 let cpDue = false, W = null, city = 0, segs = [], cur = null, rnd = null, built = 0, finishZ = 0, run = null, F = null;
@@ -107,9 +116,35 @@ function addBuilding(w, d, col, gap = 0, dy = 0, dx = 0) {
 }
 function addSegment(i) {
   const C = CITIES[city], diff = C.endless ? Math.min(1, 0.3 + built / 60) : [0.35, 0.65, 1][city];
-  const kinds = ['gap', 'gap', 'climb', 'drop', 'wallrun', 'slide', 'vault', 'beam'], k = C.tips && i < 6 ? ['gap', 'vault', 'climb', 'slide', 'wallrun', 'drop'][i] : kinds[(rnd() * kinds.length) | 0];
+  const route = ROUTES[city], k = route ? route[i % route.length] : TRICKS[(rnd() * Math.min(TRICKS.length, 7 + built / 3)) | 0];
   const chunk = built, w = 6 + rnd() * 4, d = 10 + rnd() * 8, dx = (rnd() - 0.5) * 2;
   switch (k) {
+    /* loads on crane hooks swing from side to side over a wide street */
+    case 'cranes': { const n = 2 + (diff > 0.6 ? 1 : 0), z0 = cur.z, st = 4.5; for (let q = 0; q < n; q++) { const z = z0 - 1.7 - q * st; W.add({ k: 'move', b: [cur.x - 1.5, cur.y - 0.5, z - 2.8, cur.x + 1.5, cur.y, z], axis: 'x', amp: 1.6 + diff * 1.4, speed: (0.9 + diff * 0.4) * (q % 2 ? -1 : 1), phase: q * 0.9, col: '#facc15', chunk }); } addBuilding(w, d, null, 1.7 + n * st, 0, 0); break; }
+    /* scaffold steps up to a much higher roof */
+    case 'stairs': { let y = cur.y, z = cur.z; const n = 4 + (diff > 0.6 ? 2 : 0); for (let q = 0; q < n; q++) { y += 1.25; z -= 1.3; const sx = (q % 2 ? 1 : -1) * 1.5; W.add({ k: 'solid', b: [cur.x + sx - 1.2, y - 0.3, z - 1.8, cur.x + sx + 1.2, y, z], col: '#f59e0b', chunk }); z -= 1.8; } addBuilding(w, d, null, cur.z - z + 1.4, y - cur.y + 0.8, 0); break; }
+    /* two ways: a thin pipe straight on with coins, or low roofs round the side */
+    case 'fork': { const z0 = cur.z, y = cur.y, x = cur.x, L = 15; W.add({ k: 'solid', b: [x - 2.4, y - 0.4, z0 - L, x - 1.75 + (1 - diff) * 0.3, y, z0], col: '#38bdf8', chunk }); for (let q = 0; q < 3; q++) W.add({ k: 'coin', b: [x - 2.4, y + 0.9, z0 - 4.3 - q * 3.4, x - 1.8, y + 1.5, z0 - 3.7 - q * 3.4], chunk }); if (diff > 0.6) W.add({ k: 'swing', b: [x - 2.2, y + 6, z0 - L / 2 - 0.2, x - 1.8, y + 6.2, z0 - L / 2 + 0.2], len: 5, r: 0.75, axis: 'x', speed: 1.8, phase: 1, col: '#ef4444', chunk }); for (let q = 0; q < 3; q++) W.add({ k: 'solid', b: [x + 2.2, -40, z0 - 1.6 - q * 4.7 - 3.2, x + 5.4, y - 1.3 + (q === 1 ? -0.9 : 0), z0 - 1.6 - q * 4.7], col: C.cols[q % C.cols.length], chunk }); addBuilding(12, d, null, L, 0, 0); break; }
+    /* a long belt on the roof running the wrong way, with vents to hop */
+    case 'belt': { const s = addBuilding(w, 17, null, 2.2, 0, dx); W.add({ k: 'conv', b: [s.x - s.w / 2 + 0.3, s.y, s.z1 + 2.4, s.x + s.w / 2 - 0.3, s.y + 0.12, s.z0 - 2.4], dir: [0, 1], speed: 2.4 + diff * 1.8, chunk }); for (let q = 0; q < 2; q++) W.add({ k: 'kill', b: [s.x - s.w / 2 + 0.3, s.y + 0.1, s.z0 - 6.4 - q * 4.6, s.x + s.w / 2 - 0.3, s.y + 0.45, s.z0 - 5.7 - q * 4.6], col: '#ef4444', chunk }); break; }
+    /* a greenhouse roof: panes that crack */
+    case 'glass': { const z0 = cur.z, n = 4 + (diff > 0.6 ? 1 : 0); for (let q = 0; q < n; q++) for (let h = 0; h < 2; h++) { if ((q * 3 + h + i) % 4 === 3) continue; W.add({ k: 'vanish', b: [cur.x - 2.6 + h * 2.7, cur.y - 0.25, z0 - 0.4 - q * 2.9 - 2.5, cur.x - 0.1 + h * 2.7, cur.y, z0 - 0.4 - q * 2.9], col: '#a5f3fc', chunk }); } addBuilding(w, d, null, 0.8 + n * 2.9, 0, 0); break; }
+    /* steam bursts out of the vents in turn */
+    case 'steam': { const s = addBuilding(w, 16, null, 2.8, -0.6, dx), per = 2.5 - diff * 0.4; for (let q = 0; q < 3; q++) W.add({ k: 'laser', b: [s.x - s.w / 2, s.y, s.z0 - 4.6 - q * 3.7, s.x + s.w / 2, s.y + 2.4, s.z0 - 4.2 - q * 3.7], period: per, on: 0.45, phase: q * 0.8, chunk }); break; }
+    /* a roof fan blows you up to the next floor */
+    case 'fan': { const s = addBuilding(w, 11, '#475569', 2.4, 0, 0), up = 5.5 + diff * 1.5; W.add({ k: 'tramp', b: [s.x - 1.5, s.y, s.z1 + 1, s.x + 1.5, s.y + 0.15, s.z1 + 4], power: Math.sqrt(2 * 26 * (up + 1.6)), chunk }); addBuilding(w, d, null, 0.9, up, 0); break; }
+    /* a stack of crates that gives way */
+    case 'crates': { const z0 = cur.z; for (let q = 0; q < 4; q++) W.add({ k: q % 2 ? 'vanish' : 'solid', b: [cur.x + (q % 2 ? 0.4 : -2.2), cur.y - 0.8 + q * 0.7 - 0.9, z0 - 1.6 - q * 3.4 - 1.9, cur.x + (q % 2 ? 2.2 : -0.4), cur.y - 0.8 + q * 0.7, z0 - 1.6 - q * 3.4], col: '#b45309', chunk }); addBuilding(w, d, null, 1.5 + 4 * 3.4, 1.8, 0); break; }
+    /* security beams that take turns left and right */
+    case 'lasers': { const s = addBuilding(8, 18, null, 3, 0, 0), per = 2.7 - diff * 0.5; for (let q = 0; q < 4; q++) for (const h of [-1, 1]) W.add({ k: 'laser', b: [h < 0 ? s.x - 4 : s.x, s.y, s.z0 - 4 - q * 3.4, h < 0 ? s.x : s.x + 4, s.y + 2.3, s.z0 - 3.8 - q * 3.4], period: per, on: 0.5, phase: (q % 2 ? per / 2 : 0) + (h > 0 ? per / 2 : 0), chunk }); break; }
+    /* two billboards on opposite sides: run one, jump across, run the other */
+    case 'zigwall': { const gap = 14, z0 = cur.z, y = cur.y, x = cur.x, pc = C.neon ? '#db2777' : '#0ea5e9'; W.add({ k: 'solid', b: [x + 1.4 - 0.25, y - 4, z0 - 7.2, x + 1.4 + 0.25, y + 3.8, z0], col: pc, chunk, trim: '#f8fafc' }); W.add({ k: 'solid', b: [x - 1.4 - 0.25, y - 5, z0 - gap, x - 1.4 + 0.25, y + 3.4, z0 - 6.4], col: '#7c3aed', chunk, trim: '#f8fafc' }); W.add({ k: 'solid', b: [x - 0.9, y - 1.6, z0 - 8.6, x + 0.9, y - 1.2, z0 - 6.4], col: '#94a3b8', chunk }); addBuilding(w, d, null, gap, -0.8, 0); break; }
+    /* trains cross a wide station roof */
+    case 'train': { const s = addBuilding(13, 17, '#334155', 2.6, 0, 0); for (let q = 0; q < 3; q++) { const z = s.z0 - 4.4 - q * 4.2; W.add({ k: 'solid', b: [s.x - 6.5, s.y, z - 1.7, s.x + 6.5, s.y + 0.05, z + 0.1], col: '#0f172a', chunk, trim: false }); W.add({ k: 'killmove', b: [s.x - 2, s.y + 0.1, z - 1.6, s.x + 2, s.y + 1.7, z], axis: 'x', amp: 6.5, speed: (0.9 + diff * 0.35) * (q % 2 ? -1 : 1), phase: q * 1.7, col: '#ef4444', chunk }); } break; }
+    /* a round of low vents with a lot of coins: a breather */
+    case 'plaza': { const s = addBuilding(12, 16, null, 2.6, -1, 0); for (let q = 0; q < 4; q++) { const a = q * 1.57 + 0.6, x = s.x + Math.cos(a) * 3.6, z = (s.z0 + s.z1) / 2 + Math.sin(a) * 4.4; W.add({ k: 'coin', b: [x - 0.3, s.y + 0.9, z - 0.3, x + 0.3, s.y + 1.5, z + 0.3], chunk }); } W.add({ k: 'spin', b: [s.x - 0.12, s.y, (s.z0 + s.z1) / 2 - 0.12, s.x + 0.12, s.y + 1.2, (s.z0 + s.z1) / 2 + 0.12], len: 4.4, speed: 1.3, y: s.y + 0.55, phase: 0, col: '#ef4444', chunk }); break; }
+    /* vents, then a long jump straight after */
+    case 'vaultgap': { const s = addBuilding(w, 11, null, 2.6, 0, dx); W.add({ k: 'solid', b: [s.x - s.w / 2 + 0.3, s.y, s.z0 - 4.6, s.x + s.w / 2 - 0.3, s.y + 0.9, s.z0 - 3.6], col: '#9ca3af', chunk }); addBuilding(w, d, null, 4.2 + diff * 0.6, -0.8, 0); break; }
     case 'gap': addBuilding(w, d, null, 2.6 + rnd() * 2.2 * diff, (rnd() - 0.65) * 2, dx); break;
     case 'climb': addBuilding(w, d, null, 1.4, 1.9 + rnd() * 0.4, 0); break;
     case 'drop': addBuilding(w, d, null, 2.5, -3.5 - rnd() * 2.5, dx); break;
@@ -122,7 +157,7 @@ function addSegment(i) {
   const s = segs[segs.length - 1];
   if (rnd() < 0.7) W.add({ k: 'coin', b: [s.x - 0.3, s.y + 0.9, s.z0 - 3.3, s.x + 0.3, s.y + 1.5, s.z0 - 2.7], chunk });
   // a checkpoint about every 4 roofs — never on a roof with vents or pipes (you'd respawn inside them)
-  if ((i + 1) % 4 === 0 || cpDue) { if (s.kind === 'vault' || s.kind === 'slide') cpDue = true; else { cpDue = false; W.add({ k: 'cp', b: [s.x - 1.6, s.y - 0.5, s.z1 + 1, s.x + 1.6, s.y + 0.02, s.z1 + 4], chunk, stage: i + 1 }); } }
+  if ((i + 1) % 4 === 0 || cpDue) { if (/vault$|slide|belt|steam|lasers|train|plaza/.test(s.kind)) cpDue = true; else { cpDue = false; W.add({ k: 'cp', b: [s.x - 1.6, s.y - 0.5, s.z1 + 1, s.x + 1.6, s.y + 0.02, s.z1 + 4], chunk, stage: i + 1 }); } }
 }
 
 /* =================== RUN =================== */
@@ -165,7 +200,7 @@ function step(dt, inp) {
   for (const e of ev) if (['wallrun', 'walljump', 'mantle', 'vault', 'slide'].includes(e)) { $('move').textContent = { wallrun: 'WALL-RUN!', walljump: 'WALL-JUMP!', mantle: 'CLIMB!', vault: 'VAULT!', slide: 'SLIDE!' }[e]; $('move').style.opacity = 1; moveT = 0.7; if (e === 'wallrun') { run.walls++; SV.walls++; if (SV.walls >= 20) kit && kit.unlock('wall'); } }
   moveT -= dt; if (moveT <= 0) $('move').style.opacity = 0;
   // tips the first time you reach each kind of obstacle (first city)
-  if (CITIES[city].tips) { const sg = segs.find(s => W.P.z < s.z0 + 9 && W.P.z > s.z0 - 1 && s.kind && !seenTip[s.kind]); if (sg && TIPS[sg.kind]) { seenTip[sg.kind] = 1; $('tip').textContent = TIPS[sg.kind]; $('tip').style.opacity = 1; tipT = 4.5; } }
+  { const sg = segs.find(s => W.P.z < s.z0 + 9 && W.P.z > s.z0 - 1 && s.kind && !seenTip[s.kind]); if (sg && TIPS[sg.kind]) { seenTip[sg.kind] = 1; $('tip').textContent = TIPS[sg.kind]; $('tip').style.opacity = 1; tipT = 4.5; } }
   tipT -= dt; if (tipT <= 0) $('tip').style.opacity = 0;
   // endless: build ahead, forget behind
   if (CITIES[city].endless) { while (segs.length && segs[segs.length - 1].z1 > W.P.z - 140) addSegment(built); for (const id of [...W.chunks.keys()]) { const sg = segs[id]; if (sg && sg.z1 > W.P.z + 80 && id > 0) W.dropChunk(id); } if (-W.P.z >= 600) kit && kit.unlock('endless'); if (run.falls >= 3 && !run.done) { run.done = true; W.frozen = true; kit && kit.score(Math.round(-W.P.z), 'endless'); setTimeout(() => { $('doneText').innerHTML = `<h2>Endless — ${Math.round(Math.max(0, -W.P.z))} m</h2><p class="sub">Three falls and you’re out. ${run.walls} wall-runs, ${run.coins} coins.</p>`; $('next').hidden = true; $('done').hidden = false; }, 600); } }

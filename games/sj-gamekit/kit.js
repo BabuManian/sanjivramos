@@ -6,8 +6,19 @@
 (() => {
   'use strict';
   const KEY = 'sjg.data';
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { games: {} }; } catch { return { games: {} }; } };
-  const save = d => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {} };
+  /* The parsed data is reused while the stored text is unchanged, and counters are written at most every 400 ms:
+     several games call stat() on every hit, and parsing + saving the whole file each time cost frames on slow phones. */
+  let cacheText = null, cache = null, pending = null;
+  const load = () => {
+    if (pending) return cache;
+    let t = null; try { t = localStorage.getItem(KEY); } catch {}
+    if (cache && t === cacheText) return cache;
+    try { cache = JSON.parse(t); } catch { cache = null; }
+    if (!cache || typeof cache !== 'object' || !cache.games) cache = { games: {} };
+    cacheText = t; return cache;
+  };
+  const flush = () => { clearTimeout(pending); pending = null; if (!cache) return; try { const t = JSON.stringify(cache); localStorage.setItem(KEY, t); cacheText = t; } catch {} };
+  const save = (d, soon) => { cache = d; if (soon) { if (!pending) pending = setTimeout(flush, 400); } else flush(); };
   const embedded = (() => { try { return window.parent !== window; } catch { return true; } })();
   /* Versus races (?vs=CODE&seed=N): every player's game uses the same random numbers, so levels/pieces/enemies match. */
   const mulberry = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -31,7 +42,7 @@
     g.scores = g.scores || {}; g.ach = g.ach || {}; g.stats = g.stats || {};
     return g;
   }
-  function update(fn) { const d = load(); const r = fn(rec(d), d); save(d); return r; }
+  function update(fn, soon) { const d = load(); const r = fn(rec(d), d); save(d, soon); return r; }
   function post(msg) { if (embedded) try { window.parent.postMessage(Object.assign({ sjg: 1, game: id, title: opts.title || id }, msg), location.origin); } catch {} }
 
   /* ---------- toasts (only when not inside SanjivramOS — there the desktop shows them) ---------- */
@@ -60,7 +71,9 @@
     if (dt > 0.5) update(g => { g.time = (g.time || 0) + dt; });
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushTime(); else started = Date.now(); });
-  addEventListener('pagehide', flushTime);
+  const leave = () => { flushTime(); if (pending) flush(); };
+  addEventListener('pagehide', leave);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && pending) flush(); });
 
   /* ---------- sound: tiny WebAudio blips, muted with SJG.mute(true) ---------- */
   let ac = null, muted = false;
@@ -72,12 +85,13 @@
     shoot: [[900, 0.06, 'square', 300]], pop: [[600, 0.04, 'sine', 1200]],
   };
   function sfx(name) {
+    if (window.SJFX) { if (name === 'win') SJFX.celebrate(false); else if (name === 'hurt') { SJFX.shake(4); SJFX.flash('#ef4444', 0.2); } else if (name === 'boom') SJFX.shake(2.5); }
     if (muted) return;
     const seq = SFX[name] || SFX.click;
     try {
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
       if (ac.state === 'suspended') ac.resume();
-      let t = ac.currentTime;
+      let t = ac.currentTime + 0.005;
       for (const [f, d, type = 'sine', f2] of seq) {
         const o = ac.createOscillator(), g = ac.createGain();
         o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
@@ -100,13 +114,15 @@
     if (on && !held.has(name)) { held.add(name); fire('keydown', key, code); }
     else if (!on && held.has(name)) { held.delete(name); fire('keyup', key, code); }
   }
-  let padLoop = 0;
+  let padLoop = 0, startHeld = false;
   function pollPads() {
     padLoop = 0;
     if (opts.pads === false) return; // game reads gamepads itself (local multiplayer)
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     if (!pads.length) { held.forEach(n => { const [k, c] = n.startsWith('b') ? PAD_MAP[n.slice(1)] : AX[n]; setHeld(n, false, k, c); }); return; }
-    const p = pads[0];
+    const p = pads[0], own = performance.now() - (window.__padGame || 0) < 250;   // a 3D game is reading the controller itself (gl3d.js): only Start is left for us
+    if (own) { const st = !!(p.buttons[9] && p.buttons[9].pressed); if (st && !startHeld) { if (!(window.SJFX && document.querySelector('.sjfx-pbtn') && SJFX.pause())) { fire('keydown', 'Escape', 'Escape'); fire('keyup', 'Escape', 'Escape'); } } startHeld = st; padLoop = requestAnimationFrame(pollPads); return; }
+    startHeld = true;
     for (const b in PAD_MAP) { const btn = p.buttons[b]; setHeld('b' + b, !!(btn && btn.pressed), ...PAD_MAP[b]); }
     const ax = p.axes || [], dz = 0.5;
     setHeld('aL', ax[0] < -dz, ...AX.aL); setHeld('aR', ax[0] > dz, ...AX.aR); setHeld('aU', ax[1] < -dz, ...AX.aU); setHeld('aD', ax[1] > dz, ...AX.aD);
@@ -152,7 +168,7 @@
         const isBest = rank === 1 && (prev === null || (lower ? v < prev : v > prev));
         return { best: list[0].v, isBest, rank };
       });
-      if (res.isBest) { post({ type: 'best', mode, value: v }); }
+      if (res.isBest) { post({ type: 'best', mode, value: v }); if (window.SJFX && v) { SJFX.celebrate(); SJFX.popup(SJFX.ny ? '2027 record!' : 'New best!'); } }
       return res;
     },
     best(mode = 'main') { const g = load().games[id]; const l = g && g.scores && g.scores[mode]; return l && l.length ? l[0].v : null; },
@@ -162,12 +178,13 @@
     unlock(tid) {
       if (!id) return false;
       const def = (opts.trophies || []).find(t => t.id === tid) || { id: tid, name: tid, icon: '🏆' };
+      if (SJG.has(tid)) return false;   // games ask again every frame: don't save when nothing changed
       const fresh = update(g => { if (g.ach[tid]) return false; g.ach[tid] = Date.now(); return true; });
-      if (fresh) { toast('Trophy: ' + def.name, def.icon || '🏆'); post({ type: 'trophy', id: tid, name: def.name, desc: def.desc || '', icon: def.icon || '🏆' }); sfx('win'); }
+      if (fresh) { if (window.SJFX) SJFX.confetti(); toast('Trophy: ' + def.name, def.icon || '🏆'); post({ type: 'trophy', id: tid, name: def.name, desc: def.desc || '', icon: def.icon || '🏆' }); sfx('win'); }
       return fresh;
     },
     /** Add to a counter (lifetime) and return the new total. */
-    stat(k, inc = 1) { return update(g => (g.stats[k] = (g.stats[k] || 0) + inc)); },
+    stat(k, inc = 1) { return update(g => (g.stats[k] = (g.stats[k] || 0) + inc), true); },
     getStat(k) { const g = load().games[id]; return (g && g.stats && g.stats[k]) || 0; },
     sfx, toast,
     mute(on) { muted = on === undefined ? !muted : !!on; try { localStorage.setItem('sjg.mute', muted ? '1' : '0'); } catch {} return muted; },

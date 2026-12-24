@@ -41,6 +41,7 @@ h2{margin:0 0 8px;font:800 22px system-ui;color:#fde68a}
 #touch.on{display:grid}
 #touch button{height:56px;border-radius:16px;background:rgba(255,255,255,.14);font-weight:700;font-size:12px;touch-action:none}
 #touch button.on{background:rgba(14,165,233,.6)}
+@media (max-width:520px){#bars{width:104px}#obj{left:124px;right:12px;transform:none;max-width:none;text-align:right}#inv{top:74px;font-size:12px;padding:6px 10px}#alert{top:150px;width:80vw;text-align:center}#sub{bottom:auto;top:22%;font-size:14px}#prompt{bottom:226px;white-space:normal;text-align:center;width:max-content;max-width:86vw}#touch{grid-template-columns:repeat(3,58px);gap:6px}}
 .keys{columns:2;font-size:13px;line-height:1.7;opacity:.85}.keys b{display:inline-block;min-width:64px;color:#7dd3fc}
 #story{font:17px/1.6 Georgia,serif;text-align:center}
 </style></head>
@@ -64,9 +65,11 @@ h2{margin:0 0 8px;font:800 22px system-ui;color:#fde68a}
 <div class="panel" id="pause" hidden><div class="card" style="max-width:420px;text-align:center"><h2>Paused</h2><div class="btns" style="justify-content:center"><button class="btn pri" id="bResume">Resume</button><button class="btn" id="bRetry">Restart checkpoint</button><button class="btn" id="bQuit">Quit to menu</button></div></div></div>
 <div class="panel" id="over" hidden><div class="card" style="text-align:center"><div id="story"></div><div class="btns" style="justify-content:center" id="overBtns"></div></div></div>
 
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 /* Play with friends (SanjivramOS rooms): everyone sees everyone else's character live, with name tags */
@@ -225,7 +228,9 @@ function buildLevel(ch) {
   const lv = { ch, W, H, t: [], items: [], openings: [], spawns: [], lamps: [], boss: null, start: null, pip: null, gran: null, dog: null, gates: [], bridge: [], levers: [], control: null, exit: [], tileBoxes: new Map(), mesh: null, bedroom: new Set() };
   for (let r = 0; r < H; r++) { lv.t.push(rows[r].split('')); }
   const cx = c => (c + 0.5) * TS, cz = r => (r + 0.5) * TS;
-  const a = [];
+  const a = [], MD = GL3DModels;
+  // furniture that covers several tiles is one model: { x1, z1 } of the run that starts at this tile, or null inside it
+  const same = (r, c, k) => rows[r] && rows[r][c] === k, run = (r, c, k) => { if (same(r, c - 1, k) || same(r - 1, c, k)) return null; let w = 1, h = 1; while (same(r, c + w, k)) w++; while (same(r + h, c, k)) h++; return { x1: (c + w) * TS, z1: (r + h) * TS, w, h }; };
   const groundCol = ch === 1 ? { ',': '#2f4a2a', '.': '#6b5440', ':': '#4b4237' } : { ',': '#2c4428', '.': '#5b4a3c', ':': '#4a4a4a' };
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     let k = lv.t[r][c];
@@ -243,16 +248,16 @@ function buildLevel(ch) {
     else pushBox(a, x0, -0.6, z0, x1, -0.35, z1, '#16304d');
     const boxes = [];
     if (k === '#' || k === 'S') { pushBox(a, x0, 0, z0, x1, WALL_H, z1, k === 'S' ? '#6b3f2a' : '#d6cbb3'); boxes.push([x0, 0, z0, x1, WALL_H, z1]); }
-    else if (k === 'F') { pushBox(a, x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 1.3, z1 - 0.2, '#5b4636'); pushBox(a, x0, 0.9, z0, x1, 1.05, z1, '#6b5444'); boxes.push([x0, 0, z0, x1, 1.3, z1]); }
-    else if (k === 'T') { pushBox(a, x0 + 0.55, 0, z0 + 0.55, x1 - 0.55, 2.2, z1 - 0.55, '#4a3220'); pushCone(a, cx(c), 1.6, cz(r), 1.5, 2.6, '#1d3b26', 7); pushCone(a, cx(c), 3, cz(r), 1.1, 2.2, '#22472d', 7); boxes.push([x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 4, z1 - 0.5]); }
-    else if (k === '*') { pushCone(a, cx(c), 0, cz(r), 0.85, 1.25, '#24502b', 6); pushCone(a, cx(c) + 0.3, 0, cz(r) - 0.2, 0.6, 1.0, '#2b5d32', 5); }
-    else if (k === 'K') { pushBox(a, x0 + 0.1, 0, z0 + 0.1, x1 - 0.1, 1.05, z1 - 0.1, ch === 1 ? '#8b6b4a' : '#7c5a32'); if (ch === 1) pushBox(a, x0 + 0.05, 1.0, z0 + 0.05, x1 - 0.05, 1.1, z1 - 0.05, '#cbd5e1'); boxes.push([x0, 0, z0, x1, 1.1, z1]); }
-    else if (k === 'B') { pushBox(a, x0, 0, z0, x1, 0.55, z1, '#7c3aed'); pushBox(a, x0 + 0.1, 0.55, z0 + 0.1, x1 - 0.1, 0.62, z1 - 0.1, '#ede9fe'); boxes.push([x0, 0, z0, x1, 0.6, z1]); }
-    else if (k === 'C') { pushBox(a, x0 + 0.1, 0, z0, x1 - 0.1, 0.5, z1, '#9f1239'); pushBox(a, x0 + 0.1, 0.5, z0, x0 + 0.4, 1, z1, '#881337'); boxes.push([x0, 0, z0, x1, 0.8, z1]); }
-    else if (k === 'r') { pushBox(a, x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 0.8, z1 - 0.2, '#78350f'); pushBox(a, x0 + 0.45, 0.8, z0 + 0.5, x1 - 0.45, 1.15, z1 - 0.5, '#1f2937'); lv.radio = [cx(c), cz(r)]; boxes.push([x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 0.9, z1 - 0.2]); }
-    else if (k === 'G') { pushBox(a, x0 + 0.2, 0, z0 + 0.3, x1 - 0.2, 0.9, z1 - 0.3, '#b91c1c'); pushBox(a, x0 + 0.4, 0.9, z0 + 0.5, x1 - 0.4, 1.1, z1 - 0.5, '#374151'); lv.gen = [cx(c), cz(r)]; boxes.push([x0 + 0.2, 0, z0 + 0.3, x1 - 0.2, 1.1, z1 - 0.3]); }
-    else if (k === 'X') { pushBox(a, x0 + 0.4, 0, z0 + 0.4, x1 - 0.4, 1.6, z1 - 0.4, '#475569'); lv.control = [cx(c), cz(r)]; boxes.push([x0 + 0.4, 0, z0 + 0.4, x1 - 0.4, 1.6, z1 - 0.4]); }
-    else if (k === 'V') { pushBox(a, x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 0.9, z1 - 0.5, '#57534e'); lv.levers.push({ x: cx(c), z: cz(r), pulled: false, hold: 0 }); boxes.push([x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 0.9, z1 - 0.5]); }
+    else if (k === 'F') { const vert = same(r - 1, c, 'F') || same(r + 1, c, 'F'); if (!MD.push(a, 'fence', cx(c), 0, cz(r), { sx: TS / 4, sy: 0.85, ry: vert ? Math.PI / 2 : 0 })) { pushBox(a, x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 1.3, z1 - 0.2, '#5b4636'); pushBox(a, x0, 0.9, z0, x1, 1.05, z1, '#6b5444'); } boxes.push([x0, 0, z0, x1, 1.3, z1]); }
+    else if (k === 'T') { if (!MD.push(a, 'pine', cx(c), -0.1, cz(r), { s: 0.95 + ((r * 5 + c * 3) % 4) * 0.12, ry: r + c })) { pushBox(a, x0 + 0.55, 0, z0 + 0.55, x1 - 0.55, 2.2, z1 - 0.55, '#4a3220'); pushCone(a, cx(c), 1.6, cz(r), 1.5, 2.6, '#1d3b26', 7); pushCone(a, cx(c), 3, cz(r), 1.1, 2.2, '#22472d', 7); } boxes.push([x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 4, z1 - 0.5]); }
+    else if (k === '*') { if (!MD.push(a, 'bush', cx(c), -0.05, cz(r), { s: 1.05, ry: r * 2 + c })) { pushCone(a, cx(c), 0, cz(r), 0.85, 1.25, '#24502b', 6); pushCone(a, cx(c) + 0.3, 0, cz(r) - 0.2, 0.6, 1.0, '#2b5d32', 5); } }
+    else if (k === 'K') { if (!MD.fit(a, 'counter', x0, 0, z0, x1, 1.1, z1, { face: 's' })) { pushBox(a, x0 + 0.1, 0, z0 + 0.1, x1 - 0.1, 1.05, z1 - 0.1, ch === 1 ? '#8b6b4a' : '#7c5a32'); if (ch === 1) pushBox(a, x0 + 0.05, 1.0, z0 + 0.05, x1 - 0.05, 1.1, z1 - 0.05, '#cbd5e1'); } boxes.push([x0, 0, z0, x1, 1.1, z1]); }
+    else if (k === 'B') { const q = run(r, c, 'B'), md = MD.data('bed') && !(window.SJFX && SJFX.low); if (q && md) MD.fit(a, 'bed', x0, 0, z0, q.x1, 0.95, q.z1, { tint: '#7c3aed', face: q.w > q.h ? 'w' : 's' }); if (!md) { pushBox(a, x0, 0, z0, x1, 0.55, z1, '#7c3aed'); pushBox(a, x0 + 0.1, 0.55, z0 + 0.1, x1 - 0.1, 0.62, z1 - 0.1, '#ede9fe'); } boxes.push([x0, 0, z0, x1, 0.6, z1]); }
+    else if (k === 'C') { const q = run(r, c, 'C'), md = MD.data('sofa') && !(window.SJFX && SJFX.low); if (q && md) MD.fit(a, 'sofa', x0, 0, z0, q.x1, 1, q.z1, { tint: '#9f1239', face: 'n' }); if (!md) { pushBox(a, x0 + 0.1, 0, z0, x1 - 0.1, 0.5, z1, '#9f1239'); pushBox(a, x0 + 0.1, 0.5, z0, x0 + 0.4, 1, z1, '#881337'); } boxes.push([x0, 0, z0, x1, 0.8, z1]); }
+    else if (k === 'r') { lv.radio = [cx(c), cz(r)]; if (!MD.fit(a, 'radio', x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 1.7, z1 - 0.2, { face: 's' })) { pushBox(a, x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 0.8, z1 - 0.2, '#78350f'); pushBox(a, x0 + 0.45, 0.8, z0 + 0.5, x1 - 0.45, 1.15, z1 - 0.5, '#1f2937'); } boxes.push([x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 0.9, z1 - 0.2]); }
+    else if (k === 'G') { lv.gen = [cx(c), cz(r)]; if (!MD.fit(a, 'generator', x0 + 0.1, 0, z0 + 0.25, x1 - 0.1, 1.15, z1 - 0.25, { tint: '#b91c1c' })) { pushBox(a, x0 + 0.2, 0, z0 + 0.3, x1 - 0.2, 0.9, z1 - 0.3, '#b91c1c'); pushBox(a, x0 + 0.4, 0.9, z0 + 0.5, x1 - 0.4, 1.1, z1 - 0.5, '#374151'); } boxes.push([x0 + 0.2, 0, z0 + 0.3, x1 - 0.2, 1.1, z1 - 0.3]); }
+    else if (k === 'X') { lv.control = [cx(c), cz(r)]; if (!MD.fit(a, 'console', x0 + 0.2, 0, z0 + 0.4, x1 - 0.2, 1.6, z1 - 0.4, { face: 's' })) { pushBox(a, x0 + 0.4, 0, z0 + 0.4, x1 - 0.4, 1.6, z1 - 0.4, '#475569'); } boxes.push([x0 + 0.4, 0, z0 + 0.4, x1 - 0.4, 1.6, z1 - 0.4]); }
+    else if (k === 'V') { lv.levers.push({ x: cx(c), z: cz(r), pulled: false, hold: 0 }); if (!MD.fit(a, 'lever_box', x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 0.9, z1 - 0.5, {})) { pushBox(a, x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 0.9, z1 - 0.5, '#57534e'); } boxes.push([x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 0.9, z1 - 0.5]); }
     else if (k === '~') boxes.push([x0, -1, z0, x1, 3, z1]);
     else if (k === '=') lv.bridge.push([r, c]);
     else if (k === '1' || k === '2') lv.gates.push({ r, c, key: k === '1' ? 'keyA' : 'keyB', open: false });
@@ -644,7 +649,8 @@ function render(now) {
   }
   for (const g of L.gates) if (!g.open) R.box(g.c * TS, 0, g.r * TS + 0.6, (g.c + 1) * TS, 2, (g.r + 1) * TS - 0.6, '#64748b');
   for (const [r, c] of L.bridge) { const lift = S.bridgeDown ? 0 : 2.5; R.cube(M.chain(M.T((c + 0.5) * TS, -0.1 + lift * (r - 0.5) / 3, (r + 0.5) * TS), M.RX(S.bridgeDown ? 0 : 0.55), M.S(TS, 0.25, TS)), '#78716c'); }
-  for (const it of L.items) R.cube(M.chain(M.T(it.x, 0.45 + Math.sin(now * 0.004 + it.x) * 0.08, it.z), M.RY(now * 0.002), M.S(it.kind === 'planks' ? 1.2 : 0.4, it.kind === 'planks' ? 0.18 : 0.4, it.kind === 'planks' ? 0.35 : 0.4)), { planks: '#a0743f', fuel: '#dc2626', fuse: '#facc15', flashlight: '#e5e7eb', medkit: '#f8fafc', bat: '#b45309', keyA: '#fde047', keyB: '#fde047' }[it.kind], 1, 0.35);
+  const ITEM = { planks: 'planks', fuel: 'fuel_can', fuse: 'fuse', flashlight: 'flashlight', medkit: 'medkit', bat: 'bat', keyA: 'key', keyB: 'key' };
+  for (const it of L.items) if (!GL3DModels.draw(R, ITEM[it.kind], M.chain(M.T(it.x, 0.5 + Math.sin(now * 0.004 + it.x) * 0.08, it.z), M.RY(now * 0.002), it.kind === 'bat' ? M.T(0, 0, 0.6) : M.S(1.25)), { tint: { fuel: '#dc2626', fuse: '#facc15', bat: '#b45309', keyA: '#fde047', keyB: '#fde047' }[it.kind], emit: 0.3 })) R.cube(M.chain(M.T(it.x, 0.45 + Math.sin(now * 0.004 + it.x) * 0.08, it.z), M.RY(now * 0.002), M.S(it.kind === 'planks' ? 1.2 : 0.4, it.kind === 'planks' ? 0.18 : 0.4, it.kind === 'planks' ? 0.35 : 0.4)), { planks: '#a0743f', fuel: '#dc2626', fuse: '#facc15', flashlight: '#e5e7eb', medkit: '#f8fafc', bat: '#b45309', keyA: '#fde047', keyB: '#fde047' }[it.kind], 1, 0.35);
   for (const lv of L.levers) R.cube(M.chain(M.T(lv.x, 0.9, lv.z), M.RX(lv.pulled ? 1 : -0.6 + lv.hold * 1.6), M.T(0, 0.45, 0), M.S(0.1, 0.9, 0.1)), '#ef4444');
   if (S.ch === 1 && S.power) for (const l of L.lamps) R.box(l[0] - 0.2, 2.6, l[2] - 0.2, l[0] + 0.2, 2.9, l[2] + 0.2, '#fef3c7', 1, 1);
   // rain around the camera
@@ -656,14 +662,14 @@ function render(now) {
   if (!fp) R.person(window.SJLook ? SJLook.cached : null, P.x, P.y - (S.crouch ? 0.35 : 0), P.z, P.yaw, { walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, hold: S.bat ? '#b45309' : null, scale: S.crouch ? 0.85 : 1 });
   if (pip) R.person(LOOK_PIP, pip.x, pip.y || 0, pip.z, pip.yaw, { walk: pip.walk, speed: 1, scale: 0.68 });
   if (gran) { R.person(LOOK_GRAN, gran.x, 0, gran.z, gran.yaw, { walk: 0, scale: 0.95 }); }
-  if (dog) { const b = M.chain(M.T(dog.x, 0, dog.z), M.RY(dog.yaw)); const bob = Math.abs(Math.sin(dog.walk)) * 0.05; R.cube(M.chain(b, M.T(0, 0.45 + bob, 0), M.S(0.35, 0.32, 0.8)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.7 + bob, -0.45), M.S(0.3, 0.3, 0.32)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.62 + bob, -0.65), M.S(0.16, 0.14, 0.16)), '#3f2a1a'); for (const [sx, sz] of [[-0.12, -0.3], [0.12, -0.3], [-0.12, 0.3], [0.12, 0.3]]) R.cube(M.chain(b, M.T(sx, 0.15, sz + Math.sin(dog.walk + sx * 9) * 0.06), M.S(0.1, 0.3, 0.1)), '#a87640'); R.cube(M.chain(b, M.T(0, 0.62, 0.45), M.RX(-0.8 + Math.sin(now * 0.02) * 0.2), M.S(0.06, 0.3, 0.06)), '#a87640'); }
+  if (dog) { const b = M.chain(M.T(dog.x, 0, dog.z), M.RY(dog.yaw)); const bob = Math.abs(Math.sin(dog.walk)) * 0.05; if (!GL3DModels.draw(R, 'dog', M.chain(b, M.T(0, 0.27 + bob, 0)), {})) { R.cube(M.chain(b, M.T(0, 0.45 + bob, 0), M.S(0.35, 0.32, 0.8)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.7 + bob, -0.45), M.S(0.3, 0.3, 0.32)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.62 + bob, -0.65), M.S(0.16, 0.14, 0.16)), '#3f2a1a'); } for (const [sx, sz] of [[-0.12, -0.3], [0.12, -0.3], [-0.12, 0.3], [0.12, 0.3]]) R.cube(M.chain(b, M.T(sx, 0.15, sz + Math.sin(dog.walk + sx * 9) * 0.06), M.S(0.1, 0.3, 0.1)), '#a87640'); R.cube(M.chain(b, M.T(0, 0.62, 0.45), M.RX(-0.8 + Math.sin(now * 0.02) * 0.2), M.S(0.06, 0.3, 0.06)), '#a87640'); }
   for (const fo of foes) {
     const down = fo.ko > 0;
     if (down) { R.cube(M.chain(M.T(fo.x, 0.2, fo.z), M.RY(fo.yaw), M.S(0.5, 0.3, 1.8)), '#eab308'); continue; }
     R.person(fo.boss ? LOOK_BOSS : LOOK_GRIN, fo.x, 0, fo.z, fo.yaw, { walk: fo.walk, speed: 1, swing: fo.swing, scale: fo.boss ? 1.35 : 1, hold: fo.boss ? '#57534e' : '#1f2937' });
     // the grin
     const s = fo.boss ? 1.35 : 1, b = M.chain(M.T(fo.x, 0, fo.z), M.RY(fo.yaw), M.S(s, s, s));
-    R.cube(M.chain(b, M.T(0, 1.63, -0.235), M.S(0.26, 0.04, 0.01)), '#111827'); for (const sx of [-0.13, 0.13]) R.cube(M.chain(b, M.T(sx, 1.66, -0.235), M.S(0.04, 0.06, 0.01)), '#111827');
+    if (!GL3DModels.draw(R, 'grin_mask', M.chain(b, M.T(0, 1.7, -0.24)), { emit: 0.25 })) { R.cube(M.chain(b, M.T(0, 1.63, -0.235), M.S(0.26, 0.04, 0.01)), '#111827'); for (const sx of [-0.13, 0.13]) R.cube(M.chain(b, M.T(sx, 1.66, -0.235), M.S(0.04, 0.06, 0.01)), '#111827'); }
     if (fo.stun > 0) for (let i = 0; i < 3; i++) { const a = now * 0.008 + i * 2.1; R.box(fo.x + Math.cos(a) * 0.4 - 0.06, 2.25 * s, fo.z + Math.sin(a) * 0.4 - 0.06, fo.x + Math.cos(a) * 0.4 + 0.06, 2.37 * s, fo.z + Math.sin(a) * 0.4 + 0.06, '#fde047', 1, 1); }
     if (S.ch === 2 && fo.mode === 'chase' && !fo.boss) R.box(fo.x - 0.06, 2.3, fo.z - 0.06, fo.x + 0.06, 2.8, fo.z + 0.06, '#ef4444', 1, 1);
     else if (S.ch === 2 && fo.see > 0.2) R.box(fo.x - 0.06, 2.3, fo.z - 0.06, fo.x + 0.06, 2.3 + fo.see * 0.5, fo.z + 0.06, '#facc15', 1, 1);

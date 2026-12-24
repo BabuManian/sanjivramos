@@ -62,8 +62,10 @@ h2{margin:0 0 10px;font:400 28px Georgia,serif}
 <div class="panel" id="pad" hidden><div class="card"><h2>Wall safe</h2><div id="padShow">____</div><div id="padKeys"></div><div class="btns"><button class="btn" id="padX">Step away</button></div></div></div>
 <div class="panel" id="over" hidden><div class="card"><div id="overText"></div><div class="btns"><button class="btn pri" id="again">Play again</button><button class="btn" id="toMenu">Menu</button></div></div></div>
 
+<script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 (() => {
@@ -176,13 +178,27 @@ function buildHouse() {
   for (const [x, z] of [[33.3, 22.8], [34.2, 22.8]]) fb(x, z, x + 0.7, z + 0.7, 0, 1.0, '#3f2a1c');
   // great hall: portraits & benches
   for (const x of [5, 11, 21, 27]) fb(x, 15.02, x + 1.2, 15.06, 1.2, 2.3, '#2b1d14', false);
-  for (const f of FURN) { pushBox(a, f[0], f[1], f[2], f[3], f[4], f[5], f[6]); if (f[7]) addBox(f.slice(0, 6)); }
+  // Blender furniture over the same footprints (tile units: name, x0, z0, x1, z1, height, side the front looks to, tint); the boxes above stay as collision
+  const SET = [['clock', 19.3, 22, 19.9, 22.6, 2.4, 'w'], ['table', 13.1, 18.2, 13.8, 19.2, 0.82, 'e'], ['table', 19.2, 18.2, 19.9, 19.2, 0.82, 'w'], ['table_set', 4.2, 20.2, 8.8, 21.6, 1.25, 'n'], ['counter', 3.05, 18.2, 3.5, 20, 1, 'e'],
+    ['counter', 23, 23.4, 25.6, 24, 1, 'n'], ['stove', 25.6, 23.35, 26.6, 24, 1.05, 'n'], ['counter', 26.6, 23.4, 28.9, 24, 1, 'n'], ['counter', 24.5, 20.3, 27.5, 21.4, 0.96, 's'], ['table', 9.4, 12, 11, 12.9, 0.8, 'n'], ['table', 14, 7.6, 16, 8.4, 0.82, 'n'],
+    ['fireplace', 17.4, 9.4, 18.8, 10, 1.5, 'n'], ['armchair', 13.2, 6.2, 13.9, 6.9, 1.1, 'e', '#7f1d1d'], ['altar', 14.8, 1, 18.2, 1.8, 1.25, 's'], ['pew', 23, 5.6, 25, 6.1, 0.9, 'n'], ['pew', 26, 5.6, 28, 6.1, 0.9, 'n'], ['crib', 21.4, 12.2, 22.7, 13.6, 0.95, 'n'], ['crib', 23.4, 12.2, 24.7, 13.6, 0.95, 'n'],
+    ['chest', 27, 10.3, 28.4, 10.9, 0.7, 's', '#7c2d12'], ['rocking_horse', 26.2, 12.4, 26.9, 13.2, 1.1, 'n']];
+  for (let x = 4.6; x < 8.6; x += 1.1) SET.push(['chair', x, 19.5, x + 0.4, 19.9, 1.3, 's', '#5b1a1a'], ['chair', x, 21.9, x + 0.4, 22.3, 1.3, 'n', '#5b1a1a']);
+  for (const z of [5, 7.6, 10.2]) SET.push(['shelf', 4, z, 5.3, z + 0.5, 2.6, 'n'], ['shelf', 5.3, z, 6.6, z + 0.5, 2.6, 'n'], ['shelf', 7.6, z, 9, z + 0.5, 2.6, 'n'], ['shelf', 9, z, 10.4, z + 0.5, 2.6, 'n']);
+  for (let z = 3.1; z < 13.9; z += 1.4) SET.push(['shelf', 3, z, 3.4, z + 1.2, 2.8, 'e']);
+  for (const z of [2.6, 3.5]) SET.push(['pew', 13.6, z, 15.5, z + 0.4, 0.95, 'n'], ['pew', 16.5, z, 18.4, z + 0.4, 0.95, 'n']);
+  for (const z of [4.2, 7.2, 10.2]) SET.push(['planter', 32, z, 35, z + 0.8, 1.5, 'n']);
+  for (const [x, z] of [[31.2, 15.2], [32.1, 15.2], [31.2, 16.1], [34.6, 17.5], [34.6, 18.4], [31.3, 21.5]]) SET.push(['crate', x, z, x + 0.8, z + 0.8, 0.8, 'n']);
+  for (const [x, z] of [[33.3, 22.8], [34.2, 22.8]]) SET.push(['wood_barrel', x, z, x + 0.7, z + 0.7, 1, 'n']);
+  const made = SET.filter(m => window.GL3DModels && GL3DModels.fit(a, m[0], m[1] * TS, 0, m[2] * TS, m[3] * TS, m[5], m[4] * TS, { face: m[6], tint: m[7] || '#5a3a24' }));
+  const covered = f => { const x = (f[0] + f[3]) / 2 / TS, z = (f[2] + f[5]) / 2 / TS; return f[4] > 0.05 && made.some(m => (x > m[1] - 0.05 && x < m[3] + 0.05 && z > m[2] - 0.05 && z < m[4] + 0.05)); };
+  for (const f of FURN) { if (!covered(f)) pushBox(a, f[0], f[1], f[2], f[3], f[4], f[5], f[6]); if (f[7]) addBox(f.slice(0, 6)); }
   // wardrobes (hiding spots): tile + wall side
   for (const w of WARDS) {
     const [x, y] = w.t, [dx, dy] = w.wall, cx = (x + 0.5) * TS + dx * 1.05, cz = (y + 0.5) * TS + dy * 1.05;
     w.p = [cx - dx * 0.5, cz - dy * 0.5];
     const b = [cx - (dx ? 0.45 : 0.65), 0, cz - (dy ? 0.45 : 0.65), cx + (dx ? 0.45 : 0.65), 2.3, cz + (dy ? 0.45 : 0.65)];
-    pushBox(a, ...b, '#2b1a10'); pushBox(a, cx - dx * 0.46 - (dx ? 0.005 : 0.02), 0.1, cz - dy * 0.46 - (dy ? 0.005 : 0.02), cx - dx * 0.46 + (dx ? 0.005 : 0.02), 2.2, cz - dy * 0.46 + (dy ? 0.005 : 0.02), '#0c0a09');
+    if (!GL3DModels.fit(a, 'wardrobe', ...b, { face: dx ? (dx > 0 ? 'w' : 'e') : (dy > 0 ? 'n' : 's'), tint: '#3a2314', always: 1 })) { pushBox(a, ...b, '#2b1a10'); pushBox(a, cx - dx * 0.46 - (dx ? 0.005 : 0.02), 0.1, cz - dy * 0.46 - (dy ? 0.005 : 0.02), cx - dx * 0.46 + (dx ? 0.005 : 0.02), 2.2, cz - dy * 0.46 + (dy ? 0.005 : 0.02), '#0c0a09'); }
     addBox(b);
   }
   // paintings in the gallery (north wall), lit later
@@ -580,7 +596,11 @@ function render(now) {
   // items
   for (const it of items) if (!it.taken) {
     const sp = now * 0.001;
-    if (it.kind === 'note') R.cube(M.chain(M.T(it.x, it.y + 0.01, it.z), M.RY(0.4), M.S(0.22, 0.01, 0.3)), it.col, 1, 0.25);
+    if (it.kind === 'note' && GL3DModels.draw(R, 'page', M.chain(M.T(it.x, it.y + 0.005, it.z), M.RY(0.4)), { emit: 0.3 })) {}
+    else if (it.kind === 'key' && GL3DModels.draw(R, 'key', M.chain(M.T(it.x, it.y + 0.2, it.z), M.RY(sp), M.S(0.6)), { tint: it.col, emit: 0.4 })) R.glow([it.x, it.y + 0.2, it.z], 0.35, G3.hex(it.col), 0.35);
+    else if (it.kind === 'mem' && GL3DModels.draw(R, 'gem', M.chain(M.T(it.x, it.y + 0.16 + Math.sin(sp * 2) * 0.03, it.z), M.RY(sp * 0.8), M.S(0.5)), { tint: it.col, emit: 0.6 })) R.glow([it.x, it.y + 0.16, it.z], 0.7, [0.7, 0.55, 1], 0.4);
+    else if (it.kind === 'fuse' && GL3DModels.draw(R, 'fuse', M.chain(M.T(it.x, it.y + 0.07, it.z), M.RY(0.7), M.RX(1.57)), { tint: it.col, emit: 0.3 })) {}
+    else if (it.kind === 'note') R.cube(M.chain(M.T(it.x, it.y + 0.01, it.z), M.RY(0.4), M.S(0.22, 0.01, 0.3)), it.col, 1, 0.25);
     else if (it.kind === 'key') { R.cube(M.chain(M.T(it.x, it.y + 0.03, it.z), M.RY(sp), M.S(0.22, 0.03, 0.05)), it.col, 1, 0.5); R.glow([it.x, it.y + 0.1, it.z], 0.35, G3.hex(it.col), 0.35); }
     else if (it.kind === 'mem') { const y = it.y + 0.12 + Math.sin(sp * 2) * 0.03; R.cube(M.chain(M.T(it.x, y, it.z), M.RY(sp * 0.8), M.S(0.16, 0.16, 0.16)), it.col, 1, 0.6); R.glow([it.x, y, it.z], 0.7, [0.7, 0.55, 1], 0.4); }
     else if (it.kind === 'fuse') { R.cube(M.chain(M.T(it.x, it.y + 0.05, it.z), M.RY(0.7), M.S(0.09, 0.09, 0.24)), it.col, 1, 0.4); }
@@ -595,8 +615,10 @@ function render(now) {
   // the Widow: floating black dress, veil, long pale hands
   if (mon.active && mon.st !== 'gone') {
     const fl = 0.15 + Math.sin(mon.bob) * 0.08, b = M.chain(M.T(mon.x, fl, mon.z), M.RY(mon.yaw)), dress = [0.06, 0.05, 0.08], pale = [0.85, 0.83, 0.86];
+    if (!GL3DModels.draw(R, 'ghost_dress', M.chain(b, M.RY(Math.sin(mon.bob) * 0.06)), { tint: dress })) {
     for (let i = 0; i < 5; i++) { const w = 0.75 - i * 0.1; R.cube(M.chain(b, M.T(0, 0.25 + i * 0.32, 0), M.RY(Math.sin(mon.bob + i) * 0.08), M.S(w, 0.34, w * 0.8)), dress); }
     R.cube(M.chain(b, M.T(0, 1.95, 0), M.S(0.42, 0.5, 0.3)), dress);
+    }
     for (const sx of [-0.27, 0.27]) { const a = mon.st === 'chase' ? -1.25 : -0.15; R.cube(M.chain(b, M.T(sx, 2.1, 0), M.RX(a), M.T(0, -0.55, 0), M.S(0.09, 1.1, 0.09)), dress); R.cube(M.chain(b, M.T(sx, 2.1, 0), M.RX(a), M.T(0, -1.18, 0), M.S(0.1, 0.22, 0.06)), pale); }
     R.cube(M.chain(b, M.T(0, 2.45, 0), M.S(0.3, 0.36, 0.28)), pale);
     R.cube(M.chain(b, M.T(0, 2.5, 0.02), M.S(0.38, 0.5, 0.34)), [0.08, 0.07, 0.1], 0.75);

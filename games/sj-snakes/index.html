@@ -30,13 +30,16 @@ button:hover{background:#334155}button.on,button.pri{background:#16a34a}
       <div class="row"><label>Mode</label><button class="m on" data-m="cpu">vs CPU</button><button class="m" data-m="online">🌐 Online</button></div>
       <div class="row" id="botRow"><label>Rivals</label><button class="b" data-b="3">3</button><button class="b on" data-b="5">5</button><button class="b" data-b="7">7</button></div>
       <div class="row"><label>Time</label><button class="t" data-t="90">1:30</button><button class="t on" data-t="180">3:00</button><button class="t" data-t="300">5:00</button></div>
+      <div class="row" id="mapRow"><label>Arena</label><select id="mapSel" aria-label="Arena" style="background:#1e293b;color:#fff;border:0;border-radius:8px;padding:8px;font:inherit"></select><span class="hint" id="mapTip"></span></div>
       <div class="row"><button class="pri" id="go">Play ▶</button></div>
       <div class="hint">Arrows / WASD to turn, hold Space to boost (costs length). Touch: swipe to turn, two fingers to boost. Online: up to 8 players, empty seats are CPU snakes.</div>
     </div></div>
   </div>
 </div>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp="fit"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
+<script src="arenas.js"></script>
 <script>
 (() => {
 'use strict';
@@ -54,12 +57,14 @@ cv.width = GW * T; cv.height = GH * T;
 const COLS = ['#22c55e', '#f43f5e', '#38bdf8', '#f59e0b', '#a855f7', '#f472b6', '#2dd4bf', '#facc15'];
 const NAMES = ['Viper', 'Cobra', 'Mamba', 'Python', 'Adder', 'Krait', 'Boa', 'Asp'];
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }, OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
-let opts = { m: 'cpu', b: 5, t: 180 };
+let opts = { m: 'cpu', b: 5, t: 180, map: 0 };
+const AR = window.SnakeArenas, arena = () => AR.LIST[S.map || 0], cellAt = (x, y) => AR.cell(arena(), x, y, S.time - S.left, S.time);
+const BELT = { 4: 'up', 5: 'down', 6: 'left', 7: 'right' };
 try { Object.assign(opts, JSON.parse(localStorage.getItem('snakes.opts')) || {}); } catch {}
 let S = null, mode = 'cpu', mySlot = 0, net = null, acc = 0, menuOpen = true, netIn = {}, snapT = 0, lastSent = '';
 
-function newMatch(n, humans, time) {
-  S = { n, humans, names: humans.map((h, i) => h ? h.name : NAMES[i] + ' (CPU)'), time, left: time, food: [], snakes: [], phase: 'ready', phaseT: 2, kills: Array(n).fill(0), best: Array(n).fill(0), ev: [] };
+function newMatch(n, humans, time, map = 0) {
+  S = { map, tick: 0, n, humans, names: humans.map((h, i) => h ? h.name : NAMES[i] + ' (CPU)'), time, left: time, food: [], snakes: [], phase: 'ready', phaseT: 2, kills: Array(n).fill(0), best: Array(n).fill(0), ev: [] };
   for (let i = 0; i < n; i++) S.snakes.push(spawnSnake(i));
   for (let k = 0; k < 70; k++) addFood();
 }
@@ -68,33 +73,40 @@ function spawnSnake(id) {
     const x = 5 + Math.floor(Math.random() * (GW - 10)), y = 5 + Math.floor(Math.random() * (GH - 10));
     const dir = ['up', 'down', 'left', 'right'][Math.floor(Math.random() * 4)], [dx, dy] = DIRS[dir];
     const body = [0, 1, 2, 3].map(k => [x - dx * k, y - dy * k]);
-    if (body.some(([bx, by]) => occupied(bx, by))) continue;
+    if (body.some(([bx, by]) => cellAt(bx, by) || occupied(bx, by)) || [1, 2, 3, 4].some(k => cellAt((x + dx * k + GW) % GW, (y + dy * k + GH) % GH) === 1)) continue;
     return { id, body, dir, next: dir, grow: 0, alive: true, respawn: 0, boost: false, boostT: 0 };
   }
   return { id, body: [[2, 2]], dir: 'right', next: 'right', grow: 3, alive: true, respawn: 0 };
 }
 function occupied(x, y) { return S.snakes.some(s => s.alive && s.body.some(([a, b]) => a === x && b === y)); }
 function addFood(x, y, big) {
-  if (x == null) { x = Math.floor(Math.random() * GW); y = Math.floor(Math.random() * GH); }
+  if (x == null) {
+    const G = arena().gold, rich = G && Math.random() < .22; big = big || rich;   // some arenas keep their best food in a dangerous place
+    for (let i = 0; i < 40; i++) { x = rich ? Math.round(G[0] + (Math.random() * 2 - 1) * G[2]) : Math.floor(Math.random() * GW); y = rich ? Math.round(G[1] + (Math.random() * 2 - 1) * G[3]) : Math.floor(Math.random() * GH); const v = cellAt(x, y); if (v !== 1 && v < 20) break; }
+  }
   S.food.push([x, y, big ? 3 : 1]);
 }
 function tickSim(inputs) {
   if (S.phase !== 'play') return;
-  const heads = new Map();
+  S.tick++; if (arena().shrink && S.tick % 10 === 0) S.food = S.food.filter(f => cellAt(f[0], f[1]) !== 1);
   for (const s of S.snakes) {
-    if (!s.alive) { s.respawn -= TICK; if (s.respawn <= 0 && S.left > 3) Object.assign(s, spawnSnake(s.id)); continue; }
+    if (!s.alive) { s.respawn -= TICK; s.steps = 0; if (s.respawn <= 0 && S.left > 3) Object.assign(s, spawnSnake(s.id)); continue; }
     const inp = inputs[s.id] || {};
-    if (inp.dir && inp.dir !== OPP[s.dir]) s.next = inp.dir;
+    if (inp.dir && inp.dir !== OPP[s.dir]) { if (inp.dir !== s.dir) s.own = 4; s.next = inp.dir; }   // own: a turn you made yourself beats a belt for a moment
+    s.own = Math.max(0, (s.own || 0) - 1);
     s.boost = !!inp.boost && s.body.length > 6;
     const steps = s.boost ? 2 : 1;
-    s.steps = steps;
+    s.steps = cellAt(s.body[0][0], s.body[0][1]) === 3 && !s.boost && S.tick % 2 ? 0 : steps;   // mud
   }
   for (let st = 0; st < 2; st++) {
     const moving = S.snakes.filter(s => s.alive && s.steps > st);
     for (const s of moving) {
-      s.dir = s.next;
-      const [dx, dy] = DIRS[s.dir], [hx, hy] = s.body[0];
+      const [hx, hy] = s.body[0], on = cellAt(hx, hy);
+      if (on === 2) s.next = s.dir; else s.dir = s.next;                       // ice: no turning
+      if (BELT[on] && !s.own && BELT[on] !== OPP[s.dir]) s.dir = s.next = BELT[on];       // belts turn you along
+      const [dx, dy] = DIRS[s.dir];
       let nx = (hx + dx + GW) % GW, ny = (hy + dy + GH) % GH;
+      const out = cellAt(nx, ny) >= 20 && arena().portals[ny * GW + nx]; if (out) { nx = (out[0] + dx + GW) % GW; ny = (out[1] + dy + GH) % GH; S.ev.push({ t: 'port', p: s.id }); }
       s.body.unshift([nx, ny]);
       if (s.grow > 0) s.grow--; else s.body.pop();
       if (st === 1) { s.boostT++; if (s.boostT % 3 === 0) { const t = s.body.pop(); addFood(t[0], t[1]); } }
@@ -108,6 +120,7 @@ function tickSim(inputs) {
     const dead = [];
     for (const s of moving) {
       const [hx, hy] = s.body[0];
+      if (cellAt(hx, hy) === 1) { dead.push([s, -1]); continue; }
       for (const o of S.snakes) {
         if (!o.alive) continue;
         const start = o === s ? 1 : 0;
@@ -125,38 +138,47 @@ function tickSim(inputs) {
 }
 function killSnake(s, by) {
   s.alive = false; s.respawn = 3;
-  s.body.forEach(([x, y], k) => { if (k % 2 === 0) addFood(x, y, true); });
+  s.body.forEach(([x, y], k) => { if (k % 2 === 0 && cellAt(x, y) !== 1) addFood(x, y, true); });
   if (by >= 0) S.kills[by]++;
   S.ev.push({ t: 'die', p: s.id, by });
 }
 const meSlot = () => mode === 'online' ? mySlot : 0;
 
 /* ---------------- CPU ---------------- */
+const blk = new Uint8Array(GW * GH), seenAt = new Int32Array(GW * GH), dist = new Int16Array(GW * GH), free = new Int16Array(GW * GH), queue = new Int32Array(GW * GH); let seenN = 0;
+const gap = (a, b, n) => { const d = Math.abs(a - b); return Math.min(d, n - d); };
+/** the cell a snake really ends up in after going d from x, y: through portals, and to the far side of ice */
+function reach(x, y, d) {
+  const [dx, dy] = DIRS[d]; for (let i = 0; i < 40; i++) { x = (x + dx + GW) % GW; y = (y + dy + GH) % GH; let v = cellAt(x, y); if (v >= 20) { const o = arena().portals[y * GW + x]; x = (o[0] + dx + GW) % GW; y = (o[1] + dy + GH) % GH; v = cellAt(x, y); } if (blk[y * GW + x]) return null; if (v !== 2) return [x, y]; } return null;
+}
 function cpuInput(s) {
   if (!s.alive) return {};
-  const [hx, hy] = s.body[0];
-  const blocked = new Set();
-  for (const o of S.snakes) if (o.alive) o.body.forEach(([x, y], k) => { if (k < o.body.length - 1) blocked.add(x + ',' + y); });
-  for (const o of S.snakes) if (o.alive && o !== s) for (const d of Object.values(DIRS)) blocked.add(((o.body[0][0] + d[0] + GW) % GW) + ',' + ((o.body[0][1] + d[1] + GH) % GH));
-  let target = null, bd = 1e9;
-  for (const f of S.food) { const dx = Math.min(Math.abs(f[0] - hx), GW - Math.abs(f[0] - hx)), dy = Math.min(Math.abs(f[1] - hy), GH - Math.abs(f[1] - hy)), d = dx + dy - f[2] * 2; if (d < bd) { bd = d; target = f; } }
-  let best = s.dir, bv = -1e9;
+  const [hx, hy] = s.body[0], a = arena(), gone = S.time - S.left; blk.fill(0); free.fill(0);   // free: moves until the body lying there has gone past
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const v = a.c[y * GW + x]; if (cellAt(x, y) === 1 || (v === 8 || v === 9) && AR.gate(gone).soon) blk[y * GW + x] = 1; }
+  if (a.shrink) { const k = AR.sea(a, gone + 4, S.time); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (k && (x < k * 1.5 || x >= GW - k * 1.5 || y < k || y >= GH - k)) blk[y * GW + x] = 1; }
+  for (const o of S.snakes) if (o.alive) { o.body.forEach(([x, y], k) => { const left = o.body.length - 1 - k + o.grow; if (left > 0) { blk[y * GW + x] = 1; free[y * GW + x] = left + 1; } });  }
+  // hunt: when long enough, aim for the spot a nearby rival is about to reach and close the door
+  let target = null, bd = 1e9, hunt = false;
+  if (s.body.length > 14) for (const o of S.snakes) if (o.alive && o !== s) { const [ox, oy] = o.body[0], far = gap(ox, hx, GW) + gap(oy, hy, GH); if (far < 13 && far > 2 && far < bd) { const [dx, dy] = DIRS[o.dir], n = Math.min(6, Math.ceil(far / 2) + 1), tx = (ox + dx * n + GW) % GW, ty = (oy + dy * n + GH) % GH; if (!blk[ty * GW + tx] && gap(tx, hx, GW) + gap(ty, hy, GH) <= n + (s.body.length > 20 ? 4 : 0)) { target = [tx, ty, 1]; bd = far; hunt = true; } } }
+  if (!hunt) for (const f of S.food) { if (blk[f[1] * GW + f[0]]) continue; const d = gap(f[0], hx, GW) + gap(f[1], hy, GH) - f[2] * 2.5; if (d < bd) { bd = d; target = f; } }
+  let best = s.dir, bv = -1e9; const need = Math.min(420, s.body.length * 3 + 40);
   for (const d of Object.keys(DIRS)) {
     if (d === OPP[s.dir]) continue;
-    const nx = (hx + DIRS[d][0] + GW) % GW, ny = (hy + DIRS[d][1] + GH) % GH;
-    if (blocked.has(nx + ',' + ny)) continue;
-    let v = flood(nx, ny, blocked, 40) * 3;
-    if (target) { const dx = Math.min(Math.abs(target[0] - nx), GW - Math.abs(target[0] - nx)), dy = Math.min(Math.abs(target[1] - ny), GH - Math.abs(target[1] - ny)); v -= (dx + dy) * 2; }
-    if (d === s.dir) v += 1;
-    v += Math.random() * 2;
+    const belt = BELT[cellAt(hx, hy)], to = reach(hx, hy, d === s.dir && belt && !(s.own > 1) && belt !== OPP[d] ? belt : d); if (!to) continue; const [nx, ny] = to;
+    const room = flood(nx, ny, need); let v = Math.min(room, need) / need * 130 - (room < s.body.length ? 200 : 0);
+    if (target) v -= (gap(target[0], nx, GW) + gap(target[1], ny, GH)) * 2;
+    if (cellAt(nx, ny) === 3) v -= 2.5; if (d === s.dir) v += 1;
+    for (const o of S.snakes) if (o.alive && o !== s) { const q = gap(o.body[0][0], nx, GW) + gap(o.body[0][1], ny, GH); if (q <= 1) v -= 160; else if (q === 2) v -= 45; else if (q === 3 && o.boost) v -= 25; }
+    v += Math.random();
     if (v > bv) { bv = v; best = d; }
   }
-  return { dir: best, boost: bd < 4 && s.body.length > 20 && Math.random() < .3 };
+  const [bx, by] = DIRS[best], clear = [1, 2, 3].every(k => !blk[((hy + by * k + GH) % GH) * GW + (hx + bx * k + GW) % GW]);
+  return { dir: best, boost: clear && s.body.length > 18 && (hunt ? bd < 9 : bd < 4 && Math.random() < .3) && cellAt(hx, hy) !== 2 };
 }
-function flood(x, y, blocked, cap) {
-  const seen = new Set([x + ',' + y]), q = [[x, y]];
-  while (q.length && seen.size < cap) { const [a, b] = q.shift(); for (const d of Object.values(DIRS)) { const nx = (a + d[0] + GW) % GW, ny = (b + d[1] + GH) % GH, k = nx + ',' + ny; if (!seen.has(k) && !blocked.has(k)) { seen.add(k); q.push([nx, ny]); } } }
-  return seen.size;
+function flood(x, y, cap) {
+  const id = ++seenN; let n = 0, m = 0; queue[m++] = y * GW + x; seenAt[y * GW + x] = id; dist[y * GW + x] = 1;
+  while (n < m && m < cap) { const q = queue[n++], a = q % GW, b = (q - a) / GW; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = ((b + dy + GH) % GH) * GW + (a + dx + GW) % GW; if (seenAt[k] !== id && (!blk[k] || free[k] && free[k] <= dist[q])) { seenAt[k] = id; dist[k] = dist[q] + 1; queue[m++] = k; } } }
+  return m;
 }
 
 /* ---------------- input ---------------- */
@@ -188,7 +210,7 @@ async function goOnline() {
   mode = 'online';
   const players = net.players(); players.forEach((m, i) => { slotOf[m.id] = i; }); mySlot = slotOf[net.me.id] ?? 0;
   const time = { '1:30': 90, '5:00': 300 }[net.room.mode] || 180;
-  if (net.isHost) { const n = Math.max(6, players.length); newMatch(n, Array.from({ length: n }, (_, i) => players[i] ? { name: players[i].display } : null), time); }
+  if (net.isHost) { const n = Math.max(6, players.length); newMatch(n, Array.from({ length: n }, (_, i) => players[i] ? { name: players[i].display } : null), time, Math.floor(Math.random() * AR.LIST.length)); }
   net.on('m', (d, from) => {
     if (net.isHost && d.in) { const s = slotOf[from]; if (s != null) netIn[s] = d.in; }
     if (net.isHost && d.hi) sendSnap();
@@ -218,7 +240,7 @@ function frame(now) {
           tickSim(inputs);
         }
         if (S.left <= 0) endMatch();
-      } else if (S.phase === 'over') { S.phaseT -= dt; if (S.phaseT <= 0 && mode === 'online') { const o = S; newMatch(o.n, o.humans, o.time); S.names = o.names; } }
+      } else if (S.phase === 'over') { S.phaseT -= dt; if (S.phaseT <= 0 && mode === 'online') { const o = S; newMatch(o.n, o.humans, o.time, (o.map + 1) % AR.LIST.length); S.names = o.names; } }
       while ((S.evSeen || 0) < S.ev.length) evFx(S.ev[S.evSeen = (S.evSeen || 0) + 1, S.evSeen - 1]);
       if (mode !== 'online') { S.ev = []; S.evSeen = 0; }
       else { snapT -= dt; if (snapT <= 0) { snapT = 1 / 12; sendSnap(); } }
@@ -230,7 +252,7 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-function evFx(e) { const me = meSlot(); if (e.t === 'eat' && e.p === me) sfx('pop'); else if (e.t === 'die' && e.p === me) sfx('hurt'); else if (e.t === 'die' && e.by === me) sfx('coin'); else if (e.t === 'end') matchFx(); }
+function evFx(e) { const me = meSlot(); if (e.t === 'eat' && e.p === me) sfx('pop'); else if (e.t === 'port' && e.p === me) sfx('whoosh'); else if (e.t === 'die' && e.p === me) sfx('hurt'); else if (e.t === 'die' && e.by === me) sfx('coin'); else if (e.t === 'end') matchFx(); }
 function endMatch() {
   S.phase = 'over'; S.phaseT = 8;
   S.ev.push({ t: 'end' });
@@ -244,39 +266,93 @@ function matchFx() {
 
 /* ---------------- draw ---------------- */
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Smooth snakes: the rules move them cell by cell, the picture slides them along their own path in between. */
+const glide = new Map(), later = {};
+function put(id, prop, v) { if (later[id] !== v) { later[id] = v; $(id)[prop] = v; } }   // touch the page only when something changed
+function pathOf(s, now) {
+  const b = s.body; let r = glide.get(s.id);
+  if (!r) glide.set(s.id, r = { prev: b.slice(), body: b.slice(), n: 0, t: now, dur: 0.1 });
+  const h = r.body[0];
+  if (b[0][0] !== h[0] || b[0][1] !== h[1]) {
+    let n = -1; for (let i = 1; i <= 4 && i < b.length; i++) if (b[i][0] === h[0] && b[i][1] === h[1]) { n = i; break; }
+    r.prev = r.body; r.n = Math.max(0, n); r.dur = Math.min(0.25, Math.max(0.05, (now - r.t) / 1000)); r.t = now; r.body = b.slice();
+  } else if (b.length !== r.body.length) r.body = b.slice();
+  if (!r.n) return b;
+  const back = r.n * (1 - Math.min(1, (now - r.t) / 1000 / r.dur)), all = b.slice(0, r.n).concat(r.prev), at = d => {
+    const i = Math.min(all.length - 1, Math.floor(d)), j = Math.min(all.length - 1, i + 1), k = d - i, dx = all[j][0] - all[i][0], dy = all[j][1] - all[i][1];
+    return Math.abs(dx) > 1 || Math.abs(dy) > 1 ? all[k < 0.5 ? i : j] : [all[i][0] + dx * k, all[i][1] + dy * k];
+  };
+  const out = [at(back)]; for (let i = Math.floor(back) + 1; i < back + b.length - 1; i++) if (all[i]) out.push(all[i]); out.push(at(back + b.length - 1)); return out;
+}
+let floorPic = null; const dots = {};
+function dot(big) {   // food with its glow, painted once: a live blur for every piece is slow on phones
+  if (dots[big]) return dots[big]; const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), col = big ? '#fde047' : '#4ade80';
+  const gr = x.createRadialGradient(48, 48, 0, 48, 48, 48); gr.addColorStop(0, '#fff'); gr.addColorStop(0.22, col); gr.addColorStop(0.36, col); gr.addColorStop(0.42, col + '55'); gr.addColorStop(1, col + '00'); x.fillStyle = gr; x.fillRect(0, 0, 96, 96); return dots[big] = c;
+}
+const floorOf = {};
+/** the parts of an arena that never move, painted once */
+function paintFloor(a) {
+  const p = document.createElement('canvas'); p.width = GW * T; p.height = GH * T; const f = p.getContext('2d');
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const v = a.c[y * GW + x], X = x * T, Y = y * T; f.fillStyle = a.floor[(x + y) % 2]; f.fillRect(X, Y, T, T);
+    if (v === 2) { f.fillStyle = (x + y) % 2 ? '#7dd3fc' : '#93dcfd'; f.globalAlpha = .55; f.fillRect(X, Y, T, T); f.globalAlpha = .5; f.fillStyle = '#fff'; if ((x * 7 + y * 13) % 11 === 0) f.fillRect(X + 3, Y + 9, 9, 1); f.globalAlpha = 1; }
+    else if (v === 3) { f.fillStyle = (x + y) % 2 ? '#5b3a1e' : '#523418'; f.fillRect(X, Y, T, T); f.fillStyle = 'rgba(0,0,0,.25)'; f.beginPath(); f.arc(X + (x * 5 + y * 3) % 12 + 2, Y + (x * 3 + y * 7) % 12 + 2, 2.5, 0, 7); f.fill(); }
+    else if (v >= 4 && v <= 7) { f.fillStyle = '#33363d'; f.fillRect(X, Y, T, T); f.fillStyle = '#1f2126'; if (v < 6) { f.fillRect(X, Y, 1, T); f.fillRect(X + T - 1, Y, 1, T); } else { f.fillRect(X, Y, T, 1); f.fillRect(X, Y + T - 1, T, 1); } }
+    else if (v === 1) { f.fillStyle = a.wall; f.fillRect(X, Y, T, T); f.fillStyle = 'rgba(255,255,255,.22)'; f.fillRect(X, Y, T, 3); f.fillStyle = 'rgba(0,0,0,.35)'; f.fillRect(X, Y + T - 4, T, 4); if (a.c[(y + 1) * GW + x] !== 1 && y < GH - 1) { f.fillStyle = 'rgba(0,0,0,.35)'; f.fillRect(X, Y + T, T, 5); } }
+  }
+  return p;
+}
+const RING = ['#38bdf8', '#fb923c', '#4ade80', '#f472b6', '#facc15', '#f87171'];
+/** the parts that move: belts, gates, portals and the sea */
+function drawLive(t) {
+  const a = arena(), gone = S.time - S.left, G = AR.gate(gone), sea = AR.sea(a, gone, S.time);
+  if (!a.live) { a.live = []; a.c.forEach((v, i) => { if (v >= 4) a.live.push([i % GW, Math.floor(i / GW), v]); }); }
+  g.lineWidth = 2;
+  for (const [x, y, v] of a.live) {
+    const X = x * T + T / 2, Y = y * T + T / 2;
+    if (v <= 7) { const [dx, dy] = DIRS[BELT[v]], k = (t * 1.6 % 1 - .5) * T, cx = X + dx * k, cy = Y + dy * k; g.strokeStyle = 'rgba(250,204,21,.6)'; g.beginPath(); g.moveTo(cx - dx * 3 - dy * 4, cy - dy * 3 - dx * 4); g.lineTo(cx + dx * 2, cy + dy * 2); g.lineTo(cx - dx * 3 + dy * 4, cy - dy * 3 + dx * 4); g.stroke(); }
+    else if (v <= 9) { const shut = v === G.shut, col = v === 8 ? '#ef4444' : '#3b82f6'; g.fillStyle = col; g.globalAlpha = shut ? 1 : G.soon && t * 6 % 2 < 1 ? .6 : .16; g.fillRect(X - 8, Y - 8, 16, 16); g.globalAlpha = 1; if (shut) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(X - 8, Y - 2, 16, 3); } }
+    else { g.strokeStyle = RING[v - 20]; for (let i = 0; i < 2; i++) { g.globalAlpha = i ? .5 : 1; g.lineWidth = 3 - i; g.beginPath(); g.arc(X, Y, 9 + i * 5 + Math.sin(t * 4 + v) * 1.5, 0, 7); g.stroke(); } g.globalAlpha = 1; g.fillStyle = '#fff'; g.beginPath(); g.arc(X, Y, 3, 0, 7); g.fill(); }
+  }
+  if (sea) { const w = sea * 1.5 * T, h = sea * T, wv = Math.sin(t * 2) * 2; g.fillStyle = '#0e7490'; g.fillRect(0, 0, GW * T, h + wv); g.fillRect(0, GH * T - h - wv, GW * T, h + wv); g.fillRect(0, 0, w + wv, GH * T); g.fillRect(GW * T - w - wv, 0, w + wv, GH * T); g.strokeStyle = 'rgba(207,250,254,.7)'; g.lineWidth = 3; g.strokeRect(w + wv, h + wv, GW * T - 2 * (w + wv), GH * T - 2 * (h + wv)); }
+}
 function draw() {
-  g.fillStyle = '#020617'; g.fillRect(0, 0, cv.width, cv.height);
-  g.fillStyle = '#0b1328'; for (let y = 0; y < GH; y++) for (let x = (y % 2); x < GW; x += 2) g.fillRect(x * T, y * T, T, T);
-  const t = performance.now() / 1000;
-  for (const [x, y, v] of S.food) { g.fillStyle = v > 1 ? '#fde047' : '#4ade80'; g.shadowColor = g.fillStyle; g.shadowBlur = 8; g.beginPath(); g.arc(x * T + T / 2, y * T + T / 2, (v > 1 ? 5 : 3.5) + Math.sin(t * 5 + x) * .8, 0, 7); g.fill(); }
-  g.shadowBlur = 0;
+  if (floorPic !== floorOf[S.map || 0]) floorPic = null;
+  if (!floorPic) floorPic = floorOf[S.map || 0] = paintFloor(arena());
+  g.drawImage(floorPic, 0, 0);
+  const now = performance.now(), t = now / 1000; drawLive(t);
+  for (const [x, y, v] of S.food) { const r = ((v > 1 ? 5 : 3.5) + Math.sin(t * 5 + x) * .8) * 2.9; g.drawImage(dot(v > 1), x * T + T / 2 - r, y * T + T / 2 - r, r * 2, r * 2); }
+  g.lineCap = g.lineJoin = 'round';
   for (const s of S.snakes) {
-    if (!s.alive) continue;
-    const col = COLS[s.id % COLS.length];
-    s.body.forEach(([x, y], k) => {
-      g.fillStyle = col; g.globalAlpha = k ? Math.max(.45, 1 - k / (s.body.length * 1.4)) : 1;
-      const pad = k ? 2 : 0; g.beginPath(); g.roundRect(x * T + pad, y * T + pad, T - pad * 2, T - pad * 2, 5); g.fill();
-    });
-    g.globalAlpha = 1;
-    const [hx, hy] = s.body[0], [dx, dy] = DIRS[s.dir];
-    g.fillStyle = '#fff'; for (const sd of [-1, 1]) { g.beginPath(); g.arc(hx * T + T / 2 + dx * 3 + (dy ? sd * 4 : 0), hy * T + T / 2 + dy * 3 + (dx ? sd * 4 : 0), 3, 0, 7); g.fill(); }
-    g.fillStyle = '#000'; for (const sd of [-1, 1]) { g.beginPath(); g.arc(hx * T + T / 2 + dx * 4 + (dy ? sd * 4 : 0), hy * T + T / 2 + dy * 4 + (dx ? sd * 4 : 0), 1.5, 0, 7); g.fill(); }
-    if (s.id === meSlot()) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(hx * T - 1, hy * T - 1, T + 2, T + 2); }
+    if (!s.alive) { glide.delete(s.id); continue; }
+    const col = COLS[s.id % COLS.length], pts = pathOf(s, now), line = (w, c) => {
+      g.strokeStyle = c; g.lineWidth = w; g.beginPath();
+      pts.forEach(([x, y], k) => { const q = pts[k - 1]; if (q && Math.abs(q[0] - x) <= 1.01 && Math.abs(q[1] - y) <= 1.01) g.lineTo(x * T + T / 2, y * T + T / 2); else { g.moveTo(x * T + T / 2, y * T + T / 2); g.lineTo(x * T + T / 2 + 0.01, y * T + T / 2); } }); g.stroke();
+    };
+    const [hx, hy] = pts[0], cx = hx * T + T / 2, cy = hy * T + T / 2, [dx, dy] = DIRS[s.dir];
+    if (s.boost) SJFX.streak(g, s, cx, cy, T * 0.7, col, 1.4);
+    line(T - 2, 'rgba(0,0,0,.45)'); line(T - 4, col); line((T - 4) * 0.3, 'rgba(255,255,255,.28)');
+    g.fillStyle = col; g.beginPath(); g.arc(cx, cy, T * 0.56, 0, 7); g.fill();
+    if (s.id === meSlot()) { g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.beginPath(); g.arc(cx, cy, T * 0.62, 0, 7); g.stroke(); }
+    g.fillStyle = '#fff'; for (const sd of [-1, 1]) { g.beginPath(); g.arc(cx + dx * 3 + (dy ? sd * 4 : 0), cy + dy * 3 + (dx ? sd * 4 : 0), 3, 0, 7); g.fill(); }
+    g.fillStyle = '#000'; for (const sd of [-1, 1]) { g.beginPath(); g.arc(cx + dx * 4 + (dy ? sd * 4 : 0), cy + dy * 4 + (dx ? sd * 4 : 0), 1.5, 0, 7); g.fill(); }
   }
   const rows = S.snakes.map(s => ({ id: s.id, len: s.alive ? s.body.length : 0, alive: s.alive })).sort((a, b) => b.len - a.len);
-  $('board').innerHTML = rows.map((r, i) => `<div class="${r.id === meSlot() ? 'me' : ''}">${i + 1}. <i style="background:${COLS[r.id % COLS.length]}"></i>${esc(S.names[r.id])} <span style="margin-left:auto">${r.alive ? r.len : '💀'}</span></div>`).join('');
+  put('board', 'innerHTML', rows.map((r, i) => `<div class="${r.id === meSlot() ? 'me' : ''}">${i + 1}. <i style="background:${COLS[r.id % COLS.length]}"></i>${esc(S.names[r.id])} <span style="margin-left:auto">${r.alive ? r.len : '💀'}</span></div>`).join(''));
   const me = S.snakes[meSlot()], l = Math.ceil(S.left);
-  $('info').textContent = `⏱ ${Math.floor(l / 60)}:${String(l % 60).padStart(2, '0')} · length ${me && me.alive ? me.body.length : 0} · crashes caused ${S.kills[meSlot()]}`;
+  put('info', 'textContent', `⏱ ${Math.floor(l / 60)}:${String(l % 60).padStart(2, '0')} · length ${me && me.alive ? me.body.length : 0} · crashes caused ${S.kills[meSlot()]}`);
   let m = '';
-  if (S.phase === 'ready') m = 'Get ready…';
+  if (S.phase === 'ready') m = `${arena().name}<br><small style="font-size:16px">${arena().tip}</small>`;
   else if (S.phase === 'over') { const top = rows[0]; m = `🏆 ${esc(S.names[top.id])} wins!` + (mode === 'online' ? '<br><small style="font-size:16px">Next match soon…</small>' : ''); }
   else if (me && !me.alive) m = '💀 Respawning…';
-  $('msg').innerHTML = m;
-  $('net').textContent = mode === 'online' && net ? `Room ${net.room ? net.room.code : ''} · ${net.ping || '–'} ms` : '';
+  put('msg', 'innerHTML', m);
+  put('net', 'textContent', mode === 'online' && net ? `Room ${net.room ? net.room.code : ''} · ${net.ping || '–'} ms` : '');
 }
 
 /* ---------------- menu ---------------- */
-function renderOpts() { for (const k of ['m', 'b', 't']) document.querySelectorAll('.' + k).forEach(b => b.classList.toggle('on', String(opts[k]) === b.dataset[k])); $('botRow').style.display = opts.m === 'online' ? 'none' : ''; }
+function renderOpts() { for (const k of ['m', 'b', 't']) document.querySelectorAll('.' + k).forEach(b => b.classList.toggle('on', String(opts[k]) === b.dataset[k])); $('botRow').style.display = $('mapRow').style.display = opts.m === 'online' ? 'none' : ''; if (!AR.LIST[opts.map]) opts.map = opts.map < 0 ? -1 : 0; $('mapSel').value = opts.map; $('mapTip').textContent = opts.map < 0 ? 'Any of the eight' : AR.LIST[opts.map].tip; }
+$('mapSel').innerHTML = '<option value="-1">Surprise me</option>' + AR.LIST.map((a, i) => `<option value="${i}">${a.name}</option>`).join('');
+$('mapSel').onchange = () => { opts.map = +$('mapSel').value; try { localStorage.setItem('snakes.opts', JSON.stringify(opts)); } catch {} renderOpts(); };
 $('menu').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   for (const k of ['m', 'b', 't']) if (b.dataset[k] != null) opts[k] = isNaN(+b.dataset[k]) ? b.dataset[k] : +b.dataset[k];
@@ -287,7 +363,7 @@ function setMode(m) {
   if (net && m !== 'online') { try { net.leave(); } catch {} net = null; }
   mode = m;
   if (m === 'online') { goOnline(); return; }
-  newMatch(1 + opts.b, Array.from({ length: 1 + opts.b }, (_, i) => i === 0 ? { name: 'You' } : null), opts.t);
+  newMatch(1 + opts.b, Array.from({ length: 1 + opts.b }, (_, i) => i === 0 ? { name: 'You' } : null), opts.t, opts.map < 0 ? Math.floor(Math.random() * AR.LIST.length) : opts.map);
   menuOpen = false; $('menu').hidden = true;
 }
 $('menuBtn').onclick = () => { if (net) { try { net.leave(); } catch {} net = null; mode = 'cpu'; } menuOpen = true; $('menu').hidden = false; renderOpts(); };
@@ -296,7 +372,7 @@ if (kit && kit.muted) $('mute').textContent = '🔇';
 renderOpts();
 const q = new URLSearchParams(location.search);
 if (q.get('join') || q.get('online')) setMode('online');
-window.__snakes = () => ({ S, mode, setMode, tickSim, cpuInput, get net() { return net; } });
+window.__snakes = () => ({ AR, get opts() { return opts; }, newMatch, S, mode, setMode, tickSim, cpuInput, get net() { return net; } });
 requestAnimationFrame(frame);
 })();
 </script>

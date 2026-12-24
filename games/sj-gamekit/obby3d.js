@@ -36,17 +36,37 @@
       c.dirty = true; return ob;
     };
     const grow = (b, ax, a) => { const i = { x: 0, y: 1, z: 2 }[ax]; const g = b.slice(); g[i] -= a; g[i + 3] += a; return g; };
-    W.dropChunk = id => { const c = chunks.get(id); if (!c) return; if (c.mesh && R) R.gl.deleteBuffer(c.mesh.b); chunks.delete(id); for (let i = objs.length - 1; i >= 0; i--) if (objs[i].chunk === id) objs.splice(i, 1); };
+    W.dropChunk = id => { const c = chunks.get(id); if (!c) return; if (c.mesh && R) R.free(c.mesh); chunks.delete(id); for (let i = objs.length - 1; i >= 0; i--) if (objs[i].chunk === id) objs.splice(i, 1); };
     W.clear = () => { for (const id of [...chunks.keys()]) W.dropChunk(id); W.trailPts = []; };
     W.build = () => {
       if (!R) { for (const c of chunks.values()) c.dirty = false; return; }
       for (const c of chunks.values()) if (c.dirty) {
         const a = [];
-        for (const ob of c.stat) { const b = ob.b; if (ob.vox && window.MakerModels) { for (const v of MakerModels.boxes(ob.vox, b)) pushBox(a, v[0], v[1], v[2], v[3], v[4], v[5], v[6]); continue; } pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.col || (ob.k === 'kill' ? '#ef4444' : ob.k === 'ice' ? '#bae6fd' : '#94a3b8')); if ((ob.k === 'solid' || ob.k === 'fake' || ob.k === 'ice') && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, ob.trim || shade(ob.col || '#94a3b8', 0.18)); }
-        if (c.mesh) R.gl.deleteBuffer(c.mesh.b);
+        for (const ob of c.stat) { const b = ob.b; if (ob.vox && window.MakerModels) { for (const v of MakerModels.boxes(ob.vox, b)) pushBox(a, v[0], v[1], v[2], v[3], v[4], v[5], v[6]); continue; } if (ob.k === 'kill' && spikes(a, b, ob.col || '#ef4444')) continue; pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.col || (ob.k === 'kill' ? '#ef4444' : ob.k === 'ice' ? '#bae6fd' : '#94a3b8')); if ((ob.k === 'solid' || ob.k === 'fake' || ob.k === 'ice') && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, ob.trim || shade(ob.col || '#94a3b8', 0.18)); }
+        if (W.decor) scenery(a, c);
+        if (c.mesh) R.free(c.mesh);
         c.mesh = a.length ? R.mesh(a) : null; c.dirty = false;
       }
     };
+    /* Blender models (models3d.js); without them everything is drawn as boxes */
+    const NOTHING = {}, ny = () => !!(window.SJFX && SJFX.ny), DR = (n, m, opt) => !!window.GL3DModels && GL3DModels.draw(R, n, m, opt);
+    function spikes(a, b, col) {
+      const w = b[3] - b[0], d = b[5] - b[2], nx = Math.max(1, Math.round(w)), nz = Math.max(1, Math.round(d)); if (!window.GL3DModels || nx * nz > 40 || b[4] - b[1] < 0.15 || b[4] - b[1] > 2.5) return false;
+      for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) if (!GL3DModels.fit(a, 'spike', b[0] + w * i / nx, b[1], b[2] + d * k / nz, b[0] + w * (i + 1) / nx, b[4], b[2] + d * (k + 1) / nz, { tint: col })) return false;
+      return true;
+    }
+    /** small floating islands with trees, sweets, planets… below and beside the course (only to look at; never in the way).
+        W.decor = { models: [[name, scale, tints?], …], ground: '#hex' | null (null: the models float by themselves) } */
+    function scenery(a, c) {
+      if (!window.GL3DModels || R.low || !c.dyn.some(ob => ob.k === 'cp')) return;
+      const rnd = GL3D.rng((typeof c.id === 'number' ? c.id : 7) * 7919 + 13), D = W.decor, pickOf = l => l[(rnd() * l.length) | 0];
+      for (let n = 0; n < 4; n++) {
+        const side = n % 2 ? 1 : -1, x = (side > 0 ? c.box[3] + 13 + rnd() * 20 : c.box[0] - 13 - rnd() * 20), z = c.box[2] + rnd() * (c.box[5] - c.box[2]), y = c.box[1] - 4 - rnd() * 13;
+        let hit = false; for (const q of chunks.values()) if (near(q, x, y + 4, z, 8)) hit = true; if (hit) continue;
+        if (D.ground) { const s = 2.4 + rnd() * 2.6; if (!GL3DModels.push(a, 'island', x, y, z, { s, tint: D.ground, ry: rnd() * 6 })) return; for (let k = 0, m = 2 + (rnd() * 3 | 0); k < m; k++) { const t = pickOf(D.models), an = rnd() * 6.28, r = rnd() * s * 0.6; GL3DModels.push(a, t[0], x + Math.cos(an) * r, y + 0.02, z + Math.sin(an) * r, { s: t[1] * (0.7 + rnd() * 0.6), ry: rnd() * 6.28, tint: t[2] && pickOf(t[2]) }); } }
+        else { const t = pickOf(D.models); GL3DModels.push(a, t[0], x, y + 6 + rnd() * 14, z, { s: t[1] * (0.6 + rnd() * 0.9), ry: rnd() * 6.28, tint: t[2] && pickOf(t[2]) }); }
+      }
+    }
     function shade(h, k) { const c = typeof h === 'string' ? hex(h) : h; return c.map(v => clamp(v + (1 - v) * k, 0, 1)); }
     const near = (c, x, y, z, r) => x > c.box[0] - r && x < c.box[3] + r && z > c.box[2] - r && z < c.box[5] + r && y > c.box[1] - r && y < c.box[4] + r;
 
@@ -91,7 +111,13 @@
     }
 
     /* ---------- the player ---------- */
+    /* fixed steps of at most 1/90 s: jumps reach the same height at 30, 60 and 120 frames a second */
     W.update = (dt, inp) => {
+      const n = Math.max(1, Math.ceil(dt * 90 - 1e-6)), ev = [];
+      for (let i = 0; i < n; i++) { const e = stepWorld(dt / n, i ? Object.assign({}, inp, { jump: false, slide: false }) : inp); if (e.length) ev.push(...e); }
+      return ev;
+    };
+    const stepWorld = (dt, inp) => {
       // mod menu values combine with the game's own (e.g. a low-gravity world): see md() below
       animate(dt);
       if (W.frozen) return [];
@@ -214,7 +240,7 @@
         for (const ob of c.dyn) drawDyn(ob);
         for (const ob of c.stat) if (ob.k === 'kill' && ob.glow !== false && Math.hypot((ob.b[0] + ob.b[3]) / 2 - ex, (ob.b[2] + ob.b[5]) / 2 - ez) < 40) R.glow([(ob.b[0] + ob.b[3]) / 2, ob.b[4] + 0.1, (ob.b[2] + ob.b[5]) / 2], Math.max(ob.b[3] - ob.b[0], ob.b[5] - ob.b[2]) * 0.7, [1, 0.25, 0.15], 0.22);
       }
-      if (W.xmas) xmasDraw(cam);
+      if (ny()) nyDraw(cam); else if (W.xmas) xmasDraw(cam);
       if (extra) extra(R);
       // you
       if (cam.fp) {}
@@ -230,8 +256,9 @@
     const FLAKES = [];
     function xmasDraw(cam) {
       // snowfall in a box around the camera
-      if (!FLAKES.length) for (let i = 0; i < 55; i++) FLAKES.push([Math.random() * 40 - 20, Math.random() * 24 - 8, Math.random() * 40 - 20, Math.random() * 6]);
-      for (const f of FLAKES) { f[1] -= 0.035; f[0] += Math.sin(W.t + f[3]) * 0.01; if (f[1] < -8) f[1] = 16; R.glow([cam.eye[0] + f[0], cam.eye[1] + f[1], cam.eye[2] + f[2]], 0.16, [1, 1, 1], 0.9); }
+      if (!FLAKES.length) for (let i = 0; i < (R.low ? 18 : 55); i++) FLAKES.push([Math.random() * 40 - 20, Math.random() * 24 - 8, Math.random() * 40 - 20, Math.random() * 6]);
+      const fdt = Math.min(0.05, Math.max(0, W.t - (W.flakeT == null ? W.t : W.flakeT))) * 60; W.flakeT = W.t;
+      for (const f of FLAKES) { f[1] -= 0.035 * fdt; f[0] += Math.sin(W.t + f[3]) * 0.01 * fdt; if (f[1] < -8) f[1] = 16; R.glow([cam.eye[0] + f[0], cam.eye[1] + f[1], cam.eye[2] + f[2]], 0.16, [1, 1, 1], 0.9); }
       // decorations on the checkpoints near you
       for (const c of chunks.values()) for (const ob of c.dyn) if (ob.k === 'cp') {
         const b = ob.b; if (Math.hypot((b[0] + b[3]) / 2 - cam.eye[0], (b[2] + b[5]) / 2 - cam.eye[2]) > 70) continue;
@@ -240,12 +267,22 @@
       // Santa hat on you
       if (P.dead <= 0 && !cam.fp) { const sa = P.slideA || 0, Hd = M.chain(M.T(P.x, P.y - 0.52 * sa, P.z), M.RY(P.yaw), M.T(0, 0.8, 0), M.RX(sa * 1.05), M.T(0, 0.98, 0)); R.cube(M.chain(Hd, M.S(0.5, 0.1, 0.5)), '#f8fafc'); R.cube(M.chain(Hd, M.T(0, 0.17, 0), M.S(0.4, 0.26, 0.4)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.36, 0.05), M.RX(0.4), M.S(0.24, 0.2, 0.24)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.47, 0.12), M.S(0.14)), '#f8fafc', 1, 0.3); }
     }
+    /* ---------- New Year 2027 theme: gold and ice dust around you, a lit tree at the checkpoints, a gold party hat ---------- */
+    function nyDraw(cam) {
+      if (!FLAKES.length) for (let i = 0; i < (R.low ? 18 : 55); i++) FLAKES.push([Math.random() * 40 - 20, Math.random() * 24 - 8, Math.random() * 40 - 20, Math.random() * 6]);
+      const fdt = Math.min(0.05, Math.max(0, W.t - (W.flakeT == null ? W.t : W.flakeT))) * 60; W.flakeT = W.t;
+      for (let i = 0; i < FLAKES.length; i++) { const f = FLAKES[i]; f[1] -= 0.018 * fdt; f[0] += Math.sin(W.t + f[3]) * 0.012 * fdt; if (f[1] < -8) f[1] = 16; R.glow([cam.eye[0] + f[0], cam.eye[1] + f[1], cam.eye[2] + f[2]], 0.17, i % 3 ? [1, 0.82, 0.45] : [0.5, 0.92, 1], 0.45 + 0.45 * Math.sin(W.t * 3 + f[3] * 5)); }
+      for (const c of chunks.values()) for (const ob of c.dyn) if (ob.k === 'cp') { const b = ob.b; if (Math.hypot((b[0] + b[3]) / 2 - cam.eye[0], (b[2] + b[5]) / 2 - cam.eye[2]) > 70) continue; xtree(b[3] - 0.8, b[4], b[5] - 0.8); DR('lantern', M.chain(M.T(b[0] + 0.6, b[4], b[2] + 0.6), M.S(1.5)), { tint: [1, 0.8, 0.4] }); R.glow([b[0] + 0.6, b[4] + 0.3, b[2] + 0.6], 1.1, [1, 0.75, 0.35], 0.5); }
+      if (P.dead <= 0 && !cam.fp) { const sa = P.slideA || 0, Hd = M.chain(M.T(P.x, P.y - 0.52 * sa, P.z), M.RY(P.yaw), M.T(0, 0.8, 0), M.RX(sa * 1.05), M.T(0, 0.98 + 0.2, 0)); for (let i = 0; i < 4; i++) R.rcube(M.chain(Hd, M.T(0, 0.02 + i * 0.11, 0), M.S(0.34 - i * 0.085, 0.12, 0.34 - i * 0.085)), i % 2 ? '#0f1c42' : '#e0b760', 1, 0.2); R.glow([P.x, P.y + 2.42 - 0.52 * sa, P.z], 0.35, [1, 0.9, 0.6], 0.8); }
+    }
     function snowman(x, y, z) {
+      if (DR('snowman', M.chain(M.T(x, y, z), M.RY(Math.PI)), { tint: '#dc2626', emit: 0.1 })) return;
       R.cube(M.chain(M.T(x, y + 0.35, z), M.S(0.7)), '#f8fafc', 1, 0.15); R.cube(M.chain(M.T(x, y + 0.95, z), M.S(0.52)), '#f8fafc', 1, 0.15); R.cube(M.chain(M.T(x, y + 1.4, z), M.S(0.38)), '#f8fafc', 1, 0.15);
       R.cube(M.chain(M.T(x, y + 1.42, z + 0.25), M.S(0.07, 0.07, 0.22)), '#f97316'); R.cube(M.chain(M.T(x, y + 1.15, z), M.S(0.56, 0.08, 0.56)), '#dc2626');
       R.cube(M.chain(M.T(x, y + 1.62, z), M.S(0.42, 0.05, 0.42)), '#111827'); R.cube(M.chain(M.T(x, y + 1.76, z), M.S(0.28, 0.26, 0.28)), '#111827');
     }
     function xtree(x, y, z) {
+      if (DR('festive_tree', M.chain(M.T(x, y, z), M.RY(x)), NOTHING)) { R.glow([x, y + 2.25, z], 0.7, [1, 0.88, 0.4], 0.6); return; }
       R.cube(M.chain(M.T(x, y + 0.2, z), M.S(0.2, 0.4, 0.2)), '#78350f');
       for (let i = 0; i < 3; i++) R.cube(M.chain(M.T(x, y + 0.6 + i * 0.42, z), M.RY(i * 0.5), M.S(1.1 - i * 0.3, 0.42, 1.1 - i * 0.3)), '#15803d');
       R.glow([x, y + 1.95, z], 0.5, [1, 0.9, 0.3], 0.8); R.glow([x + 0.3, y + 0.8, z + 0.3], 0.22, [1, 0.2, 0.2], 0.8); R.glow([x - 0.25, y + 1.2, z - 0.2], 0.22, [0.3, 0.6, 1], 0.8);
@@ -259,19 +296,25 @@
         case 'conv': { R.box(c[0], c[1], c[2], c[3], c[4], c[5], '#475569'); const n = 6, off = (W.t * ob.speed * 0.5) % 1; for (let i = 0; i < n; i++) { const k = (i + off) / n; const x = c[0] + (c[3] - c[0]) * (ob.dir[0] ? k : 0.5), z = c[2] + (c[5] - c[2]) * (ob.dir[1] ? k : 0.5); R.cube(M.chain(M.T(x, c[4] + 0.02, z), M.RY(Math.atan2(-ob.dir[0], -ob.dir[1])), M.S(0.5, 0.04, 0.25)), '#facc15', 1, 0.6); } break; }
         case 'spin': { const cx = (ob.b[0] + ob.b[3]) / 2, cz = (ob.b[2] + ob.b[5]) / 2; R.box(cx - 0.25, ob.b[1], cz - 0.25, cx + 0.25, ob.y + 0.3, cz + 0.25, '#334155'); R.cube(M.chain(M.T(cx, ob.y, cz), M.RY(-ob.ang), M.S(ob.len * 2, 0.35, 0.35)), col || '#ef4444', 1, 0.45); R.glow([cx + Math.cos(ob.ang) * ob.len, ob.y, cz + Math.sin(ob.ang) * ob.len], 0.9, [1, 0.3, 0.2], 0.5); R.glow([cx - Math.cos(ob.ang) * ob.len, ob.y, cz - Math.sin(ob.ang) * ob.len], 0.9, [1, 0.3, 0.2], 0.5); break; }
         case 'laser': { const on = ob.vis; R.box(c[0], c[1], c[2], c[3], c[4], c[5], on ? (col || '#f43f5e') : '#3f3f46', on ? 0.85 : 0.25, on ? 1 : 0); if (on) R.glow([(c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2], 1.6, [1, 0.2, 0.35], 0.4); break; }
-        case 'cp': { const reached = W.cpStage != null && ob.stage <= W.cpStage; R.box(c[0], c[1], c[2], c[3], c[4], c[5], reached ? '#16a34a' : '#64748b'); R.box(c[0] + 0.2, c[4], c[2] + 0.2, c[3] - 0.2, c[4] + 0.05, c[5] - 0.2, reached ? '#4ade80' : '#cbd5e1', 1, 0.5); const px = c[3] - 0.4, pz = c[2] + 0.4; R.box(px - 0.06, c[4], pz - 0.06, px + 0.06, c[4] + 2.6, pz + 0.06, '#e5e7eb'); R.cube(M.chain(M.T(px - 0.5, c[4] + 2.2 + Math.sin(W.t * 3) * 0.03, pz), M.RY(Math.sin(W.t * 2) * 0.2), M.S(0.9, 0.55, 0.05)), reached ? '#22c55e' : '#f97316', 1, 0.3); if (!reached) R.glow([(c[0] + c[3]) / 2, c[4] + 0.4, (c[2] + c[5]) / 2], 1.8, [1, 0.6, 0.2], 0.3); break; }
-        case 'coin': if (!ob.taken && W.xmas) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2, col = PRESENTS[(ob.id ? ob.id.length + ob.id.charCodeAt(ob.id.length - 1) : 0) % PRESENTS.length];   // Christmas: presents instead of coins
+        case 'cp': { const reached = W.cpStage != null && ob.stage <= W.cpStage; R.box(c[0], c[1], c[2], c[3], c[4], c[5], reached ? '#16a34a' : '#64748b'); R.box(c[0] + 0.2, c[4], c[2] + 0.2, c[3] - 0.2, c[4] + 0.05, c[5] - 0.2, reached ? '#4ade80' : '#cbd5e1', 1, 0.5); const px = c[3] - 0.4, pz = c[2] + 0.4; if (!DR('flag', M.chain(M.T(px, c[4], pz), M.RY(Math.sin(W.t * 2) * 0.22)), { tint: reached ? '#22c55e' : ny() ? '#e0b760' : '#f97316', emit: 0.25 })) { R.box(px - 0.06, c[4], pz - 0.06, px + 0.06, c[4] + 2.6, pz + 0.06, '#e5e7eb'); R.cube(M.chain(M.T(px - 0.5, c[4] + 2.2 + Math.sin(W.t * 3) * 0.03, pz), M.RY(Math.sin(W.t * 2) * 0.2), M.S(0.9, 0.55, 0.05)), reached ? '#22c55e' : '#f97316', 1, 0.3); } if (!reached) R.glow([(c[0] + c[3]) / 2, c[4] + 0.4, (c[2] + c[5]) / 2], 1.8, [1, 0.6, 0.2], 0.3); break; }
+        case 'coin': if (ob.taken) break; {
+          const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2;
+          if (ny()) { if (DR('star', M.chain(M.T(x, y, z), M.RY(ob.ang)), { tint: [1, 0.8, 0.36], emit: 0.45 })) { R.glow([x, y, z], 1, [1, 0.8, 0.4], 0.4); break; } }
+          else if (W.xmas) { const g = PRESENTS[(ob.id ? ob.id.length + ob.id.charCodeAt(ob.id.length - 1) : 0) % PRESENTS.length]; if (DR('gift', M.chain(M.T(x, y, z), M.RY(ob.ang * 0.5)), { tint: g[0], tint2: g[1], emit: 0.25 })) { R.glow([x, y, z], 0.8, [1, 0.85, 0.5], 0.3); break; } }
+          else if (DR('coin', M.chain(M.T(x, y, z), M.RY(ob.ang)), { tint: '#facc15', emit: 0.4 })) { R.glow([x, y, z], 0.9, [1, 0.8, 0.2], 0.35); break; }
+        }
+          if (!ob.taken && W.xmas) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2, col = PRESENTS[(ob.id ? ob.id.length + ob.id.charCodeAt(ob.id.length - 1) : 0) % PRESENTS.length];   // Christmas: presents instead of coins
             R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang * 0.5), M.S(0.5)), col[0], 1, 0.25); R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang * 0.5), M.S(0.12, 0.52, 0.52)), col[1], 1, 0.4); R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang * 0.5), M.S(0.52, 0.52, 0.12)), col[1], 1, 0.4); R.glow([x, y, z], 0.8, [1, 0.85, 0.5], 0.3); break; }
           if (!ob.taken) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2; R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang), M.S(0.5, 0.5, 0.12)), '#facc15', 1, 0.5); R.glow([x, y, z], 0.9, [1, 0.8, 0.2], 0.45); } break;
         case 'ghost': if (ob.vis || ob.hint) R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#e0f2fe', ob.vis ? 0.85 : 0.12, ob.vis ? 0.4 : 0.2); break;
         case 'blink': { const on = ob.vis, fl = ob.warn && Math.sin(W.t * 40) > 0; R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#c084fc', on ? (fl ? 0.45 : 1) : 0.12, on ? 0.15 : 0); break; }
         case 'killmove': R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#ef4444', 1, 0.35); R.glow([(c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2], Math.max(c[3] - c[0], c[5] - c[2]) * 0.6, [1, 0.25, 0.15], 0.3); break;
-        case 'swing': if (ob.ball) { const px = (ob.b[0] + ob.b[3]) / 2, py = ob.b[4], pz = (ob.b[2] + ob.b[5]) / 2, n = 6; R.box(px - 0.3, py, pz - 0.3, px + 0.3, py + 0.3, pz + 0.3, '#334155'); for (let i = 1; i < n; i++) { const k = i / n; R.cube(M.chain(M.T(px + (ob.ball[0] - px) * k, py + (ob.ball[1] - py) * k, pz + (ob.ball[2] - pz) * k), M.S(0.12)), '#94a3b8'); } const r = ob.r || 0.9; R.cube(M.chain(M.T(ob.ball[0], ob.ball[1], ob.ball[2]), M.RY(W.t * 2), M.RX(0.6), M.S(r * 1.6)), col || '#f97316', 1, 0.35); R.glow(ob.ball, r * 2, [1, 0.45, 0.15], 0.3); } break;
+        case 'swing': if (ob.ball) { const px = (ob.b[0] + ob.b[3]) / 2, py = ob.b[4], pz = (ob.b[2] + ob.b[5]) / 2, n = 6; R.box(px - 0.3, py, pz - 0.3, px + 0.3, py + 0.3, pz + 0.3, '#334155'); for (let i = 1; i < n; i++) { const k = i / n; R.cube(M.chain(M.T(px + (ob.ball[0] - px) * k, py + (ob.ball[1] - py) * k, pz + (ob.ball[2] - pz) * k), M.S(0.12)), '#94a3b8'); } const r = ob.r || 0.9; if (!DR('ball_orb', M.chain(M.T(ob.ball[0], ob.ball[1], ob.ball[2]), M.RY(W.t * 2), M.RX(0.6), M.S(r * 2)), { tint: col || '#f97316', emit: 0.3 })) R.cube(M.chain(M.T(ob.ball[0], ob.ball[1], ob.ball[2]), M.RY(W.t * 2), M.RX(0.6), M.S(r * 1.6)), col || '#f97316', 1, 0.35); R.glow(ob.ball, r * 2, [1, 0.45, 0.15], 0.3); } break;
         case 'wind': { const b = ob.b, n = 7; for (let i = 0; i < n; i++) { const k = ((W.t * 0.8 + i / n) % 1), x = b[0] + (b[3] - b[0]) * (ob.dir[0] ? (ob.dir[0] > 0 ? k : 1 - k) : (i + 0.5) / n), z = b[2] + (b[5] - b[2]) * (ob.dir[2] ? (ob.dir[2] > 0 ? k : 1 - k) : (i + 0.5) / n), y = b[1] + (b[4] - b[1]) * (ob.dir[1] ? k : ((i * 37) % 10) / 10); R.glow([x, y, z], 0.45, [0.8, 0.9, 1], 0.35); } break; }
         case 'boost': { R.box(c[0], c[1], c[2], c[3], c[4], c[5], '#0f172a'); const ch = 3; for (let i = 0; i < ch; i++) { const k = ((W.t * 1.5 + i / ch) % 1); const x = (c[0] + c[3]) / 2 + (ob.dir ? ob.dir[0] * (k - 0.5) * (c[3] - c[0]) * 0.8 : 0), z = (c[2] + c[5]) / 2 + (ob.dir ? ob.dir[1] * (k - 0.5) * (c[5] - c[2]) * 0.8 : 0); R.glow([x, c[4] + 0.08, z], 0.7, [1, 0.8, 0.1], 0.7 * (1 - Math.abs(k - 0.5))); } R.box(c[0] + 0.1, c[4] - 0.02, c[2] + 0.1, c[3] - 0.1, c[4] + 0.01, c[5] - 0.1, '#facc15', 1, 0.6); break; }
         case 'color': { const cc = COLORS[ob.ci] || '#fff'; R.box(c[0], c[1], c[2], c[3], c[4], c[5], cc, ob.vis ? 1 : 0.16, ob.vis ? 0.25 : 0.1); break; }
         case 'cswitch': { const cc = COLORS[ob.ci] || '#fff', act = W.colorOn === ob.ci; R.box(c[0], c[1], c[2], c[3], c[4], c[5], '#1e293b'); R.box(c[0] + 0.15, c[4], c[2] + 0.15, c[3] - 0.15, c[4] + (act ? 0.04 : 0.14), c[5] - 0.15, cc, 1, act ? 0.8 : 0.3); if (act) R.glow([(c[0] + c[3]) / 2, c[4] + 0.2, (c[2] + c[5]) / 2], 1.3, GL3D.hex(cc), 0.4); break; }
-        case 'power': if (!ob.taken) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang) * 0.15, z = (c[2] + c[5]) / 2; R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang), M.RX(0.6), M.S(0.55)), col || '#a855f7', 1, 0.7); R.glow([x, y, z], 1.4, hex(col || '#a855f7'), 0.6); } break;
+        case 'power': if (!ob.taken) { const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang) * 0.15, z = (c[2] + c[5]) / 2; if (!DR('power', M.chain(M.T(x, y, z), M.RY(ob.ang), M.RX(0.5), M.S(1.25)), { tint: col || '#a855f7', emit: 0.5 })) R.cube(M.chain(M.T(x, y, z), M.RY(ob.ang), M.RX(0.6), M.S(0.55)), col || '#a855f7', 1, 0.7); R.glow([x, y, z], 1.4, hex(col || '#a855f7'), 0.6); } break;
       }
     }
     return W;

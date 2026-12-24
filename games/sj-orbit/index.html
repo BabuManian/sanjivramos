@@ -24,10 +24,11 @@ button.alt{background:#1e293b;color:#e2e8f0}
   <h1>🪐 Orbit Hopper</h1>
   <p id="msg">Tap to let go of your planet.<br>Fly to the next one and keep climbing.</p>
   <button id="go">Play</button><button class="alt" id="daily">Daily run</button>
-  <div class="skins" id="skins"></div>
+  <div id="zones" style="margin:8px 0"></div><div class="skins" id="skins"></div>
   <p class="hint" id="info"></p>
 </div></div>
 </div></div>
+<script src="../sj-gamekit/fx.js" data-pause data-crisp="fit"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script>
 (() => {
@@ -50,30 +51,81 @@ button.alt{background:#1e293b;color:#e2e8f0}
   let totalStars = store.get('stars', 0), skin = store.get('skin', 0);
 
   let rnd = Math.random, planets, ship, cam, score, stars, collect, state = 'menu', perfect, trail, daily = false, parts, t0;
+  /* Eight stretches of space, twelve planets each. Everything that moves is a function of the run clock `clk`,
+     so the aim guide (and the test pilot) can look ahead. After the last one they come round again, two at a time. */
+  const LEG = 12;
+  const ZONES = [
+    { name: 'Home Belt', tip: 'Let go when the line points at the next planet', sky: ['#020617', '#0f172a'], types: ['normal', 'normal', 'fast'], gap: 170, path: () => 80 + rnd() * (W - 160) },
+    { name: 'Asteroid Lanes', tip: 'Rocks cross between planets', sky: ['#0c0a09', '#3b2412'], types: ['normal', 'fast', 'small'], gap: 215, rocks: 1, path: k => k % 2 ? W - 95 : 95 },
+    { name: 'Twin Suns', tip: 'Planets circle each other. Pick one', sky: ['#1c0a1e', '#4a1d3a'], types: ['twin', 'twin', 'normal'], gap: 235, path: () => W / 2 + (rnd() - .5) * 60 },
+    { name: 'Black Holes', tip: 'Flights bend. Do not touch the dark', sky: ['#000000', '#1e1038'], types: ['normal', 'reverse', 'moving'], gap: 245, holes: 1, path: k => W / 2 + Math.sin(k * 1.25) * 135 },
+    { name: 'The Nebula', tip: 'You can only see close by', sky: ['#042f2e', '#0f3d3a'], types: ['normal', 'small', 'crumble'], gap: 175, dark: 1, path: (k, px) => Math.max(75, Math.min(W - 75, px + (Math.floor(k / 3) % 2 ? -1 : 1) * (70 + rnd() * 50))) },
+    { name: 'Solar Wind', tip: 'Wind blows from side to side. Watch the streaks', sky: ['#1a1202', '#5a3a06'], types: ['fast', 'moving', 'reverse'], gap: 235, wind: 62, path: k => [90, W / 2, W - 90, W / 2][k % 4] },
+    { name: 'Laser Gates', tip: 'Fly through the gap', sky: ['#0a0a0a', '#450a0a'], types: ['normal', 'reverse', 'normal', 'small'], gap: 235, gates: 1, path: () => W / 2 + (rnd() - .5) * 90 },
+    { name: 'The Core', tip: 'Everything at once', sky: ['#1e0505', '#7c2d12'], types: ['twin', 'normal', 'moving', 'small'], gap: 235, rocks: 1, holes: .5, gates: .5, wind: 34, path: k => W / 2 + Math.sin(k * 2.1) * 120 },
+  ];
+  const zoneNo = i => Math.floor(i / LEG);
+  function zoneOf(i) { const n = zoneNo(i); if (n < 8) return ZONES[n]; const a = ZONES[1 + n % 7], b = ZONES[1 + (n * 3 + 2) % 7]; return a === b ? a : { ...a, name: a.name + ' + ' + b.name, tip: 'Two at a time', rocks: Math.max(a.rocks || 0, b.rocks || 0), holes: Math.max(a.holes || 0, b.holes || 0), gates: Math.max(a.gates || 0, b.gates || 0), wind: Math.max(a.wind || 0, b.wind || 0) * .8, dark: a.dark || b.dark }; }
+  let banner = null, clk = 0, haz = [], heat = 0;
   function planetAt(i, prev) {
-    const r = 22 + rnd() * 26, gap = 150 + rnd() * 70 + Math.min(i, 60) * 1.2;
-    const x = 70 + rnd() * (W - 140), y = prev ? prev.y - gap : H - 140;
-    const types = i < 3 ? ['normal'] : i < 10 ? ['normal', 'normal', 'fast'] : ['normal', 'fast', 'moving', 'crumble', 'reverse', 'small'];
-    const type = types[rnd() * types.length | 0];
-    const p = { i, x, y, bx: x, r: type === 'small' ? 16 : r, type, orbit: (type === 'small' ? 16 : r) + 26 + rnd() * 10, spin: (type === 'fast' ? 3.4 : 2.1) * (type === 'reverse' ? -1 : 1) * (1 + Math.min(i, 80) * .006), hue: rnd() * 360, ring: rnd() < .3, life: type === 'crumble' ? 2.6 : Infinity, mv: rnd() * 6 };
-    if (i > 0 && rnd() < .6) { const n = 1 + (rnd() * 3 | 0); for (let k = 0; k < n; k++) collect.push({ x: (prev.x + x) / 2 + (rnd() - .5) * 120, y: (prev.y + y) / 2 + (rnd() - .5) * 60, got: false }); }
+    const Z = zoneOf(i), k = i % LEG, hard = Math.min(i, 120), py = prev ? prev.by : 0, px = prev ? prev.bx : W / 2;
+    let type = i < 3 || !prev ? 'normal' : Z.types[rnd() * Z.types.length | 0];
+    const y = prev ? py - (i < 3 ? 160 : Z.gap + rnd() * 30 + hard * .25) : H - 140, x = Z.path(k, px), small = type === 'small', twin = type === 'twin';
+    const r = small ? 15 : twin ? 17 : 22 + rnd() * 18;
+    const p = { i, x, y, bx: x, by: y, r, type, orbit: r + (twin ? 22 : 25 + rnd() * 9), spin: (type === 'fast' ? 3.4 : twin ? 3.1 : small ? 3 : 2.3) * (type === 'reverse' ? -1 : 1) * (1 + hard * .004), hue: rnd() * 360, ring: rnd() < .3 && !twin, life: type === 'crumble' ? 2.8 - hard * .008 : Infinity, ph: rnd() * 6 };
+    if (twin) planets.push({ ...p, hue: p.hue + 150, ph: p.ph + Math.PI, spin: -p.spin });
+    // a small, crumbling planet off to the side with a crown of stars: worth it if you dare
+    else if (prev && i > LEG && k % 4 === 2 && type !== 'moving') { const sx = x > W / 2 ? 65 : W - 65; if (Math.abs(sx - x) > 145) { planets.push({ i, x: sx, y: y - 20, bx: sx, by: y, r: 13, type: 'crumble', orbit: 36, spin: 3.4, hue: 48, life: 2, ph: 0, gold: true }); for (let q = 0; q < 5; q++) collect.push({ x: sx + Math.cos(q * 1.257) * 36, y: y - 20 + Math.sin(q * 1.257) * 36, got: false }); } }
+    if (prev && k) {   // the first jump into a new stretch is always clear
+      const my = (py + y) / 2, mx = (px + x) / 2, later = zoneNo(i) > 7;
+      if (Z.gates && rnd() < Z.gates) haz.push({ t: 'gate', y: my, w: Math.max(100, 190 - k * 4 - hard * .25), a: 90 + rnd() * 30, f: .7 + rnd() * .4, ph: rnd() * 6 });
+      else if (Z.holes && rnd() < Z.holes) haz.push({ t: 'hole', x: mx + (rnd() < .5 ? -1 : 1) * (62 + rnd() * 26), y: my, r: 12 + Math.min(6, k * .6) });
+      else if (Z.rocks) for (let q = 0; q < 1 + (k > 5) + (later ? 1 : 0); q++) haz.push({ t: 'rock', y: my + (q - .5 * (k > 5)) * 34, x0: rnd() * 600, v: (rnd() < .5 ? -1 : 1) * (45 + rnd() * 40 + hard * .2), r: 8 + rnd() * 5 });
+    }
+    if (i > 0 && rnd() < .6) { const n = 1 + (rnd() * 3 | 0); for (let q = 0; q < n; q++) collect.push({ x: (px + x) / 2 + (rnd() - .5) * 120, y: (py + y) / 2 + (rnd() - .5) * 60, got: false }); }
     return p;
   }
-  function start(isDaily) {
+  /* where a planet is, and how fast it moves, at time t */
+  const posAt = (p, t) => p.type === 'moving' ? [p.bx + Math.sin(t * 1.2 + p.ph) * 60, p.by] : p.type === 'twin' ? [p.bx + Math.cos(t * .8 + p.ph) * 66, p.by + Math.sin(t * .8 + p.ph) * 40] : [p.x, p.y];
+  const velAt = (p, t) => p.type === 'moving' ? [Math.cos(t * 1.2 + p.ph) * 72, 0] : p.type === 'twin' ? [-Math.sin(t * .8 + p.ph) * 53, Math.cos(t * .8 + p.ph) * 32] : [0, 0];
+  const rockX = (h, t) => { const L = W + 80; return ((h.x0 + h.v * t) % L + L) % L - 40; };
+  const gateX = (h, t) => W / 2 + Math.sin(t * h.f + h.ph) * h.a;
+  const windAt = (Z, t) => (Z.wind || 0) * Math.sin(t * .9);
+  /* one step of free flight. Returns 'die', the planet that catches the ship, or nothing. */
+  function fly(s, dt, t, Z) {
+    s.free += dt; s.vx += windAt(Z, t) * dt;
+    for (const p of planets) {
+      if (p.dead || (p === s.prev && s.free < .35)) continue;
+      const [x, y] = posAt(p, t), dx = x - s.x, dy = y - s.y, d = Math.hypot(dx, dy);
+      if (d < p.orbit + 70) { const f = 12000 / Math.max(d * d, 400); s.vx += dx / d * f * dt * 60; s.vy += dy / d * f * dt * 60; }
+      if (d <= p.r) return 'die';
+      if (d < p.orbit + 14) return p;
+    }
+    for (const h of haz) {
+      const dy = h.y - s.y; if (Math.abs(dy) > 160) continue;
+      if (h.t === 'rock') { if (Math.hypot(rockX(h, t) - s.x, dy) < h.r + 5) return 'die'; }
+      else if (h.t === 'gate') { if (Math.abs(dy) < 6 && Math.abs(gateX(h, t) - s.x) > h.w / 2 - 4) return 'die'; }
+      else { const dx = h.x - s.x, d = Math.hypot(dx, dy); if (d < h.r + 3) return 'die'; if (d < 150) { const f = 900000 / Math.max(d * d, 900) * (1 - d / 150); s.vx += dx / d * f * dt; s.vy += dy / d * f * dt; } }
+    }
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.x < -30 || s.x > W + 30 || s.y > cam + H + 40 || s.free > 5) return 'die';
+  }
+  /* the ship as it would leave if you let go now, or in d seconds */
+  function launch(d = 0) { const p = ship.on, a = ship.a + p.spin * d, [x, y] = posAt(p, clk + d), sp = p.spin * p.orbit * 1.18, [vx, vy] = velAt(p, clk + d); return { x: x + Math.cos(a) * p.orbit, y: y + Math.sin(a) * p.orbit, vx: -Math.sin(a) * sp + vx, vy: Math.cos(a) * sp + vy, prev: p, free: 0 }; }
+  function start(isDaily, from = 0) {
     daily = isDaily; rnd = isDaily && kit ? SJG.rng(SJG.daySeed()) : Math.random;
     collect = []; planets = []; parts = []; trail = [];
-    for (let i = 0; i < 6; i++) planets.push(planetAt(i, planets[i - 1]));
+    haz = []; clk = 0; heat = Infinity;
+    for (let i = from * LEG; i < from * LEG + 7; i++) planets.push(planetAt(i, planets[planets.length - 1]));
     const p0 = planets[0];
-    ship = { on: p0, a: -Math.PI / 2, x: 0, y: 0, vx: 0, vy: 0, free: 0 };
+    ship = { on: p0, a: -Math.PI / 2, x: 0, y: 0, vx: 0, vy: 0, free: 0, best: p0.i };
+    banner = { z: zoneOf(p0.i), t: 3 };
     cam = p0.y - H + 160; score = 0; stars = 0; perfect = 0; t0 = performance.now();
     state = 'play'; $('ov').hidden = true; sfx('click');
   }
   function release() {
     if (state !== 'play' || !ship.on) return;
-    const p = ship.on, sp = p.spin * p.orbit;
-    ship.vx = -Math.sin(ship.a) * sp; ship.vy = Math.cos(ship.a) * sp;
-    if (p.type === 'moving') ship.vx += Math.cos(p.mv) * 60;
-    const boost = 1.18; ship.vx *= boost; ship.vy *= boost;
+    const p = ship.on, l = launch(); ship.vx = l.vx; ship.vy = l.vy;
     ship.prev = p; ship.on = null; ship.free = 0; sfx('jump');
   }
   function capture(p) {
@@ -85,10 +137,14 @@ button.alt{background:#1e293b;color:#e2e8f0}
     const isPerfect = Math.abs(d - p.orbit) < 12;
     if (isPerfect) { perfect++; score += 2; floatT('Perfect!', p.x, p.y - p.orbit - 10); if (perfect >= 10) kit && kit.unlock('perfect10'); } else perfect = 0;
     if (p.i > (ship.best || 0)) {
-      ship.best = p.i; score += 1;
+      if (zoneNo(p.i) > zoneNo(ship.best || 0)) {   // into a new stretch
+        const n = zoneNo(p.i); score += 10; banner = { z: zoneOf(p.i), t: 3 }; sfx('win');
+        if (!daily && n < 8 && n > store.get('zone', 0)) store.set('zone', n);
+      }
+      ship.best = p.i; score += 1 + Math.min(4, zoneNo(p.i) >> 1);
       if (p.i >= 10) kit && kit.unlock('p10'); if (p.i >= 50) kit && kit.unlock('p50'); if (p.i >= 100) kit && kit.unlock('p100');
     }
-    while (planets.length < p.i + 6 - planets[0].i + 1 || planets[planets.length - 1].i < p.i + 5) planets.push(planetAt(planets[planets.length - 1].i + 1, planets[planets.length - 1]));
+    while (planets[planets.length - 1].i < p.i + 6) planets.push(planetAt(planets[planets.length - 1].i + 1, planets[planets.length - 1]));
     sfx('pop');
     for (let i = 0; i < 14; i++) { const a = Math.random() * 7; parts.push({ x: ship.x, y: ship.y, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90, life: .5, col: `hsl(${p.hue},80%,70%)` }); }
   }
@@ -114,45 +170,47 @@ button.alt{background:#1e293b;color:#e2e8f0}
     requestAnimationFrame(frame);
   }
   function update(dt) {
-    for (const p of planets) {
-      if (p.type === 'moving') { p.mv += dt * 1.2; p.x = p.bx + Math.sin(p.mv) * 70; }
-    }
+    clk += dt; if (banner && (banner.t -= dt) <= 0) banner = null;
+    for (const p of planets) [p.x, p.y] = posAt(p, clk);
     if (ship.on) {
       const p = ship.on;
       ship.a += p.spin * dt;
       ship.x = p.x + Math.cos(ship.a) * p.orbit; ship.y = p.y + Math.sin(ship.a) * p.orbit;
       if (p.type === 'crumble') { p.life -= dt; if (p.life <= 0) { p.dead = true; release(); } }
     } else {
-      ship.free += dt;
-      // weak pull toward nearby planets
-      for (const p of planets) {
-        if (p.dead || p === ship.prev && ship.free < .35) continue;
-        const dx = p.x - ship.x, dy = p.y - ship.y, d = Math.hypot(dx, dy);
-        if (d < p.orbit + 70) { const f = 12000 / Math.max(d * d, 400); ship.vx += dx / d * f * dt * 60; ship.vy += dy / d * f * dt * 60; }
-        if (d < p.orbit + 14 && d > p.r) { capture(p); break; }
-        if (d <= p.r) { die(); return; }
-      }
-      ship.x += ship.vx * dt; ship.y += ship.vy * dt;
-      if (ship.x < -30 || ship.x > W + 30 || ship.y > cam + H + 40 || ship.free > 5) die();
+      const e = fly(ship, dt, clk, zoneOf(ship.best || 0));
+      if (e === 'die') { die(); return; }
+      if (e) capture(e);
     }
     // stars
     for (const s of collect) if (!s.got && Math.hypot(s.x - ship.x, s.y - ship.y) < 18) { s.got = true; stars++; score += 1; sfx('coin'); }
     // camera follows upward
     const target = (ship.on ? ship.on.y : ship.y) - H * .62;
     cam += (target - cam) * Math.min(1, dt * 2.5);
+    // from the second stretch on, a wall of heat climbs after you
+    const zn = zoneNo(ship.best || 0); heat = Math.min(heat - (zn ? 12 + Math.min(zn, 9) * 1.3 : 0) * dt, cam + H + 120);
+    if (zn && ship.y > heat) { die(); return; }
     trail.push(ship.x, ship.y); if (trail.length > 50) trail.splice(0, 2);
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) parts.splice(i, 1); }
     for (let i = floats.length - 1; i >= 0; i--) { floats[i].y -= 30 * dt; floats[i].life -= dt; if (floats[i].life <= 0) floats.splice(i, 1); }
     planets = planets.filter(p => p.y - cam < H + 200 || p === ship.on);
+    haz = haz.filter(h => h.y - cam < H + 200);
     collect = collect.filter(s => s.y - cam < H + 100);
   }
   const bg = Array.from({ length: 140 }, () => [Math.random() * W, Math.random() * H * 3, Math.random()]);
   function skinCol(t) { const s = SKINS[skin]; return s.col === 'rainbow' ? `hsl(${(t * 120) % 360},90%,65%)` : s.col; }
   function draw(t) {
-    g.fillStyle = '#020617'; g.fillRect(0, 0, W, H);
+    const Z = zoneOf(ship && planets ? ship.best || 0 : 0), sk = g.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, Z.sky[0]); sk.addColorStop(1, Z.sky[1]); g.fillStyle = sk; g.fillRect(0, 0, W, H);
     for (const [x, y, z] of bg) { const yy = ((y - (cam || 0) * z * .3) % (H * 3) + H * 3) % (H * 3); if (yy < H) { g.fillStyle = `rgba(226,232,240,${.2 + z * .6})`; g.fillRect(x, yy, 1 + z, 1 + z); } }
     if (!planets) return;
     g.save(); g.translate(0, -cam);
+    if (Z.wind) { const w = windAt(Z, clk) / Z.wind; g.strokeStyle = `rgba(253,224,71,${.12 + Math.abs(w) * .3})`; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 22; i++) { const y = cam + (i * 97 % H), x = (((i * 131 + -Math.cos(clk * .9) * 260) % (W + 60)) + W + 60) % (W + 60) - 30; g.moveTo(x, y); g.lineTo(x - w * 34, y); } g.stroke(); }
+    for (const h of haz) {
+      if (h.y < cam - 160 || h.y > cam + H + 160) continue;
+      if (h.t === 'rock') { const x = rockX(h, clk); g.fillStyle = '#a8a29e'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * .785 + clk * h.v * .02, q = h.r * (i % 2 ? 1.15 : .85); g.lineTo(x + Math.cos(a) * q, h.y + Math.sin(a) * q); } g.fill(); g.fillStyle = '#57534e'; g.beginPath(); g.arc(x - 2, h.y + 2, h.r * .3, 0, 7); g.fill(); }
+      else if (h.t === 'gate') { const x = gateX(h, clk), a = x - h.w / 2, b = x + h.w / 2; g.strokeStyle = 'rgba(248,113,113,.35)'; g.lineWidth = 11; g.beginPath(); g.moveTo(0, h.y); g.lineTo(a, h.y); g.moveTo(b, h.y); g.lineTo(W, h.y); g.stroke(); g.strokeStyle = '#fecaca'; g.lineWidth = 3; g.stroke(); g.fillStyle = '#4ade80'; g.fillRect(a - 4, h.y - 9, 6, 18); g.fillRect(b - 2, h.y - 9, 6, 18); }
+      else { const q = g.createRadialGradient(h.x, h.y, h.r, h.x, h.y, 80); q.addColorStop(0, 'rgba(192,132,252,.75)'); q.addColorStop(.25, 'rgba(126,34,206,.3)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.beginPath(); g.arc(h.x, h.y, 80, 0, 7); g.fill(); g.strokeStyle = 'rgba(233,213,255,.5)'; g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(h.x, h.y, h.r + 8 + i * 11, clk * (3 - i) + i, clk * (3 - i) + i + 3.4); g.stroke(); } g.fillStyle = '#000'; g.beginPath(); g.arc(h.x, h.y, h.r, 0, 7); g.fill(); }
+    }
     for (const s of collect) if (!s.got) { g.fillStyle = '#fde047'; star(s.x, s.y, 7 + Math.sin(t * 5 + s.x) * 1.5); }
     for (const p of planets) {
       if (p.dead) continue;
@@ -166,13 +224,19 @@ button.alt{background:#1e293b;color:#e2e8f0}
     }
     g.strokeStyle = skinCol(t); g.globalAlpha = .4; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < trail.length; i += 2) i ? g.lineTo(trail[i], trail[i + 1]) : g.moveTo(trail[i], trail[i + 1]); g.stroke(); g.globalAlpha = 1;
     if (state === 'play' && ship.on) {   // aim guide: where you'd fly if you let go now
-      const p = ship.on, dir = Math.sign(p.spin), tx = -Math.sin(ship.a) * dir, ty = Math.cos(ship.a) * dir;
-      g.setLineDash([2, 7]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(ship.x, ship.y); g.lineTo(ship.x + tx * 90, ship.y + ty * 90); g.stroke(); g.setLineDash([]);
+      const l = launch();
+      g.setLineDash([2, 7]); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(l.x, l.y); for (let i = 1; i < 34; i++) { if (fly(l, 1 / 60, clk + i / 60, Z)) break; if (i % 3 === 0) g.lineTo(l.x, l.y); } g.stroke(); g.setLineDash([]);
     }
-    if (state === 'play') { g.fillStyle = skinCol(t); g.shadowColor = g.fillStyle; g.shadowBlur = 14; g.beginPath(); g.arc(ship.x, ship.y, 7, 0, 7); g.fill(); g.shadowBlur = 0; }
+    if (state === 'play') { SJFX.streak(g, ship, ship.x, ship.y, 7, skinCol(t), 1.2); g.fillStyle = skinCol(t); g.shadowColor = g.fillStyle; g.shadowBlur = 14; g.beginPath(); g.arc(ship.x, ship.y, 7, 0, 7); g.fill(); g.shadowBlur = 0; }
     for (const p of parts) if (p.life > 0) { g.globalAlpha = Math.min(1, p.life * 2); g.fillStyle = p.col; g.fillRect(p.x - 2, p.y - 2, 4, 4); } g.globalAlpha = 1;
     g.font = 'bold 14px system-ui'; g.textAlign = 'center'; for (const f of floats) { g.globalAlpha = f.life; g.fillStyle = '#a7f3d0'; g.fillText(f.s, f.x, f.y); } g.globalAlpha = 1;
+    if (Z.dark && state === 'play') {   // nebula: a bubble of light round the ship, only outlines beyond it
+      const q = g.createRadialGradient(ship.x, ship.y, 70, ship.x, ship.y, 210); q.addColorStop(0, 'rgba(4,32,30,0)'); q.addColorStop(1, 'rgba(4,32,30,.96)'); g.fillStyle = q; g.fillRect(-10, cam - 10, W + 20, H + 20);
+      const nx = planets.find(p => p.i === (ship.best || 0) + 1); if (nx) { g.strokeStyle = `rgba(94,234,212,${.25 + .2 * Math.sin(t * 4)})`; g.lineWidth = 2; g.beginPath(); g.arc(nx.x, nx.y, nx.r, 0, 7); g.stroke(); }
+    }
+    if (heat < cam + H + 20) { const q = g.createLinearGradient(0, heat - 40, 0, heat + 60); q.addColorStop(0, 'rgba(249,115,22,0)'); q.addColorStop(.4, 'rgba(249,115,22,.75)'); q.addColorStop(1, '#fef08a'); g.fillStyle = q; g.fillRect(0, heat - 40, W, cam + H - heat + 60); }
     g.restore();
+    if (banner && state === 'play') { g.globalAlpha = Math.min(1, banner.t); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 96, W, 62); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 22px system-ui'; g.fillText(banner.z.name, W / 2, 122, W - 20); g.font = '14px system-ui'; g.fillStyle = '#cbd5e1'; g.fillText(banner.z.tip, W / 2, 144); g.globalAlpha = 1; }
     if (state !== 'menu') {
       g.fillStyle = '#fff'; g.font = 'bold 28px system-ui'; g.textAlign = 'center'; g.fillText(score, W / 2, 44);
       g.font = '14px system-ui'; g.fillStyle = '#fde047'; g.textAlign = 'left'; g.fillText('⭐ ' + stars, 12, 26);
@@ -182,7 +246,11 @@ button.alt{background:#1e293b;color:#e2e8f0}
   }
   function star(x, y, r) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * .45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); }
 
+  let from = 0;
   function renderSkins() {
+    const top = store.get('zone', 0); from = Math.min(from, top);
+    $('zones').innerHTML = top ? 'Start at <select id="zsel">' + ZONES.slice(0, top + 1).map((z, i) => `<option value="${i}"${i === from ? ' selected' : ''}>${z.name}</option>`).join('') + '</select>' : '';
+    if (top) $('zsel').onchange = e => from = +e.target.value;
     const owned = store.get('owned', [0]);
     if (owned.length === SKINS.length) kit && kit.unlock('skins');
     $('skins').innerHTML = SKINS.map((s, i) => `<button class="skin${i === skin ? ' on' : ''}${owned.includes(i) ? '' : totalStars >= s.cost ? '' : ' lock'}" data-i="${i}" title="${s.name}${owned.includes(i) ? '' : ' — ' + s.cost + ' ⭐'}" style="background:${s.col === 'rainbow' ? 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)' : s.col}"><span>${owned.includes(i) ? s.name : s.cost + '⭐'}</span></button>`).join('');
@@ -197,12 +265,12 @@ button.alt{background:#1e293b;color:#e2e8f0}
   renderSkins();
   const act = e => { if (state === 'play') { e.preventDefault(); release(); } };
   cv.addEventListener('pointerdown', act);
-  addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter') { if (state === 'play') { e.preventDefault(); release(); } else if (!$('ov').hidden && state !== 'play') { e.preventDefault(); start(false); } } });
-  $('go').onclick = () => start(false);
+  addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter') { if (state === 'play') { e.preventDefault(); release(); } else if (!$('ov').hidden && state !== 'play') { e.preventDefault(); start(false, from); } } });
+  $('go').onclick = () => start(false, from);
   $('daily').onclick = () => start(true);
   $('mute').onclick = () => { const m = kit ? kit.mute() : true; $('mute').textContent = m ? '🔇' : '🔊'; };
   if (kit && kit.muted) $('mute').textContent = '🔇';
-  window.__orbit = () => ({ state, score, onPlanet: ship && ship.on && ship.on.i, release, start });
+  window.__orbit = () => ({ state, score, onPlanet: ship && ship.on && ship.on.i, best: ship && ship.best, release, start, update, draw, fly, launch, zoneOf, get clk() { return clk; }, why: () => ({ x: ship.x, y: ship.y - cam, free: ship.free, heat: heat - ship.y }) });
   requestAnimationFrame(frame);
 })();
 </script>

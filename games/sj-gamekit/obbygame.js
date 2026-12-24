@@ -103,7 +103,7 @@ h2{margin:0 0 10px;font:800 22px system-ui}
     for (let s = 0; s <= N; s++) if (!CPB[s]) throw new Error(`${cfg.name}: stage ${s} has no checkpoint`);
     let W = null; const loaded = new Set();
     function makeWorld() {
-      W = Obby3D.create({ R, input: IN, look, onDie, onCheckpoint, onCoin, onPower: ob => { if (ob.trophy) unlock(cfg.finishTrophy); }, onMsg });
+      W = Obby3D.create({ R, input: IN, look, onDie, onCheckpoint, onCoin, onPower: ob => { if (ob.trophy) unlock(cfg.finishTrophy); }, onMsg }); W.decor = cfg.decor || null;
       if (cfg.setup) cfg.setup(W);
     }
     function loadAround(s) {

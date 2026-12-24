@@ -19,6 +19,7 @@ button{font:inherit;color:inherit;border:none;background:none;cursor:pointer}
 #log{left:12px;bottom:12px;display:flex;flex-direction:column;gap:4px;max-width:min(420px,60vw)}
 #log div{background:rgba(0,0,0,.5);padding:5px 10px;border-radius:10px;font-size:13px;animation:fi .3s}
 @keyframes fi{from{opacity:0;transform:translateY(6px)}}
+@media (max-width:520px){#bars{width:104px}#clock{left:126px;transform:none;text-align:left}#clock b{font-size:17px}#clock small{font-size:11px}#camp{left:12px;top:84px;transform:none;max-width:calc(100vw - 150px);font-size:12px}#inv{padding:6px 8px;font-size:11px;gap:2px 8px}.keys{columns:1!important}}
 #cross{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.7);box-shadow:0 0 0 2px rgba(0,0,0,.35)}
 #camp{left:50%;top:58px;transform:translateX(-50%);font-size:13px;font-weight:700;text-shadow:0 1px 3px #000;padding:3px 12px;border-radius:999px;background:rgba(0,0,0,.35)}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:1;box-shadow:inset 0 0 160px rgba(0,0,0,.75);transition:box-shadow .4s}
@@ -108,9 +109,11 @@ h2{margin:0 0 8px;font:700 22px Georgia,serif;color:#fde68a}
 <div class="panel" id="reader" hidden><div class="card" style="max-width:560px"><div class="page" id="ptext"></div><div class="btns"><button class="btn pri" data-close>Close</button></div></div></div>
 <div class="panel" id="over" hidden><div class="card" style="text-align:center"><div id="story"></div><div class="btns" style="justify-content:center" id="overBtns"></div></div></div>
 
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 /* Play with friends (SanjivramOS rooms): everyone sees everyone else's character live, with name tags */
@@ -252,21 +255,24 @@ for (const k of Object.keys(LM).filter(k => k !== 'camp')) for (let i = 0; i < 3
 const chunkOf = (x, z) => clamp(Math.floor((x + HALF) / CH), 0, NCH - 1) * NCH + clamp(Math.floor((z + HALF) / CH), 0, NCH - 1);
 const chunks = Array.from({ length: NCH * NCH }, (_, i) => ({ i, cx: -HALF + Math.floor(i / NCH) * CH + CH / 2, cz: -HALF + (i % NCH) * CH + CH / 2, mesh: null, dirty: true, boxes: [], trees: [], rocks: [], bushes: [], decor: [] }));
 for (const [list, key] of [[trees, 'trees'], [rocks, 'rocks'], [bushes, 'bushes'], [decor, 'decor']]) for (const o of list) chunks[chunkOf(o.x, o.z)][key].push(o);
+function apples(a, t, y, s) { for (let q = 0; q < 5; q++) { const an = q * 1.26 + t.id, ax = t.x + Math.cos(an) * 1.32 * s, az = t.z + Math.sin(an) * 1.32 * s, ay = y + (2.5 + (q % 3) * 0.6) * s; pushBox(a, ax - 0.13, ay, az - 0.13, ax + 0.13, ay + 0.26, az + 0.13, '#dc2626'); } }
 function buildChunk(c) {
   const a = []; c.boxes = [];
   for (const t of c.trees) {
     const y = t.y, s = t.s;
+    if (GL3DModels.push(a, !t.alive ? 'stump' : t.kind === 0 ? 'pine' : 'oak', t.x, y - 0.25, t.z, { s: t.alive ? s * (t.kind === 0 ? 1.12 : 0.98) : s * 0.7, ry: t.id * 1.7 })) { if (t.alive) { if (t.kind !== 0 && (t.apple || t.id % 3 === 0)) apples(a, t, y, s); c.boxes.push([t.x - 0.3 * s, y - 1, t.z - 0.3 * s, t.x + 0.3 * s, y + 5, t.z + 0.3 * s]); } continue; }
     if (!t.alive) { pushBox(a, t.x - 0.3 * s, y - 0.2, t.z - 0.3 * s, t.x + 0.3 * s, y + 0.35, t.z + 0.3 * s, '#6b4a2b'); continue; }
     pushBox(a, t.x - 0.25 * s, y - 0.3, t.z - 0.25 * s, t.x + 0.25 * s, y + 2.2 * s, t.z + 0.25 * s, '#4a3220');
     if (t.kind === 0) { pushCone(a, t.x, y + 1.3 * s, t.z, 1.9 * s, 2.6 * s, '#1f4d2b', 7); pushCone(a, t.x, y + 2.6 * s, t.z, 1.5 * s, 2.3 * s, '#22573a', 7); pushCone(a, t.x, y + 3.8 * s, t.z, 1.0 * s, 2.0 * s, '#2a6343', 6); }
-    else { pushBox(a, t.x - 1.3 * s, y + 2 * s, t.z - 1.3 * s, t.x + 1.3 * s, y + 4.2 * s, t.z + 1.3 * s, '#3c6b2a'); pushBox(a, t.x - 0.9 * s, y + 4.2 * s, t.z - 0.9 * s, t.x + 0.9 * s, y + 5 * s, t.z + 0.9 * s, '#47793a'); if (t.apple || t.id % 3 === 0) for (let q = 0; q < 5; q++) { const an = q * 1.26 + t.id, ax = t.x + Math.cos(an) * 1.32 * s, az = t.z + Math.sin(an) * 1.32 * s, ay = y + (2.5 + (q % 3) * 0.6) * s; pushBox(a, ax - 0.13, ay, az - 0.13, ax + 0.13, ay + 0.26, az + 0.13, '#dc2626'); } }
+    else { pushBox(a, t.x - 1.3 * s, y + 2 * s, t.z - 1.3 * s, t.x + 1.3 * s, y + 4.2 * s, t.z + 1.3 * s, '#3c6b2a'); pushBox(a, t.x - 0.9 * s, y + 4.2 * s, t.z - 0.9 * s, t.x + 0.9 * s, y + 5 * s, t.z + 0.9 * s, '#47793a'); if (t.apple || t.id % 3 === 0) apples(a, t, y, s); }
     c.boxes.push([t.x - 0.3 * s, y - 1, t.z - 0.3 * s, t.x + 0.3 * s, y + 5, t.z + 0.3 * s]);
   }
   for (const r of c.rocks) if (r.left > 0) {
-    const s = r.s * (0.5 + r.left / 6); pushBox(a, r.x - s, r.y - 0.3, r.z - s * 0.8, r.x + s, r.y + s * 1.1, r.z + s * 0.8, '#7c818c'); pushBox(a, r.x - s * 0.6, r.y + s * 1.1 - 0.01, r.z - s * 0.5, r.x + s * 0.5, r.y + s * 1.5, r.z + s * 0.4, '#8f949e');
+    const s = r.s * (0.5 + r.left / 6); if (GL3DModels.push(a, r.x * 3 % 2 > 1 ? 'rock_moss' : 'rock', r.x, r.y - 0.25, r.z, { s: s * 1.1, ry: r.x })) { c.boxes.push([r.x - s, r.y - 1, r.z - s * 0.8, r.x + s, r.y + s * 1.5, r.z + s * 0.8]); continue; } pushBox(a, r.x - s, r.y - 0.3, r.z - s * 0.8, r.x + s, r.y + s * 1.1, r.z + s * 0.8, '#7c818c'); pushBox(a, r.x - s * 0.6, r.y + s * 1.1 - 0.01, r.z - s * 0.5, r.x + s * 0.5, r.y + s * 1.5, r.z + s * 0.4, '#8f949e');
     c.boxes.push([r.x - s, r.y - 1, r.z - s * 0.8, r.x + s, r.y + s * 1.5, r.z + s * 0.8]);
   }
   if (Q.decor) for (const o of c.decor) { const { x, z, y, s } = o;
+    if (GL3DModels.push(a, o.k === 'fallen' ? 'log' : ['fern', 'grass', 'flower', 'stump'].includes(o.k) ? o.k : 'mushroom', x, y - 0.05, z, { s: o.k === 'stump' ? 0.55 * s : o.k === 'fallen' ? s : o.k === 'fern' ? 0.95 * s : 1.1, ry: o.k === 'fallen' ? (Math.cos(o.a) > 0 ? 0 : Math.PI / 2) : o.a, tint: o.k === 'flower' ? ['#f472b6', '#facc15', '#f8fafc', '#a78bfa', '#fb923c'][o.c] : o.c % 2 ? '#b91c1c' : '#a16207' })) continue;
     if (o.k === 'fern') { pushCone(a, x, y - 0.05, z, 0.5 * s, 0.55 * s, o.c % 2 ? '#2f6b33' : '#3b7a3a', 5); }
     else if (o.k === 'grass') { for (let q = 0; q < 3; q++) { const dx = Math.cos(o.a + q * 2.1) * 0.18, dz = Math.sin(o.a + q * 2.1) * 0.18; pushBox(a, x + dx - 0.03, y - 0.05, z + dz - 0.03, x + dx + 0.03, y + 0.35 * s, z + dz + 0.03, '#4d7c2f'); } }
     else if (o.k === 'flower') { const col = ['#f472b6', '#facc15', '#f8fafc', '#a78bfa', '#fb923c'][o.c]; for (let q = 0; q < 3; q++) { const dx = Math.cos(o.a + q * 2.1) * 0.22, dz = Math.sin(o.a + q * 2.1) * 0.22; pushBox(a, x + dx - 0.02, y - 0.05, z + dz - 0.02, x + dx + 0.02, y + 0.3, z + dz + 0.02, '#3f7d2c'); pushBox(a, x + dx - 0.07, y + 0.3, z + dz - 0.07, x + dx + 0.07, y + 0.4, z + dz + 0.07, col); } }
@@ -275,7 +281,7 @@ function buildChunk(c) {
     else { pushBox(a, x - 0.04, y - 0.05, z - 0.04, x + 0.04, y + 0.16, z + 0.04, '#e7e5e4'); pushBox(a, x - 0.13, y + 0.16, z - 0.13, x + 0.13, y + 0.24, z + 0.13, o.c % 2 ? '#b91c1c' : '#a16207'); }
   }
   for (const b of c.bushes) {
-    pushCone(a, b.x, b.y - 0.1, b.z, 0.9, 1.2, '#2f6b33', 6);
+    if (!GL3DModels.push(a, 'bush', b.x, b.y - 0.1, b.z, { ry: b.id })) pushCone(a, b.x, b.y - 0.1, b.z, 0.9, 1.2, '#2f6b33', 6);
     for (let k = 0; k < b.berries; k++) { const an = k * 2.1 + b.id; pushBox(a, b.x + Math.cos(an) * 0.45 - 0.08, b.y + 0.4 + k * 0.12, b.z + Math.sin(an) * 0.45 - 0.08, b.x + Math.cos(an) * 0.45 + 0.08, b.y + 0.56 + k * 0.12, b.z + Math.sin(an) * 0.45 + 0.08, '#dc2626'); }
   }
   if (R) { if (c.mesh) R.free(c.mesh); c.mesh = a.length ? R.mesh(a) : null; }
@@ -877,6 +883,7 @@ function drawAnimal(a, now) {
   const sw = Math.sin(a.walk * 3) * 0.5, bob = Math.abs(Math.sin(a.walk * 3)) * 0.04, lunge = a.bite > 0 ? 0.25 : 0;
   R.shadow(a.x, a.y, a.z, 0.7 * s, 0.32);
   const body = a.kind === 'bear' ? [0.75, 0.6, 1.15] : [0.42, 0.42, 1.1];
+  if (!GL3DModels.draw(R, 'beast', M.chain(b, M.T(0, 0.38 + bob, -lunge), M.S(a.kind === 'bear' ? 1.75 : 1.12, a.kind === 'bear' ? 1.35 : 1.08, a.kind === 'bear' ? 1.15 : 1.1)), { tint: fur, tint2: belly })) {
   R.cube(M.chain(b, M.T(0, 0.62 + bob, 0), M.S(...body)), fur);
   R.cube(M.chain(b, M.T(0, 0.48 + bob, -0.05), M.S(body[0] * 0.8, 0.12, body[2] * 0.7)), belly);
   const hz = -body[2] / 2 - 0.12 - lunge;
@@ -887,6 +894,8 @@ function drawAnimal(a, now) {
     R.cube(M.chain(b, M.T(sx * (a.kind === 'bear' ? 0.17 : 0.1), 0.99 + bob, hz + 0.05), M.S(0.09, a.kind === 'bear' ? 0.09 : 0.16, 0.06)), fur);
     R.cube(M.chain(b, M.T(sx * 0.09, 0.82 + bob, hz - 0.165), M.S(0.05, 0.04, 0.01)), S.isNight ? [1, 0.85, 0.3] : '#111', 1, S.isNight ? 1 : 0);
   }
+  }
+  else if (S.isNight) for (const sx of [-0.07, 0.07]) R.glow([a.x - Math.sin(a.face || 0) * 0.85 * s - Math.cos(a.face || 0) * -sx * s, a.y + 0.95 * s, a.z - Math.cos(a.face || 0) * 0.85 * s + Math.sin(a.face || 0) * -sx * s], 0.16 * s, [1, 0.8, 0.3], 0.8);
   for (const [lx, lz, ph] of [[-1, -1, 0], [1, -1, Math.PI], [-1, 1, Math.PI], [1, 1, 0]]) R.cube(M.chain(b, M.T(lx * body[0] * 0.38, 0.42, lz * body[2] * 0.36), M.RX(Math.sin(a.walk * 3 + ph) * 0.55), M.T(0, -0.21, 0), M.S(0.12, 0.42, 0.13)), fur);
   if (a.kind !== 'bear') R.cube(M.chain(b, M.T(0, 0.72 + bob, body[2] / 2 + 0.15), M.RX(0.7 + sw * 0.3), M.T(0, 0, 0.18), M.S(0.1, 0.1, 0.42)), fur);
   if (S.isNight) { const f = dirOf(a.face || 0); R.glow([a.x + f[0] * 0.75 * s, a.y + 0.82 * s, a.z + f[2] * 0.75 * s], 0.35 * s, [1, 0.8, 0.3], 0.6); }
@@ -1212,8 +1221,8 @@ function render(now) {
   if (S.beaconLit) R.cube(M.chain(M.T(SPOTS.beacon[0], 3.6 + Math.sin(now * 0.01) * 0.1, SPOTS.beacon[2]), M.RY(now * 0.002), M.S(1.2, 1.8, 1.2)), [1, 0.85, 0.35], 0.85, 1);
   // pages + stones
   PAGES.forEach((pg, i) => { if (S.pages.includes(i)) return; const p = pagePos(i); R.cube(M.chain(M.T(p[0], p[1] + 0.15 + Math.sin(now * 0.003 + i) * 0.05, p[2]), M.RY(now * 0.001 + i), M.S(0.45, 0.04, 0.6)), [0.95, 0.9, 0.75], 1, 0.6); });
-  for (const k of STONES) if (!S.stones.includes(k)) { const p = SPOTS[k]; R.cube(M.chain(M.T(p[0], p[1] + 0.5 + Math.sin(now * 0.003) * 0.12, p[2]), M.RY(now * 0.002), M.RX(0.6), M.S(0.42)), [1, 0.85, 0.3], 1, 1); }
-  for (const s of scraps) { if (s.taken) continue; const dx = s.x - P.x, dz = s.z - P.z; if (dx * dx + dz * dz > viewR * viewR) continue; const gy = s.gy ?? (s.gy = groundH(s.x, s.z)); if (s.supply) { R.box(s.x - 0.45, gy, s.z - 0.35, s.x + 0.45, gy + 0.55, s.z + 0.35, '#3f6212'); R.box(s.x - 0.47, gy + 0.2, s.z - 0.37, s.x + 0.47, gy + 0.28, s.z + 0.37, '#d6d3d1'); } else R.box(s.x - 0.35, gy, s.z - 0.3, s.x + 0.35, gy + 0.45, s.z + 0.3, s.battery ? '#a16207' : '#64748b'); }
+  for (const k of STONES) if (!S.stones.includes(k)) { const p = SPOTS[k]; const gm = M.chain(M.T(p[0], p[1] + 0.5 + Math.sin(now * 0.003) * 0.12, p[2]), M.RY(now * 0.002)); if (!GL3DModels.draw(R, 'gem', M.chain(gm, M.S(1.1)), { tint: [1, 0.85, 0.3], emit: 0.7 })) R.cube(M.chain(gm, M.RX(0.6), M.S(0.42)), [1, 0.85, 0.3], 1, 1); }
+  for (const s of scraps) { if (s.taken) continue; const dx = s.x - P.x, dz = s.z - P.z; if (dx * dx + dz * dz > viewR * viewR) continue; const gy = s.gy ?? (s.gy = groundH(s.x, s.z)); if (GL3DModels.draw(R, s.supply ? 'crate_supply' : 'crate', M.chain(M.T(s.x, gy, s.z), M.RY(s.x), M.S(s.supply ? 0.85 : 0.62)), { emit: s.battery ? 0.15 : 0 })) continue; if (s.supply) { R.box(s.x - 0.45, gy, s.z - 0.35, s.x + 0.45, gy + 0.55, s.z + 0.35, '#3f6212'); R.box(s.x - 0.47, gy + 0.2, s.z - 0.37, s.x + 0.47, gy + 0.28, s.z + 0.37, '#d6d3d1'); } else R.box(s.x - 0.35, gy, s.z - 0.3, s.x + 0.35, gy + 0.45, s.z + 0.3, s.battery ? '#a16207' : '#64748b'); }
   for (const p of S.posts) { R.box(p.x - 0.1, p.y, p.z - 0.1, p.x + 0.1, p.y + 2, p.z + 0.1, '#5b3a22'); R.box(p.x - 0.22, p.y + 2, p.z - 0.22, p.x + 0.22, p.y + 2.4, p.z + 0.22, [1, 0.75, 0.3], 1, 1); }
   // mill wheel
   if (SPOTS.windmill && Math.hypot(SPOTS.windmill[0] - P.x, SPOTS.windmill[2] - P.z) < viewR + 20) { const w = SPOTS.windmill; for (let i = 0; i < 4; i++) R.cube(M.chain(M.T(w[0], w[1], w[2]), M.RZ(now * 0.0008 + i * Math.PI / 2), M.T(0, 3, 0), M.S(0.9, 6, 0.12)), '#d6d3d1'); }
@@ -1221,16 +1230,19 @@ function render(now) {
   // enemies: shadowy figures with glowing eyes
   for (const e of enemies) {
     const wob = Math.sin(e.phase) * 0.08, b = M.chain(M.T(e.x, e.y, e.z), M.RY(e.face || 0));
+    const cloaked = GL3DModels.draw(R, 'shade', M.chain(b, M.T(0, wob - 0.15, 0)), { tint: [0.07, 0.07, 0.12] });
+    if (!cloaked) {
     R.cube(M.chain(b, M.T(0, 0.9 + wob, 0), M.S(0.7, 1.5, 0.5)), [0.05, 0.05, 0.08], 0.92);
     R.cube(M.chain(b, M.T(0, 1.85 + wob, 0), M.S(0.55, 0.5, 0.5)), [0.04, 0.04, 0.06], 0.92);
-    for (const sx of [-0.12, 0.12]) R.cube(M.chain(b, M.T(sx, 1.9 + wob, -0.26), M.S(0.1, 0.07, 0.02)), e.stun > 0 ? [0.5, 0.5, 1] : [1, 0.85, 0.3], 1, 1);
+    }
+    for (const sx of [-0.12, 0.12]) R.cube(M.chain(b, M.T(sx, 1.9 + wob, cloaked ? -0.34 : -0.26), M.S(0.1, 0.07, 0.02)), e.stun > 0 ? [0.5, 0.5, 1] : [1, 0.85, 0.3], 1, 1);
     for (const sx of [-0.45, 0.45]) R.cube(M.chain(b, M.T(sx, 1.2 + wob, -0.1), M.RX(-0.6 + Math.sin(e.phase * 1.3) * 0.3), M.T(0, -0.4, 0), M.S(0.16, 0.9, 0.16)), [0.05, 0.05, 0.08], 0.9);
   }
   if (warden) {
     const w = warden, b = M.chain(M.T(w.x, w.y, w.z), M.RY(w.face || 0));
-    R.cube(M.chain(b, M.T(0, 1.8, 0), M.S(0.7, 3.2, 0.5)), [0.82, 0.85, 0.9]); R.cube(M.chain(b, M.T(0, 3.7, 0), M.S(0.5, 0.7, 0.5)), [0.9, 0.92, 0.95]);
-    for (const sx of [-0.12, 0.12]) R.cube(M.chain(b, M.T(sx, 3.75, -0.26), M.S(0.09, 0.09, 0.02)), [0.1, 0.1, 0.12]);
-    R.cube(M.chain(b, M.T(0.55, 2.2, -0.3), M.S(0.12, 2.4, 0.12)), [0.75, 0.78, 0.82]); R.cube(M.chain(b, M.T(0.55, 1.0, -0.3), M.S(0.35, 0.45, 0.35)), [0.4, 0.65, 1.2], 1, 1);
+    if (!GL3DModels.draw(R, 'shade', M.chain(b, M.S(1.35, 1.6, 1.35)), { tint: [0.82, 0.85, 0.92] })) { R.cube(M.chain(b, M.T(0, 1.8, 0), M.S(0.7, 3.2, 0.5)), [0.82, 0.85, 0.9]); R.cube(M.chain(b, M.T(0, 3.7, 0), M.S(0.5, 0.7, 0.5)), [0.9, 0.92, 0.95]); }
+    for (const sx of [-0.12, 0.12]) R.cube(M.chain(b, M.T(sx, 3.1, -0.46), M.S(0.12, 0.12, 0.02)), [0.1, 0.1, 0.12]);
+    R.cube(M.chain(b, M.T(0.55, 2.2, -0.3), M.S(0.12, 2.4, 0.12)), [0.75, 0.78, 0.82]); if (!GL3DModels.draw(R, 'lantern', M.chain(b, M.T(0.55, 0.75, -0.3), M.S(1.6)), { tint: [0.45, 0.75, 1] })) R.cube(M.chain(b, M.T(0.55, 1.0, -0.3), M.S(0.35, 0.45, 0.35)), [0.4, 0.65, 1.2], 1, 1);
   }
   // glow sprites
   if (S.fire > 0) R.glow([0, 1.1, 0], 2 + fr * 0.25, [1, 0.55, 0.18], 0.55 * flick);
@@ -1244,12 +1256,14 @@ function render(now) {
   if (S.tools.lantern && S.lanternOn) R.glow([P.x, P.y + 1.2, P.z], 1.4, [1, 0.75, 0.35], 0.45);
   // you
   for (const a of animals) if (Math.hypot(a.x - P.x, a.z - P.z) < Math.min(viewR, night ? 45 : 110)) drawAnimal(a, now);
-  for (const c of CHESTS) { const p = c.at(), open = S.chests.includes(c.id), cc = CHESTCOL[c.tier || 'wood']; if ((p[0] - P.x) ** 2 + (p[2] - P.z) ** 2 > viewR * viewR) continue; R.box(p[0] - 0.55, p[1], p[2] - 0.35, p[0] + 0.55, p[1] + 0.55, p[2] + 0.35, cc[0]); R.box(p[0] - 0.57, p[1] + 0.25, p[2] - 0.37, p[0] + 0.57, p[1] + 0.32, p[2] + 0.37, cc[1]); R.cube(M.chain(M.T(p[0], p[1] + 0.55, p[2] + 0.35), M.RX(open ? -1.9 : 0), M.T(0, 0.08, -0.35), M.S(1.12, 0.16, 0.72)), cc[2]); if (!open) R.glow([p[0], p[1] + 0.7, p[2]], c.tier === 'gold' ? 1.8 : 1.1, [1, 0.85, 0.4], c.tier === 'gold' ? 0.6 : 0.3); }
+  for (const c of CHESTS) { const p = c.at(), open = S.chests.includes(c.id), cc = CHESTCOL[c.tier || 'wood']; if ((p[0] - P.x) ** 2 + (p[2] - P.z) ** 2 > viewR * viewR) continue; if (!open && GL3DModels.draw(R, 'chest', M.chain(M.T(p[0], p[1], p[2]), M.RY(Math.PI)), { tint: Array.isArray(cc) ? cc[0] : cc })) { if ((c.tier || 'wood') !== 'wood') R.glow([p[0], p[1] + 0.9, p[2]], 1, [1, 0.8, 0.4], 0.3); continue; } R.box(p[0] - 0.55, p[1], p[2] - 0.35, p[0] + 0.55, p[1] + 0.55, p[2] + 0.35, cc[0]); R.box(p[0] - 0.57, p[1] + 0.25, p[2] - 0.37, p[0] + 0.57, p[1] + 0.32, p[2] + 0.37, cc[1]); R.cube(M.chain(M.T(p[0], p[1] + 0.55, p[2] + 0.35), M.RX(open ? -1.9 : 0), M.T(0, 0.08, -0.35), M.S(1.12, 0.16, 0.72)), cc[2]); if (!open) R.glow([p[0], p[1] + 0.7, p[2]], c.tier === 'gold' ? 1.8 : 1.1, [1, 0.85, 0.4], c.tier === 'gold' ? 0.6 : 0.3); }
   for (const a of arrows) R.cube(M.chain(M.T(a.x, a.y, a.z), M.RY(Math.atan2(-a.vx, -a.vz)), M.RX(Math.atan2(a.vy, Math.hypot(a.vx, a.vz))), M.S(0.04, 0.04, 0.7)), '#d6a756');
   for (const e of fx) { if (e.k === 'tracer') { const m = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2, (e.a[2] + e.b[2]) / 2], dx = e.b[0] - e.a[0], dy = e.b[1] - e.a[1], dz = e.b[2] - e.a[2], L = Math.hypot(dx, dy, dz); R.cube(M.chain(M.T(...m), M.RY(Math.atan2(-dx, -dz)), M.RX(Math.atan2(dy, Math.hypot(dx, dz))), M.S(0.025, 0.025, L)), [1, 0.9, 0.6], 0.8, 1); } if (e.k === 'muzzle') R.glow([e.x, e.y, e.z], 0.9, [1, 0.75, 0.3], 1); if (e.k === 'blood') R.cube(M.chain(M.T(e.x, e.y, e.z), M.S(0.1)), '#991b1b'); }
   const hold = { chainsaw: '#f97316', rifle: '#57534e', build: '#a8a29e', heal: '#fecaca', strongaxe: '#cbd5e1', bow: '#a16207', revolver: '#1f2937', shotgun: '#3f2a1a', axe: '#9ca3af', spear: '#a16207', flash: '#e5e7eb', lantern: '#fbbf24', post: '#5b3a22', food: '#dc2626' }[S.held] || (S.tools.lantern && S.lanternOn ? '#fbbf24' : null);
   // dropped things lying around (only the ones near you)
   const dropR2 = Q.decor ? 2500 : 900; for (const d of S.drops) { const dx = d.x - P.x, dz = d.z - P.z; if (dx * dx + dz * dz > dropR2) continue; const it = ITEMS[d.id], bob = Math.sin(now * 0.003 + d.u) * 0.04;
+    if (d.id === 'log' && GL3DModels.draw(R, 'log', M.chain(M.T(d.x, d.y, d.z), M.RY(d.u * 1.7), M.S(0.45)), {})) continue;
+    if ((d.id === 'battery' || d.id === 'tire' || d.id === 'can') && GL3DModels.draw(R, d.id === 'can' ? 'fuel_can' : d.id === 'tire' ? 'tyres' : 'battery', d.id === 'tire' ? M.chain(M.T(d.x, d.y + 0.08, d.z), M.RY(d.u), M.S(0.55, 0.28, 0.55)) : M.chain(M.T(d.x, d.y + 0.25 + bob, d.z), M.RY(now * 0.001 + d.u), M.S(1.2)), { tint: it.col, emit: 0.15 })) continue;
     if (d.id === 'log') R.cube(M.chain(M.T(d.x, d.y + 0.2, d.z), M.RY(d.u * 1.7), M.RZ(Math.PI / 2), M.S(0.32, 1.1, 0.32)), it.col);
     else R.cube(M.chain(M.T(d.x, d.y + 0.22 + bob, d.z), M.RY(now * 0.001 + d.u), M.S(d.id === 'tire' ? 0.6 : 0.35, d.id === 'tire' ? 0.2 : 0.32, d.id === 'tire' ? 0.6 : 0.35)), it.col, 1, d.id === 'battery' || d.id === 'can' ? 0.3 : 0);
     if (dx * dx + dz * dz < 400) R.glow([d.x, d.y + 0.35, d.z], 0.6, [1, 0.95, 0.8], 0.14); }

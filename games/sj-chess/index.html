@@ -63,7 +63,8 @@ select option{background:#1d2230}
     <div class="card">
       <h3>New game</h3>
       <div class="row" style="margin-bottom:6px"><select id="mode"><option value="cpu">vs Computer</option><option value="local">2 players (this device)</option><option value="online">Online / LAN</option></select>
-        <select id="level"><option value="1">Beginner</option><option value="2" selected>Casual</option><option value="3">Club</option><option value="4">Expert</option><option value="5">Master</option></select></div>
+        <select id="level"><option value="1">Beginner</option><option value="2" selected>Casual</option><option value="3">Club</option><option value="4">Expert</option><option value="5">Master</option><option value="6">Grandmaster</option></select></div>
+      <div class="row" style="margin-bottom:6px"><select id="setup" title="Starting position"><option value="">Classic board</option><option value="960">Shuffled pieces</option><option value="cav">Cavalry clash</option><option value="siege">Siege: pawns at the gates</option><option value="queens">Queens duel</option><option value="rooks">Rook endgame</option><option value="horde">Horde: pieces against pawns</option></select></div>
       <div class="row" style="margin-bottom:6px"><select id="color"><option value="w">Play White</option><option value="b">Play Black</option><option value="r">Random side</option></select>
         <select id="tc"><option value="0">No clock</option><option value="60+0">Bullet 1+0</option><option value="180+2">Blitz 3+2</option><option value="300+0">Blitz 5+0</option><option value="600+5">Rapid 10+5</option></select></div>
       <div class="row"><button class="btn pri" id="newBtn">Start</button></div>
@@ -78,6 +79,7 @@ select option{background:#1d2230}
 </div>
 <div id="promo" hidden></div>
 <div id="over" hidden><div class="box"><h2 id="overT"></h2><p id="overS" style="opacity:.8;margin:0 0 12px"></p><div class="row" style="justify-content:center"><button class="btn pri" id="againBtn">Play again</button><button class="btn" id="closeOver">View board</button></div></div></div>
+<script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/net.js"></script>
@@ -220,7 +222,19 @@ function ChessEngine() {
       const v = VAL[t] + tbl[p > 0 ? i : (7 - rankOf(i)) * 8 + fileOf(i)];
       sc += p > 0 ? v : -v;
     }
-    return s.w ? sc : -sc;
+    // pawns: doubled and lonely ones are weak, passed ones grow as they run; rooks like open files; two bishops help; kings like cover
+    const UP = i => 7 - (i >> 3), wp = Array(8).fill(0), bp = Array(8).fill(0), wLow = Array(8).fill(9), bHigh = Array(8).fill(-1), wHigh = Array(8).fill(-1), bLow = Array(8).fill(9); let wb = 0, bb = 0;
+    for (let i = 0; i < 64; i++) { const p = s.b[i]; if (!p) continue; const f = fileOf(i), h = p > 0 ? UP(i) : 7 - UP(i); if (p === P) { wp[f]++; wLow[f] = Math.min(wLow[f], h); wHigh[f] = Math.max(wHigh[f], h); } else if (p === -P) { bp[f]++; bLow[f] = Math.min(bLow[f], h); bHigh[f] = Math.max(bHigh[f], h); } else if (p === B) wb++; else if (p === -B) bb++; }
+    if (wb > 1) sc += 30; if (bb > 1) sc -= 30;
+    const near = (a, f) => (a[f - 1] || 0) + (a[f + 1] || 0);
+    for (let f = 0; f < 8; f++) {
+      if (wp[f] > 1) sc -= 14; if (bp[f] > 1) sc += 14; if (wp[f] && !near(wp, f)) sc -= 12; if (bp[f] && !near(bp, f)) sc += 12;
+      // a pawn is passed when no enemy pawn stands ahead of it on its own or a neighbouring file
+      if (wp[f]) { const h = wHigh[f]; let free = true; for (let k = f - 1; k <= f + 1; k++) if (bp[k] && 7 - bLow[k] > h) free = false; if (free) sc += [0, 5, 10, 20, 38, 65, 110, 0][h] * (endgame ? 1.5 : 1); }
+      if (bp[f]) { const h = bHigh[f]; let free = true; for (let k = f - 1; k <= f + 1; k++) if (wp[k] && 7 - wLow[k] > h) free = false; if (free) sc -= [0, 5, 10, 20, 38, 65, 110, 0][h] * (endgame ? 1.5 : 1); }
+    }
+    for (let i = 0; i < 64; i++) { const p = s.b[i]; if (Math.abs(p) === R) { const f = fileOf(i), own = p > 0 ? wp : bp, opp = p > 0 ? bp : wp; if (!own[f]) sc += (p > 0 ? 1 : -1) * (opp[f] ? 12 : 24); } else if (!endgame && Math.abs(p) === K) { const f = fileOf(i), own = p > 0 ? wp : bp; let gaps = 0; for (let k = Math.max(0, f - 1); k <= Math.min(7, f + 1); k++) if (!own[k]) gaps++; sc -= (p > 0 ? 1 : -1) * gaps * 16; } }
+    return Math.round(s.w ? sc : -sc);
   }
   let nodes = 0, deadline = 0, stop = false;
   const order = (s, ms, best) => ms.sort((a, b) => ((b === best) - (a === best)) * 1e6 || ((b.cap ? VAL[Math.abs(b.cap)] * 10 - VAL[Math.abs(s.b[b.from])] : 0) + (b.promo ? 800 : 0)) - ((a.cap ? VAL[Math.abs(a.cap)] * 10 - VAL[Math.abs(s.b[a.from])] : 0) + (a.promo ? 800 : 0)));
@@ -229,33 +243,53 @@ function ChessEngine() {
     for (const m of order(s, pseudo(s, true))) { make(s, m); if (inCheck(s, !s.w)) { unmake(s); continue; } const sc = -quiesce(s, -b, -a, d + 1); unmake(s); if (sc >= b) return b; if (sc > a) a = sc; }
     return a;
   }
+  /* Search memory: positions already looked at, moves that refuted others, and the line of the real game (to dodge or seek repeats). */
+  const Z = (() => { let x = 88172645; const r = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return x | 0; }; return Array.from({ length: 13 * 64 * 2 + 40 }, r); })();
+  let TT = new Map(), killers = [], hist = new Int32Array(4096), line = [], plain = false;
+  function keyOf(s) { let a = s.w ? 7 : 0, b = s.w ? 13 : 0; for (let i = 0; i < 64; i++) { const p = s.b[i]; if (p) { const k = ((p + 6) * 64 + i) * 2; a ^= Z[k]; b ^= Z[k + 1]; } } const c = JSON.stringify(s.cas); for (let i = 0; i < c.length; i++) a = Math.imul(a, 31) + c.charCodeAt(i) | 0; return (a >>> 0) * 2097152 + ((b ^ s.ep + 1) & 2097151); }
   function negamax(s, depth, a, b, ply) {
     if ((++nodes & 1023) === 0 && Date.now() > deadline) stop = true;
     if (stop) return 0;
-    if (depth <= 0) return quiesce(s, a, b, 0);
-    const ms = order(s, legal(s));
-    if (!ms.length) return inCheck(s) ? -100000 + ply : 0;
     if (s.half >= 100) return 0;
-    for (const m of ms) { make(s, m); const sc = -negamax(s, depth - 1, -b, -a, ply + 1); unmake(s); if (stop) return 0; if (sc >= b) return b; if (sc > a) a = sc; }
-    return a;
+    const chk = inCheck(s); if (chk && !plain && ply < 24) depth++;
+    if (depth <= 0) return quiesce(s, a, b, 0);
+    const key = keyOf(s); if (!plain && line.includes(key)) return 0;
+    const old = plain ? null : TT.get(key); if (old && old.d >= depth && Math.abs(old.v) < 50000) { if (old.f === 0) return old.v; if (old.f === 1 && old.v >= b) return old.v; if (old.f === 2 && old.v <= a) return old.v; }
+    // null move: if passing still beats b, the real move will too
+    if (!plain && !chk && depth >= 3 && ply && s.b.some(p => (s.w ? p : -p) > P && Math.abs(p) !== K)) { const ep = s.ep; s.w = !s.w; s.ep = -1; line.push(key); const v = -negamax(s, depth - 3, -b, -b + 1, ply + 1); line.pop(); s.w = !s.w; s.ep = ep; if (stop) return 0; if (v >= b && v < 50000) return b; }
+    const ms = legal(s); if (!ms.length) return chk ? -100000 + ply : 0;
+    const val = m => (old && m.from === old.m.from && m.to === old.m.to ? 1e7 : 0) + (m.cap ? 1e6 + VAL[Math.abs(m.cap)] * 10 - VAL[Math.abs(s.b[m.from])] : 0) + (m.promo ? 9e5 + m.promo : 0) + (killers[ply] === m.from * 64 + m.to ? 8e5 : 0) + hist[m.from * 64 + m.to];
+    for (const m of ms) m.o = val(m); ms.sort((x, y) => y.o - x.o);
+    const a0 = a; let best = -1e9, bm = ms[0], n = 0; line.push(key);
+    for (const m of ms) {
+      make(s, m); let sc; n++;
+      if (n === 1 || plain) sc = -negamax(s, depth - 1, -b, -a, ply + 1);
+      else { const quiet = !m.cap && !m.promo && !chk, cut = quiet && depth >= 3 && n > 4 ? 1 + (n > 12) : 0; sc = -negamax(s, depth - 1 - cut, -a - 1, -a, ply + 1); if (sc > a && (cut || sc < b)) sc = -negamax(s, depth - 1, -b, -a, ply + 1); }
+      unmake(s); if (stop) { line.pop(); return 0; }
+      if (sc > best) { best = sc; bm = m; } if (sc > a) a = sc;
+      if (a >= b) { if (!m.cap) { killers[ply] = m.from * 64 + m.to; hist[m.from * 64 + m.to] += depth * depth; } break; }
+    }
+    line.pop(); if (TT.size > 400000) TT = new Map(); TT.set(key, { d: depth, v: best, f: best >= b ? 1 : best <= a0 ? 2 : 0, m: { from: bm.from, to: bm.to } });
+    return best;
   }
-  function think(fen, level, history) {
+  function think(fen, level, past) {
     const s = fromFen(fen); s.hist = [];
     const ms = legal(s); if (!ms.length) return null;
-    const cfg = [null, { d: 1, t: 300, noise: 120 }, { d: 2, t: 600, noise: 40 }, { d: 3, t: 1200, noise: 12 }, { d: 4, t: 2500, noise: 0 }, { d: 6, t: 4500, noise: 0 }][level] || { d: 3, t: 1500, noise: 0 };
-    deadline = Date.now() + cfg.t; stop = false; nodes = 0;
+    const cfg = [null, { d: 1, t: 300, noise: 120 }, { d: 2, t: 600, noise: 40 }, { d: 4, t: 1000, noise: 14 }, { d: 7, t: 1500, noise: 0 }, { d: 20, t: 3000, noise: 0 }, { d: 40, t: 6500, noise: 0 }][level] || { d: 3, t: 1500, noise: 0 };
+    deadline = Date.now() + cfg.t; stop = false; nodes = 0; plain = level < 3; killers = []; hist.fill(0); TT = new Map(); line = (past || []).map(f => keyOf(fromFen(f)));
+    const here = keyOf(s); line = line.filter(k => k !== here);
     let best = null, bestScore = 0;
     for (let d = 1; d <= cfg.d; d++) {
-      let a = -1e9, chosen = null; const scored = [];
-      for (const m of order(s, ms, best)) {
-        make(s, m); let sc = -negamax(s, d - 1, -1e9, -a, 1); unmake(s);
+      let a = -1e9, chosen = null; line.push(here); const root = ms.slice().sort((x, y) => (y === best) - (x === best) || (y.cap ? VAL[Math.abs(y.cap)] : 0) - (x.cap ? VAL[Math.abs(x.cap)] : 0));
+      for (const m of root) {
+        make(s, m); let sc = -negamax(s, d - 1, -1e9, -a + (cfg.noise ? 200 : 0), 1); unmake(s);
         if (stop) break;
         if (Math.abs(sc) < 50000) sc += (Math.random() - .5) * cfg.noise;   // play imperfectly on easy levels, but never miss a forced mate
-        scored.push([m, sc]); if (sc > a) { a = sc; chosen = m; }
+        if (sc > a) { a = sc; chosen = m; }
       }
-      if (stop && d > 1) break;
-      if (chosen) { best = chosen; bestScore = a; }
-      if (stop) break;
+      line.pop();
+      if (chosen) { best = chosen; bestScore = a; }   // the best move so far is searched first, so a cut-short round can only improve on it
+      if (stop || bestScore > 90000) break;
     }
     return { from: best.from, to: best.to, promo: best.promo, score: bestScore * (s.w ? 1 : -1), nodes };
   }
@@ -291,13 +325,20 @@ function ChessEngine() {
 
   /* AI in a worker so the board stays smooth */
   function startWorker() {
-    try { const src = `${ChessEngine.toString()}\nconst E = ChessEngine(); onmessage = e => postMessage({ id: e.data.id, r: E.think(e.data.fen, e.data.level) });`; worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); } catch { worker = null; }
+    try { const src = `${ChessEngine.toString()}\nconst E = ChessEngine(); onmessage = e => postMessage({ id: e.data.id, r: E.think(e.data.fen, e.data.level, e.data.past) });`; worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); } catch { worker = null; }
   }
   let reqId = 0;
-  const think = (fen, lvl) => new Promise(res => { if (!worker) return res(E.think(fen, lvl)); const id = ++reqId; const h = e => { if (e.data.id === id) { worker.removeEventListener('message', h); res(e.data.r); } }; worker.addEventListener('message', h); worker.postMessage({ id, fen, level: lvl }); });
+  // Positions already reached in this game, so the computer can avoid (or go for) a repeat.
+  const pastFens = () => { const t = E.fromFen(E.toFen(S)), out = [], un = []; t.hist = S.hist.slice(); while (t.hist.length && out.length < 12) { E.unmake(t); out.push(E.toFen(t)); } return out; };
+  const think = (fen, lvl, past) => new Promise(res => { if (!worker) return res(E.think(fen, lvl, past)); const id = ++reqId; const h = e => { if (e.data.id === id) { worker.removeEventListener('message', h); res(e.data.r); } }; worker.addEventListener('message', h); worker.postMessage({ id, fen, level: lvl, past }); });
 
+  // Other starting positions. Both sides get the same army except in Horde; no castling where the pieces are moved.
+  function setupFen(k) {
+    if (k === '960') { const a = Array(8), put = (c, spots) => { const i = spots[Math.random() * spots.length | 0]; a[i] = c; }, free = () => [...a.keys()].filter(i => !a[i]); put('b', [0, 2, 4, 6]); put('b', [1, 3, 5, 7]); put('q', free()); put('n', free()); put('n', free()); const f = free(); a[f[0]] = 'r'; a[f[1]] = 'k'; a[f[2]] = 'r'; const r = a.join(''); return `${r}/pppppppp/8/8/8/8/PPPPPPPP/${r.toUpperCase()} w - - 0 1`; }
+    return { cav: 'nnnnknnn/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/NNNNKNNN w - - 0 1', siege: 'rnbqkbnr/8/pppppppp/8/8/PPPPPPPP/8/RNBQKBNR w - - 0 1', queens: '1q1qk1q1/pppppppp/8/8/8/8/PPPPPPPP/1Q1QK1Q1 w - - 0 1', rooks: '1r2k2r/ppp2ppp/8/3p4/3P4/8/PPP2PPP/1R2K2R w - - 0 1', horde: 'rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPKPPP w kq - 0 1' }[k] || E.START;
+  }
   function newGame(opts = {}) {
-    S = E.fromFen(opts.fen || E.START); S.hist = [];
+    S = E.fromFen(opts.fen || (opts.mode || $('mode').value) === 'online' ? opts.fen || E.START : setupFen($('setup').value)); S.hist = [];
     sans = []; fens = [E.toFen(S, true)]; lastMove = null; over = null; sel = -1; viewPly = -1;
     mode = opts.mode || $('mode').value; level = +$('level').value;
     myColor = opts.color || ($('color').value === 'r' ? (Math.random() < .5 ? 'w' : 'b') : $('color').value);
@@ -412,7 +453,7 @@ function ChessEngine() {
     if (mode !== 'cpu' || over || turnColor() === myColor || thinking) return;
     thinking = true; status();
     const t0 = performance.now();
-    let r = CH.dumb ? (() => { const ms = E.legal(S); const m = ms[(Math.random() * ms.length) | 0]; return m && { from: m.from, to: m.to, promo: m.promo, score: 0 }; })() : await think(E.toFen(S), level);
+    let r = CH.dumb ? (() => { const ms = E.legal(S); const m = ms[(Math.random() * ms.length) | 0]; return m && { from: m.from, to: m.to, promo: m.promo, score: 0 }; })() : await think(E.toFen(S), level, S.hist.length ? pastFens() : []);
     if (CH.skip) { CH.skip = false; thinking = false; S.w = !S.w; S.ep = -1; S.hist = []; fens = [E.toFen(S, true)]; refresh(); status(); return; }
     await new Promise(res => setTimeout(res, Math.max(0, 350 - (performance.now() - t0))));
     thinking = false;
