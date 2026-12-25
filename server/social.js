@@ -125,7 +125,9 @@ const run = (sql, ...a) => st(sql).run(...a);
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const USER_RE = /^[a-zA-Z0-9_.]{3,24}$/;
-const prefsOf = u => { if (!u) return {}; if (u._p) return u._p; let p = {}; try { p = JSON.parse(u.prefs || '{}') || {}; } catch {} return p; };
+const prefsOf = u => { if (!u) return {}; if (u._p) return u._p; let p = {}; try { p = JSON.parse(u.prefs || '{}') || {}; } catch {}
+  if (p.botModels?.claude) p.botModels.claude = String(p.botModels.claude).replace(/^(claude-(?:opus|sonnet)-5)-5$/, '$1-6');   // picks saved before 5.6 move up with it
+  return p; };
 // Privacy: people can hide being online / last seen, and what they're playing.
 /* game character ("look"): colours + part numbers, made in the Character app (games/sj-avatar) and shown in online games */
 const LOOK_COLORS = ['skin', 'hair', 'eye', 'shirt', 'shirt2', 'pants', 'shoes', 'hatColor', 'accColor', 'markColor', 'heldColor', 'petColor', 'auraColor'], LOOK_PARTS = ['hairStyle', 'eyes', 'mouth', 'shirtStyle', 'hat', 'acc', 'body', 'brows', 'faceMark', 'held', 'pet', 'aura'];
@@ -1046,7 +1048,7 @@ function botWorkdir(atts) {
 const botBusy = new Map();   // cid → { again } while a reply is being written
 /* which model each AI chat answers with — chosen per person in Messages (prefs.botModels); first = default */
 export const BOT_MODELS = {
-  claude: [['claude-haiku-5-5', 'Claude Haiku 5.5 · fast'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-opus-5-5', 'Claude Opus 5.5 · smartest'], ['claude-fable-5-1', 'Claude Fable 5.1']],
+  claude: [['claude-haiku-5-5', 'Claude Haiku 5.5 · fast'], ['claude-sonnet-5-6', 'Claude Sonnet 5.6'], ['claude-opus-5-6', 'Claude Opus 5.6 · smartest'], ['claude-fable-5-1', 'Claude Fable 5.1']],
   codex: [['gpt-5.6-luna', 'GPT-5.6 Luna · fast'], ['gpt-5.6-terra', 'GPT-5.6 Terra'], ['gpt-6-luna', 'GPT-6 Luna']],
   nemotron: [['nvidia/nemotron-3.5-lightning-30b-a3b', 'Nemotron 3.5 Lightning · fast'], ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'Nemotron 3.5 Super VL · sees pictures'], ['nvidia/nemotron-3-ultra-550b-a55b', 'Nemotron 3 Ultra · smartest']],
   antigravity: [['gemini-flash-lite-latest', 'Gemini Flash-Lite · fast'], ['gemini-flash-latest', 'Gemini Flash'], ['gemini-pro-latest', 'Gemini Pro · smartest'], ['gemini-4-carbon', 'Gemini 4 Carbon']],

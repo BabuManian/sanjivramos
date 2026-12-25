@@ -201,7 +201,7 @@ You can act on the computer by putting action tags on their own line at the very
 Only add a tag when the user asks for that action (or a live fact you can't know). Never mention the tags. Say briefly what you're doing, e.g. "Opening Terminal."
 Files: the user can attach files (images, PDFs, audio, text, code) — you can see them. When the user wants a file they can keep (a document, code, a CSV, a list…), write its full contents in a fenced block whose info string is file:NAME.ext, for example \`\`\`file:shopping-list.md — it appears with a Download button. Use normal \`\`\`lang blocks for short snippets.`;
 
-export const CLAUDE_CHOICES = [['claude:claude-haiku-5-5', 'Claude Haiku 5.5', 'Fastest Claude'], ['claude:claude-sonnet-5-5', 'Claude Sonnet 5.5', 'Balanced Claude'], ['claude:claude-opus-5-5', 'Claude Opus 5.5', 'Smartest Claude (slower)'], ['claude:claude-fable-5-1', 'Claude Fable 5.1', 'Claude Fable']];
+export const CLAUDE_CHOICES = [['claude:claude-haiku-5-5', 'Claude Haiku 5.5', 'Fastest Claude'], ['claude:claude-sonnet-5-6', 'Claude Sonnet 5.6', 'Balanced Claude'], ['claude:claude-opus-5-6', 'Claude Opus 5.6', 'Smartest Claude (slower)'], ['claude:claude-fable-5-1', 'Claude Fable 5.1', 'Claude Fable']];
 function codexChoices() {
   let list = [];
   try { list = JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'models_cache.json'), 'utf8')).models || []; } catch {}

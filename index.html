@@ -9640,12 +9640,12 @@ const ClaudeChats = {
 };
 /** Exact model IDs (what Claude Code is asked to use). The reply shows the model that actually answered. */
 const CLAUDE_MODELS = [['', 'Claude default · ChatGPT backup on error'], ['chatgpt', 'ChatGPT (use backup now)'],
-  ['gemini', 'Gemini · Google (fastest available)'], ['gemini:gemini-flash-latest', 'Gemini Flash · gemini-flash-latest'], ['gemini:gemini-pro-latest', 'Gemini Pro · gemini-pro-latest'], ['gemini:gemini-4-carbon', 'Gemini 4 Carbon · gemini-4-carbon'], ['claude-fable-5-1', 'Claude Fable 5.1 · claude-fable-5-1'], ['claude-opus-5-5', 'Claude Opus 5.5 · claude-opus-5-5'],
-  ['claude-sonnet-5-5', 'Claude Sonnet 5.5 · claude-sonnet-5-5'], ['claude-haiku-5-5', 'Claude Haiku 5.5 · claude-haiku-5-5 (fast)'], ['custom', 'Other model ID…']];
-const CLAUDE_MODEL_ALIASES = { fable: 'claude-fable-5-1', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
+  ['gemini', 'Gemini · Google (fastest available)'], ['gemini:gemini-flash-latest', 'Gemini Flash · gemini-flash-latest'], ['gemini:gemini-pro-latest', 'Gemini Pro · gemini-pro-latest'], ['gemini:gemini-4-carbon', 'Gemini 4 Carbon · gemini-4-carbon'], ['claude-fable-5-1', 'Claude Fable 5.1 · claude-fable-5-1'], ['claude-opus-5-6', 'Claude Opus 5.6 · claude-opus-5-6'],
+  ['claude-sonnet-5-6', 'Claude Sonnet 5.6 · claude-sonnet-5-6'], ['claude-haiku-5-5', 'Claude Haiku 5.5 · claude-haiku-5-5 (fast)'], ['custom', 'Other model ID…']];
+const CLAUDE_MODEL_ALIASES = { fable: 'claude-fable-5-1', opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5', 'claude-opus-5-5': 'claude-opus-5-6', 'claude-sonnet-5-5': 'claude-sonnet-5-6' };
 const CLAUDE_EFFORTS = [['', 'Effort: auto'], ['low', 'Effort: low'], ['medium', 'Effort: medium'], ['high', 'Effort: high'], ['xhigh', 'Effort: extra high'], ['max', 'Effort: max']];
 const CLAUDE_DESKTOP = [['on', '🖥 Desktop control'], ['full', '🖥 Desktop: full access'], ['off', '🖥 Desktop control off']];
-/** Pretty name for an exact model ID, e.g. claude-opus-5-5 → Claude Opus 5.5. */
+/** Pretty name for an exact model ID, e.g. claude-opus-5-6 → Claude Opus 5.6. */
 const claudeModelName = id => { if (/^gemini/.test(id || '')) return id === 'gemini' ? 'Gemini' : String(id).replace(/^gemini-/, 'Gemini ').replace(/-latest$/, '').replace(/-/g, ' ').replace(/\b(\w)/g, c => c.toUpperCase()); const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[1m\])?$/.exec(id || ''); return m ? `Claude ${m[1][0].toUpperCase() + m[1].slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}${m[4] ? ' (1M)' : ''}` : (id || ''); };
 const CLAUDE_MODES = [['default', 'Ask first (read-only)'], ['acceptEdits', 'Can edit files'], ['auto', 'Auto'], ['plan', 'Plan only'], ['bypassPermissions', 'Full access ⚠']];
 const CLAUDE_STARTERS = [
@@ -9721,7 +9721,7 @@ Apps.register({
           <button type="button" class="cl-send" title="Send">${svg('up')}</button></form>
       </section></div>`;
     const log = q('.cl-log'), input = q('.cl-in'), sendBtn = q('.cl-send'), cwdIn = q('.cl-cwd');
-    // Models: exact IDs; old aliases (opus, sonnet…) are upgraded; a custom ID can be typed in.
+    // Models: exact IDs; old aliases and 5.5 picks are upgraded; a custom ID can be typed in and is kept.
     const modelSel = q('.cl-model');
     const fillModels = () => {
       const custom = Store.get('claude.customModel', '');
@@ -9729,7 +9729,7 @@ Apps.register({
     };
     fillModels();
     let savedModel = Store.get('claude.model', '');
-    if (CLAUDE_MODEL_ALIASES[savedModel]) { savedModel = CLAUDE_MODEL_ALIASES[savedModel]; Store.set('claude.model', savedModel); }
+    if (CLAUDE_MODEL_ALIASES[savedModel] && savedModel !== Store.get('claude.customModel', '')) { savedModel = CLAUDE_MODEL_ALIASES[savedModel]; Store.set('claude.model', savedModel); }
     if (savedModel === 'chatgpt' && !Store.get('claude.backupFix1', false)) { savedModel = ''; Store.set('claude.model', ''); }
     Store.set('claude.backupFix1', true);
     modelSel.value = savedModel; if (modelSel.value !== savedModel) modelSel.value = '';
@@ -9740,7 +9740,7 @@ Apps.register({
     if (args.cwd) Store.set('claude.cwd', args.cwd);
     modelSel.onchange = async e => {
       if (e.target.value === 'custom') {
-        const id = (await Dialog.open({ title: 'Model ID', message: 'Type an exact model ID, e.g. claude-opus-5-5 or claude-sonnet-5-5[1m].', input: Store.get('claude.customModel', '') || 'claude-', okText: 'Use it' }) || '').trim();
+        const id = (await Dialog.open({ title: 'Model ID', message: 'Type an exact model ID, e.g. claude-opus-5-6 or claude-sonnet-5-6[1m].', input: Store.get('claude.customModel', '') || 'claude-', okText: 'Use it' }) || '').trim();
         if (!/^[\w.\-\[\]]{1,64}$/.test(id)) { modelSel.value = Store.get('claude.model', ''); if (id) Toast.show('Not a model ID', 'Letters, numbers, dots and dashes only.', 'info', 2200); return; }
         Store.set('claude.customModel', id); fillModels(); modelSel.value = id;
       }
@@ -20675,7 +20675,8 @@ const Gemini = {
   /* ---- model picker (Store gemini.model: '' = automatic, fastest first) ---- */
   nice(id) { if (/^claude:/.test(id || '')) return String(id).slice(7).replace(/^claude-/, 'Claude ').replace(/-(\d+)-(\d+)$/, ' $1.$2'); if (/^codex:/.test(id || '')) return 'Codex ' + (String(id).slice(6) || ''); const m = /gemini-(?:(\d[\d.]*)-)?(flash-lite|flash|pro)(?:-(latest|preview))?/i.exec(id || ''); return m ? [m[1], m[2].replace(/(^|-)(\w)/g, (_, d, c) => d + c.toUpperCase()), m[3] === 'preview' ? 'preview' : ''].filter(Boolean).join(' ') : String(id || '').replace(/^gemini-/, ''); },
   label() {
-    const pick = Store.get('gemini.model', ''), sub = $('.gm-sub', this.card);
+    const saved = Store.get('gemini.model', ''), pick = saved.replace(/^(claude:claude-(?:opus|sonnet)-5)-5$/, '$1-6'), sub = $('.gm-sub', this.card);
+    if (pick !== saved) { Store.set('gemini.model', pick); Store.set('gemini.modelName', claudeModelName(pick.slice(7))); }   // picks saved before 5.6 move up with it
     sub.textContent = (pick ? (Store.get('gemini.modelName', '') || this.nice(pick)).replace(/^Gemini /, '') : 'Auto' + (this._used ? ' · ' + this.nice(this._used) : '')) + ' ▾';
     sub.title = pick ? `Model: ${pick}${this._used && !this._used.startsWith(pick.replace(/-latest$/, '')) ? ` (busy, last answer came from ${this._used})` : ''} — click to change` : 'Automatic: the quickest model that’s free right now — click to choose';
   },

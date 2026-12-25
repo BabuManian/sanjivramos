@@ -42,6 +42,8 @@ function cleanEnv() {
   // Never hand the site password or a parent Claude Code session's settings to the child.
   for (const k of ['SITE_PASSWORD', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT']) delete env[k];
   env.SANJIVRAMOS_CLAUDE_APP = '1';
+  // shortcut: names 5.6 by hand because the phone's Claude Code (2.1.316) still reads "opus" and "sonnet" as 5.5, remove once that program is updated
+  env.ANTHROPIC_DEFAULT_OPUS_MODEL ||= 'claude-opus-5-6'; env.ANTHROPIC_DEFAULT_SONNET_MODEL ||= 'claude-sonnet-5-6';
   return env;
 }
 
