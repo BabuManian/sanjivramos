@@ -57,12 +57,15 @@ h2{margin:0 0 10px;font:800 22px system-ui}
 .keys{columns:2;font-size:13px;line-height:1.8;opacity:.85}.keys b{display:inline-block;min-width:70px;color:#7dd3fc}`;
   const TRAILS = [['none', 'No trail', 0, null], ['sky', 'Sky sparkle', 15, [0.4, 0.75, 1]], ['mint', 'Mint', 25, [0.3, 1, 0.6]], ['fire', 'Fire', 40, [1, 0.45, 0.1]], ['gold', 'Gold dust', 60, [1, 0.85, 0.3]], ['violet', 'Violet', 80, [0.75, 0.4, 1]], ['rainbow', 'Rainbow', 120, 'rainbow']];
   function trailCol(id) { const t = TRAILS.find(x => x[0] === id); if (!t || !t[3]) return null; if (t[3] === 'rainbow') return p => { const h = (p[0] + p[2]) * 0.15 + performance.now() * 0.002; return [0.5 + 0.5 * Math.sin(h), 0.5 + 0.5 * Math.sin(h + 2.1), 0.5 + 0.5 * Math.sin(h + 4.2)]; }; return t[3]; }
+  /* what a world's platforms are made of, by its name: [sides, top] */
+  const MADE = [[/ice|frost|polar|snow|blizzard|aurora|pole|harbour|frozen/i, ['ice', 'snow']], [/candy|gum|chocolate|lolli|cotton/i, ['plaster', 'tiles']], [/bamboo|mushroom|glowcap|beach|reef|sea|jungle|midnight ruins|cloud/i, ['planks', 'planks']],
+    [/brick|roof|toy|clown|normal|trust|troll|ballroom/i, ['brick', 'slab']], [/neon|cyber|pixel|glitch|station|launch|orbit|moon|mars|star|galax|hole|rift|void|prism|spectrum|primary|clock|factory|rainbow/i, ['panel', 'panel']]];
   const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}.${Math.floor(t * 10 % 10)}`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function start(cfg) {
     const N = cfg.stages, WS = cfg.worldSize || 10, WORLDS = cfg.worlds;
-    const wIndex = s => Math.min(WORLDS.length - 1, Math.floor(Math.min(s, N - 1) / WS)), worldOf = s => WORLDS[wIndex(s)];
+    const wIndex = s => Math.min(WORLDS.length - 1, Math.floor(Math.min(s, N - 1) / WS)), worldOf = s => WORLDS[wIndex(s)], SKINS = WORLDS.map(w => (MADE.find(m => m[0].test(w.name)) || [0, ['stone', 'slab']])[1]);
     /* ---------- page ---------- */
     document.title = cfg.name;
     const st = document.createElement('style'); st.textContent = CSS + (cfg.css || ''); document.head.appendChild(st);
@@ -103,7 +106,7 @@ h2{margin:0 0 10px;font:800 22px system-ui}
     for (let s = 0; s <= N; s++) if (!CPB[s]) throw new Error(`${cfg.name}: stage ${s} has no checkpoint`);
     let W = null; const loaded = new Set();
     function makeWorld() {
-      W = Obby3D.create({ R, input: IN, look, onDie, onCheckpoint, onCoin, onPower: ob => { if (ob.trophy) unlock(cfg.finishTrophy); }, onMsg }); W.decor = cfg.decor || null;
+      W = Obby3D.create({ R, input: IN, look, onDie, onCheckpoint, onCoin, onPower: ob => { if (ob.trophy) unlock(cfg.finishTrophy); }, onMsg }); W.decor = cfg.decor || null; W.skin = s => SKINS[wIndex(s)];
       if (cfg.setup) cfg.setup(W);
     }
     function loadAround(s) {

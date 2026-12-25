@@ -54,7 +54,7 @@ h3{margin:12px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.08e
 <script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/nature.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/stick.js"></script>
 <script>
 (() => {
 'use strict';
@@ -83,15 +83,15 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + 
 
 /* =================== ROSTER =================== */
 const CHARS = [
-  { id: 'shadow', name: 'Shadow', col: '#e5e7eb', band: '#ef4444', spd: 6.4, pow: 1, hp: 100, sp: 'Shadow Dash' },
-  { id: 'brick', name: 'Brick', col: '#fca5a5', band: '#b91c1c', spd: 5.2, pow: 1.25, hp: 115, sp: 'Shockwave' },
-  { id: 'ember', name: 'Ember', col: '#c4b5fd', band: '#7c3aed', spd: 5.7, pow: 0.95, hp: 95, sp: 'Fireball' },
-  { id: 'zip', name: 'Zip', col: '#fde68a', band: '#ca8a04', spd: 7.2, pow: 0.85, hp: 90, sp: 'Kick Flurry' },
-  { id: 'mirage', name: 'Mirage', col: '#e9d5ff', band: '#6d28d9', spd: 6.2, pow: 1.05, hp: 100, sp: 'Phantom Step', sword: '#c4b5fd' },
-  { id: 'crescent', name: 'Crescent', col: '#f1f5f9', band: '#111827', spd: 6.3, pow: 1.1, hp: 100, sp: 'Crescent Wave', blade: true },
-  { id: 'void', name: 'Void', col: '#f8fafc', band: '#0f172a', spd: 6, pow: 1, hp: 105, sp: 'Null Field', blind: true },
-  { id: 'blink', name: 'Blink', col: '#fde68a', band: '#0284c7', spd: 7.6, pow: 0.9, hp: 95, sp: 'Frame Lock' },
-  { id: 'malice', name: 'Malice', col: '#fecaca', band: '#7f1d1d', spd: 5.8, pow: 1.2, hp: 115, sp: 'Rend', arms4: true },
+  { id: 'shadow', name: 'Shadow', col: '#e5e7eb', band: '#ef4444', spd: 6.4, pow: 1, hp: 100, sp: 'Shadow Dash', wear: ['s_band'] },
+  { id: 'brick', name: 'Brick', col: '#fca5a5', band: '#b91c1c', spd: 5.2, pow: 1.25, hp: 115, sp: 'Shockwave', wear: ['s_band'], bulk: 1.22, gloves: 1 },
+  { id: 'ember', name: 'Ember', col: '#c4b5fd', band: '#7c3aed', spd: 5.7, pow: 0.95, hp: 95, sp: 'Fireball', wear: ['s_mohawk'] },
+  { id: 'zip', name: 'Zip', col: '#fde68a', band: '#ca8a04', spd: 7.2, pow: 0.85, hp: 90, sp: 'Kick Flurry', wear: ['s_band'], wings: 1 },
+  { id: 'mirage', name: 'Mirage', col: '#e9d5ff', band: '#6d28d9', spd: 6.2, pow: 1.05, hp: 100, sp: 'Phantom Step', sword: '#c4b5fd', wear: ['s_band', 's_scarf'] },
+  { id: 'crescent', name: 'Crescent', col: '#f1f5f9', band: '#111827', spd: 6.3, pow: 1.1, hp: 100, sp: 'Crescent Wave', blade: true, wear: ['s_topknot'] },
+  { id: 'void', name: 'Void', col: '#f8fafc', band: '#0f172a', spd: 6, pow: 1, hp: 105, sp: 'Null Field', blind: true, wear: ['s_blindfold', 's_hair'] },
+  { id: 'blink', name: 'Blink', col: '#fde68a', band: '#0284c7', spd: 7.6, pow: 0.9, hp: 95, sp: 'Frame Lock', wear: ['s_visor'] },
+  { id: 'malice', name: 'Malice', col: '#fecaca', band: '#7f1d1d', spd: 5.8, pow: 1.2, hp: 115, sp: 'Rend', arms4: true, wear: ['s_horns', 's_band'], bulk: 1.1 },
 ];
 /* Every arena is a list of floor pieces: [kind, x, z, size x (or radius), size z (or hole radius), height, options].
    Options: go = drops away when the clock reaches it, orb = circles the middle, bob = rises and sinks, fire = burns in bursts.
@@ -134,7 +134,7 @@ try { Object.assign(opts, JSON.parse(localStorage.getItem('sj-clash-opts')) || {
 /* =================== FIGHTERS =================== */
 let F = [], projs = [], fx = [], round = 1, wins = [0, 0], state = 'menu', stateT = 0, survival = 0, shake = 0, roundT = 60, msgT = 0;
 function mk(ci, side, cpu) { const c = CHARS[ci], a = side ? 0 : Math.PI; return { c, ci, side, cpu, x: Math.sin(a) * 4, z: Math.cos(a) * 4 * (side ? -1 : 1) * -1, y: 0, vx: 0, vz: 0, vy: 0, hp: c.hp, meter: 0, yaw: 0, st: 'idle', t: 0, atk: null, combo: 0, comboT: 0, hurtT: 0, inv: 0, block: false, walk: 0, ground: true, jumps: 0, barrier: 0, freeze: 0, dodgeT: 0, ai: { t: 0, plan: null }, out: false }; }
-function place() { F[0].x = -4; F[0].z = 0; F[1].x = 4; F[1].z = 0; for (const f of F) { f.y = 0; f.vx = f.vz = f.vy = 0; f.st = 'idle'; f.atk = null; f.out = false; f.freeze = 0; f.barrier = 0; } }
+function place() { F[0].x = -4; F[0].z = 0; F[1].x = 4; F[1].z = 0; for (const f of F) { f.y = floorAt(ARENAS[opts.arena], f.x, f.z, 60)?.h || 0; f.ground = true; f.hung = false; f.jumps = 0; f.vx = f.vz = f.vy = 0; f.st = 'idle'; f.atk = null; f.out = false; f.freeze = 0; f.barrier = 0; } }
 const KEYS = [
   { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', punch: 'KeyJ', kick: 'KeyK', special: 'KeyL', block: ['ShiftLeft', 'KeyI'], dodge: 'KeyQ' },
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', jump: ['Enter', 'Numpad0'], punch: ['Numpad1', 'Comma'], kick: ['Numpad2', 'Period'], special: ['Numpad3', 'Slash'], block: ['ShiftRight', 'Numpad5'], dodge: 'NumpadDecimal' },
@@ -328,108 +328,186 @@ function update(dt) {
 }
 
 /* =================== DRAWING =================== */
-function limb(a, b, th, col, emit = 0) {
-  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 0.001;
-  R.rcube(M.chain(M.T((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), M.RY(Math.atan2(dx, dz)), M.RX(-Math.asin(clamp(dy / L, -1, 1))), M.RX(Math.PI / 2), M.S(th * 1.25, L + th * 0.5, th * 1.25)), col, 1, emit, 'u_limb');
-}
+/* A fighter is a skeleton of joint angles that eases from pose to pose. The 'stick' models hang on it; Low-End Mode hangs plain bars on the same joints.
+   lean = trunk forward, tw = trunk turn, hy = hip turn, roll = tipped over backwards, nod = head down;
+   arms [swing, elbow, out], legs [swing, knee, out]: swing 0 hangs down, 1.57 points forward. F = right side, B = left side. */
 function pose(f) {
-  // returns joint angles (radians) for the current move: arms [shoulder, elbow] & legs [hip, knee] for back/front, lean
-  const t = performance.now() / 1000, P = { lean: 0, aB: [0.3, 0.6], aF: [-0.2, 1.2], lB: [-0.25, 0.2], lF: [0.25, 0.2], bob: Math.sin(t * 3) * 0.03, spread: 0 };
-  if (f.st === 'walk') { const s = Math.sin(f.walk); P.lB = [s * 0.7, Math.max(0, -s) * 0.8]; P.lF = [-s * 0.7, Math.max(0, s) * 0.8]; P.aB = [-s * 0.5, 0.5]; P.aF = [s * 0.5, 0.6]; P.bob = Math.abs(s) * 0.06; }
-  if (f.st === 'jump') { P.lB = [0.9, 1.4]; P.lF = [0.3, 1.0]; P.aB = [-1.6, 0.3]; P.aF = [-1.6, 0.3]; }
-  if (f.st === 'block') { P.aB = [1.6, 2.2]; P.aF = [1.8, 2.3]; P.lean = -0.1; }
-  if (f.st === 'hurt') { P.lean = -0.45; P.aB = [-0.8, 0.2]; P.aF = [-0.6, 0.4]; }
-  if (f.atk) {
-    const a = f.atk, k = clamp(a.t / Math.max(0.01, a.act[1]), 0, 1), out = Math.sin(Math.min(1, k) * Math.PI / 1.2);
-    if (['jab', 'cross', 'upper', 'rend', 'cast'].includes(a.name)) { P.aF = [1.55 * out + (a.name === 'upper' ? out * 0.9 : 0), 0.1]; P.lean = 0.15 * out; }
-    if (['kick', 'airkick', 'flurry'].includes(a.name)) { P.lF = [1.6 * out, 0.1]; P.lB = [-0.2, 0.3]; P.lean = -0.25 * out; if (a.name === 'flurry') P.lF[0] = 1.2 + Math.sin(a.t * 60) * 0.5; }
-    if (['dash', 'phantom', 'blink'].includes(a.name)) { P.aF = [1.4, 0]; P.aB = [-1.2, 0.3]; P.lean = 0.5; }
-    if (a.name === 'slam') { P.aB = [2.8, 0.2]; P.aF = [2.8, 0.2]; }
+  const t = performance.now() / 1000 + f.side, br = Math.sin(t * 3) * 0.05, w = Math.sin(f.walk), P = { lean: 0.12, tw: -0.25, hy: -0.45, roll: 0, nod: 0.08, aF: [0.75 + br, 1.8, 0.3], aB: [1.05 - br, 1.55, 0.25], lF: [-0.3, 0.5, 0.2], lB: [0.45, 0.55 + br, 0.16] };
+  const set = o => Object.assign(P, o), armed = f.c.blade || f.c.sword;
+  if (armed) set({ tw: -0.4, aF: [0.95 + br, 0.55, 0.35], aB: [0.35, 1.3, 0.35] });
+  if (f.st === 'walk') set({ lean: 0.24, hy: -0.15, lF: [-w * 0.85, 0.25 + Math.max(0, Math.cos(f.walk)) * 0.9, 0.06], lB: [w * 0.85, 0.25 + Math.max(0, -Math.cos(f.walk)) * 0.9, 0.06] });
+  if (f.st === 'jump') set(f.vy > 0 ? { lean: 0.15, hy: 0, aF: [2.5, 0.5, 0.35], aB: [-0.5, 0.7, 0.5], lF: [1.25, 1.7, 0.1], lB: [0.1, 0.7, 0.1] } : { lean: 0.2, hy: 0, aF: [1.2, 0.5, 1], aB: [1, 0.5, 1.1], lF: [0.6, 0.9, 0.15], lB: [-0.1, 0.5, 0.15] });
+  if (f.st === 'block') set({ lean: 0.2, tw: 0, hy: 0, nod: 0.25, aF: [1.6, 1.95, 0.55], aB: [1.35, 2.1, 0.6], lF: [0.2, 0.8, 0.25], lB: [0.4, 0.95, 0.2] });
+  if (f.dodgeT > 0.42 && f.ground) set({ lean: 0.75, nod: -0.5, lF: [-0.2, 1.2, 0.25], lB: [1.1, 1.5, 0.2] });
+  if (f.st === 'hurt') set({ lean: -0.45, tw: 0.35, nod: -0.4, aF: [-0.4, 0.5, 0.9], aB: [0.5, 0.9, 0.8], lF: [0.35, 0.3, 0.2], lB: [-0.35, 0.7, 0.15] });
+  if (f.hung) set({ lean: 0.2, hy: 0, tw: 0, aF: [2.9, 0.3, 0.15], aB: [2.9, 0.3, 0.15], lF: [0.5, 1.2, 0.1], lB: [-0.1, 0.6, 0.1] });
+  const a = f.atk;
+  if (a) {
+    const hitting = a.t >= a.act[0] * 0.6 && a.t <= a.act[1] + 0.05, up = a.t < a.act[0] * 0.6, beat = Math.floor(a.t / 0.09) % 2;
+    if (armed && ['jab', 'cross', 'upper', 'phantom', 'cast'].includes(a.name)) {   // sword cuts: down, across, up
+      const cut = { jab: [[2.6, 0.5, 0.2], [0.7, 0.1, 0.1]], cross: [[1.4, 0.4, 1.5], [1.35, 0.1, -0.55]], upper: [[0, 0.3, 0.3], [2.6, 0.1, 0]] }[a.name] || [[1.6, 0.6, 1.4], [1.45, 0, -0.3]];
+      set({ aF: hitting || a.t > a.act[1] ? cut[1] : cut[0], tw: hitting ? 0.55 : -0.7, lean: hitting ? 0.35 : 0.05, lF: hitting ? [-0.55, 0.3, 0.2] : P.lF, lB: hitting ? [0.75, 0.75, 0.15] : P.lB });
+    } else if (a.name === 'jab') set({ aB: hitting ? [1.62, 0, 0.02] : [0.7, 1.9, 0.2], tw: hitting ? -0.75 : -0.1, lean: 0.2, lB: [0.6, 0.6, 0.14] });
+    else if (a.name === 'cross') set({ aF: hitting ? [1.68, 0, 0.02] : [0.4, 2, 0.35], aB: [0.9, 1.9, 0.2], tw: hitting ? 0.8 : -0.6, hy: hitting ? 0.2 : -0.6, lean: hitting ? 0.32 : 0.1, lF: [-0.5, 0.35, 0.15], lB: [0.6, 0.7, 0.14] });
+    else if (a.name === 'upper') set(hitting ? { aF: [2.3, 0.7, 0], aB: [0.2, 1.7, 0.3], tw: 0.6, hy: 0.3, lean: -0.12, lF: [-0.3, 0.15, 0.12], lB: [0.2, 0.15, 0.12] } : { aF: [-0.2, 1.4, 0.2], tw: -0.6, lean: 0.4, lF: [0, 1, 0.2], lB: [0.7, 1.2, 0.15] });
+    else if (a.name === 'kick' || a.name === 'flurry') { const out = a.name === 'kick' ? hitting : beat; set({ lF: out ? [1.95, 0.05, 0] : [1.35, 1.8, 0.1], lB: [-0.12, 0.3, 0.05], lean: out ? -0.55 : -0.2, hy: 0, tw: out ? 0.5 : -0.2, nod: 0.3, aF: [-0.3, 0.8, 0.5], aB: [0.9, 1.6, 0.4] }); }
+    else if (a.name === 'airkick') set({ lF: [1.6, 0.05, 0], lB: [1.1, 2.1, 0.15], lean: -0.4, hy: 0, tw: 0.5, nod: 0.3, aF: [-0.4, 0.9, 0.6], aB: [1, 1.2, 0.5] });
+    else if (a.name === 'dash') set({ aF: [1.9, 0, 0], aB: [-0.9, 0.5, 0.2], lean: 0.65, tw: 0.6, nod: -0.5, lF: [-0.9, 0.3, 0.05], lB: [0.9, 1, 0.05] });
+    else if (a.name === 'blink') set({ [beat ? 'aF' : 'aB']: [1.65, 0, 0], tw: beat ? 0.7 : -0.7, lean: 0.25 });
+    else if (a.name === 'slam') set(a.done ? { aF: [0.75, 0.1, 0.2], aB: [0.75, 0.1, 0.2], lean: 0.8, hy: 0, tw: 0, nod: -0.4, lF: [0.7, 1.5, 0.35], lB: [0.7, 1.5, 0.35] } : { aF: [2.9, 0.5, 0.1], aB: [2.9, 0.5, 0.1], lean: -0.25, hy: 0, tw: 0, lF: [0.5, 1.4, 0.2], lB: [0.3, 1.2, 0.2] });
+    else if (a.name === 'rend') set({ aF: beat ? [2.2, 0.5, 0.4] : [0.7, 0.3, -0.2], aB: beat ? [0.7, 0.3, -0.2] : [2.2, 0.5, 0.4], tw: beat ? -0.5 : 0.5, lean: 0.35 });
+    else set(up ? { aF: [0.1, 1.5, 0.3], aB: [0.1, 1.5, 0.3], tw: -0.3 } : { aF: [1.65, 0.05, 0], aB: [1.65, 0.05, 0], tw: 0, hy: 0, lean: 0.3, lF: [-0.45, 0.3, 0.15] });
   }
+  if (f.st === 'ko') set(f.ground ? { roll: 1.571, lean: 0.08, tw: 0, hy: 0, nod: 0.1, aF: [0.1, 0.4, 1.25], aB: [0.2, 0.7, 1], lF: [0.05, 0.1, 0.2], lB: [0.85, 1.75, 0.1] } : { roll: 1, lean: -0.3, nod: -0.3, aF: [1.3, 0.3, 0.6], aB: [1.6, 0.3, 0.7], lF: [0.8, 0.5, 0.15], lB: [0.4, 0.9, 0.15] });
+  else if (f.out) set({ lean: -0.2, aF: [2.6, 0.5 + Math.sin(t * 17) * 0.4, 0.5], aB: [2.6, 0.5 - Math.sin(t * 17) * 0.4, 0.5], lF: [Math.sin(t * 14) * 0.7, 0.8, 0.1], lB: [-Math.sin(t * 14) * 0.7, 0.8, 0.1] });
+  else if (state !== 'fight' && state !== 'intro' && f.ground) set({ lean: -0.08, tw: 0, hy: 0, nod: -0.15, aF: [2.85, 0.25 + br * 3, 0.35], aB: [0.2, 1.9, 0.75], lF: [0, 0.05, 0.16], lB: [0, 0.05, 0.16] });   // the winner
   return P;
 }
-function joints(f) {
-  // a stick figure in its own space (facing -z), turned to f.yaw
-  const P = pose(f), base = M.chain(M.T(f.x, f.y, f.z), M.RY(f.yaw));
-  const at = (x, y, z) => { const m = base; return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; };
-  const hipY = 0.95 + P.bob, lean = P.lean, neck = [0, hipY + Math.cos(lean) * 0.7, -Math.sin(lean) * 0.7];
-  // a two-part limb hanging down from root: a1 swings it forward (0 = straight down), a2 bends the middle joint
-  const limb2 = (sx, root, l1, l2, [a1, a2], bendBack) => { const k1 = [root[0] + sx, root[1] - Math.cos(a1) * l1, root[2] - Math.sin(a1) * l1], a = bendBack ? a1 - a2 : a1 + a2; return [k1, [k1[0], k1[1] - Math.cos(a) * l2, k1[2] - Math.sin(a) * l2]]; };
-  const sh = [neck[0], neck[1] - 0.06, neck[2]];
-  const [kB, fB] = limb2(-0.13, [0, hipY, 0], 0.48, 0.48, P.lB, true), [kF, fF] = limb2(0.13, [0, hipY, 0], 0.48, 0.48, P.lF, true);
-  const [eB, hB] = limb2(-0.2, sh, 0.36, 0.34, P.aB, false), [eF, hF] = limb2(0.2, sh, 0.36, 0.34, P.aF, false);
-  const head = [neck[0], neck[1] + 0.3, neck[2] - Math.sin(lean) * 0.2];
-  return Object.fromEntries(Object.entries({ hip: [0, hipY, 0], neck, head, kB, fB, kF, fF, eB, hB, eF, hF }).map(([k, v]) => [k, at(...v)]));
+const SHOWN = [];   // the pose on screen, per side
+function ease(f, dt) {
+  const P = pose(f), S = SHOWN[f.side] = SHOWN[f.side] || P, k = f.freeze > 0 ? 0 : 1 - Math.exp(-dt * (f.atk || f.st === 'hurt' ? 32 : 14));
+  for (const n in P) if (P[n].length) P[n].forEach((v, i) => { S[n][i] += (v - S[n][i]) * k; }); else S[n] += (P[n] - S[n]) * k;
+  return S;
 }
-function blade(h, d, L, s, col, em) { if (!GL3DModels.draw(R, 'w_blade', M.chain(M.T(...h), M.RY(Math.atan2(-d[0], -d[2])), M.RX(Math.asin(clamp(d[1] / (L || 1), -1, 1))), M.S(s)), { tint: col, emit: em })) limb(h, h.map((v, i) => v + d[i] / L * s), 0.06, col, em); }
-function drawFighter(f) {
+const ARM = [0.36, 0.27], LEG = [0.48, 0.395], SOLE = 0.085;
+function bones(f, P) {
+  const C = M.chain, reach = ([a, k, o]) => Math.cos(o) * (LEG[0] * Math.cos(a) + LEG[1] * Math.cos(a - k)) + SOLE;
+  const h = lerp(Math.max(reach(P.lF), reach(P.lB)), 0.13, clamp(P.roll / 1.571, 0, 1));   // the lower foot stands on the floor
+  const hip = C(M.T(f.x, f.y + h, f.z), M.RY(f.yaw), M.RX(P.roll), M.RY(P.hy)), trunk = C(hip, M.RY(P.tw - P.hy), M.RX(-P.lean));
+  const arm = (s, [a, e, o], y = 0.585) => { const up = C(trunk, M.T(s * 0.165, y, 0), M.RY(-P.tw), M.RZ(s * o), M.RX(a)), fore = C(up, M.T(0, -ARM[0], 0), M.RX(e)); return [up, fore, C(fore, M.T(0, -ARM[1], 0))]; };
+  const leg = (s, [a, k, o]) => { const up = C(hip, M.T(s * 0.085, 0, 0), M.RZ(s * o), M.RX(a)), shin = C(up, M.T(0, -LEG[0], 0), M.RX(-k)); return [up, shin, C(shin, M.T(0, -LEG[1], 0), M.RX(a > 1.1 || P.roll > 0.6 ? -0.5 : k - a))]; };
+  return { trunk, head: C(trunk, M.T(0, 1, 0), M.RY(-P.tw), M.RX(P.lean * 0.7 - P.nod)), aF: arm(1, P.aF), aB: arm(-1, P.aB), lF: leg(1, P.lF), lB: leg(-1, P.lB), arm };
+}
+function drawFighter(f, dt, own) {   // own = first person: only forearms and legs, the upper arms would hide the view
   if (f.out && f.y < -15) return;
-  const col = hex(f.c.col), dim = col.map(v => v * 0.75), J = f.st === 'ko' ? null : joints(f);
-  R.shadow(f.x, 0.02, f.z, 0.5, f.out ? 0 : 0.35);
-  if (!J) { // knocked out: lying flat
-    const b = M.chain(M.T(f.x, f.y + 0.12, f.z), M.RY(f.yaw)); R.cube(M.chain(b, M.T(0, 0, 0.2), M.S(0.12, 0.12, 1.6)), col); R.cube(M.chain(b, M.T(0, 0.05, -0.75), M.S(0.34, 0.3, 0.34)), col); return;
+  const P = ease(f, dt), B = bones(f, P), c = f.c, col = hex(c.col), band = hex(c.band), em = f.freeze > 0 ? 0.6 : 0, C = M.chain, real = !SJFX.low && GL3DModels.has('s_trunk'), k = c.bulk || 1, W = M.S(k, 1, k);
+  const under = !f.out && floorAt(ARENAS[opts.arena], f.x, f.z, roundT, f.y + 0.3); if (under) R.shadow(f.x, under.h + 0.02, f.z, 0.5, 0.35);
+  const o = { tint: col, tint2: band, emit: em }, hat = { tint: c.blind ? col : band, tint2: band, emit: em }, dim = { tint: col.map(v => v * 0.8), tint2: band.map(v => v * 0.8), emit: em };
+  const part = (name, m, len, o, th = 0.12) => real ? GL3DModels.draw(R, name, C(m, W), o) : R.rcube(C(m, M.T(0, -len / 2, 0), M.S(th * k, len + 0.06, th * k)), o.tint, 1, em, 'u_limb');
+  for (const [A, L, sd, o2] of [[B.aF, B.lF, '', o], [B.aB, B.lB, '~', dim]]) {   // the left side a little darker, so crossing limbs stay readable
+    if (!own) part('s_upper' + sd, A[0], ARM[0], o2); part('s_fore' + sd, A[1], ARM[1], o2, 0.11); part('s_thigh' + sd, L[0], LEG[0], o2, 0.15); part('s_shin' + sd, L[1], LEG[1], o2, 0.13);
+    if (real) { GL3DModels.draw(R, (c.gloves ? 's_glove' : 's_fist') + sd, A[2], o2); GL3DModels.draw(R, 's_foot' + sd, L[2], o2); if (c.wings) GL3DModels.draw(R, 's_wings' + sd, L[2], o2); }
   }
-  const em = f.freeze > 0 ? 0.6 : 0, th = 0.1;
-  limb(J.neck, J.eB, th, dim, em); limb(J.eB, J.hB, th, dim, em); limb(J.hip, J.kB, th + 0.02, dim, em); limb(J.kB, J.fB, th + 0.02, dim, em);
-  limb(J.hip, J.neck, th + 0.04, col, em);
-  limb(J.hip, J.kF, th + 0.02, col, em); limb(J.kF, J.fF, th + 0.02, col, em);
-  limb(J.neck, J.eF, th, col, em); limb(J.eF, J.hF, th, col, em);
-  if (f.c.arms4) { const o = [0, -0.25, 0]; limb(J.neck, J.eB.map((v, i) => v + o[i]), th * 0.9, dim); limb(J.neck, J.eF.map((v, i) => v + o[i]), th * 0.9, col); limb(J.eF.map((v, i) => v + o[i]), J.hF.map((v, i) => v + o[i] * 0.6), th * 0.9, col); }
-  if (f.c.blade) { const d = [J.hF[0] - J.eF[0], J.hF[1] - J.eF[1], J.hF[2] - J.eF[2]], L = Math.hypot(...d); blade(J.hF, d, L, 1.7, [0.06, 0.06, 0.08], 0); }
-  if (f.c.sword) { const d = [J.hF[0] - J.eF[0], J.hF[1] - J.eF[1], J.hF[2] - J.eF[2]], L = Math.hypot(...d); blade(J.hF, d, L, 1.2, hex(f.c.sword), 0.4); }
-  R.rcube(M.chain(M.T(...J.head), M.RY(f.yaw), M.S(0.36, 0.38, 0.36)), col, 1, em, 'u_head');
-  R.cube(M.chain(M.T(...J.head), M.RY(f.yaw), M.T(0, f.c.blind ? 0.02 : 0.07, 0), M.S(0.36, f.c.blind ? 0.1 : 0.07, 0.36)), hex(f.c.band));
-  if (f.c.blind) for (let k = -1; k <= 1; k++) R.cube(M.chain(M.T(...J.head), M.RY(f.yaw), M.T(k * 0.1, 0.2, 0.02), M.RZ(k * 0.3), M.S(0.06, 0.18, 0.06)), [0.97, 0.98, 0.99]);
+  if (c.arms4) for (const [s, a, sd, o2] of [[1, P.aF, '', o], [-1, P.aB, '~', dim]]) { const A = B.arm(s, [a[0] - 0.55, a[1] * 0.8, a[2] + 0.35], 0.42); if (!own) part('s_upper' + sd, A[0], ARM[0], o2); part('s_fore' + sd, A[1], ARM[1], o2, 0.11); if (real) GL3DModels.draw(R, 's_fist' + sd, A[2], o2); }
+  if (!own) {
+    if (real) { GL3DModels.draw(R, 's_trunk', C(B.trunk, W), o); GL3DModels.draw(R, 's_head', B.head, o); for (const w of c.wear) GL3DModels.draw(R, w, w === 's_scarf' ? C(B.trunk, M.T(0, 0.7, 0)) : B.head, hat); }
+    else { R.rcube(C(B.trunk, M.T(0, 0.35, 0), M.S(0.2 * k, 0.8, 0.17 * k)), col, 1, em, 'u_limb'); R.rcube(C(B.head, M.S(0.36, 0.38, 0.36)), col, 1, em, 'u_head'); R.cube(C(B.head, M.T(0, c.blind ? 0.02 : 0.07, 0), M.S(0.37, c.blind ? 0.1 : 0.07, 0.37)), band); }
+  }
+  if (c.blade || c.sword) { const m = C(B.aF[2], M.T(0, -0.09, 0), M.RX(-0.5)), L = c.blade ? 1.35 : 1.05, st = c.sword ? hex(c.sword) : [0.1, 0.1, 0.13]; if (!GL3DModels.draw(R, 's_katana', C(m, M.S(1, 1, L)), { tint: st, tint2: c.sword ? [1, 1, 1] : [0.9, 0.1, 0.1], emit: c.sword ? 0.35 : 0 })) R.cube(C(m, M.T(0, 0, -L / 2), M.S(0.02, 0.05, L)), st); }
   if (f.barrier > 0) R.glow([f.x, f.y + 1.1, f.z], 2.2, [0.3, 0.7, 1], 0.4);
   if (f.freeze > 0) for (const [ox, oz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) R.box(f.x + ox - 0.03, f.y, f.z + oz - 0.03, f.x + ox + 0.03, f.y + 2.1, f.z + oz + 0.03, [0.3, 0.8, 1], 0.9, 1);
   if (f.atk && (f.atk.dash || f.atk.blink)) R.glow([f.x, f.y + 1.2, f.z], 1.6, [0.7, 0.7, 1], 0.4);
 }
 let camX = 0, camZ = 0, camD = 10;
-/* what stands around each arena: lanterns on its edge and floating rocks behind it (one static mesh per arena) */
+/* what each arena is made of: floor, raised floor, sides, kerb, rock underneath, ground of the islets behind it and what grows there */
+const LOOK = {
+  'Sky Dojo': ['#a5744a~planks', '#b3a868~cloth', '#6b452b~woodx', '#33211a~wood', '#8a7460~stone', '#8fae5c', ['oak_tint', 'oak_tint', 'bush', 'rock_moss']],
+  'Moon Temple': ['#5b6880~slab', '#6c7994~slab', '#434e66~stone', '#2f384d~stone', '#454f6c~stone', '#7f89b5', ['crystal', 'column', 'column', 'rock']],
+  'Lava Ring': ['#443b38~stone', '#544741~slab', '#2e2725~stone', '#1d1918~metal', '#352c29~stone', '#5a3b30', ['lava_rock', 'dead_tree', 'lava_rock', 'spike']],
+  'Twin Isles': ['#6ea53e~grass', '#93a08a~slab', '#7d5938~soil', '#8f8b7d~stone', '#7a6d5e~stone', '#78b04a', ['oak', 'palm', 'bush', 'rock_moss']],
+  'Frozen Steps': ['#8fcdea~ice', '#e2f0f9~snow', '#6fa9cc~ice', '#4c93bf~ice', '#8bbad6~ice', '#eef6ff', ['pine_snow', 'pine_snow', 'ice', 'rock_snow']],
+  'Falling Tiles': ['#cf9654~slab', '#dba766~slab', '#9f6d3c~stone', '#87572f~stone', '#9d6f44~stone', '#d9aa68', ['cactus', 'mesa', 'rock_red', 'dead_tree']],
+  Carousel: ['#7b46d1~panel', '#d9559f~panel', '#3d256c~panel', '#e8b84c~metal', '#54418f~metal', '#a78bfa', ['candy_cane', 'lollipop', 'cupcake', 'balloon']],
+};
+/** builds one floor piece with its top at h; `ends(x, z)` tells whether the floor stops there: only then it gets a kerb and a light strip */
+function slab(a, lit, p, x, z, h, L, ends) {
+  const [kind, , , w, d] = p, top = h > 0.3 ? L[1] : L[0], rock = (rx, rz, r, s) => G3.pushRock(a, x + rx, h - 0.2 - r * 0.8, z + rz, r, L[4], s, 0.8);
+  if (kind === 'box') {
+    const X = x - w / 2, Z = z - d / 2, k = 0.16; G3.pushBox(a, X, h - 0.55, Z, X + w, h - 0.02, Z + d, L[2]); G3.pushBox(a, X + 0.01, h - 0.1, Z + 0.01, X + w - 0.01, h, Z + d - 0.01, top);
+    if (top.endsWith('~cloth')) { const g = '#4f5c38~cloth'; for (let i = 0, m = Math.round(w / 1.25); i <= m; i++) G3.pushBox(a, X + i * w / m - 0.03, h - 0.02, Z, X + i * w / m + 0.03, h + 0.004, Z + d, g); for (let j = 0, m = Math.round(d / 2.5); j <= m; j++) G3.pushBox(a, X, h - 0.02, Z + j * d / m - 0.03, X + w, h + 0.005, Z + j * d / m + 0.03, g); }   // straw mats
+    for (const [ax, az, ux, uz, len] of [[X, Z, 1, 0, w], [X, Z + d, 1, 0, w], [X, Z, 0, 1, d], [X + w, Z, 0, 1, d]]) {   // every side in half-metre steps, joined where the floor stops
+      const nx = uz ? (ax > x ? 1 : -1) : 0, nz = ux ? (az > z ? 1 : -1) : 0, n = Math.round(len * 2); let from = -1;
+      for (let i = 0; i <= n; i++) {
+        const m = (i + 0.5) / n * len, open = i < n && ends(ax + ux * m + nx * 0.12, az + uz * m + nz * 0.12); if (open && from < 0) from = i; if (open || from < 0) continue;
+        const bar = (q, y0, y1, out, arr, c) => { const e = uz ? out - q : out, f = from ? from / n * len : -e, t = i < n ? i / n * len : len + e, x0 = ax + ux * f + nx * out, z0 = az + uz * f + nz * out, x1 = ax + ux * t + nx * (out - q), z1 = az + uz * t + nz * (out - q); G3.pushBox(arr, Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), c); };
+        bar(k, h - 0.32, h + 0.02, 0.03, a, L[3]); bar(0.05, h, h + 0.035, 0.035, lit, L.ring); from = -1;
+      }
+    }
+    const nx = Math.max(1, Math.round(w / 2.6)), nz = Math.max(1, Math.round(d / 2.6)), r = Math.min(w / nx, d / nz) * 0.62;   // a craggy underside, deepest in the middle
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const u = nx > 1 ? i / (nx - 1) * 2 - 1 : 0, v = nz > 1 ? j / (nz - 1) * 2 - 1 : 0, c = 1 + (1 - Math.max(Math.abs(u), Math.abs(v))) * 0.7, rx = u * (w / 2 - r * 0.92), rz = v * (d / 2 - r * 0.92); rock(rx, rz, Math.min(r * c, w / 2 - Math.abs(rx), d / 2 - Math.abs(rz)), i * 7 + j * 13 + 1); }
+    if (top.endsWith('~grass')) { const rnd = G3.rng(w * 31 + x); for (let i = 0; i < 44; i++) { const s = rnd() < 0.5 ? -1 : 1, t = rnd() * 2 - 1, e = 1 - rnd() * 0.12, [u, v] = rnd() < d / (w + d) ? [s * e, t] : [t, s * e]; GL3DModels.push(a, i % 5 ? 'grass' : 'flower', x + u * (w / 2 - 0.25), h, z + v * (d / 2 - 0.25), { s: 0.45 + rnd() * 0.4, ry: rnd() * 6, tint: ['#fde047', '#f9a8d4', '#ffffff'][i % 3] }); } }
+  } else {
+    const n = Math.max(24, Math.round(w * 6)), at = (q, i, y) => { const b = i / n * 6.2832; return [x + Math.cos(b) * q, y, z + Math.sin(b) * q]; }, flat = (arr, r0, r1, i, y, c) => { const N = [0, 1, 0]; G3.tri(arr, at(r1, i, y), at(r1, i + 1, y), at(r0, i + 1, y), N, c); if (r0) G3.tri(arr, at(r1, i, y), at(r0, i + 1, y), at(r0, i, y), N, c); };
+    const side = (arr, q, i, y0, y1, out, c) => { const b = (i + 0.5) / n * 6.2832, N = [Math.cos(b) * out, 0, Math.sin(b) * out]; G3.tri(arr, at(q, i, y0), at(q, i + 1, y0), at(q, i + 1, y1), N, c); G3.tri(arr, at(q, i, y0), at(q, i + 1, y1), at(q, i, y1), N, c); };
+    for (let i = 0; i < n; i++) {
+      flat(a, d, w, i, h, L.wedge && Math.floor(i / n * 12) % 2 ? L[1] : top); side(a, w, i, h - 0.55, h, 1, L[2]); if (d) side(a, d, i, h - 1.2, h, -1, L[2]);
+      for (const [q, s] of d ? [[w, 1], [d, -1]] : [[w, 1]]) { const m = at(q + s * 0.12, i + 0.5, 0); if (!ends(m[0], m[2])) continue; const o = q + s * 0.03, e = q - s * 0.16; flat(a, Math.min(o, e), Math.max(o, e), i, h + 0.02, L[3]); side(a, o, i, h - 0.32, h + 0.02, s, L[3]); flat(lit, Math.min(o, o - s * 0.05), Math.max(o, o - s * 0.05), i, h + 0.035, L.ring); side(lit, o + s * 0.006, i, h - 0.03, h + 0.035, s, L.ring); }
+      if (L.glyph && w > 2.5) flat(lit, w * 0.55, w * 0.55 + 0.04, i, h + 0.004, L.ring);
+    }
+    if (d) for (let i = 0; i < 12; i++) { const m = at((w + d) / 2, i / 12 * n, 0); rock(m[0] - x, m[2] - z, (w - d) * 0.42, i + 3); }
+    else { rock(0, 0, w * 0.8, 5); for (let i = 0; i < 6; i++) { const m = at(w * 0.58, i / 6 * n, 0); rock(m[0] - x, m[2] - z, w * 0.4, i + 9); } }
+  }
+}
+/* the arena: one mesh for all that stands still (plus one for its lights) and one for each kind of piece that moves */
 let sceneM = null, sceneKey = '';
 function scene(ar) {
   const ny = !!(window.SJFX && SJFX.ny), key = opts.arena + (ny ? 'n' : '');
-  if (key !== sceneKey) {
-    sceneKey = key; if (sceneM) R.free(sceneM); const a = [], rnd = G3.rng(77 + opts.arena * 31), MD = GL3DModels, ring = hex(ar.ring);
-    for (let i = 0; i < 8; i++) { const an = i / 8 * 6.2832 + 0.39; let q = 12, fl = null; while (q > 1 && !fl) { q -= 0.25; fl = floorAt(ar, Math.cos(an) * q, Math.sin(an) * q, 60); if (fl && fl.p[6]) { fl = null; } } if (!fl) continue; q -= 0.35; const x = Math.cos(an) * q, z = Math.sin(an) * q; if (ny && i % 2) MD.push(a, 'festive_tree', x * 1.12, -0.9, z * 1.12, { s: 0.8, ry: an }); else MD.push(a, 'lantern', x, fl.h, z, { s: 1.3, tint: ny ? [1, 0.82, 0.45] : ring }); }
-    for (let i = 0; i < 22; i++) { const an = rnd() * 6.2832, d = ar.r + 9 + rnd() * 34; MD.push(a, rnd() < 0.3 ? 'crystal' : 'asteroid', Math.cos(an) * d, -9 + rnd() * 13, Math.sin(an) * d, { s: 0.8 + rnd() * 3, ry: rnd() * 6, tint: rnd() < 0.3 ? ring : hex(ar.floor).map(v => Math.min(1, v * 1.3 + 0.08)) }); }
-    if (ny) MD.push(a, 'arch_ny', 0, -5, -ar.r - 26, { s: 2.4, always: 1 });
-    sceneM = a.length ? R.mesh(a) : null;
+  if (key === sceneKey) return sceneM;
+  if (sceneM) for (const m of [sceneM.a, sceneM.lit, sceneM.lava, ...Object.values(sceneM.moving).flat()]) if (m) R.free(m);
+  sceneKey = key; const a = [], lit = [], rnd = G3.rng(77 + opts.arena * 31), MD = GL3DModels, P = FLOORS[ar.name], L = Object.assign([...LOOK[ar.name]], { ring: ar.ring, wedge: ar.name === 'Carousel', glyph: ar.name === 'Moon Temple' });
+  const still = P.filter(p => !p[6]), over = (p, x, z) => p[0] === 'disc' ? Math.hypot(x - p[1], z - p[2]) < p[3] && Math.hypot(x - p[1], z - p[2]) >= p[4] : Math.abs(x - p[1]) < p[3] / 2 && Math.abs(z - p[2]) < p[4] / 2, moving = {};
+  still.forEach((p, i) => slab(a, lit, p, p[1], p[2], p[5] + i * 0.0015, L, (x, z) => !still.some(q => q !== p && q[5] > p[5] - 0.05 && over(q, x, z))));
+  const make = f => { const m = [], g = []; f(m, g); return [R.mesh(m), g.length ? R.mesh(g) : null]; };
+  for (const p of P) if (p[6] && p[6].fire === undefined) { const k = p.slice(0, 6).filter((v, i) => i !== 1 && i !== 2).join(); if (!moving[k]) moving[k] = make((m, g) => (ar.name === 'Twin Isles' && p[6].go ? bridge(m, p[3], p[4]) : slab(m, g, p, 0, 0, 0, p[5] > 0.3 ? Object.assign([], L, { 0: L[1] }) : L, () => true))); }
+  for (const p of P) if (p[6] && p[6].fire !== undefined) { const [, x, z, w, d] = p; for (let i = 0; i <= 9; i++) { const u = i / 9 - 0.5; G3.pushBox(a, x + u * (w - 0.1) - 0.05, 0.02, z - d / 2, x + u * (w - 0.1) + 0.05, 0.05, z + d / 2, '#2b2725~metal'); } for (const s of [-0.5, 0, 0.5]) G3.pushBox(a, x - w / 2, 0.02, z + s * (d - 0.14) - 0.07, x + w / 2, 0.06, z + s * (d - 0.14) + 0.07, '#4a4340~metal'); }
+  let lava = null;
+  if (ar.name === 'Lava Ring') { const m = [], n = (x, z) => Math.sin(x * 0.7 + Math.sin(z * 0.5) * 1.6) + Math.sin(z * 0.8 + Math.sin(x * 0.45) * 1.9); G3.pushTerrain(m, -40, -40, 40, 40, 1.6, (x, z) => Math.max(0, n(x, z)) * 0.22, (x, z) => { const h = n(x, z); return h > 0.75 ? [0.2, 0.06, 0.03] : h > 0.2 ? [0.72, 0.16, 0.03] : h > -0.8 ? [1, 0.42, 0.06] : [1, 0.72, 0.2]; }); lava = R.mesh(m);
+    for (let i = 0; i < 9; i++) { let an = i / 9 * 6.2832 + 0.3, q = 3.2; for (let k = 0; k < 7; k++) { const p0 = [Math.cos(an) * q, 0.006, Math.sin(an) * q]; an += (rnd() - 0.5) * 0.24; q += 0.6; if (q < 7.6) G3.pushTube(lit, p0, [Math.cos(an) * q, 0.006, Math.sin(an) * q], 0.014 + rnd() * 0.014, '#ff7a1a', 4, false); } } }   // glowing cracks
+  // lanterns on the edge
+  for (let i = 0; i < 8; i++) { const an = i / 8 * 6.2832 + 0.39; let q = 12, fl = null; while (q > 1 && !fl) { q -= 0.25; fl = floorAt(ar, Math.cos(an) * q, Math.sin(an) * q, 60); if (fl && fl.p[6]) { fl = null; } } if (!fl) continue; q -= 0.35; const x = Math.cos(an) * q, z = Math.sin(an) * q; if (ny && i % 2) MD.push(a, 'festive_tree', x * 1.12, -0.9, z * 1.12, { s: 0.8, ry: an }); else MD.push(a, 'lantern', x, fl.h, z, { s: 1.3, tint: ny ? [1, 0.82, 0.45] : hex(ar.ring) }); }
+  // floating islets all around, the near ones low so they never hide the fight
+  const grow = L[6], tints = { oak_tint: '#f29bb8', crystal: ar.ring, spike: '#57453d', cactus: 0, balloon: 0 };
+  for (let i = 0; i < 13; i++) {
+    const an = i * 2.4 + rnd() * 0.5, q = ar.r + 7 + i * 2.6, x = Math.cos(an) * q, z = Math.sin(an) * q, y = -4.5 + rnd() * 2 + i * 0.35, s = 1.6 + rnd() * 1.5 + i * 0.1;
+    MD.push(a, 'island', x, y, z, { s, ry: rnd() * 6, tint: L[5] });
+    if (ar.name === 'Sky Dojo' && i % 4 === 1) { torii(a, x, y, z, an + 1.571); continue; }
+    for (let k = 0; k < 3; k++) { const n = grow[(i + k) % grow.length], b = rnd() * 6.2832, e = k ? s * 0.62 : s * 0.15, px = x + Math.cos(b) * e, pz = z + Math.sin(b) * e, ps = (k ? 0.55 : 0.95) * (0.8 + rnd() * 0.4); if (n === 'column') column(a, px, y, pz, 1.6 + rnd() * 3); else MD.push(a, n, px, n === 'balloon' ? y + 3 + rnd() * 2 : y - 0.05, pz, { s: ps * ({ cupcake: 3.2, lollipop: 1.6, candy_cane: 1.6, balloon: 2 }[n] || 1), ry: rnd() * 6, tint: tints[n] || ['#f472b6', '#facc15', '#60a5fa', '#4ade80'][(i + k) % 4] }); }
   }
-  if (sceneM) R.draw(sceneM);
+  for (let i = 0; i < 16; i++) { const an = rnd() * 6.2832, d = ar.r + 9 + rnd() * 34; MD.push(a, 'asteroid', Math.cos(an) * d, -9 + rnd() * 13, Math.sin(an) * d, { s: 0.6 + rnd() * 1.6, ry: rnd() * 6, tint: hex(L[4]) }); }
+  if (ar.name === 'Moon Temple') MD.push(a, 'planet', -34, 15, -46, { s: 7, tint: '#d5daf0', tint2: '#9aa3c9' });
+  if (ny) MD.push(a, 'arch_ny', 0, -5, -ar.r - 26, { s: 2.4, always: 1 });
+  return sceneM = { a: R.mesh(a), lit: lit.length ? R.mesh(lit) : null, lava, moving };
 }
+/** a hanging bridge of planks on two beams, top at 0 */
+function bridge(a, w, d) {
+  for (const s of [-1, 1]) { G3.pushBox(a, -w / 2, -0.34, s * d * 0.34 - 0.09, w / 2, -0.07, s * d * 0.34 + 0.09, '#5b3d26~wood'); for (let i = 0; i < 6; i++) G3.pushTube(a, [(i / 5 - 0.5) * (w - 0.3), -0.36, s * d * 0.34], [(i / 5 - 0.5) * (w - 0.3), 0.012, s * d * 0.34], 0.035, '#3a3a3d~metal', 6); }
+  const n = Math.round(w / 0.32); for (let i = 0; i < n; i++) { const x = (i + 0.5) / n * w - w / 2, j = Math.sin(i * 7.3), c = 0.9 + 0.12 * Math.sin(i * 4.1); G3.pushBox(a, x - 0.145, -0.07, -d / 2 + 0.03 * j, x + 0.145, 0, d / 2 + 0.03 * Math.cos(i * 5.7), G3.on([0.62 * c, 0.43 * c, 0.27 * c], 'woodz')); }
+}
+function torii(a, x, y, z, ry) {
+  const c = Math.cos(ry), s = Math.sin(ry), P = (u, v, w = 0) => [x + u * c + w * s, y + v, z - u * s + w * c], bar = (h, l, r, col, up) => { G3.pushTube(a, P(0, h), P(l, h + up), r, col, 8); G3.pushTube(a, P(0, h), P(-l, h + up), r, col, 8); };
+  for (const e of [-1, 1]) { G3.pushTube(a, P(e * 1.75, -0.4), P(e * 1.6, 4.6), 0.24, '#c33a24~wet', 14); G3.pushTube(a, P(e * 1.75, -0.4), P(e * 1.74, 0.45), 0.31, '#201a1a~stone', 14); }
+  bar(3.7, 2.15, 0.16, '#c33a24~wet', 0); bar(4.72, 2.75, 0.24, '#c33a24~wet', 0.22); bar(5.02, 2.95, 0.17, '#211818~wood', 0.3); G3.pushTube(a, P(0, 3.8), P(0, 4.6), 0.15, '#211818~wood', 8);
+}
+function column(a, x, y, z, h) { const c = '#8a94b0~stone'; G3.pushBox(a, x - 0.55, y - 0.2, z - 0.55, x + 0.55, y + 0.22, z + 0.55, c); G3.pushTube(a, [x, y + 0.2, z], [x, y + 0.4, z], 0.46, c, 14); G3.pushTube(a, [x, y + 0.4, z], [x, y + h, z], 0.36, c, 14, true, 0.31); if (h > 3) { G3.pushTube(a, [x, y + h, z], [x, y + h + 0.2, z], 0.34, c, 14, true, 0.5); G3.pushBox(a, x - 0.52, y + h + 0.2, z - 0.52, x + 0.52, y + h + 0.42, z + 0.52, c); } else G3.pushRock(a, x + 0.9, y + 0.1, z + 0.3, 0.42, c, 3); }
 function render(now) {
   if (!R || !F.length) return;
   const ar = ARENAS[opts.arena], [a, b] = F, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, dx = b.x - a.x, dz = b.z - a.z, sep = Math.hypot(dx, dz);
   // side camera: looking across the line between the fighters
   const want = Math.atan2(dx, dz) + Math.PI / 2; let dy = want - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   if (Math.abs(dy) > Math.PI / 2) dy = Math.atan2(Math.sin(want + Math.PI - camYaw), Math.cos(want + Math.PI - camYaw));
-  const cdt = Math.min(0.1, Math.max(0, (now - (render.t || now)) / 1000)), ease = k => 1 - Math.pow(1 - k, cdt * 60); render.t = now;   // the same camera speed at 60 and 120 Hz
-  camYaw += dy * ease(0.05); camX = lerp(camX, mx, ease(0.1)); camZ = lerp(camZ, mz, ease(0.1)); camD = lerp(camD, clamp(6 + sep * 0.9, 7, 18), ease(0.06));
+  const cdt = Math.min(0.1, Math.max(0, (now - (render.t || now)) / 1000)), glide = k => 1 - Math.pow(1 - k, cdt * 60); render.t = now;   // the same camera speed at 60 and 120 Hz
+  camYaw += dy * glide(0.05); camX = lerp(camX, mx, glide(0.1)); camZ = lerp(camZ, mz, glide(0.1)); camD = lerp(camD, clamp(6 + sep * 0.9, 7, 18), glide(0.06));
   const fp = G3.view.fp && opts.mode !== 1, sh = shake > 0 ? (Math.random() - 0.5) * shake : 0;
   let cam;
   if (fp && !F[0].out) { const p = F[0]; cam = { eye: [p.x, p.y + 1.55, p.z], yaw: p.yaw, pitch: -0.05, fov: 1.2, far: 200 }; }
   else { const f = dirOf(camYaw, -0.3); cam = { eye: [camX - f[0] * camD + sh, 1.4 - f[1] * camD, camZ - f[2] * camD + sh], yaw: camYaw, pitch: -0.3, fov: 1.0, far: 200 }; }
   R.begin(cam, ar.sky);
-  // the arena: a floating disc
-  const base = hex(ar.floor), rc = hex(ar.ring);
+  const S = scene(ar), glow = 0.75 + 0.15 * Math.sin(now * 0.002);
+  R.draw(S.a); if (S.lit) R.draw(S.lit, undefined, undefined, 1, glow); if (S.lava) R.draw(S.lava, M.T(Math.sin(now * 0.00013) * 3, -3.3, Math.cos(now * 0.00011) * 3), undefined, 1, 0.85);
   for (const p of FLOORS[ar.name]) {
-    const o = p[6] || {}, q = pieceAt(p, roundT); if (!q) { if (o.go && roundT > o.go - 2.4) { const u = o.go - 0.9 - roundT; R.cube(M.chain(M.T(p[1], p[5] - 0.4 - u * u * 9, p[2]), M.RX(u * 0.8), M.S(p[3], 0.8, p[4])), base.map(v => v * 0.7)); } continue; }
-    if (o.fire !== undefined) { const on = fireOn(o, roundT), w = fireWarn(o, roundT); R.cube(M.chain(M.T(q[0], q[2], q[1]), M.S(p[3], 0.04, p[4])), on ? [1, 0.45, 0.08] : w ? [0.75, 0.3, 0.08] : [0.2, 0.13, 0.1], 1, on ? 1 : w ? 0.5 + 0.3 * Math.sin(now * 0.02) : 0); if (on) for (let k = 0; k < 5; k++) R.glow([q[0] + Math.sin(k * 2.1 + now * 0.004) * p[3] * 0.35, 0.5 + (now * 0.002 + k * 0.3) % 1.2, q[1] + Math.cos(k * 1.7) * p[4] * 0.35], 0.9, [1, 0.45, 0.1], 0.6); continue; }
-    const warn = o.go && roundT < o.go + 1.6, sh = warn ? Math.sin(now * 0.06) * 0.05 : 0, col = warn && Math.sin(now * 0.02) > 0 ? [0.9, 0.25, 0.15] : base.map(v => Math.min(1, v * (1 + q[2] * 0.25)));
-    if (p[0] === 'box') {
-      R.cube(M.chain(M.T(q[0] + sh, q[2] - 0.45, q[1]), M.S(p[3], 0.9, p[4])), col); R.cube(M.chain(M.T(q[0], q[2] - 1.5, q[1]), M.S(p[3] * 0.7, 1.4, p[4] * 0.7)), base.map(v => v * 0.55));
-      for (const [ax, az, w, d] of [[0, p[4] / 2 - 0.07, p[3], 0.14], [0, -p[4] / 2 + 0.07, p[3], 0.14], [p[3] / 2 - 0.07, 0, 0.14, p[4]], [-p[3] / 2 + 0.07, 0, 0.14, p[4]]]) R.cube(M.chain(M.T(q[0] + ax + sh, q[2] + 0.015, q[1] + az), M.S(w, 0.05, d)), rc, 1, 0.7);
-    } else {
-      const n = 24, ro = p[3], ri = p[4], mid = (ro + ri) / 2, w = 2 * Math.tan(Math.PI / n);
-      for (let k = 0; k < n; k++) { const a = k / n * 6.2832, at = M.chain(M.T(q[0], q[2], q[1]), M.RY(-a)); R.cube(M.chain(at, M.T(0, -0.45, -(ro + mid) / 2), M.S(ro * w, 0.9, ro - mid)), col.map(v => v * (0.93 + (k % 2) * 0.07))); R.cube(M.chain(at, M.T(0, -0.46, -(mid + ri) / 2), M.S(mid * w, 0.88, mid - ri + 0.02)), col); R.cube(M.chain(at, M.T(0, 0.015, -ro + 0.07), M.S(ro * w, 0.05, 0.14)), rc, 1, 0.8); if (ri) R.cube(M.chain(at, M.T(0, 0.015, -ri - 0.07), M.S(ri * w + 0.05, 0.05, 0.14)), rc, 1, 0.8); }
-      if (!ri) R.cube(M.chain(M.T(q[0], q[2] - 2, q[1]), M.S(ro * 0.9, 2.4, ro * 0.9)), base.map(v => v * 0.55));
+    const o = p[6]; if (!o) continue; const q = pieceAt(p, roundT);
+    if (o.fire !== undefined) {
+      const on = fireOn(o, roundT), w = fireWarn(o, roundT), [, x, z, sx, sz] = p; R.cube(M.chain(M.T(x, 0.008, z), M.S(sx, 0.016, sz)), on ? [1, 0.45, 0.08] : w ? [0.75, 0.3, 0.08] : [0.1, 0.05, 0.04], 1, on ? 1 : w ? 0.5 + 0.3 * Math.sin(now * 0.02) : 0.1);
+      if (on) for (let k = 0; k < 9; k++) { const fx = x + ((k % 3) - 1) * sx * 0.32 + Math.sin(k * 5) * 0.2, fz = z + (Math.floor(k / 3) - 1) * sz * 0.32, h = 0.75 + 0.35 * Math.sin(now * 0.013 + k * 2.1); GL3DModels.draw(R, 's_flame', M.chain(M.T(fx, 0, fz), M.RY(k * 1.7 + now * 0.004), M.S(1, h, 1))); if (k % 2) R.glow([fx, 0.5 + (now * 0.002 + k * 0.3) % 1.2, fz], 0.9, [1, 0.45, 0.1], 0.5); }
+      continue;
     }
+    const [m, lit] = S.moving[p.slice(0, 6).filter((v, i) => i !== 1 && i !== 2).join()];
+    if (!q) { if (roundT > o.go - 2.4) { const u = o.go - 0.9 - roundT; R.draw(m, M.chain(M.T(p[1], p[5] - u * u * 9, p[2]), M.RX(u * 0.8)), [0.7, 0.7, 0.7]); } continue; }
+    const warn = o.go && roundT < o.go + 1.6, at = M.T(q[0] + (warn ? Math.sin(now * 0.06) * 0.05 : 0), q[2], q[1]);
+    R.draw(m, at, warn && Math.sin(now * 0.02) > 0 ? [1.5, 0.5, 0.4] : undefined); if (lit) R.draw(lit, at, undefined, 1, glow);
   }
-  if (ar.name === 'Lava Ring') R.cube(M.chain(M.T(0, -3.2, 0), M.S(40, 0.2, 40)), [0.95, 0.32, 0.06], 1, 0.9);
-  scene(ar);
-  for (const f of F) drawFighter(f);
-  for (const p of projs) { if (p.kind === 'wave') { R.cube(M.chain(M.T(p.x, p.y, p.z), M.RY(Math.atan2(-p.vx, -p.vz)), M.S(2.2, 1.6, 0.18)), [0.02, 0.02, 0.02], 0.9); R.glow([p.x, p.y, p.z], 1.8, [1, 0.15, 0.1], 0.5); } else { R.cube(M.chain(M.T(p.x, p.y, p.z), M.RY(now * 0.01), M.S(p.size)), p.col, 1, 1); R.glow([p.x, p.y, p.z], p.size * 3, p.col, 0.8); } }
+  for (const f of F) drawFighter(f, cdt, fp && f === F[0]);
+  for (const p of projs) { if (p.kind === 'wave') { { const m = M.chain(M.T(p.x, p.y, p.z), M.RY(Math.atan2(-p.vx, -p.vz)), M.RZ(1.2)); if (!GL3DModels.draw(R, 's_wave', M.chain(m, M.S(1.3)))) R.cube(M.chain(m, M.S(1.6, 2.2, 0.18)), [0.02, 0.02, 0.02], 0.9); } R.glow([p.x, p.y, p.z], 1.8, [1, 0.15, 0.1], 0.5); } else { { const m = M.chain(M.T(p.x, p.y, p.z), M.RY(Math.atan2(-p.vx, -p.vz)), M.RZ(now * 0.012), M.S(p.size * 1.5)); if (!GL3DModels.draw(R, 's_orb', m, { tint: p.col })) R.cube(m, p.col, 1, 1); } R.glow([p.x, p.y, p.z], p.size * 3, p.col, 0.8); } }
   for (const e of fx) { if (e.k === 'p') R.cube(M.chain(M.T(e.x, e.y, e.z), M.S(0.08)), e.col, 1, 1); if (e.k === 'slash') { R.cube(M.chain(M.T(e.x, e.y, e.z), M.RY(e.a), M.RZ(0.7), M.S(1.5, 0.04, 0.04)), [1, 1, 1], e.t * 3, 1); R.glow([e.x, e.y, e.z], 1, [1, 0.2, 0.2], e.t * 2); } if (e.k === 'ring') { const r = (0.5 - e.t) * 9; for (let i = 0; i < 16; i++) { const an = i / 16 * 6.283; R.glow([e.x + Math.cos(an) * r, 0.2, e.z + Math.sin(an) * r], 0.6, [1, 0.8, 0.4], e.t * 1.5); } } }
   R.end();
   // damage numbers

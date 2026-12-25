@@ -69,7 +69,7 @@ h2{margin:0 0 8px;font:800 22px system-ui;color:#fde68a}
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><script src="../sj-gamekit/models/life.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><link rel="offline" href="../sj-gamekit/models/wear.js"><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 /* Play with friends (SanjivramOS rooms): everyone sees everyone else's character live, with name tags */
@@ -96,7 +96,7 @@ const kit = window.SJG ? SJG.init('storm', { title: 'Stormhouse', vs: false, tro
   { id: 'ghost', name: 'Ghost', desc: 'Finish Chapter 2 without being spotted', icon: '👻' },
   { id: 'hard', name: 'Storm Chaser', desc: 'Finish a chapter on Hard', icon: '⛈️' },
 ] }) : null;
-const G3 = window.GL3D, { M, hex, dirOf, pushBox, pushCone } = G3;
+const G3 = window.GL3D, { M, hex, dirOf, pushBox, pushCone, pushWall, pushRoof, pushTube, on } = G3;
 const $ = id => document.getElementById(id);
 const TEST = /[?&]nogl\b/.test(location.search);
 const cv = $('gl');
@@ -225,13 +225,37 @@ const DIFFN = ['Easy', 'Normal', 'Hard'];
 let L = null;   // current level
 function buildLevel(ch) {
   const rows = MAPS[ch], H = rows.length, W = rows[0].length;
-  const lv = { ch, W, H, t: [], items: [], openings: [], spawns: [], lamps: [], boss: null, start: null, pip: null, gran: null, dog: null, gates: [], bridge: [], levers: [], control: null, exit: [], tileBoxes: new Map(), mesh: null, bedroom: new Set() };
+  const lv = { ch, W, H, t: [], items: [], openings: [], lintels: [], spawns: [], lamps: [], boss: null, start: null, pip: null, gran: null, dog: null, gates: [], bridge: [], levers: [], control: null, exit: [], tileBoxes: new Map(), mesh: null, bedroom: new Set() };
   for (let r = 0; r < H; r++) { lv.t.push(rows[r].split('')); }
   const cx = c => (c + 0.5) * TS, cz = r => (r + 0.5) * TS;
   const a = [], MD = GL3DModels;
   // furniture that covers several tiles is one model: { x1, z1 } of the run that starts at this tile, or null inside it
   const same = (r, c, k) => rows[r] && rows[r][c] === k, run = (r, c, k) => { if (same(r, c - 1, k) || same(r - 1, c, k)) return null; let w = 1, h = 1; while (same(r, c + w, k)) w++; while (same(r + h, c, k)) h++; return { x1: (c + w) * TS, z1: (r + h) * TS, w, h }; };
-  const groundCol = ch === 1 ? { ',': '#2f4a2a', '.': '#6b5440', ':': '#4b4237' } : { ',': '#2c4428', '.': '#5b4a3c', ':': '#4a4a4a' };
+  const groundCol = ch === 1 ? { ',': '#3b5a33~grass', ':': '#5d4f3f~soil' } : { ',': '#375332~grass', ':': '#53565c~road' };
+  // what is outside: everything that can be reached from the edge of the map without crossing a wall; the rest is grouped into buildings, each with its own looks and a roof
+  const at = (r, c) => (rows[r] && rows[r][c]) || 'F', out = new Set(), house = new Map(), HOUSES = [], near4 = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  { const st = [[0, 0]]; while (st.length) { const [r, c] = st.pop(), k = r * W + c; if (r < 0 || c < 0 || r >= H || c >= W || out.has(k) || '#SWDd'.includes(rows[r][c])) continue; out.add(k); for (const [dr, dc] of near4) st.push([r + dr, c + dc]); } }
+  const isOut = (r, c) => r < 0 || c < 0 || r >= H || c >= W || out.has(r * W + c), isWall = (r, c) => '#S'.includes(at(r, c)), isGap = (r, c) => 'WDd'.includes(at(r, c));
+  const STYLE = ch === 1 ? [{ wall: '#c9c5b4~planks', in: '#9c8f74~paper', low: '#6f5238~planks', roof: '#4d5563~shingle' }] : [{ wall: '#9a4f3c~brick', in: '#8d8a78~plaster', roof: '#4a4038~shingle' }, { wall: '#8fa39a~planks', in: '#7f8f86~paper', low: '#5f4a36~planks', roof: '#3f4752~shingle' }, { wall: '#c4b48c~planks', in: '#a08c68~paper', low: '#6b4e34~planks', roof: '#6b3b2e~shingle' }, { wall: '#7d8087~slab', in: '#85888e~plaster', roof: '#3b3f46~shingle' }];
+  const BARN = { wall: '#7e3528~planks', in: '#6e5136~planks', roof: '#51555c~shingle' };
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    if (isOut(r, c) || house.has(r * W + c)) continue;
+    const q = { r0: r, c0: c, r1: r, c1: c, S: at(r, c) === 'S' ? BARN : STYLE[HOUSES.length % STYLE.length] }, st = [[r, c]]; HOUSES.push(q);
+    while (st.length) { const [y, x] = st.pop(), k = y * W + x; if (isOut(y, x) || house.has(k)) continue; house.set(k, q); q.r0 = Math.min(q.r0, y); q.r1 = Math.max(q.r1, y); q.c0 = Math.min(q.c0, x); q.c1 = Math.max(q.c1, x); for (const [dr, dc] of near4) st.push([y + dr, x + dc]); }
+  }
+  // the four sides of a wall between the heights y0 and y1: boards outside, wallpaper inside, a wooden frame towards doors and windows
+  const TRIM = '#d9d4c4~paint', sidesOf = (r, c) => [[r, c + 1], [r, c - 1], [r + 1, c], [r - 1, c]];
+  const wallTile = (r, c, y0, y1) => {
+    const q = house.get(r * W + c).S, x0 = c * TS, z0 = r * TS, x1 = x0 + TS, z1 = z0 + TS, n = sidesOf(r, c), full = y0 === 0 && y1 === WALL_H, gap = isGap(r, c);
+    const open = n.map(([y, x]) => isWall(y, x) ? 0 : isGap(y, x) ? (gap ? 0 : 3) : isOut(y, x) ? 1 : 2), pick = v => open.map(o => o === v);
+    if (full) {
+      pushWall(a, x0, z0, x1, z1, WALL_H, pick(1), { wall: q.wall, low: q === BARN ? null : '#77756f~stone', split: 0.34, crown: TRIM });
+      pushWall(a, x0, z0, x1, z1, WALL_H, pick(2), { wall: q.in, low: q.low, base: '#4a3626~wood', rail: '#4a3626~wood' });
+      pushWall(a, x0, z0, x1, z1, WALL_H, pick(3), { wall: q === BARN ? '#5c432c~woody' : TRIM });
+    } else for (const [v, col] of [[1, q.wall], [2, q.in]]) { const o = pick(v); if (o.some(Boolean)) pushBox(a, x0, y0, z0, x1, y1, z1, col, [!o[0], !o[1], true, true, !o[4 - 2], !o[3]]); }
+    if (!full) pushBox(a, x0, y0, z0, x1, y1, z1, TRIM, [true, true, y0 > 0, y0 === 0, true, true]);
+    if (y1 === WALL_H) pushBox(a, x0, WALL_H - 0.01, z0, x1, WALL_H, z1, '#2b2723~plaster', [true, true, false, true, true, true]);
+  };
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     let k = lv.t[r][c];
     const x0 = c * TS, z0 = r * TS, x1 = x0 + TS, z1 = z0 + TS;
@@ -243,11 +267,11 @@ function buildLevel(ch) {
     }
     if (ITEMS.includes(k) || (ch === 1 && k === 'b')) { const kind = ch === 1 && k === 'b' ? 'bat' : ({ p: 'planks', u: 'fuel', f: 'flashlight', m: 'medkit', z: 'fuse', a: 'keyA', b: 'keyB' })[k]; lv.items.push({ kind, x: cx(c), z: cz(r), r, c, n: kind === 'planks' ? 5 : 1 }); k = insideHouse(lv, r, c) || isIndoor(lv, r, c) ? '.' : ','; lv.t[r][c] = k; }
     if (k === 'E') lv.exit.push([r, c]);
-    const ground = k === '.' || k === 'd' || k === 'D' || k === 'W' ? '#5c4a38' : k === ':' || k === '=' || k === 'E' || k === '1' || k === '2' ? groundCol[':'] : groundCol[','];
-    if (k !== '~') pushBox(a, x0, -0.2, z0, x1, k === '.' ? 0.02 : 0, z1, shade(ground, ((r * 7 + c * 13) % 5) * 0.025));
-    else pushBox(a, x0, -0.6, z0, x1, -0.35, z1, '#16304d');
+    const q = house.get(r * W + c), floor = q ? (q.S === BARN ? '#6d5338~soil' : '#7d5c3e~planks') : k === ':' || k === '=' || k === 'E' || k === '1' || k === '2' || (ch === 2 && c >= 14 && c <= 17) ? groundCol[':'] : groundCol[','], bank = sidesOf(r, c).map(([y, x]) => at(y, x) === '~' || at(y, x) === '=');
+    if (k !== '~') pushBox(a, x0, k === '=' ? -0.6 : -0.45, z0, x1, k === '=' ? -0.35 : q ? 0.02 : 0, z1, k === '=' ? '#17324c~wet' : floor, [!bank[0], !bank[1], false, true, !bank[2], !bank[3]]);
+    else pushBox(a, x0, -0.6, z0, x1, -0.35, z1, '#17324c~wet', [1, 1, 0, 1, 1, 1]);
     const boxes = [];
-    if (k === '#' || k === 'S') { pushBox(a, x0, 0, z0, x1, WALL_H, z1, k === 'S' ? '#6b3f2a' : '#d6cbb3'); boxes.push([x0, 0, z0, x1, WALL_H, z1]); }
+    if (k === '#' || k === 'S') { wallTile(r, c, 0, WALL_H); boxes.push([x0, 0, z0, x1, WALL_H, z1]); }
     else if (k === 'F') { const vert = same(r - 1, c, 'F') || same(r + 1, c, 'F'); if (!MD.push(a, 'fence', cx(c), 0, cz(r), { sx: TS / 4, sy: 0.85, ry: vert ? Math.PI / 2 : 0 })) { pushBox(a, x0 + 0.2, 0, z0 + 0.2, x1 - 0.2, 1.3, z1 - 0.2, '#5b4636'); pushBox(a, x0, 0.9, z0, x1, 1.05, z1, '#6b5444'); } boxes.push([x0, 0, z0, x1, 1.3, z1]); }
     else if (k === 'T') { if (!MD.push(a, 'pine', cx(c), -0.1, cz(r), { s: 0.95 + ((r * 5 + c * 3) % 4) * 0.12, ry: r + c })) { pushBox(a, x0 + 0.55, 0, z0 + 0.55, x1 - 0.55, 2.2, z1 - 0.55, '#4a3220'); pushCone(a, cx(c), 1.6, cz(r), 1.5, 2.6, '#1d3b26', 7); pushCone(a, cx(c), 3, cz(r), 1.1, 2.2, '#22472d', 7); } boxes.push([x0 + 0.5, 0, z0 + 0.5, x1 - 0.5, 4, z1 - 0.5]); }
     else if (k === '*') { if (!MD.push(a, 'bush', cx(c), -0.05, cz(r), { s: 1.05, ry: r * 2 + c })) { pushCone(a, cx(c), 0, cz(r), 0.85, 1.25, '#24502b', 6); pushCone(a, cx(c) + 0.3, 0, cz(r) - 0.2, 0.6, 1.0, '#2b5d32', 5); } }
@@ -262,13 +286,29 @@ function buildLevel(ch) {
     else if (k === '=') lv.bridge.push([r, c]);
     else if (k === '1' || k === '2') lv.gates.push({ r, c, key: k === '1' ? 'keyA' : 'keyB', open: false });
     else if (k === 'W' || k === 'D') lv.openings.push({ r, c, kind: k, x: cx(c), z: cz(r), open: false, glass: k === 'W' ? 1 : 0, boards: 0, hp: 0, horiz: isWallAt(rows, r, c - 1) || isWallAt(rows, r, c + 1), outside: false });
-    else if (k === 'd' && ch === 1) { /* open doorway in barn / shed */ }
+    // the fixed parts of doors and windows: wall below and above, frame, glazing bars
+    if (k === 'W' || k === 'D' || k === 'd') {
+      wallTile(r, c, 2.3, WALL_H); if (k === 'W') wallTile(r, c, 0, 1);
+      lv.lintels.push([x0 - 0.1, 2.3, z0 - 0.1, x0 + TS + 0.1, WALL_H, z0 + TS + 0.1]);   // solid for the camera only
+      const hz = isWallAt(rows, r, c - 1) || isWallAt(rows, r, c + 1), y0 = k === 'W' ? 1 : 0, col = q.S === BARN ? '#5c432c~wood' : TRIM, bar = (u0, u1, y, y2, d0, d1) => pushBox(a, hz ? x0 + u0 : x0 + d0, y, hz ? z0 + d0 : z0 + u0, hz ? x0 + u1 : x0 + d1, y2, hz ? z0 + d1 : z0 + u1, col);
+      for (const d of [-0.05, TS - 0.05]) { bar(-0.1, 0.05, y0, 2.4, d, d + 0.1); bar(TS - 0.05, TS + 0.1, y0, 2.4, d, d + 0.1); bar(-0.14, TS + 0.14, 2.3, 2.46, d - 0.02, d + 0.12); if (k === 'W') bar(-0.16, TS + 0.16, 0.93, 1.03, d - 0.06, d + 0.16); }
+      if (k === 'W') { bar(TS / 2 - 0.03, TS / 2 + 0.03, 1, 2.3, TS / 2 - 0.05, TS / 2 + 0.05); bar(0, TS, 1.62, 1.68, TS / 2 - 0.05, TS / 2 + 0.05); for (const u of [0, TS - 0.07]) bar(u, u + 0.07, 1, 2.3, TS / 2 - 0.05, TS / 2 + 0.05); }
+    }
     if (boxes.length) lv.tileBoxes.set(r * W + c, boxes);
   }
   // which openings face outside (Grinners come in through those) — a neighbour tile that is grass
   for (const o of lv.openings) { const n = o.horiz ? [[o.r - 1, o.c], [o.r + 1, o.c]] : [[o.r, o.c - 1], [o.r, o.c + 1]]; o.sides = n; o.outside = n.some(([r, c]) => lv.t[r] && lv.t[r][c] === ','); }
   // the bedroom: floor tiles connected to Pip without crossing walls/openings
   if (lv.pip) { const st = [[Math.floor(lv.pip[1] / TS), Math.floor(lv.pip[0] / TS)]]; while (st.length) { const [r, c] = st.pop(), k = r * W + c; if (lv.bedroom.has(k) || lv.t[r][c] !== '.') continue; lv.bedroom.add(k); st.push([r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]); } }
+  // hanging lamps, corner boards and the roofs: a roof fades away while you are in the building (or it hides you), see render()
+  for (const l of lv.lamps) { pushTube(a, [l[0], 3, l[2]], [l[0], 2.86, l[2]], 0.015, '#1f2937', 5, false); pushTube(a, [l[0], 2.88, l[2]], [l[0], 2.68, l[2]], 0.07, '#3f6b52~metal', 10, true, 0.26); }
+  lv.roofs = HOUSES.map(q => {
+    const x0 = q.c0 * TS, z0 = q.r0 * TS, x1 = (q.c1 + 1) * TS, z1 = (q.r1 + 1) * TS, m = []; if (x1 - x0 < 2 * TS || z1 - z0 < 2 * TS) return null;
+    if (q.S !== BARN) for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) pushBox(a, x - 0.07, 0.34, z - 0.07, x + 0.07, WALL_H, z + 0.07, TRIM);
+    const top = pushRoof(m, x0, z0, x1, z1, WALL_H + 0.02, { roof: q.S.roof, gable: q.S.wall, trim: q.S === BARN ? '#4a3626~wood' : TRIM });
+    pushBox(m, x0 + 0.1, WALL_H + 0.01, z0 + 0.1, x1 - 0.1, WALL_H + 0.03, z1 - 0.1, '#5d452f~planks');   // the ceiling, seen in first person
+    return { x0, z0, x1, z1, top, a: 1, mesh: R ? R.mesh(m) : null };
+  }).filter(Boolean);
   if (R) lv.mesh = R.mesh(a);
   return lv;
 }
@@ -323,6 +363,7 @@ function newState(ch) {
 }
 function startChapter(ch, fromCkpt) {
   if (!R && !TEST) return;
+  if (L && R) { R.free(L.mesh); for (const q of L.roofs) R.free(q.mesh); }
   L = buildLevel(ch); newState(ch);
   P = Object.assign(G3.Body(L.start[0], 0, L.start[1]), { yaw: Math.PI, face: Math.PI, walk: 0, swing: 0, swingT: 0, inv: 0 });
   pip = L.pip ? { x: L.pip[0], z: L.pip[1], y: 0, yaw: 0, walk: 0, scared: 0, grabbed: null, path: null, pt: 0 } : null;
@@ -617,8 +658,10 @@ function render(now) {
   const fp = G3.view.fp, tgt = [P.x, P.y + (S.crouch ? 1.0 : 1.5), P.z], f = dirOf(camYaw, camPitch);
   let eye = fp ? [P.x, P.y + (S.crouch ? 1.05 : 1.62), P.z] : [tgt[0] - f[0] * camDist, tgt[1] - f[1] * camDist, tgt[2] - f[2] * camDist];
   if (fp) P.face = camYaw;
-  const back = [eye[0] - tgt[0], eye[1] - tgt[1], eye[2] - tgt[2]], bl = Math.hypot(...back), hd = G3.rayBoxes(tgt, back.map(v => v / bl), boxesNear(P.x, P.z), bl);
-  if (!fp && hd < bl) eye = [tgt[0] + back[0] / bl * (hd - 0.2), tgt[1] + back[1] / bl * (hd - 0.2), tgt[2] + back[2] / bl * (hd - 0.2)];
+  // outdoors the roofs are solid for the camera: it stays on your side of a house instead of looking at you over the wall
+  const solid = [...boxesNear(P.x, P.z), ...L.lintels]; for (const q of L.roofs) if (P.x < q.x0 || P.x > q.x1 || P.z < q.z0 || P.z > q.z1) solid.push([q.x0 - 0.6, WALL_H, q.z0 - 0.6, q.x1 + 0.6, WALL_H + 3.5, q.z1 + 0.6]);
+  const back = [eye[0] - tgt[0], eye[1] - tgt[1], eye[2] - tgt[2]], bl = Math.hypot(...back), hd = G3.rayBoxes(tgt, back.map(v => v / bl), solid, bl);
+  const camD = hd < bl ? Math.max(0.3, hd - 0.45) : bl; if (!fp) eye = tgt.map((v, i) => v + back[i] / bl * camD);
   const night = S.ch === 1 ? (S.phase === 'prep' ? clamp(1 - S.prepT / 150, 0.45, 1) : 1) : 0.8, lit = flashA * 0.9;
   const lights = [];
   if (S.ch === 1 && S.power) for (const l of L.lamps) lights.push({ p: l, c: [1.2, 1.0, 0.75], r: 8 });
@@ -632,41 +675,44 @@ function render(now) {
     { sky: flashA > 0.4 ? '#c7d2fe' : night > 0.9 ? '#05070d' : '#1e293b', skyTop: flashA > 0.4 ? '#a5b4fc' : '#02040a', skyHorizon: flashA > 0.4 ? '#c7d2fe' : night > 0.9 ? '#0b1020' : '#273449', clouds: 0.9, cloudCol: flashA > 0.4 ? [0.8, 0.85, 1] : [0.1, 0.12, 0.17], sunGlow: [0, 0, 0], spec: 0.35, rim: 0.25, fog: [10 + lit * 30, 34 + lit * 40], sun: [0.3, 1, 0.4], sunCol: [0.1 + lit, 0.12 + lit, 0.2 + lit], amb, lights,
       flash: S.flashOn && S.battery > 0 ? { p: [P.x + f[0] * 0.3, P.y + 1.4, P.z + f[2] * 0.3], d: dirOf(camYaw, Math.max(camPitch * 0.4, -0.25)), c: [1.4, 1.35, 1.2], range: 20 } : null });
   R.draw(L.mesh);
-  // openings: doors swing, boards, glass
+  // roofs: hidden while the player is under them or they stand between the camera and the player
+  for (const q of L.roofs) {
+    let hide = false;
+    if (!fp) for (let i = 0; i <= 6 && !hide; i++) { const t = i / 6, x = P.x + (eye[0] - P.x) * t, y = P.y + 1.4 + (eye[1] - P.y - 1.4) * t, z = P.z + (eye[2] - P.z) * t; hide = x > q.x0 - 0.6 && x < q.x1 + 0.6 && z > q.z0 - 0.6 && z < q.z1 + 0.6 && y < q.top(x, z) + 0.3 && (i === 0 || y > 2.6); }
+    q.a += ((hide ? 0 : 1) - q.a) * 0.16; if (q.a > 0.98) R.draw(q.mesh); else if (q.a > 0.02) R.draw(q.mesh, undefined, undefined, q.a);
+  }
+  // openings: doors swing, boards, glass (walls and frames around them are part of the level)
   for (const o of L.openings) {
     const x0 = o.c * TS, z0 = o.r * TS, x1 = x0 + TS, z1 = z0 + TS, hz = o.horiz;
-    if (o.kind === 'W') {
-      // wall below and above the window
-      R.box(hz ? x0 : x0 + 0.55, 0, hz ? z0 + 0.55 : z0, hz ? x1 : x1 - 0.55, 1, hz ? z1 - 0.55 : z1, '#d6cbb3'); R.box(hz ? x0 : x0 + 0.55, 2.3, hz ? z0 + 0.55 : z0, hz ? x1 : x1 - 0.55, WALL_H, hz ? z1 - 0.55 : z1, '#d6cbb3');
-      if (o.glass) R.box(hz ? x0 : x0 + 0.78, 1, hz ? z0 + 0.78 : z0, hz ? x1 : x1 - 0.78, 2.3, hz ? z1 - 0.78 : z1, [0.55, 0.7, 0.85], 0.35, 0.2);
-    } else {
-      R.box(hz ? x0 : x0 + 0.55, 2.3, hz ? z0 + 0.55 : z0, hz ? x1 : x1 - 0.55, WALL_H, hz ? z1 - 0.55 : z1, '#d6cbb3');
-      const ang = o.open ? Math.PI / 2 : 0, len = TS;
-      if (hz) R.cube(M.chain(M.T(x0, 1.15, z0 + TS / 2), M.RY(ang), M.T(len / 2, 0, 0), M.S(len, 2.3, 0.1)), '#7c4a1e');
-      else R.cube(M.chain(M.T(x0 + TS / 2, 1.15, z0), M.RY(ang), M.T(0, 0, len / 2), M.S(0.1, 2.3, len)), '#7c4a1e');
+    if (o.kind === 'W') { if (o.glass) R.box(hz ? x0 : x0 + 0.78, 1, hz ? z0 + 0.78 : z0, hz ? x1 : x1 - 0.78, 2.3, hz ? z1 - 0.78 : z1, [0.55, 0.7, 0.85], 0.35, 0.2); }
+    else {
+      const ang = o.open ? Math.PI / 2 : 0, m = hz ? M.chain(M.T(x0, 0, z0 + TS / 2), M.RY(ang)) : M.chain(M.T(x0 + TS / 2, 0, z0), M.RY(ang - Math.PI / 2));
+      if (!GL3DModels.draw(R, 'door', M.chain(m, M.S(TS, 2.3, 0.1)), { tint: '#7c4a1e' })) R.cube(M.chain(m, M.T(TS / 2, 1.15, 0), M.S(TS, 2.3, 0.1)), '#7c4a1e~planks');
     }
-    for (let b = 0; b < o.boards; b++) { const y = 1.15 + b * 0.42; R.cube(M.chain(M.T(o.x, y, o.z), M.RY(hz ? 0 : Math.PI / 2), M.RZ((b - 1) * 0.12), M.S(TS * 0.95, 0.22, 0.08)), '#a0743f'); }
+    for (let b = 0; b < o.boards; b++) { const y = 1.15 + b * 0.42; for (const d of [-1, 1]) R.cube(M.chain(M.T(o.x, y, o.z), M.RY(hz ? 0 : Math.PI / 2), M.RZ((b - 1) * 0.12), M.T(0, 0, d * 0.12), M.S(TS * 0.95, 0.22, 0.05)), '#a0743f~woodx'); }
   }
-  for (const g of L.gates) if (!g.open) R.box(g.c * TS, 0, g.r * TS + 0.6, (g.c + 1) * TS, 2, (g.r + 1) * TS - 0.6, '#64748b');
-  for (const [r, c] of L.bridge) { const lift = S.bridgeDown ? 0 : 2.5; R.cube(M.chain(M.T((c + 0.5) * TS, -0.1 + lift * (r - 0.5) / 3, (r + 0.5) * TS), M.RX(S.bridgeDown ? 0 : 0.55), M.S(TS, 0.25, TS)), '#78716c'); }
+  for (const g of L.gates) if (!g.open && !GL3DModels.draw(R, 'gate', M.T((g.c + 0.5) * TS, 0, (g.r + 0.5) * TS), { tint: '#6b7480', tint2: '#4a525d' })) R.box(g.c * TS, 0, g.r * TS + 0.6, (g.c + 1) * TS, 2, (g.r + 1) * TS - 0.6, '#7b8794~panel');
+  for (const [r, c] of L.bridge) { const lift = S.bridgeDown ? 0 : 2.5; R.cube(M.chain(M.T((c + 0.5) * TS, -0.1 + lift * (r - 0.5) / 3, (r + 0.5) * TS), M.RX(S.bridgeDown ? 0 : 0.55), M.S(TS, 0.25, TS)), '#8a6b4a~planks'); }
   const ITEM = { planks: 'planks', fuel: 'fuel_can', fuse: 'fuse', flashlight: 'flashlight', medkit: 'medkit', bat: 'bat', keyA: 'key', keyB: 'key' };
   for (const it of L.items) if (!GL3DModels.draw(R, ITEM[it.kind], M.chain(M.T(it.x, 0.5 + Math.sin(now * 0.004 + it.x) * 0.08, it.z), M.RY(now * 0.002), it.kind === 'bat' ? M.T(0, 0, 0.6) : M.S(1.25)), { tint: { fuel: '#dc2626', fuse: '#facc15', bat: '#b45309', keyA: '#fde047', keyB: '#fde047' }[it.kind], emit: 0.3 })) R.cube(M.chain(M.T(it.x, 0.45 + Math.sin(now * 0.004 + it.x) * 0.08, it.z), M.RY(now * 0.002), M.S(it.kind === 'planks' ? 1.2 : 0.4, it.kind === 'planks' ? 0.18 : 0.4, it.kind === 'planks' ? 0.35 : 0.4)), { planks: '#a0743f', fuel: '#dc2626', fuse: '#facc15', flashlight: '#e5e7eb', medkit: '#f8fafc', bat: '#b45309', keyA: '#fde047', keyB: '#fde047' }[it.kind], 1, 0.35);
   for (const lv of L.levers) R.cube(M.chain(M.T(lv.x, 0.9, lv.z), M.RX(lv.pulled ? 1 : -0.6 + lv.hold * 1.6), M.T(0, 0.45, 0), M.S(0.1, 0.9, 0.1)), '#ef4444');
-  if (S.ch === 1 && S.power) for (const l of L.lamps) R.box(l[0] - 0.2, 2.6, l[2] - 0.2, l[0] + 0.2, 2.9, l[2] + 0.2, '#fef3c7', 1, 1);
+  if (S.ch === 1 && S.power) for (const l of L.lamps) R.box(l[0] - 0.09, 2.6, l[2] - 0.09, l[0] + 0.09, 2.72, l[2] + 0.09, '#fef3c7', 1, 1);
   // rain around the camera
   if (!rainMesh) rainMesh = makeRain();
   const ry = -((now * 0.022) % 18);
   for (const off of [0, 18]) R.draw(rainMesh, M.T(Math.floor(eye[0] / 30) * 30 + 0, ry + off - 3, Math.floor(eye[2] / 30) * 30), [0.7, 0.75, 0.85], 0.35);
   for (const off of [0, 18]) R.draw(rainMesh, M.T(Math.floor(eye[0] / 30) * 30 + 15, ry + off - 3, Math.floor(eye[2] / 30) * 30 + 15), [0.7, 0.75, 0.85], 0.35);
   // people
-  if (!fp) R.person(window.SJLook ? SJLook.cached : null, P.x, P.y - (S.crouch ? 0.35 : 0), P.z, P.yaw, { walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, hold: S.bat ? '#b45309' : null, scale: S.crouch ? 0.85 : 1 });
+  const item = S.bat ? { m: 'bat', lie: true, s: 0.8, tint: '#b45309' } : S.flash && S.flashOn ? { m: 'flashlight', at: 'aim', tint: '#334155' } : null;
+  // closer than this the camera would sit inside your head
+  if (!fp && camD > 0.75) R.person(window.SJLook ? SJLook.cached : null, P.x, P.y - (S.crouch ? 0.35 : 0), P.z, P.yaw, { walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, item, hold: S.bat ? '#b45309' : null, scale: S.crouch ? 0.85 : 1 });
   if (pip) R.person(LOOK_PIP, pip.x, pip.y || 0, pip.z, pip.yaw, { walk: pip.walk, speed: 1, scale: 0.68 });
   if (gran) { R.person(LOOK_GRAN, gran.x, 0, gran.z, gran.yaw, { walk: 0, scale: 0.95 }); }
-  if (dog) { const b = M.chain(M.T(dog.x, 0, dog.z), M.RY(dog.yaw)); const bob = Math.abs(Math.sin(dog.walk)) * 0.05; if (!GL3DModels.draw(R, 'dog', M.chain(b, M.T(0, 0.27 + bob, 0)), {})) { R.cube(M.chain(b, M.T(0, 0.45 + bob, 0), M.S(0.35, 0.32, 0.8)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.7 + bob, -0.45), M.S(0.3, 0.3, 0.32)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.62 + bob, -0.65), M.S(0.16, 0.14, 0.16)), '#3f2a1a'); } for (const [sx, sz] of [[-0.12, -0.3], [0.12, -0.3], [-0.12, 0.3], [0.12, 0.3]]) R.cube(M.chain(b, M.T(sx, 0.15, sz + Math.sin(dog.walk + sx * 9) * 0.06), M.S(0.1, 0.3, 0.1)), '#a87640'); R.cube(M.chain(b, M.T(0, 0.62, 0.45), M.RX(-0.8 + Math.sin(now * 0.02) * 0.2), M.S(0.06, 0.3, 0.06)), '#a87640'); }
+  if (dog) { const b = M.chain(M.T(dog.x, 0, dog.z), M.RY(dog.yaw)); const bob = Math.abs(Math.sin(dog.walk)) * 0.05; if (!GL3DModels.draw(R, 'dog', M.chain(b, M.T(0, 0.27 + bob, 0)), {})) { R.cube(M.chain(b, M.T(0, 0.45 + bob, 0), M.S(0.35, 0.32, 0.8)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.7 + bob, -0.45), M.S(0.3, 0.3, 0.32)), '#c08a4a'); R.cube(M.chain(b, M.T(0, 0.62 + bob, -0.65), M.S(0.16, 0.14, 0.16)), '#3f2a1a'); } const moves = GL3DModels.has('dog_leg'); if (moves) { for (const sx of [-0.12, 0.12]) for (const sz of [-0.3, 0.3]) GL3DModels.draw(R, sx < 0 ? 'dog_leg~' : 'dog_leg', M.chain(b, M.T(sx, 0.3, sz), M.RX(Math.sin(dog.walk + (sx * sz > 0 ? 0 : Math.PI)) * 0.45)), {}); GL3DModels.draw(R, 'dog_tail', M.chain(b, M.T(0, 0.56 + bob, 0.36), M.RX(0.35), M.RZ(Math.sin(now * 0.02) * 0.35)), {}); } else { for (const [sx, sz] of [[-0.12, -0.3], [0.12, -0.3], [-0.12, 0.3], [0.12, 0.3]]) R.cube(M.chain(b, M.T(sx, 0.15, sz + Math.sin(dog.walk + sx * 9) * 0.06), M.S(0.1, 0.3, 0.1)), '#a87640'); R.cube(M.chain(b, M.T(0, 0.62, 0.45), M.RX(-0.8 + Math.sin(now * 0.02) * 0.2), M.S(0.06, 0.3, 0.06)), '#a87640'); } }
   for (const fo of foes) {
     const down = fo.ko > 0;
-    if (down) { R.cube(M.chain(M.T(fo.x, 0.2, fo.z), M.RY(fo.yaw), M.S(0.5, 0.3, 1.8)), '#eab308'); continue; }
-    R.person(fo.boss ? LOOK_BOSS : LOOK_GRIN, fo.x, 0, fo.z, fo.yaw, { walk: fo.walk, speed: 1, swing: fo.swing, scale: fo.boss ? 1.35 : 1, hold: fo.boss ? '#57534e' : '#1f2937' });
+    if (down) { R.person(fo.boss ? LOOK_BOSS : LOOK_GRIN, fo.x, 0, fo.z, fo.yaw, { walk: 0, scale: fo.boss ? 1.35 : 1, lie: 1, noHeld: true }); const k = fo.boss ? 1.35 : 1; GL3DModels.draw(R, 'grin_mask', M.chain(M.T(fo.x, 0, fo.z), M.RY(fo.yaw), M.S(k, k, k), M.T(0, 0.19, -0.9), M.RX(Math.PI / 2), M.T(0, 1.7, -0.24)), { emit: 0.1 }); continue; }
+    R.person(fo.boss ? LOOK_BOSS : LOOK_GRIN, fo.x, 0, fo.z, fo.yaw, { walk: fo.walk, speed: 1, swing: fo.swing, scale: fo.boss ? 1.35 : 1, item: { m: 'bat', lie: true, s: 0.8, tint: fo.boss ? '#57534e' : '#3f3a36' }, hold: fo.boss ? '#57534e' : '#1f2937' });
     // the grin
     const s = fo.boss ? 1.35 : 1, b = M.chain(M.T(fo.x, 0, fo.z), M.RY(fo.yaw), M.S(s, s, s));
     if (!GL3DModels.draw(R, 'grin_mask', M.chain(b, M.T(0, 1.7, -0.24)), { emit: 0.25 })) { R.cube(M.chain(b, M.T(0, 1.63, -0.235), M.S(0.26, 0.04, 0.01)), '#111827'); for (const sx of [-0.13, 0.13]) R.cube(M.chain(b, M.T(sx, 1.66, -0.235), M.S(0.04, 0.06, 0.01)), '#111827'); }
@@ -681,7 +727,7 @@ function render(now) {
   if (S.flashOn && S.battery > 0) { const fd = dirOf(camYaw); R.glow([P.x + fd[0] * 0.6, 1.4, P.z + fd[2] * 0.6], 0.6, [1, 1, 0.9], 0.6); }
   if (F) F.draw(R, null, o => o.t.ch === S.ch);
   R.end();
-  if (fp) { const lk = (window.SJLook && SJLook.cached) || {}; R.viewModel(camObj, { walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, sleeve: lk.shirt || '#3b82f6', skin: lk.skin || '#f8c9a0', hold: S.bat ? '#b45309' : S.flash && S.flashOn ? '#e5e7eb' : null, holdLen: 0.7 }); }
+  if (fp) { const lk = (window.SJLook && SJLook.cached) || {}; R.viewModel(camObj, { walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, sleeve: lk.shirt || '#3b82f6', skin: lk.skin || '#f8c9a0', item, hold: S.bat ? '#b45309' : S.flash && S.flashOn ? '#e5e7eb' : null, holdLen: 0.7 }); }
   $('flash').style.opacity = flashA * 0.25;
 }
 

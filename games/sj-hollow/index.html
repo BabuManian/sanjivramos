@@ -49,7 +49,7 @@ h2{margin:0 0 10px;font:400 28px Georgia,serif;color:#e4e4e7}
 <script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><script src="../sj-gamekit/models/life.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><link rel="offline" href="../sj-gamekit/models/wear.js"><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script src="places.js"></script>
 <script>
@@ -74,7 +74,7 @@ const kit = window.SJG ? SJG.init('hollow', { title: 'Hollow Halls', vs: false, 
   { id: 'nightmare', name: 'Nightmare Survivor', desc: 'Escape on Nightmare', icon: '💀' },
   { id: 'nolight', name: 'In the Dark', desc: 'Escape with the flashlight off most of the time', icon: '🌑' },
 ] }) : null;
-const G3 = window.GL3D, { M, dirOf, pushBox } = G3, $ = id => document.getElementById(id);
+const G3 = window.GL3D, { M, dirOf, pushBox, pushWall, pushTube, pushRock, on } = G3, $ = id => document.getElementById(id);
 const TEST = /[?&]nogl\b/.test(location.search);
 let R = null; if (!TEST) try { R = G3.create($('gl'), { maxDpr: 1.25 }); } catch (e) { console.warn(e); }
 if (!R && !TEST) $('menu').querySelector('.sub').textContent = 'This browser can’t run WebGL, so Hollow Halls can’t be drawn here.';
@@ -103,14 +103,22 @@ function build(seed) {
   lamps = L.lamps.map(r => ({ p: [r[0] * TS, WH - 0.3, r[1] * TS], phase: rnd() * 10 }));
   // collision boxes per tile + mesh
   tileBoxes = new Map();
-  const a = [];
+  const a = [], K = W.look, tone = K.tone || [1, 1, 1], see = (x, y) => !!grid[y] && grid[y][x] === 0, half = { wall: on(W.wall, K.wall), low: K.low && on(W.wall.map((v, i) => v * tone[i]), K.low), split: K.split, rail: K.rail, base: W.trim, crown: K.crown };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const x0 = x * TS, z0 = y * TS, x1 = x0 + TS, z1 = z0 + TS, n = (x * 7 + y * 13) % 5;
-    if (grid[y][x]) { pushBox(a, x0, 0, z0, x1, WH, z1, W.wall.map(v => v - n * 0.01)); pushBox(a, x0 - 0.01, 0, z0 - 0.01, x1 + 0.01, 0.35, z1 + 0.01, W.trim); tileBoxes.set(y * N + x, [[x0, 0, z0, x1, WH, z1]]); }
+    const x0 = x * TS, z0 = y * TS, x1 = x0 + TS, z1 = z0 + TS;
+    if (grid[y][x]) { pushWall(a, x0, z0, x1, z1, WH, [see(x + 1, y), see(x - 1, y), see(x, y + 1), see(x, y - 1)], half); tileBoxes.set(y * N + x, [[x0, 0, z0, x1, WH, z1]]); }
     else {
-      const k = feat.get(x + ',' + y); pushBox(a, x0, -0.2, z0, x1, 0, z1, k === 'w' ? '#0f3a3a' : (x + y) % 2 ? W.floor[0] : W.floor[1]); pushBox(a, x0, WH, z0, x1, WH + 0.2, z1, W.roof);
-      if (k === 'w') pushBox(a, x0, 0, z0, x1, 0.04, z1, '#1d5c58');
-      if (k === 'c') for (let i = 0; i < 5; i++) { const px = x0 + 0.4 + ((i * 1.7 + x) % 2.2), pz = z0 + 0.4 + ((i * 1.1 + y) % 2.2), s = 0.09 + (i % 3) * 0.05; pushBox(a, px - s, 0, pz - s, px + s, s * 1.2, pz + s, '#57483a'); }
+      const k = feat.get(x + ',' + y); pushBox(a, x0, -0.2, z0, x1, 0, z1, k === 'w' ? '#0f3a3a~stone' : (x + y) % 2 ? W.floor[0] : W.floor[1], [1, 1, 0, 1, 1, 1]); pushBox(a, x0, WH, z0, x1, WH + 0.2, z1, W.roof, [1, 1, 1, 0, 1, 1]);
+      if (k === 'w') pushBox(a, x0, 0, z0, x1, 0.04, z1, '#1d5c58~wet');
+      if (K.pipe) for (const [h, r, d] of [[WH - 0.24, 0.09, 0.17], [WH - 0.47, 0.05, 0.11]]) for (const along of [0, 1]) {   // pipes under the ceiling, along the walls to the west and north
+        if (along ? see(x, y - 1) : see(x - 1, y)) continue; const p = along ? [x0, h, z0 + d] : [x0 + d, h, z0], q = along ? [x1, h, z0 + d] : [x0 + d, h, z1], m = [(p[0] + q[0]) / 2, h, (p[2] + q[2]) / 2], o = along ? [0.08, 0, 0] : [0, 0, 0.08];
+        pushTube(a, p, q, r, K.pipe, 8, false); pushTube(a, m.map((v, i) => v - o[i]), m.map((v, i) => v + o[i]), r * 1.35, K.pipe, 8);
+      }
+      if (K.prop && !see(x - 1, y) && (y + x * 2) % 3 === 0) {   // timber frames that hold the roof of the mine
+        let w = 1; while (w < 5 && see(x + w, y)) w++; const E = x0 + w * TS, m = z0 + TS / 2, T = K.prop + '~wood', bar = (p, q, r) => pushTube(a, [p[0], p[1], m], [q[0], q[1], m], r, T, 8);
+        if (w < 5) { bar([x0 + 0.12, 0], [x0 + 0.17, WH - 0.12], 0.11); bar([E - 0.12, 0], [E - 0.17, WH - 0.12], 0.11); bar([x0, WH - 0.13], [E, WH - 0.13], 0.13); bar([x0 + 0.2, WH - 0.8], [x0 + 0.8, WH - 0.2], 0.06); bar([E - 0.2, WH - 0.8], [E - 0.8, WH - 0.2], 0.06); }
+      }
+      if (k === 'c') for (let i = 0; i < 5; i++) { const px = x0 + 0.4 + ((i * 1.7 + x) % 2.2), pz = z0 + 0.4 + ((i * 1.1 + y) % 2.2), s = 0.09 + (i % 3) * 0.05; pushRock(a, px, s * 0.35, pz, s * 1.25, '#6b5a49~stone', i + x * 5 + y * 31); }
       if (k === 'b') pushBox(a, grid[y][x - 1] ? x0 : x0 + 1.4, 0.28, grid[y][x - 1] ? z0 + 1.45 : z0, grid[y][x - 1] ? x1 : x0 + 1.46, 0.31, grid[y][x - 1] ? z0 + 1.5 : z1, '#fca5a5');
     }
   }
@@ -255,16 +263,16 @@ function render(now) {
   R.begin({ eye, yaw, pitch, fov: 1.2, far: 60 }, { sky: '#000000', fog: [1.5, S.light ? 17 : 9], sun: [0.2, 1, 0.3], sunCol: [0, 0, 0], amb: [0.035, 0.035, 0.04], hemi: [[1, 1, 1], [0.6, 0.6, 0.6]], spec: 0.3, rim: 0, lights,
     flash: S.light && S.battery > 0 && !S.hidden ? { p: [eye[0] + f[0] * 0.2, eye[1] - 0.15, eye[2] + f[2] * 0.2], d: f, c: [1.4 * flick, 1.35 * flick, 1.15 * flick], range: 22 } : null });
   R.draw(mesh);
-  for (const t of L.gates[gateOn]) if (grid[t[1]][t[0]]) { const b = gateBox(t), rise = clamp((22 - S.pages - gateT) * 1.2, 0, 1) || 1; if (Math.hypot(b[0] - P.x, b[2] - P.z) < 34) R.box(b[0], 0, b[2], b[3], WH * rise, b[5], '#3b2450', 1, 0.04); }
+  for (const t of L.gates[gateOn]) if (grid[t[1]][t[0]]) { const b = gateBox(t), rise = clamp((22 - S.pages - gateT) * 1.2, 0, 1) || 1; if (Math.hypot(b[0] - P.x, b[2] - P.z) < 34) R.box(b[0], 0, b[2], b[3], WH * rise, b[5], '#3b2450~paper', 1, 0.04); }
   for (const p of pages) if (!p.taken) { const c = center(p.t); if (!GL3DModels.draw(R, 'page', M.chain(M.T(c[0], 0.9 + Math.sin(now * 0.002) * 0.05, c[1]), M.RY(now * 0.0006), M.RX(0.9), M.S(1.25)), { emit: 0.35 })) R.cube(M.chain(M.T(c[0], 0.9 + Math.sin(now * 0.002) * 0.05, c[1]), M.RY(now * 0.0006), M.RX(0.3), M.S(0.3, 0.02, 0.42)), [0.9, 0.86, 0.75], 1, 0.35); R.glow([c[0], 0.9, c[1]], 0.6, [1, 0.95, 0.8], 0.25); }
   for (const b of batteries) if (!b.taken) { const c = center(b.t); if (!GL3DModels.draw(R, 'battery', M.chain(M.T(c[0], 0.24 + Math.sin(now * 0.003) * 0.04, c[1]), M.RY(now * 0.002), M.S(1.3)), { tint: '#facc15', emit: 0.35 })) R.box(c[0] - 0.08, 0, c[1] - 0.08, c[0] + 0.08, 0.3, c[1] + 0.08, '#facc15', 1, 0.3); }
   { const c = center(exit.t); if (!GL3DModels.draw(R, 'door', M.chain(M.T(c[0] - 1.2, 0, c[1]), M.S(2.4, 2.6, 0.2)), { tint: exit.open ? '#15803d' : '#57534e', emit: exit.open ? 0.35 : 0 })) R.box(c[0] - 1.2, 0, c[1] - 0.15, c[0] + 1.2, 2.6, c[1] + 0.15, exit.open ? '#15803d' : '#57534e', 1, exit.open ? 0.4 : 0); if (!exit.open) for (let k = 0; k < 3; k++) R.cube(M.chain(M.T(c[0], 0.8 + k * 0.6, c[1] - 0.2), M.RZ(k % 2 ? 0.6 : -0.6), M.S(2.4, 0.08, 0.08)), '#a8a29e'); R.glow([c[0], 2.8, c[1]], 0.8, exit.open ? [0.3, 1, 0.4] : [1, 0.2, 0.1], 0.6); }
   // it: tall, thin, too-long arms
-  for (const mon of mons) { const b = M.chain(M.T(mon.x, 0, mon.z), M.RY(mon.yaw)), sw = Math.sin(mon.walk) * 0.35, pale = [0.78, 0.76, 0.72];
-    for (const [sx, a] of [[-0.14, sw], [0.14, -sw]]) R.rcube(M.chain(b, M.T(sx, 1.4, 0), M.RX(a), M.T(0, -0.7, 0), M.S(0.12, 1.4, 0.12)), pale, 1, 0, 'u_limb');
+  for (const mon of mons) { const b = M.chain(M.T(mon.x, 0, mon.z), M.RY(mon.yaw)), sw = Math.sin(mon.walk) * 0.35, pale = [0.78, 0.76, 0.72], reach = S.hidden ? 0 : clamp(1 - Math.hypot(mon.x - P.x, mon.z - P.z) / 7, 0, 1);   // the arms come up when it is close
+    for (const [sx, a] of [[-0.14, sw], [0.14, -sw]]) if (!GL3DModels.draw(R, sx < 0 ? 'thin_leg~' : 'thin_leg', M.chain(b, M.T(sx, 1.4, 0), M.RX(a)), { tint: pale })) R.rcube(M.chain(b, M.T(sx, 1.4, 0), M.RX(a), M.T(0, -0.7, 0), M.S(0.12, 1.4, 0.12)), pale, 1, 0, 'u_limb');
     const pm = GL3DModels.draw(R, 'pale_man', M.chain(b, M.T(0, 1.33, 0)), { tint: pale });
     if (!pm) R.cube(M.chain(b, M.T(0, 2.0, 0), M.S(0.36, 1.2, 0.2)), pale);
-    for (const [sx, a] of [[-0.3, -sw * 0.6], [0.3, sw * 0.6]]) R.rcube(M.chain(b, M.T(sx, 2.5, 0), M.RX(a - 0.2), M.T(0, -0.9, 0), M.S(0.08, 1.8, 0.08)), pale, 1, 0, 'u_limb');
+    for (const [sx, a] of [[-0.3, -sw * 0.6], [0.3, sw * 0.6]]) if (!GL3DModels.draw(R, sx < 0 ? 'thin_arm~' : 'thin_arm', M.chain(b, M.T(sx, 2.5, 0), M.RX(0.1 + a + reach * 1.2)), { tint: pale })) R.rcube(M.chain(b, M.T(sx, 2.5, 0), M.RX(a - 0.2), M.T(0, -0.9, 0), M.S(0.08, 1.8, 0.08)), pale, 1, 0, 'u_limb');
     if (!pm) R.cube(M.chain(b, M.T(0, 2.85, 0), M.S(0.3, 0.42, 0.28)), pale);
     if (!pm) for (const sx of [-0.07, 0.07]) R.cube(M.chain(b, M.T(sx, 2.9, -0.15), M.S(0.06, 0.04, 0.01)), [1, 0.15, 0.1], 1, 1);
     R.glow([mon.x + dirOf(mon.yaw)[0] * 0.2, 2.9, mon.z + dirOf(mon.yaw)[2] * 0.2], 0.25, [1, 0.1, 0.05], 0.8); }

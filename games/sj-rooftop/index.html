@@ -49,7 +49,7 @@ h2{margin:0 0 8px;font:900 24px system-ui}
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/nature.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><link rel="offline" href="../sj-gamekit/models/wear.js"><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/nature.js"></script>
 <script src="../sj-gamekit/obby3d.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
@@ -92,7 +92,7 @@ function newCourse(ci) {
   city = ci; const C = CITIES[ci];
   if (W) W.clear();
   W = Obby3D.create({ R, input: IN, look: () => window.SJLook ? SJLook.cached : null, onDie, onCheckpoint, onCoin: () => { run.coins++; }, onPower: ob => { if (ob.finish) finish(); } });
-  W.parkour = true; W.speedMul = 1.18; W.doubleJump = false;
+  W.skin = () => ['brick', 'slab']; W.parkour = true; W.speedMul = 1.18; W.doubleJump = false;
   rnd = G3.rng(C.endless ? (Math.random() * 1e9) | 0 : C.seed);
   cur = { x: 0, y: 30, z: 0 }; segs = []; built = 0; cpDue = false;
   addBuilding(10, 14, '#64748b');   // start roof
@@ -109,7 +109,7 @@ function addBuilding(w, d, col, gap = 0, dy = 0, dx = 0) {
   const C = CITIES[city], c = col || C.cols[(rnd() * C.cols.length) | 0], chunk = built;
   W.add({ k: 'solid', b: [cur.x - w / 2, -40, cur.z - d, cur.x + w / 2, cur.y, cur.z], col: c, chunk, trim: C.neon ? '#22d3ee' : '#e5e7eb' });
   // windows on the side facing you (decoration)
-  if (R) for (let k = 0; k < 3; k++) W.add({ k: 'solid', b: [cur.x - w / 2 + 0.6, cur.y - 4 - k * 4, cur.z - 0.02, cur.x + w / 2 - 0.6, cur.y - 2.6 - k * 4, cur.z + 0.02], col: C.neon ? (k % 2 ? '#f472b6' : '#22d3ee') : '#1e293b', chunk, trim: false });
+  if (R) for (let k = 0; k < 3; k++) W.add({ k: 'solid', b: [cur.x - w / 2 + 0.6, cur.y - 4 - k * 4, cur.z - 0.02, cur.x + w / 2 - 0.6, cur.y - 2.6 - k * 4, cur.z + 0.02], col: C.neon ? (k % 2 ? '#f472b6~paint' : '#22d3ee~paint') : '#1e293b~wet', chunk, trim: false });
   const seg = { z0: cur.z, z1: cur.z - d, x: cur.x, y: cur.y, w };
   cur.z -= d; segs.push(seg); built++;
   return seg;
@@ -212,8 +212,12 @@ function render(now) {
   const C = CITIES[city];
   W.render(camC, Object.assign({ view: 170 }, C.sky), r => {
     if (F) F.draw(r);
-    // far skyline
-    for (let k = 0; k < 16; k++) { const zz = W.P.z - 60 - k * 22, side = k % 2 ? 1 : -1; r.box(W.P.x + side * (40 + (k * 7) % 25) - 6, -40, zz - 6, W.P.x + side * (40 + (k * 7) % 25) + 6, 10 + (k * 13) % 40, zz + 6, C.neon ? '#1e1b4b' : '#475569'); if (C.neon) r.glow([W.P.x + side * (40 + (k * 7) % 25), 12 + (k * 13) % 40, zz], 3, k % 2 ? [1, 0.3, 0.7] : [0.2, 0.9, 1], 0.5); }
+    // far skyline: towers that stand still along the street; more of them come up as you run
+    for (let k = 0, z0 = Math.floor(W.P.z / 22) - 2; k < 16; k++) {
+      const i = z0 - k, x = (i % 2 ? 1 : -1) * (42 + i * i * 7 % 25), h = 50 + i * i * 13 % 40, z = i * 22;
+      if (!(window.GL3DModels && GL3DModels.draw(r, 'tower_' + 'abc'[-i % 3], M.chain(M.T(x, -40, z), M.S(22, h / 3, 22)), { tint: C.cols[-i % 4] }))) r.box(x - 6, -40, z - 6, x + 6, h - 40, z + 6, C.neon ? '#1e1b4b' : '#475569');
+      if (C.neon) r.glow([x, h - 38, z], 3, i % 2 ? [1, 0.3, 0.7] : [0.2, 0.9, 1], 0.5);
+    }
   });
   if (F) F.tags(R, $('tags'));
 }

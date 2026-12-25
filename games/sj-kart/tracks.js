@@ -1,4 +1,4 @@
-/* Sanji Kart: the 64 built-in tracks. Every one is drawn by hand as its own route.
+/* Sanji Kart: the 68 built-in tracks. Every one is drawn by hand as its own route.
    Row: [name, theme, road width, metres per grid square, height profile, features, route]
    Route: corner points "x,y" on a grid (the first edge is the start straight), or "fn:…" for a curve.
    Roads may cross: the later pass becomes a bridge over the earlier one.
@@ -74,6 +74,11 @@ const TRACKS = [
   ['Hurricane Eye', 'beach', 13, 1, '0 5 12 18 9 3', 'Q4 R3 G2 J2 H1 P1', 'fn:knot,2,1,135,62'],
   ['Stairway to Heaven', 'sky', 13, 44, '0 6 13 20 27 34 28 20 10', 'J4 H4 D3 B2 P2', '0,9 10,9 12,7 10,5 8,6.5 6,5 8,3 6,1 4,3 2,1 0,3 1.5,5.5 0,7'],
   ['Dragonfire Finale', 'lava', 13, 46, '0 2 4 2 0', 'G5 H3 C3 D2 T1 J1 P2', '0,8.2 8,8.2 10,5.5 2,2.5 0.5,4.3 1.5,6 10.5,1.5 8.5,0 4.5,0 4.5,6.7 0,6.7'],
+  // ---- New Year cup, last so that every older track keeps its number (records and cups use them)
+  ['Midnight Mile', 'ny', 17, 44, '0 0 2 7 7 3 0 4 0', 'B3 D3 J2 S1 P3 T1', '-1,6 12,6 13.4,4.4 12,2.8 9.4,2.8 8,4.4 6,4.4 5,2.8 6.4,1.2 12.4,1.2 13.4,-0.6 11,-1.8 1,-1.8 -0.6,0 1.8,1.8 -2.2,3.6'],
+  ['Champagne Heights', 'ny', 15, 46, '0 0 5 12 18 22 22 18 12 5', 'U4 G3 J2 W2 S1 P2', '-1,9 7,9 7,7.5 4.2,6.7 4.2,4 8,1.8 8,-0.6 -2,-0.6 -2,1.8 1.8,4 1.8,6.7 -1,7.5'],
+  ['Icicle Countdown', 'frost', 15, 46, '16 16 14 4 14 5 14 6 14 8 14', 'I4 L2 R2 H2 J1 P2', '-1,0 11.4,0 12.6,1.6 11.4,8 9.6,2.2 8.2,6.8 6.8,2.2 5.5,5.8 4.2,2.2 3,4.9 1.8,2.2 0.6,4.2 -1.4,2'],
+  ['Twelve Strokes', 'ny', 14, 46, '0 3 8 12 8 3 0 5 10 5 2 0', 'H4 D3 C3 W2 J1 P2', '0,0 0,-5 2.5,-4.3 3.9,-2.3 5,0 3.9,2.3 2.5,4.3 0,4.5 -2.5,4.3 -3.9,2.3 -5,0 -3.9,-2.3 -2.5,-4.3'],   // a clock at five to midnight: the hands are roads, every hour a kink
 ];
 
 const N = 640, lerp = (a, b, u) => a + (b - a) * u, clamp = (v, a, b) => Math.min(b, Math.max(a, v));

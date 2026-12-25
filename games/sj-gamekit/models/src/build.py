@@ -1,13 +1,14 @@
-"""blender -b --factory-startup -P build.py  ->  ../<pack>.glb, ../src/props.blend, ../src/report.json"""
+"""blender -b --factory-startup -P build.py -- nature  ->  ../nature.glb, ../nature.js, nature.blend, .nature.json (build.sh joins those into report.json)"""
 import bpy, sys, os, json
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here); sys.dont_write_bytecode = True
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import lib, export
-import props_nature, props_built, props_indoor, props_items, props_vehicles, props_hero   # noqa: F401  (each registers its models)
+import props_cars, props_karts, props_weapons, props_wild, props_life, props_people, props_wear, props_gear, props_tools, props_camp, props_loot, props_ski, props_field, props_stick, props_rooms, props_places   # noqa: F401  (each registers its models)
 
 report = {}
-packs = sorted({p for p, _ in lib.MODELS.values()})
+packs = sys.argv[sys.argv.index('--') + 1:]
+lib.build(packs)
 for pack in packs:
     obs = [ob for p, ob in lib.MODELS.values() if p == pack]
     for ob in obs:
@@ -23,6 +24,5 @@ for n, (p, ob) in sorted(lib.MODELS.items(), key=lambda kv: (kv[1][0], kv[0])):
     ob.location = (x + w / 2, y, 0)
     x += w
     row = max(row, ob.dimensions.y)
-json.dump(report, open(os.path.join(here, 'report.json'), 'w'), indent=0)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, 'props.blend'), compress=True)
-print('MODELS', len(report), 'TRIS', sum(r['tris'] for r in report.values()))
+json.dump(report, open(os.path.join(here, '.' + '-'.join(packs) + '.json'), 'w'))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, '-'.join(packs) + '.blend'), compress=True)

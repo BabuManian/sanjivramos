@@ -38,11 +38,14 @@
     const grow = (b, ax, a) => { const i = { x: 0, y: 1, z: 2 }[ax]; const g = b.slice(); g[i] -= a; g[i + 3] += a; return g; };
     W.dropChunk = id => { const c = chunks.get(id); if (!c) return; if (c.mesh && R) R.free(c.mesh); chunks.delete(id); for (let i = objs.length - 1; i >= 0; i--) if (objs[i].chunk === id) objs.splice(i, 1); };
     W.clear = () => { for (const id of [...chunks.keys()]) W.dropChunk(id); W.trailPts = []; };
+    /* W.skin(chunk) = [sides, top]: the surfaces a stage is made of (gl3d.js); without it, as in Game Maker, colours stay plain */
+    const made = (col, skin) => !skin || (typeof col === 'string' && col.length > 7) ? col : GL3D.on(col, skin);
     W.build = () => {
       if (!R) { for (const c of chunks.values()) c.dirty = false; return; }
       for (const c of chunks.values()) if (c.dirty) {
         const a = [];
-        for (const ob of c.stat) { const b = ob.b; if (ob.vox && window.MakerModels) { for (const v of MakerModels.boxes(ob.vox, b)) pushBox(a, v[0], v[1], v[2], v[3], v[4], v[5], v[6]); continue; } if (ob.k === 'kill' && spikes(a, b, ob.col || '#ef4444')) continue; pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.col || (ob.k === 'kill' ? '#ef4444' : ob.k === 'ice' ? '#bae6fd' : '#94a3b8')); if ((ob.k === 'solid' || ob.k === 'fake' || ob.k === 'ice') && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, ob.trim || shade(ob.col || '#94a3b8', 0.18)); }
+        const sk = W.skin && W.skin(c.id);
+        for (const ob of c.stat) { const b = ob.b; if (ob.hidden) continue; if (ob.vox && window.MakerModels) { for (const v of MakerModels.boxes(ob.vox, b)) pushBox(a, v[0], v[1], v[2], v[3], v[4], v[5], v[6]); continue; } if (ob.k === 'kill' && spikes(a, b, ob.col || '#ef4444')) continue; pushBox(a, b[0], b[1], b[2], b[3], b[4], b[5], ob.k === 'kill' ? ob.col || '#ef4444' : made(ob.col || (ob.k === 'ice' ? '#bae6fd' : '#94a3b8'), ob.k === 'ice' ? sk && 'ice' : sk && sk[0])); if ((ob.k === 'solid' || ob.k === 'fake' || ob.k === 'ice') && ob.trim !== false && b[4] - b[1] < 3) pushBox(a, b[0] - 0.02, b[4] - 0.08, b[2] - 0.02, b[3] + 0.02, b[4] + 0.01, b[5] + 0.02, made(ob.trim || shade(ob.col || '#94a3b8', 0.18), ob.k === 'ice' ? sk && 'ice' : sk && sk[1])); }
         if (W.decor) scenery(a, c);
         if (c.mesh) R.free(c.mesh);
         c.mesh = a.length ? R.mesh(a) : null; c.dirty = false;
@@ -244,13 +247,22 @@
       if (extra) extra(R);
       // you
       if (cam.fp) {}
-      else if (P.dead <= 0) R.person(o.look ? o.look() : null, P.x, P.y, P.z, P.yaw, { walk: P.ground ? P.walk : 0, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 5), groundY: groundBelow(), slide: P.slideA || 0, swing: !P.ground && P.jumps === 2 ? Math.min(1, P.air * 3) : 0 });
+      else if (P.dead <= 0 && o.drawYou && o.drawYou(R, P, W)) {}
+      else if (P.dead <= 0) R.person(myLook(), P.x, P.y, P.z, P.yaw, { walk: P.ground ? P.walk : 0, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 5), groundY: groundBelow(), slide: P.slideA || 0, swing: !P.ground && P.jumps === 2 ? Math.min(1, P.air * 3) : 0 });
       else for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28, k = 0.6 - P.dead; R.cube(M.chain(M.T(W.deathAt[0] + Math.cos(a) * k * 3, W.deathAt[1] + 1 + Math.sin(i) * k, W.deathAt[2] + Math.sin(a) * k * 3), M.S(0.25)), '#f8fafc', 1, 0.6); }
       if (W.dust) for (const d of W.dust) R.glow([d[0], d[1], d[2]], 0.25 + (1 - d[3]) * 0.45, [0.82, 0.8, 0.76], d[3] * 0.5);
       if (W.trail) for (const t of W.trailPts) R.glow([t[0], t[1], t[2]], 0.35 + t[3] * 0.3, typeof W.trail === 'function' ? W.trail(t) : W.trail, t[3] * 0.8);
       R.end();
       if (cam.fp) { if (P.dead <= 0) R.viewModel(cam, { walk: P.walk, speed: P.ground ? Math.min(1, Math.hypot(P.vx, P.vz) / 5) : 0, sleeve: (o.look && o.look() && o.look().shirt) || '#3b82f6', skin: (o.look && o.look() && o.look().skin) || '#f8c9a0' }); }
     };
+    /* in December and at New Year you wear a Santa hat or a party hat, unless you have a hat of your own on */
+    const dressed = new WeakMap();
+    function myLook() {
+      const l = (o.look && o.look()) || null, h = ny() ? 11 : W.xmas ? 18 : 0; if (!h || (l && l.hat)) return l;
+      if (!hatModel(h)) { if (!R.low && window.GL3DModels) GL3DModels.load('hats'); return l; }   // nobody else asks for the hats while you wear none
+      const key = l || NOTHING; let d = dressed.get(key); if (!d || d.hat !== h) dressed.set(key, d = Object.assign({}, l, { hat: h, hatColor: h === 11 ? '#e0b760' : '#dc2626' })); return d;
+    }
+    const hatModel = h => !R.low && !!window.GL3DPeople && !!window.GL3DModels && GL3DModels.has('p_head') && GL3DModels.has('w_hat' + h);
     function groundBelow() { let best = -1e9; for (const k of solidsNear(P.x, P.y, P.z)) if (P.x > k[0] && P.x < k[3] && P.z > k[2] && P.z < k[5] && k[4] <= P.y + 0.05 && k[4] > best) best = k[4]; return best > -1e8 ? best : P.y - 50; }
     /* ---------- Christmas (December, or Obby3D.xmas): snow around you, a snowman + tree at checkpoints, a Santa hat ---------- */
     const FLAKES = [];
@@ -265,7 +277,7 @@
         snowman(b[0] + 0.7, b[4], b[2] + 0.7); xtree(b[3] - 0.8, b[4], b[5] - 0.8);
       }
       // Santa hat on you
-      if (P.dead <= 0 && !cam.fp) { const sa = P.slideA || 0, Hd = M.chain(M.T(P.x, P.y - 0.52 * sa, P.z), M.RY(P.yaw), M.T(0, 0.8, 0), M.RX(sa * 1.05), M.T(0, 0.98, 0)); R.cube(M.chain(Hd, M.S(0.5, 0.1, 0.5)), '#f8fafc'); R.cube(M.chain(Hd, M.T(0, 0.17, 0), M.S(0.4, 0.26, 0.4)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.36, 0.05), M.RX(0.4), M.S(0.24, 0.2, 0.24)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.47, 0.12), M.S(0.14)), '#f8fafc', 1, 0.3); }
+      if (P.dead <= 0 && !cam.fp && !o.drawYou && !hatModel(18)) { const sa = P.slideA || 0, Hd = M.chain(M.T(P.x, P.y - 0.52 * sa, P.z), M.RY(P.yaw), M.T(0, 0.8, 0), M.RX(sa * 1.05), M.T(0, 0.98, 0)); R.cube(M.chain(Hd, M.S(0.5, 0.1, 0.5)), '#f8fafc'); R.cube(M.chain(Hd, M.T(0, 0.17, 0), M.S(0.4, 0.26, 0.4)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.36, 0.05), M.RX(0.4), M.S(0.24, 0.2, 0.24)), '#dc2626'); R.cube(M.chain(Hd, M.T(0, 0.47, 0.12), M.S(0.14)), '#f8fafc', 1, 0.3); }
     }
     /* ---------- New Year 2027 theme: gold and ice dust around you, a lit tree at the checkpoints, a gold party hat ---------- */
     function nyDraw(cam) {
@@ -273,7 +285,7 @@
       const fdt = Math.min(0.05, Math.max(0, W.t - (W.flakeT == null ? W.t : W.flakeT))) * 60; W.flakeT = W.t;
       for (let i = 0; i < FLAKES.length; i++) { const f = FLAKES[i]; f[1] -= 0.018 * fdt; f[0] += Math.sin(W.t + f[3]) * 0.012 * fdt; if (f[1] < -8) f[1] = 16; R.glow([cam.eye[0] + f[0], cam.eye[1] + f[1], cam.eye[2] + f[2]], 0.17, i % 3 ? [1, 0.82, 0.45] : [0.5, 0.92, 1], 0.45 + 0.45 * Math.sin(W.t * 3 + f[3] * 5)); }
       for (const c of chunks.values()) for (const ob of c.dyn) if (ob.k === 'cp') { const b = ob.b; if (Math.hypot((b[0] + b[3]) / 2 - cam.eye[0], (b[2] + b[5]) / 2 - cam.eye[2]) > 70) continue; xtree(b[3] - 0.8, b[4], b[5] - 0.8); DR('lantern', M.chain(M.T(b[0] + 0.6, b[4], b[2] + 0.6), M.S(1.5)), { tint: [1, 0.8, 0.4] }); R.glow([b[0] + 0.6, b[4] + 0.3, b[2] + 0.6], 1.1, [1, 0.75, 0.35], 0.5); }
-      if (P.dead <= 0 && !cam.fp) { const sa = P.slideA || 0, Hd = M.chain(M.T(P.x, P.y - 0.52 * sa, P.z), M.RY(P.yaw), M.T(0, 0.8, 0), M.RX(sa * 1.05), M.T(0, 0.98 + 0.2, 0)); for (let i = 0; i < 4; i++) R.rcube(M.chain(Hd, M.T(0, 0.02 + i * 0.11, 0), M.S(0.34 - i * 0.085, 0.12, 0.34 - i * 0.085)), i % 2 ? '#0f1c42' : '#e0b760', 1, 0.2); R.glow([P.x, P.y + 2.42 - 0.52 * sa, P.z], 0.35, [1, 0.9, 0.6], 0.8); }
+      if (P.dead <= 0 && !cam.fp && !o.drawYou && !hatModel(11)) { const sa = P.slideA || 0, Hd = M.chain(M.T(P.x, P.y - 0.52 * sa, P.z), M.RY(P.yaw), M.T(0, 0.8, 0), M.RX(sa * 1.05), M.T(0, 0.98 + 0.2, 0)); for (let i = 0; i < 4; i++) R.rcube(M.chain(Hd, M.T(0, 0.02 + i * 0.11, 0), M.S(0.34 - i * 0.085, 0.12, 0.34 - i * 0.085)), i % 2 ? '#0f1c42' : '#e0b760', 1, 0.2); R.glow([P.x, P.y + 2.42 - 0.52 * sa, P.z], 0.35, [1, 0.9, 0.6], 0.8); }
     }
     function snowman(x, y, z) {
       if (DR('snowman', M.chain(M.T(x, y, z), M.RY(Math.PI)), { tint: '#dc2626', emit: 0.1 })) return;
@@ -287,16 +299,18 @@
       for (let i = 0; i < 3; i++) R.cube(M.chain(M.T(x, y + 0.6 + i * 0.42, z), M.RY(i * 0.5), M.S(1.1 - i * 0.3, 0.42, 1.1 - i * 0.3)), '#15803d');
       R.glow([x, y + 1.95, z], 0.5, [1, 0.9, 0.3], 0.8); R.glow([x + 0.3, y + 0.8, z + 0.3], 0.22, [1, 0.2, 0.2], 0.8); R.glow([x - 0.25, y + 1.2, z - 0.2], 0.22, [0.3, 0.6, 1], 0.8);
     }
+    const topped = (ob, col) => { const sk = W.skin && W.skin(ob.chunk); return sk ? col + '~' + sk[1] : col; };   // moving platforms, made like the rest of their stage
     function drawDyn(ob) {
+      if (ob.paint && ob.paint(R, ob, W)) return;   // a game's own look for this thing (true: nothing else to draw)
       const c = ob.cur, col = ob.col;
       switch (ob.k) {
-        case 'move': R.box(c[0], c[1], c[2], c[3], c[4], c[5], col || '#38bdf8'); R.box(c[0] - 0.02, c[4] - 0.08, c[2] - 0.02, c[3] + 0.02, c[4] + 0.01, c[5] + 0.02, '#e0f2fe'); break;
-        case 'vanish': if (ob.vis > 0) R.box(c[0], c[1] - (1 - ob.vis) * 0.6, c[2], c[3], c[4] - (1 - ob.vis) * 0.6, c[5], col || '#fde68a', ob.vis < 1 ? Math.max(0.15, ob.vis) : 1); break;
+        case 'move': R.box(c[0], c[1], c[2], c[3], c[4], c[5], topped(ob, col || '#38bdf8')); R.box(c[0] - 0.02, c[4] - 0.08, c[2] - 0.02, c[3] + 0.02, c[4] + 0.01, c[5] + 0.02, '#e0f2fe'); break;
+        case 'vanish': if (ob.vis > 0) R.box(c[0], c[1] - (1 - ob.vis) * 0.6, c[2], c[3], c[4] - (1 - ob.vis) * 0.6, c[5], topped(ob, col || '#fde68a'), ob.vis < 1 ? Math.max(0.15, ob.vis) : 1); break;
         case 'tramp': R.box(c[0], c[1], c[2], c[3], c[4] - 0.15, c[5], '#334155'); R.box(c[0] + 0.1, c[4] - 0.15, c[2] + 0.1, c[3] - 0.1, c[4], c[5] - 0.1, col || '#22c55e', 1, 0.35); R.glow([(c[0] + c[3]) / 2, c[4] + 0.2, (c[2] + c[5]) / 2], 1.2, [0.3, 1, 0.5], 0.25); break;
         case 'conv': { R.box(c[0], c[1], c[2], c[3], c[4], c[5], '#475569'); const n = 6, off = (W.t * ob.speed * 0.5) % 1; for (let i = 0; i < n; i++) { const k = (i + off) / n; const x = c[0] + (c[3] - c[0]) * (ob.dir[0] ? k : 0.5), z = c[2] + (c[5] - c[2]) * (ob.dir[1] ? k : 0.5); R.cube(M.chain(M.T(x, c[4] + 0.02, z), M.RY(Math.atan2(-ob.dir[0], -ob.dir[1])), M.S(0.5, 0.04, 0.25)), '#facc15', 1, 0.6); } break; }
         case 'spin': { const cx = (ob.b[0] + ob.b[3]) / 2, cz = (ob.b[2] + ob.b[5]) / 2; R.box(cx - 0.25, ob.b[1], cz - 0.25, cx + 0.25, ob.y + 0.3, cz + 0.25, '#334155'); R.cube(M.chain(M.T(cx, ob.y, cz), M.RY(-ob.ang), M.S(ob.len * 2, 0.35, 0.35)), col || '#ef4444', 1, 0.45); R.glow([cx + Math.cos(ob.ang) * ob.len, ob.y, cz + Math.sin(ob.ang) * ob.len], 0.9, [1, 0.3, 0.2], 0.5); R.glow([cx - Math.cos(ob.ang) * ob.len, ob.y, cz - Math.sin(ob.ang) * ob.len], 0.9, [1, 0.3, 0.2], 0.5); break; }
         case 'laser': { const on = ob.vis; R.box(c[0], c[1], c[2], c[3], c[4], c[5], on ? (col || '#f43f5e') : '#3f3f46', on ? 0.85 : 0.25, on ? 1 : 0); if (on) R.glow([(c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2], 1.6, [1, 0.2, 0.35], 0.4); break; }
-        case 'cp': { const reached = W.cpStage != null && ob.stage <= W.cpStage; R.box(c[0], c[1], c[2], c[3], c[4], c[5], reached ? '#16a34a' : '#64748b'); R.box(c[0] + 0.2, c[4], c[2] + 0.2, c[3] - 0.2, c[4] + 0.05, c[5] - 0.2, reached ? '#4ade80' : '#cbd5e1', 1, 0.5); const px = c[3] - 0.4, pz = c[2] + 0.4; if (!DR('flag', M.chain(M.T(px, c[4], pz), M.RY(Math.sin(W.t * 2) * 0.22)), { tint: reached ? '#22c55e' : ny() ? '#e0b760' : '#f97316', emit: 0.25 })) { R.box(px - 0.06, c[4], pz - 0.06, px + 0.06, c[4] + 2.6, pz + 0.06, '#e5e7eb'); R.cube(M.chain(M.T(px - 0.5, c[4] + 2.2 + Math.sin(W.t * 3) * 0.03, pz), M.RY(Math.sin(W.t * 2) * 0.2), M.S(0.9, 0.55, 0.05)), reached ? '#22c55e' : '#f97316', 1, 0.3); } if (!reached) R.glow([(c[0] + c[3]) / 2, c[4] + 0.4, (c[2] + c[5]) / 2], 1.8, [1, 0.6, 0.2], 0.3); break; }
+        case 'cp': { const reached = W.cpStage != null && ob.stage <= W.cpStage; R.box(c[0], c[1], c[2], c[3], c[4], c[5], reached ? '#16a34a~panel' : '#64748b~panel'); R.box(c[0] + 0.2, c[4], c[2] + 0.2, c[3] - 0.2, c[4] + 0.05, c[5] - 0.2, reached ? '#4ade80~panel' : '#cbd5e1~panel', 1, 0.5); const px = c[3] - 0.4, pz = c[2] + 0.4; if (!DR('flag', M.chain(M.T(px, c[4], pz), M.RY(Math.sin(W.t * 2) * 0.22)), { tint: reached ? '#22c55e' : ny() ? '#e0b760' : '#f97316', emit: 0.25 })) { R.box(px - 0.06, c[4], pz - 0.06, px + 0.06, c[4] + 2.6, pz + 0.06, '#e5e7eb'); R.cube(M.chain(M.T(px - 0.5, c[4] + 2.2 + Math.sin(W.t * 3) * 0.03, pz), M.RY(Math.sin(W.t * 2) * 0.2), M.S(0.9, 0.55, 0.05)), reached ? '#22c55e' : '#f97316', 1, 0.3); } if (!reached) R.glow([(c[0] + c[3]) / 2, c[4] + 0.4, (c[2] + c[5]) / 2], 1.8, [1, 0.6, 0.2], 0.3); break; }
         case 'coin': if (ob.taken) break; {
           const x = (c[0] + c[3]) / 2, y = (c[1] + c[4]) / 2 + Math.sin(ob.ang * 1.3) * 0.12, z = (c[2] + c[5]) / 2;
           if (ny()) { if (DR('star', M.chain(M.T(x, y, z), M.RY(ob.ang)), { tint: [1, 0.8, 0.36], emit: 0.45 })) { R.glow([x, y, z], 1, [1, 0.8, 0.4], 0.4); break; } }

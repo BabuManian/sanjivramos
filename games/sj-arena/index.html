@@ -72,9 +72,10 @@ button.sel{outline:2px solid #60a5fa;background:#334155}
 <div class="ov" id="pause"><h1>PAUSED</h1><button class="pri" id="resume">Resume</button><button id="quit">Quit to menu</button></div>
 <div class="ov" id="over"><h1 id="overT">VICTORY</h1><div id="overS"></div><button class="pri" id="again">Play again</button><button id="toMenu">Menu</button></div>
 
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/indoor.js"></script>
 <script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
+<script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><script src="../sj-gamekit/models/guns.js"></script><script src="../sj-gamekit/models/tools.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/field.js"></script>
 <script src="maps.js"></script>
 <script>window.SJG && SJG.init("arena", { vs: { finalModes: ['zombies'] }, title: "Arena Duels 3D", lower: false, trophies: [{"id": "z10", "name": "Zombie Slayer", "desc": "Survive 10 zombie waves", "icon": "🧟"}] });</script>
 <script>
@@ -185,161 +186,154 @@ const zombies = () => opts.mode === ZOMBIE_MODE;
 let zWave = 0, zQueue = 0, zSpawnT = 0, zBest = 0;
 const DIFFS = [['Easy', 0.13, 0.55, 0.55], ['Normal', 0.07, 0.35, 0.8], ['Hard', 0.035, 0.2, 1], ['Insane', 0.015, 0.1, 1]]; // aim error, reaction, fire-use
 
-// ====================== WEBGL ======================
+// ====================== 3D ======================
 const glc = document.getElementById('gl'), hud = document.getElementById('hud'), H = hud.getContext('2d');
-const gl = glc.getContext('webgl', { antialias: true }) || glc.getContext('experimental-webgl');
-if (!gl) { document.getElementById('menu').innerHTML = '<h1>ARENA DUELS</h1><p>This browser has no WebGL, so the 3D game can’t run here.</p>'; return; }
-const VS = `attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;uniform mat4 uVP;uniform mat4 uM;uniform vec3 uT;uniform vec3 uCam;uniform vec2 uFog;varying vec3 vC;varying vec3 vN;varying vec3 vV;varying float vF;
-void main(){vec4 w=uM*vec4(aP,1.);gl_Position=uVP*w;vN=(uM*vec4(aN,0.)).xyz;vec3 d=uCam-w.xyz;vV=normalize(d);vF=clamp((length(d)-uFog.x)/(uFog.y-uFog.x),0.,1.);vC=aC*uT;}`;
-const FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-varying vec3 vC;varying vec3 vN;varying vec3 vV;varying float vF;uniform vec3 uFC;uniform float uA;uniform float uE;uniform vec3 uSun;uniform vec3 uSunC;uniform vec3 uSkyA;uniform vec3 uGndA;uniform float uSpec;
-void main(){vec3 n=normalize(vN);vec3 amb=mix(uGndA,uSkyA,n.y*.5+.5);vec3 c=vC*(amb+uSunC*max(dot(n,uSun),0.));
-if(uSpec>0.){vec3 v=normalize(vV);c+=uSunC*uSpec*pow(max(dot(reflect(-uSun,n),v),0.),24.)+uSkyA*uSpec*.3*pow(1.-max(dot(n,v),0.),3.);}
-c=mix(c,vC,uE);float f=vF*vF*(3.-2.*vF);gl_FragColor=vec4(mix(c,uFC,f),uA);}`;
-function sh(t, s) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; }
-const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-const U = {}; ['uVP', 'uM', 'uT', 'uCam', 'uFog', 'uFC', 'uA', 'uE', 'uSun', 'uSunC', 'uSkyA', 'uGndA', 'uSpec'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
-const A_ = { p: gl.getAttribLocation(prog, 'aP'), n: gl.getAttribLocation(prog, 'aN'), c: gl.getAttribLocation(prog, 'aC') };
-gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
-gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(U.uSpec, 0);
+let R = null; try { R = GL3D.create(glc, { maxDpr: 1.5 }); } catch (e) { console.warn('3D unavailable', e); }
+if (!R) { document.getElementById('menu').innerHTML = '<h1>ARENA DUELS</h1><p>This browser has no WebGL, so the 3D game can’t run here.</p>'; return; }
+const { T, S, RX, RY, RZ, chain } = GL3D.M, ID = GL3D.M.I4(), { pushBox, pushTube, pushBlob, pushCone, pushTerrain } = GL3D, MD = window.GL3DModels;
 const hexRgb = h => { if (h.startsWith('hsl')) { const [hh, s, l] = h.match(/[\d.]+/g).map(Number); return hsl(hh, s / 100, l / 100); } const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 function hsl(h, s, l) { const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0), f(8), f(4)]; }
-// Box faces: [normal, 4 corners] on a unit cube from 0..1
-const FACES = [[[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]], [[-1, 0, 0], [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]]], [[0, 1, 0], [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]]], [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], [[0, 0, 1], [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]]], [[0, 0, -1], [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]]];
-function pushBox(arr, x0, y0, z0, x1, y1, z1, col) {
-  for (const [n, q] of FACES) {
-    const v = q.map(([a, b, c]) => [x0 + a * (x1 - x0), y0 + b * (y1 - y0), z0 + c * (z1 - z0)]);
-    const shade = 1 - Math.abs((x0 * 7 + z0 * 3 + y0) % 3) * 0.02;
-    // Wind each face counter-clockwise as seen from outside, so back-face culling keeps it.
-    const e1 = [v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]], e2 = [v[2][0] - v[0][0], v[2][1] - v[0][1], v[2][2] - v[0][2]];
-    const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-    const order = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-    for (const i of order) arr.push(...v[i], ...n, col[0] * shade, col[1] * shade, col[2] * shade);
-  }
-}
-function pushQuad(arr, a, b, c, d, n, col) {
-  const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-  const v = [a, b, c, d], order = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-  for (const i of order) arr.push(...v[i], ...n, ...col);
-}
-function pushDisc(arr, c, nrm, rx, ry, col, seg = 14) {
-  const up = Math.abs(nrm[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
-  const u = [up[1] * nrm[2] - up[2] * nrm[1], up[2] * nrm[0] - up[0] * nrm[2], up[0] * nrm[1] - up[1] * nrm[0]], ul = Math.hypot(...u) || 1; for (let i = 0; i < 3; i++) u[i] /= ul;
-  const v = [nrm[1] * u[2] - nrm[2] * u[1], nrm[2] * u[0] - nrm[0] * u[2], nrm[0] * u[1] - nrm[1] * u[0]];
-  const P = a => [0, 1, 2].map(i => c[i] + u[i] * Math.cos(a) * rx + v[i] * Math.sin(a) * ry);
-  for (let i = 0; i < seg; i++) { const a = P(i / seg * Math.PI * 2), b = P((i + 1) / seg * Math.PI * 2); arr.push(...c, ...nrm, ...col, ...a, ...nrm, ...col, ...b, ...nrm, ...col); }
-}
-function mesh(data) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); return { b, n: data.length / 9 }; }
-const CUBE = (() => { const a = []; pushBox(a, -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, [1, 1, 1]); return mesh(a); })();
-let BOUND = null;
-function bindMesh(m) {
-  BOUND = m; gl.bindBuffer(gl.ARRAY_BUFFER, m.b);
-  gl.enableVertexAttribArray(A_.p); gl.vertexAttribPointer(A_.p, 3, gl.FLOAT, false, 36, 0);
-  gl.enableVertexAttribArray(A_.n); gl.vertexAttribPointer(A_.n, 3, gl.FLOAT, false, 36, 12);
-  gl.enableVertexAttribArray(A_.c); gl.vertexAttribPointer(A_.c, 3, gl.FLOAT, false, 36, 24);
-}
-// --- mat4 (column-major) ---
-const I4 = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-function mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
-const T = (x, y, z) => { const m = I4(); m[12] = x; m[13] = y; m[14] = z; return m; };
-const Sc = (x, y, z) => { const m = I4(); m[0] = x; m[5] = y; m[10] = z; return m; };
-const RY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
-const RX = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
-const RZ = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
-const chain = (...ms) => ms.reduce((a, b) => mul(a, b));
-function persp(fy, asp, n, f) { const t = 1 / Math.tan(fy / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); }
-function drawCube(m, col, alpha = 1, emit = 0) {
-  gl.uniformMatrix4fv(U.uM, false, m); gl.uniform3fv(U.uT, col); gl.uniform1f(U.uA, alpha); gl.uniform1f(U.uE, emit);
-  gl.drawArrays(gl.TRIANGLES, 0, (BOUND || CUBE).n);
-}
-const DISC = (() => { const a = []; pushDisc(a, [0, 0, 0], [0, 0, 1], 1, 1, [1, 1, 1], 20); return mesh(a); })();
+const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), clamp01 = v => Math.max(0, Math.min(1, v));
 
 // ====================== MAPS ======================
-function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+/* sun = [direction, height]; sky = colour at the horizon, top = straight up (else calculated); far = what stands beyond the walls; floor = [two colours that run into each other, surface]; trim = plinth, cap and
+   pillars of the walls; cover and stack = models for low cover and 2 m blocks; props = colours of crates, containers and moving walls */
 const MAPS = [
-  { name: 'Crossfire', seed: 7, sky: '#93c5fd', floor: ['#475569', '#516075'], wall: '#334155', props: ['#a16207', '#b45309', '#64748b'], kind: 'crates' },
-  { name: 'Shipyard', seed: 21, sky: '#fcd34d', floor: ['#57534e', '#615c57'], wall: '#44403c', props: ['#dc2626', '#2563eb', '#16a34a', '#ea580c'], kind: 'containers' },
-  { name: 'Temple', seed: 5, sky: '#a7f3d0', floor: ['#a8a29e', '#b5afab'], wall: '#78716c', props: ['#d6d3d1', '#e7e5e4'], kind: 'pillars' },
-  { name: 'Neon Grid', seed: 99, sky: '#1e1b4b', floor: ['#18181b', '#202024'], wall: '#312e81', props: ['#7c3aed', '#db2777', '#0891b2'], kind: 'blocks' },
-  { name: 'Snow Fort', seed: 42, sky: '#e0f2fe', floor: ['#f1f5f9', '#e2e8f0'], wall: '#94a3b8', props: ['#cbd5e1', '#bae6fd', '#7dd3fc'], kind: 'walls' },
-];
-MAPS.push({ name: 'Undermine', seed: 11, sky: '#3b2f2f', floor: ['#57463a', '#5f4d40'], wall: '#44342a', props: ['#a16207', '#78350f'], kind: 'crates' },
-  { name: 'Skyline', seed: 61, sky: '#fda4af', floor: ['#334155', '#3b4a61'], wall: '#475569', props: ['#0ea5e9', '#f97316'], kind: 'blocks' },
-  { name: 'Foundry', seed: 77, sky: '#fdba74', floor: ['#3f3f46', '#47474f'], wall: '#52525b', props: ['#dc2626', '#ca8a04', '#475569'], kind: 'containers' });
+  { name: 'Crossfire', seed: 7, sky: '#93c5fd', sun: [0.8, 0.7], far: 'hills', farCol: '#6b9350', kind: 'crates', props: ['#a16207', '#b45309', '#64748b'],
+    floor: ['#959ba4', '#7b818b', 'slab'], wall: '#a5634c~brick', trim: '#c9c2b4~slab', step: '#aeb3bb~slab', deck: '#a8794a~planks', cover: 'f_sandbags' },
+  { name: 'Shipyard', seed: 21, sky: '#f8cf96', top: '#4f7fb5', sun: [2.4, 0.35], warm: 1, far: 'port', farCol: '#6b6660', kind: 'containers', props: ['#dc2626', '#2563eb', '#16a34a', '#ea580c'],
+    floor: ['#77726b', '#625d57', 'road'], wall: '#5f7b8f~panel', trim: '#465460~metal', step: '#8f8a81~slab', deck: '#7b838c~metal', cover: 'f_barrier' },
+  { name: 'Temple', seed: 5, sky: '#a7f3d0', sun: [4.0, 0.9], far: 'jungle', farCol: '#4c8a3f', kind: 'pillars', props: ['#d6d3d1', '#e7e5e4'],
+    floor: ['#c6bba1', '#ac9f84', 'slab'], wall: '#b3a588~stone', trim: '#d9ceb4~stone', step: '#cabfa3~stone', deck: '#cabfa3~stone', cover: 'f_ruin', coverCol: '#c9c0ab' },
+  { name: 'Neon Grid', seed: 99, sky: '#1e1b4b', sun: [1.2, 0.6], night: 1, far: 'city', farCol: '#343070', kind: 'blocks', props: ['#7c3aed', '#db2777', '#0891b2'],
+    floor: ['#302f42', '#242331', 'tiles'], wall: '#4b4799~panel', trim: '#312f5c~metal', step: '#413e7c~panel', deck: '#5653a3~metal', cover: 'f_core', stack: 'f_server', neon: 1 },
+  { name: 'Snow Fort', seed: 42, sky: '#e0f2fe', sun: [5.2, 0.45], far: 'peaks', farCol: '#8b97a8', kind: 'walls', props: ['#cbd5e1', '#8d6c4a', '#7dd3fc'],
+    floor: ['#f3f8ff', '#dfe9f5', 'snow'], wall: '#8c9cb0~stone', trim: '#f1f7ff~snow', step: '#b3c0cf~stone', deck: '#8d6c4a~planks', cover: 'f_snowwall', fort: 1 },
+  { name: 'Undermine', seed: 11, sky: '#3b2f2f', sun: [1.2, 0.5], night: 1, far: 'pit', farCol: '#6b513e', kind: 'crates', props: ['#a16207', '#78350f'],
+    floor: ['#6f5f52', '#4b3f37', 'soil'], wall: '#7b7672~stone', trim: '#9a7142~wood', step: '#8f8880~stone', deck: '#a3763f~planks', cover: 'f_ruin', coverCol: '#a39c92' },
+  { name: 'Skyline', seed: 61, sky: '#fda4af', sun: [3.1, 0.3], warm: 1, far: 'city', farCol: '#94606f', kind: 'blocks', props: ['#0ea5e9', '#f97316'],
+    floor: ['#7b8491', '#69717e', 'slab'], wall: '#93a0b0~panel', trim: '#dfe3e8~paint', step: '#a0a9b5~slab', deck: '#8791a0~panel', cover: 'f_skylight', stack: 'f_aircon' },
+  { name: 'Foundry', seed: 77, sky: '#fbc08a', top: '#6b7f9c', sun: [0.4, 0.4], warm: 1, far: 'works', farCol: '#6b5240', kind: 'containers', props: ['#dc2626', '#ca8a04', '#475569'],
+    floor: ['#625e5c', '#4e4a49', 'slab'], wall: '#95543e~brick', trim: '#555a62~metal', step: '#74777e~slab', deck: '#777d86~metal', cover: 'f_barrier' }];
 const HALF = 30;
 let breaks = [], slides = [], zones = [], slideT = 0;   // breakable crates, moving walls, floor hazards
-let world = [], staticMesh = null, glowMesh = null, skyMesh = null, farMesh = null, LIGHT = null, MAP = null;
-const MAPLOOK = { // sun direction (azimuth, elevation), night?, scenery beyond the walls
-  Crossfire: { az: 0.8, el: 0.7, far: 'hills', farCol: '#4d7c3a' }, Shipyard: { az: 2.4, el: 0.35, far: 'cranes', farCol: '#57534e', warm: 1 },
-  Temple: { az: 4.0, el: 0.9, far: 'jungle', farCol: '#2f6b2a' }, 'Neon Grid': { az: 1.2, el: 0.6, night: 1, far: 'city', farCol: '#1e1b4b' },
-  'Snow Fort': { az: 5.2, el: 0.45, far: 'peaks', farCol: '#94a3b8', snow: 1 }, Undermine: { az: 1.2, el: 0.5, night: 1, far: 'hills', farCol: '#292019' }, Skyline: { az: 3.1, el: 0.3, warm: 1, far: 'city', farCol: '#7c3f58' }, Foundry: { az: 0.4, el: 0.4, warm: 1, far: 'cranes', farCol: '#57412f' } };
-function buildLook(rand) {
-  const L = MAPLOOK[MAP.name] || MAPLOOK.Crossfire, sky = hexRgb(MAP.sky), night = !!L.night;
-  const sun = [Math.cos(L.az) * Math.cos(L.el), Math.sin(L.el), Math.sin(L.az) * Math.cos(L.el)];
-  LIGHT = night ? { sun, sunC: [0.3, 0.3, 0.45], skyA: [0.36, 0.34, 0.55], gndA: [0.18, 0.17, 0.24], disc: [0.92, 0.94, 1], halo: [0.6, 0.6, 1], r: 26, night }
-    : { sun, sunC: L.warm ? [0.68, 0.56, 0.4] : [0.62, 0.6, 0.54], skyA: sky.map(v => 0.34 + v * 0.2), gndA: [0.3, 0.28, 0.26], disc: L.warm ? [1, 0.85, 0.55] : [1, 0.98, 0.88], halo: L.warm ? [1, 0.6, 0.3] : [1, 0.95, 0.75], r: 34, night };
-  if (MAP.name === 'Undermine') { LIGHT.skyA = [0.72, 0.62, 0.5]; LIGHT.gndA = [0.5, 0.42, 0.34]; LIGHT.sunC = [0.35, 0.3, 0.24]; }
-  const R = 900, a = [], zen = night ? sky.map(v => v * 0.35) : [sky[0] * 0.5 + 0.04, sky[1] * 0.62 + 0.08, Math.min(1, sky[2] * 0.78 + 0.22)];
-  const dir = (az, el) => [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], colAt = el => { const k = Math.pow(Math.max(0, el) / (Math.PI / 2), 0.55); return sky.map((v, i) => v + (zen[i] - v) * k); };
-  const els = [-0.4, 0, 0.06, 0.15, 0.3, 0.5, 0.8, 1.15, Math.PI / 2], SEG = 24;
-  for (let r = 0; r < els.length - 1; r++) for (let k = 0; k < SEG; k++) { const a0 = k / SEG * 6.2832, a1 = (k + 1) / SEG * 6.2832, e0 = els[r], e1 = els[r + 1], c0 = colAt(e0), c1 = colAt(e1), P = (az, el) => dir(az, el).map(v => v * R);
-    for (const [pp, cc] of [[P(a0, e0), c0], [P(a1, e0), c0], [P(a1, e1), c1], [P(a0, e0), c0], [P(a1, e1), c1], [P(a0, e1), c1]]) a.push(...pp, 0, -1, 0, ...cc); }
-  if (night) for (let i = 0; i < 260; i++) { const d = dir(rand() * 6.2832, 0.1 + Math.pow(rand(), 0.7) * 1.4), b = 0.5 + rand() * 0.5; pushDisc(a, d.map(v => v * R * 0.97), d.map(v => -v), 1 + rand() * 1.5, 1 + rand() * 1.5, [b, b, b], 4); }
-  else for (let i = 0; i < 16; i++) { const az = rand() * 6.2832, el = 0.08 + rand() * 0.3, cc = sky.map(v => v + (1 - v) * 0.8); for (let k = 0; k < 5; k++) { const d = dir(az + (k - 2) * 0.03 + rand() * 0.02, el + rand() * 0.025); pushDisc(a, d.map(v => v * R * 0.95), d.map(v => -v), 28 + rand() * 30, 12 + rand() * 10, cc, 10); } }
-  skyMesh = mesh(a);
-  // what you see over the walls: hills / cranes / jungle / skyline / peaks, hazed toward the sky colour
-  const f = [], base = hexRgb(L.farCol), haze = c => c.map((v, i) => v + (sky[i] - v) * (night ? 0.2 : 0.4));
-  const ridge = [], ridgeR = []; { let hh = 0; for (let k = 0; k < 40; k++) { const sharp = L.far === 'peaks'; hh = sharp ? (k % 2 ? 25 + rand() * 25 : 45 + rand() * 50) : Math.max(6, Math.min(34, (hh || 15) + (rand() - 0.5) * 14)); ridge.push(hh); ridgeR.push((sharp ? 330 : 130) + rand() * 25); } }
-  for (let k = 0; k < 40; k++) {
-    const ang = k / 40 * 6.2832, ang2 = (k + 1) / 40 * 6.2832, r = 120 + rand() * 60, h = L.far === 'peaks' ? 30 + rand() * 60 : L.far === 'city' ? 20 + rand() * 50 : L.far === 'cranes' ? 6 + rand() * 10 : 10 + rand() * 25;
-    const x0 = Math.cos(ang) * r, z0 = Math.sin(ang) * r, x1 = Math.cos(ang2) * r, z1 = Math.sin(ang2) * r, n = [-Math.cos(ang), 0.3, -Math.sin(ang)];
-    if (L.far === 'city' || L.far === 'cranes') {
-      pushQuad(f, [x0, -1, z0], [x1, -1, z1], [x1, h, z1], [x0, h, z0], n, haze(base.map(v => v * (0.8 + rand() * 0.4))));
-      if (night) for (let y = 4; y < h - 2; y += 5) if (rand() < 0.5) { const t = 0.2 + rand() * 0.6, xm = x0 + (x1 - x0) * t, zm = z0 + (z1 - z0) * t; pushQuad(f, [xm - 1.2 * Math.sin(ang), y, zm + 1.2 * Math.cos(ang)].map((v, i) => v - [Math.cos(ang), 0, Math.sin(ang)][i] * 0.5), [xm + 1.2 * Math.sin(ang), y, zm - 1.2 * Math.cos(ang)].map((v, i) => v - [Math.cos(ang), 0, Math.sin(ang)][i] * 0.5), [xm + 1.2 * Math.sin(ang), y + 1.5, zm - 1.2 * Math.cos(ang)].map((v, i) => v - [Math.cos(ang), 0, Math.sin(ang)][i] * 0.5), [xm - 1.2 * Math.sin(ang), y + 1.5, zm + 1.2 * Math.cos(ang)].map((v, i) => v - [Math.cos(ang), 0, Math.sin(ang)][i] * 0.5), n, rand() < 0.5 ? [1, 0.6, 0.9] : [0.4, 0.9, 1]); }
-      if (L.far === 'cranes' && k % 5 === 0) { const ch = 34 + rand() * 12; pushQuad(f, [x0, -1, z0], [x0 + 2, -1, z0], [x0 + 2, ch, z0], [x0, ch, z0], n, haze([0.85, 0.35, 0.1])); pushQuad(f, [x0 - 15, ch, z0], [x0 + 20, ch, z0], [x0 + 20, ch + 2, z0], [x0 - 15, ch + 2, z0], n, haze([0.85, 0.35, 0.1])); }
-    } else {
-      // a continuous ridge: heights change smoothly from one segment to the next (peaks stay pointy)
-      const hA = ridge[k], hB = ridge[(k + 1) % 40], rr = ridgeR[k], rr2 = ridgeR[(k + 1) % 40], X0 = Math.cos(ang) * rr, Z0 = Math.sin(ang) * rr, X1 = Math.cos(ang2) * rr2, Z1 = Math.sin(ang2) * rr2, cut = L.far === 'peaks' ? 0.72 : 1;
-      pushQuad(f, [X0, -1, Z0], [X1, -1, Z1], [X1, hB * cut, Z1], [X0, hA * cut, Z0], n, haze(base.map(v => v * (0.9 + (k % 3) * 0.06))));
-      if (cut < 1) pushQuad(f, [X0, hA * cut, Z0], [X1, hB * cut, Z1], [X1, hB, Z1], [X0, hA, Z0], n, haze(Math.max(hA, hB) > 55 ? [0.95, 0.97, 1] : base.map(v => v * 1.1)));
-      if (L.far === 'jungle' || L.far === 'hills') for (let t = 0; t < 4; t++) { const tt = rand(), tr = 0.92 - rand() * 0.15, tx = (X0 + (X1 - X0) * tt) * tr, tz = (Z0 + (Z1 - Z0) * tt) * tr, th = 5 + rand() * 4; pushBox(f, tx - 0.4, -1, tz - 0.4, tx + 0.4, th * 0.4, tz + 0.4, haze([0.35, 0.24, 0.14])); pushBox(f, tx - 2, th * 0.35, tz - 2, tx + 2, th, tz + 2, haze(base.map(v => v * 0.8))); }
-    }
+let world = [], MAP = null, ENV = null, shown = null, built = [], moving = [], lamps = [], live = null;   // built = [mesh, glow] of the map on show, moving = its moving walls, live = the lines of its electric floors
+const NOBASE = [0, 0, 0, 1, 0, 0], SIDES = [0, 0, 1, 1, 0, 0];
+
+/** what you see over the walls; a = shapes, g = parts that glow */
+function buildFar(a, g, rand) {
+  const F = MAP.far, n = GL3D.noise2(MAP.seed + 3), c = hexRgb(MAP.farCol), ring = (x, z, r0, r1) => { const t = clamp01((Math.hypot(x, z) - r0) / (r1 - r0)); return t * t * (3 - 2 * t); };
+  const up = { hills: (x, z) => ring(x, z, 46, 180) * (9 + 46 * n(x * 0.018, z * 0.018)), jungle: (x, z) => ring(x, z, 42, 140) * (14 + 34 * n(x * 0.02, z * 0.02)),
+    peaks: (x, z) => ring(x, z, 50, 215) * (14 + 150 * (1 - Math.abs(2 * n(x * 0.014, z * 0.014) - 1)) ** 2 + 44 * (1 - Math.abs(2 * n(x * 0.045 + 9, z * 0.045) - 1)) + 9 * n(x * 0.15, z * 0.15)), pit: (x, z) => { const t = clamp01((Math.max(Math.abs(x), Math.abs(z)) - 33) / 12); return t * (10 + 13 * n(x * 0.07, z * 0.07)) + ring(x, z, 50, 100) * 16; } }[F] || (() => 0);
+  const ground = { hills: x => GL3D.on(c, 'grass', x), jungle: x => GL3D.on(c, 'grass', x) }[F], lim = F === 'pit' ? 105 : 273, hf = (x, z) => up(x, z) - 0.4;
+  const steep = (x, z) => Math.hypot(hf(x + 3, z) - hf(x - 3, z), hf(x, z + 3) - hf(x, z - 3)) / 6, BANDS = ['#8a6b50', '#6d5648', '#a98a68', '#7d6a5c'].map(hexRgb);
+  pushTerrain(a, -lim, -lim, lim, lim, F === 'pit' ? 5 : F === 'port' || F === 'works' || F === 'city' ? 13 : 7, hf, (x, z, y) => F === 'pit' ? GL3D.on(BANDS[(y * 0.32 + 2 * n(x * 0.03, z * 0.03) + 8 | 0) % 4], 'stone', 0.8 + 0.4 * n(x * 0.2, z * 0.2)) : ground ? ground(0.72 + 0.5 * n(x * 0.05, z * 0.05)) : F === 'peaks' ? (steep(x, z) < 1.15 + 0.5 * n(x * 0.05, z * 0.05) ? '#f4f8ff~snow' : '#76808f~stone') : GL3D.on(c, 'road', 0.8));
+  const place = (count, r0, r1, f) => { for (let i = 0; i < count; i++) { const an = rand() * 6.2832, r = r0 + (r1 - r0) * rand(), x = Math.cos(an) * r, z = Math.sin(an) * r; f(x, z, hf(x, z), i); } };
+  const box = (...b) => pushBox(a, ...b), tube = (p, q, r, col, r1) => pushTube(a, p, q, r, col, 6, false, r1);
+  /** an office block: glass between floors and piers, some windows lit */
+  const tower = (x, z, w, d, h) => {
+    const wall = GL3D.on(lerp3(c, [0.55, 0.57, 0.64], rand() * 0.6), 'panel', 0.7 + rand() * 0.6), X0 = x - w / 2, X1 = x + w / 2, Z0 = z - d / 2, Z1 = z + d / 2, lit = MAP.neon ? [[0.95, 0.5, 0.9], [0.4, 0.85, 1], [1, 0.85, 0.5]] : [[1, 0.82, 0.5]];
+    box(X0 + 0.3, -1, Z0 + 0.3, X1 - 0.3, h, Z1 - 0.3, '#2a3644~wet', SIDES);
+    for (let y = -1; y < h; y += 3.6) { box(X0, y, Z0, X1, y + 1.6, Z1, wall, null, 0);
+      for (let k = 0; k < 3 && y + 3.6 < h; k++) if (rand() < (MAP.night ? 0.75 : 0.4)) { const q = 0.55 + rand() * 0.45, L = lit[rand() * lit.length | 0].map(v => v * q), u = rand(); rand() < 0.5 ? pushBox(g, X0 + 1 + u * (w - 5), y + 1.7, Z0 + 0.22, X0 + 4 + u * (w - 5), y + 3.5, Z1 - 0.22, L, SIDES) : pushBox(g, X0 + 0.22, y + 1.7, Z0 + 1 + u * (d - 5), X1 - 0.22, y + 3.5, Z0 + 4 + u * (d - 5), L, SIDES); } }
+    for (let i = 0; i < 5; i++) for (const s of [0, 1]) { const u = X0 + i * w / 4, v = Z0 + i * d / 4; box(u - 0.3, 0, s ? Z1 - 0.3 : Z0 - 0.12, u + 0.3, h, s ? Z1 + 0.12 : Z0 + 0.3, wall, SIDES, 0); box(s ? X1 - 0.3 : X0 - 0.12, 0, v - 0.3, s ? X1 + 0.12 : X0 + 0.3, h, v + 0.3, wall, SIDES, 0); }
+    box(X0 - 0.4, h, Z0 - 0.4, X1 + 0.4, h + 1.2, Z1 + 0.4, wall); box(x - w * 0.2, h + 1.2, z - d * 0.2, x + w * 0.2, h + 4.4, z + d * 0.2, wall);
+    if (h > 45) { tube([x, h + 4, z], [x, h + 15, z], 0.25, '#c3c9d1~metal', 0.08); pushBlob(g, x, h + 15, z, 0.5, 0.5, 0.5, [1, 0.2, 0.2], { nu: 6, nv: 4 }); }
+    if (MAP.neon) for (const [cx, cz] of [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]]) pushBox(g, cx - 0.35, h * 0.2, cz - 0.35, cx + 0.35, h + 1, cz + 0.35, lit[(w | 0) % 2], SIDES);
+  };
+  /** a tower crane: lattice mast, jib, counterweight and cables; q turns it in quarter turns */
+  const crane = (x, z, h, q, col) => {
+    const P = (u, y, v) => { for (let i = 0; i < q; i++) [u, v] = [-v, u]; return [x + u, y, z + v]; }, M = 1.1, slab = (u0, y0, v0, u1, y1, v1, cc) => { const p = P(u0, y0, v0), r = P(u1, y1, v1); box(Math.min(p[0], r[0]), y0, Math.min(p[2], r[2]), Math.max(p[0], r[0]), y1, Math.max(p[2], r[2]), cc); };
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) tube(P(i * M, -1, j * M), P(i * M, h, j * M), 0.17, col);
+    for (let y = 0, k = 1; y < h - 3; y += 3, k = -k) for (const s of [-1, 1]) { tube(P(-M * k, y, s * M), P(M * k, y + 3, s * M), 0.1, col); tube(P(s * M, y, M * k), P(s * M, y + 3, -M * k), 0.1, col); }
+    for (const [v, y] of [[-0.9, h], [0.9, h], [0, h + 1.6]]) tube(P(-14, y, v), P(38, y, v), 0.15, col);
+    for (let u = -14; u < 37; u += 2.6) for (const v of [-0.9, 0.9]) { tube(P(u, h, v), P(u + 1.3, h + 1.6, 0), 0.08, col); tube(P(u + 1.3, h + 1.6, 0), P(u + 2.6, h, v), 0.08, col); }
+    slab(-14, h - 2.6, -1.3, -9.5, h, 1.3, '#8f949c~slab'); slab(1.2, h - 2.8, 0.6, 3.6, h - 0.3, 2.8, '#eef1f5~paint'); slab(1.6, h - 2, 2.75, 3.65, h - 0.8, 2.85, '#26323f~wet');
+    tube(P(0, h, 0), P(0, h + 7.5, 0), 0.22, col); for (const u of [30, 16, -12]) tube(P(0, h + 7.5, 0), P(u, h + 1.6, 0), 0.06, '#2b2f36'); tube(P(26, h, 0), P(26, h * 0.55, 0), 0.05, '#2b2f36'); slab(25.4, h * 0.55 - 1, -0.6, 26.6, h * 0.55, 0.6, '#d9a11f~metal');
+  };
+  const hall = (x0, z0, x1, z1, h) => { box(x0, -1, z0, x1, h, z1, '#8f543f~brick', SIDES); for (let x = x0 + 2; x < x1 - 3; x += 5) { box(x, h - 5.5, z0 - 0.1, x + 2.6, h - 1.5, z1 + 0.1, '#33261c~wet', SIDES); if (rand() < 0.6) pushBox(g, x + 0.3, h - 5.2, z0 - 0.14, x + 2.3, h - 1.8, z1 + 0.14, [1, 0.62, 0.25], SIDES); } GL3D.pushRoof(a, x0, z0, x1, z1, h, { roof: '#626771~panel', gable: '#8f543f~brick', trim: '#4d5158~metal', rise: 4, over: 0.7 }); };
+  if (F === 'hills') { place(150, 50, 175, (x, z, y, i) => MD.push(a, i % 3 ? 'oak_lo' : 'pine_lo', x, y - 0.3, z, { s: 1.3 + rand(), ry: rand() * 6 })); MD.push(a, 'mast', 74, hf(74, -96) - 0.5, -96, { s: 2.4 }); }
+  if (F === 'jungle') { place(230, 40, 130, (x, z, y, i) => MD.push(a, i % 5 ? 'oak_lo' : 'pine_lo', x, y - 0.4, z, { s: 1.6 + rand() * 1.1, ry: rand() * 6 })); for (const [x, z, k] of [[82, -52, 1], [-70, 78, 1.25]]) { const y = hf(x, z); for (let i = 0; i < 9; i++) box(x - (19 - i * 1.9) * k, y - 5 + i * 3.4 * k, z - (19 - i * 1.9) * k, x + (19 - i * 1.9) * k, y - 5 + (i + 1) * 3.4 * k, z + (19 - i * 1.9) * k, '#b9ab8c~stone', NOBASE); box(x - 2.2, y + 25 * k, z - 2.2, x + 2.2, y + 30 * k, z + 2.2, '#cabfa3~stone'); } }
+  if (F === 'peaks') place(130, 46, 120, (x, z, y) => MD.push(a, 'pine_snow_lo', x, y - 0.3, z, { s: 1.4 + rand(), ry: rand() * 6 }));
+  if (F === 'pit') for (const [x, z] of [[-52, -46], [50, 54]]) { const y = hf(x, z), W_ = '#7d5c38~wood'; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) tube([x + i * 4, y - 3, z + j * 4], [x + i * 1.4, y + 17, z + j * 1.4], 0.4, W_); for (const h of [4, 9, 14]) { const s = 4 - h * 0.153; for (const k of [-1, 1]) { box(x - s, y + h, z + k * s - 0.2, x + s, y + h + 0.4, z + k * s + 0.2, W_); box(x + k * s - 0.2, y + h, z - s, x + k * s + 0.2, y + h + 0.4, z + s, W_); } } box(x - 2.4, y + 16.6, z - 2.4, x + 2.4, y + 17.2, z + 2.4, W_); for (let i = 0; i < 12; i++) { const t = i * 0.5236; tube([x + Math.cos(t) * 2.2, y + 19.6 + Math.sin(t) * 2.2, z], [x + Math.cos(t + 0.5236) * 2.2, y + 19.6 + Math.sin(t + 0.5236) * 2.2, z], 0.16, '#4c525b~metal'); if (i % 2) tube([x, y + 19.6, z], [x + Math.cos(t) * 2.2, y + 19.6 + Math.sin(t) * 2.2, z], 0.07, '#4c525b~metal'); } pushBlob(g, x, y + 15.8, z, 0.6, 0.6, 0.6, [1, 0.8, 0.45], { nu: 6, nv: 4 }); }
+  if (F === 'city') for (let k = 0; k < 48; k++) { const an = k / 48 * 6.2832 + rand() * 0.07, row = k % 3, r = 56 + row * 36 + rand() * 12, w = 12 + rand() * 8 | 0, d = 12 + rand() * 8 | 0; tower(Math.cos(an) * r, Math.sin(an) * r, w, d, [15, 30, 46][row] + rand() * [14, 28, 40][row]); }
+  if (F === 'port') {
+    for (let i = 0; i < 74; i++) { const s = i % 2 ? 1 : -1, x = -48 + (i >> 1) % 14 * 7.2, row = (i >> 1) / 14 | 0, hh = 3 + (rand() * 4 | 0); for (let k = 0; k < hh; k++) box(x, k * 2.6, s * (36 + row * 5) - 1.2, x + 6.1, k * 2.6 + 2.5, s * (36 + row * 5) + 1.2, GL3D.on(hexRgb(MAP.props[rand() * 4 | 0]), 'panel', 0.62 + rand() * 0.25), NOBASE, 0); }
+    crane(58, -30, 44, 1, '#d9601a~metal'); crane(-62, 24, 38, 3, '#d9a11f~metal'); crane(30, 78, 52, 2, '#c03a2b~metal'); crane(-40, -84, 48, 0, '#d9601a~metal');
+    box(62, -1, -70, 84, 7, 64, '#a83a2e~panel', NOBASE, 0); box(61.6, 7, -72, 84.4, 12.2, 66, '#2f4a66~panel', NOBASE, 0); box(61.4, 12.2, -72.2, 84.6, 13, 66.2, '#e8edf2~paint'); box(64, 13, 34, 82, 30, 52, '#e8edf2~paint', NOBASE, 0); for (let y = 15; y < 29; y += 3.4) box(63.8, y, 35, 82.2, y + 1.3, 51, '#26323f~wet', SIDES); tube([73, 30, 56], [73, 38, 57], 2.4, '#c03a2b~metal', 2); for (let z = -62; z < 26; z += 7) for (let k = 0; k < 2 + rand() * 3; k++) box(64, 13 + k * 2.6, z, 82, 15.5 + k * 2.6, z + 6, GL3D.on(hexRgb(MAP.props[rand() * 4 | 0]), 'panel', 0.8), NOBASE, 0);
   }
-  // ground beyond the walls
-  const g = hexRgb(MAP.floor[0]).map((v, i) => v * 0.7 + base[i] * 0.3); pushQuad(f, [-400, -0.02, -400], [400, -0.02, -400], [400, -0.02, 400], [-400, -0.02, 400], [0, 1, 0], g);
-  farMesh = mesh(f);
+  if (F === 'works') {
+    hall(-60, -72, -8, -46, 15); hall(6, -84, 62, -52, 19); hall(-70, 46, -20, 74, 17); hall(-2, 48, 58, 70, 14); hall(46, -40, 78, 34, 16); hall(-82, -34, -48, 30, 18);
+    for (const [x, z, h] of [[-34, -80, 46], [-22, -80, 40], [66, -60, 52], [-78, 40, 44], [40, 80, 48]]) { tube([x, -1, z], [x, h, z], 2.6, '#8a4b36~brick', 1.7); for (const k of [0.72, 0.9]) tube([x, h * k, z], [x, h * k + 2, z], 2.7 - k, '#e8e2d8~paint', 2.65 - k); pushBlob(g, x, h, z, 1.6, 0.5, 1.6, [1, 0.5, 0.2], { nu: 8, nv: 4 }); }
+    crane(60, 52, 42, 2, '#d9a11f~metal'); crane(-54, -48, 38, 1, '#c03a2b~metal');
+  }
 }
-const MD = window.GL3DModels, MDRAW = MD.drawer(d => mesh(d), (b, m, c, a, e) => { bindMesh(b); drawCube(m, c, a, e); });
-function model(n, m, o) { const ok = MDRAW(n, m, o); if (ok) bindMesh(CUBE); return ok; }   // false: draw the boxes instead
-/* which Blender model a weapon uses, from its numbers (the table has far more weapons than models) */
+/* which Blender model a weapon uses: by its kind, else from its numbers (the table has far more weapons than models) */
+const MODEL = { fists: null, claw: null, bat: 'bat', hammer: 'hammer', axe: 'strongaxe', spear: 'spear', trident: 'spear', chainsaw: 'chainsaw', mine: 'mine', medkit: 'medkit', bow: 'bow', revolver: 'revolver', cannon: 'revolver', flare: 'revolver', daggers: 'w_blade' };
 function gunModel(w) {
-  if (w.slot === 3) return w.arch === 'fists' || w.arch === 'claw' ? null : /bat|hammer|club|mace|pipe|staff/i.test(w.name) ? 'bat' : 'w_blade';
-  if (w.slot === 2) return w.k === 'mine' || /mine/i.test(w.name) ? 'mine' : /med/i.test(w.name) ? 'medkit' : 'w_grenade';
+  if (w.arch in MODEL) return MODEL[w.arch];
+  if (w.slot > 1) return w.slot === 3 ? 'w_blade' : 'w_grenade';
   if (w.zoom > 2) return 'w_sniper'; if (w.pellets) return 'w_shotgun'; if (w.proj) return 'w_launcher'; if (w.heavy || w.mag >= 75) return 'w_lmg';
   const L = w.len || 0.6; return L < 0.42 ? 'w_pistol' : L < 0.66 ? 'w_smg' : 'w_rifle';
 }
-const gunLen = { w_pistol: 0.28, w_smg: 0.46, w_rifle: 0.84, w_shotgun: 0.79, w_sniper: 1.12, w_lmg: 0.99, w_launcher: 0.83 };
+/* how it is held (at, lie, thrust, tint2: see R.person); s = size in a fighter's hand, v = size in your own; everything else is a gun */
+const HOLD = { w_blade: { at: 'up', lie: true }, bat: { at: 'up', lie: true }, strongaxe: { at: 'up', v: 0.62 }, hammer: { at: 'up', s: 1.8, v: 1.35 }, spear: { at: 'aim', thrust: true }, chainsaw: { at: 'gun', thrust: true, tint2: '#d6d9de' },
+  w_grenade: { at: 'up' }, mine: { at: 'up', s: 0.5, v: 0.42 }, medkit: { at: 'hang', s: 0.8, y: -0.2, v: 0.5 }, bow: { at: 'aim' }, revolver: { at: 'gun', s: 1.25, v: 1.05, tint2: '#7a4424' } }, GUN = { at: 'gun' };
+const gunLen = { w_pistol: 0.28, w_smg: 0.46, w_rifle: 0.84, w_shotgun: 0.79, w_sniper: 1.12, w_lmg: 0.99, w_launcher: 0.83, revolver: 0.28, bow: 0.45, w_blade: 0.9 };
+/** a moving wall, built round its own middle: a container, the timber gate of the fort, or a machine block with hazard stripes */
+function slideMesh(m) {
+  const a = [], w = m.w / 2, d = m.d / 2, h = m.h, col = MAP.props[1];
+  if (MAP.name === 'Shipyard' && MD.fit(a, 'container', -w, 0, -d, w, h, d, { tint: col })) return R.mesh(a);
+  if (MAP.fort) { pushBox(a, -w, 0, -d, w, h, d, '#8d6c4a~planks'); for (const y of [0.35, h - 0.6]) pushBox(a, -w - 0.05, y, -d - 0.05, w + 0.05, y + 0.22, d + 0.05, '#454b54~metal'); pushBox(a, -w - 0.08, h - 0.05, -d - 0.08, w + 0.08, h + 0.1, d + 0.08, '#f1f7ff~snow'); return R.mesh(a); }
+  pushBox(a, -w + 0.06, 0.1, -d + 0.06, w - 0.06, h - 0.06, d - 0.06, GL3D.on(hexRgb(col), 'panel', 0.8), SIDES);
+  for (const x of [-w, w - 0.22]) for (const z of [-d, d - 0.22]) pushBox(a, x, 0, z, x + 0.22, h, z + 0.22, '#4c525b~metal');
+  for (const [y0, y1] of [[0, 0.24], [h - 0.24, h]]) pushBox(a, -w, y0, -d, w, y1, d, '#5b616b~metal');
+  const strip = (x0, z0, x1, z1) => { const L = Math.max(x1 - x0, z1 - z0), n = Math.round(L / 0.36), X = x1 - x0 > z1 - z0; for (let i = 0; i < n; i++) { const u = i * L / n, v = u + L / n; pushBox(a, X ? x0 + u : x0, h - 0.72, X ? z0 : z0 + u, X ? x0 + v : x1, h - 0.42, X ? z1 : z0 + v, i % 2 ? '#1d2026~paint' : '#f2b81c~paint'); } };
+  strip(-w, -d - 0.02, w, d + 0.02); strip(-w - 0.02, -d, w + 0.02, d);
+  return R.mesh(a);
+}
 function buildMap(mi) {
-  MAP = MAPS[mi]; const rand = rng(MAP.seed), R = (a, b) => a + rand() * (b - a);
-  world = []; const draw = [];
-  const add = (x0, y0, z0, x1, y1, z1, col, solid = true) => { if (solid) world.push([x0, y0, z0, x1, y1, z1]); pushBox(draw, x0, y0, z0, x1, y1, z1, hexRgb(col)); };
-  const prop = (n, x0, y0, z0, x1, y1, z1, col, face) => { if (MD.fit(draw, n, x0, y0, z0, x1, y1, z1, { tint: col, face })) world.push([x0, y0, z0, x1, y1, z1]); else add(x0, y0, z0, x1, y1, z1, col); };
-  const PROP = b => { const w = b[3] - b[0], d = b[5] - b[2], h = b[4], n = MAP.kind === 'crates' ? (Math.round(w * 10) % 3 ? 'crate_tint' : 'crate_supply') : MAP.kind === 'containers' ? 'container' : MAP.kind === 'pillars' && w < 2 ? 'pillar' : null; return n; };
-  // floor tiles (not solid; the ground is y=0)
-  for (let x = -HALF; x < HALF; x += 4) for (let z = -HALF; z < HALF; z += 4) add(x, -1, z, x + 4, 0, z + 4, MAP.floor[((x + z) / 4 & 1)], false);
+  MAP = MAPS[mi]; const rand = GL3D.rng(MAP.seed), key = mi + (R.low ? 'low' : ''), fresh = shown !== key, draw = [], glow = [], wires = [], n = GL3D.noise2(MAP.seed);
+  world = []; breaks = []; slides = []; zones = []; slideT = 0; lamps = [];
+  // what a map looks like has to be made only once, what you bump into every time (crates break)
+  const box = (...b) => { if (fresh) pushBox(draw, ...b); }, lit = (...b) => { if (fresh) pushBox(glow, ...b); }, put = (...b) => fresh && MD.push(draw, b[0], b[1], b[2], b[3], { ...b[4], glow }), solid = (...b) => { world.push(b); };
+  const fit = (name, x0, y0, z0, x1, y1, z1, col, face) => { solid(x0, y0, z0, x1, y1, z1); if (fresh && !MD.fit(draw, name, x0, y0, z0, x1, y1, z1, { tint: col, face, glow })) box(x0, y0, z0, x1, y1, z1, col); };
+  const cells = (name, x0, z0, x1, h, z1, col, turn) => { solid(x0, 0, z0, x1, h, z1); if (fresh && R.low) return box(x0, 0, z0, x1, h, z1, col); for (let x = x0; x < x1 - 0.1; x += 2) for (let z = z0; z < z1 - 0.1; z += 2) put(name, x + 1, 0, z + 1, { tint: col, ry: turn != null ? turn : ((x * 3 + z * 5) & 6) * Math.PI / 4 }); };
+  const NEON = [[0.7, 0.35, 1], [1, 0.3, 0.7], [0.3, 0.85, 1]], edge = (x0, y, z0, x1, z1) => { if (!MAP.neon) return; const c = NEON[Math.abs(Math.round(x0 * 3 + z0)) % 3], e = 0.05; lit(x0 - e, y, z0 - e, x1 + e, y + 0.09, z0 + e, c); lit(x0 - e, y, z1 - e, x1 + e, y + 0.09, z1 + e, c); lit(x0 - e, y, z0, x0 + e, y + 0.09, z1, c); lit(x1 - e, y, z0, x1 + e, y + 0.09, z1, c); };
+  const beam = MAP.deck.endsWith('planks') ? '#6b4d30~wood' : MAP.deck.endsWith('stone') ? MAP.trim : '#4c525b~metal';
+  /** the body fills exactly what stops you; plinth, cap and pillars stand out a little */
+  const wall = (x0, z0, x1, h, z1) => {
+    const low = h < 2, t = low ? 0.04 : 0.08, top = low ? 0.12 : 0.24; solid(x0, 0, z0, x1, h, z1);
+    box(x0, 0, z0, x1, h - top, z1, MAP.wall, SIDES); box(x0 - t, 0, z0 - t, x1 + t, low ? 0.15 : 0.36, z1 + t, MAP.trim, NOBASE); box(x0 - t, h - top, z0 - t, x1 + t, h + 0.03, z1 + t, MAP.trim); edge(x0 - t, h + 0.02, z0 - t, x1 + t, z1 + t);
+    if (low) return;
+    for (let x = x0 + 4; x < x1 - 1; x += 4) { box(x - 0.22, 0.36, z0 - 0.07, x + 0.22, h - top, z1 + 0.07, MAP.trim, SIDES); if (MAP.neon) lit(x - 0.04, 0.6, z0 - 0.09, x + 0.04, h - 0.6, z1 + 0.09, NEON[(x & 6) >> 1] || NEON[0], SIDES); }
+    for (let z = z0 + 4; z < z1 - 1; z += 4) { box(x0 - 0.07, 0.36, z - 0.22, x1 + 0.07, h - top, z + 0.22, MAP.trim, SIDES); if (MAP.neon) lit(x0 - 0.09, 0.6, z - 0.04, x1 + 0.09, h - 0.6, z + 0.04, NEON[(z & 6) >> 1] || NEON[0], SIDES); }
+    if (MAP.fort) { const X = x1 - x0 >= z1 - z0, L = X ? x1 - x0 : z1 - z0; for (let u = 0.15; u < L - 0.7; u += 1.5) for (const far of [0, 1]) { const ax = X ? x0 + u : far ? x1 - 0.45 : x0, az = X ? (far ? z1 - 0.45 : z0) : z0 + u, bx = ax + (X ? 0.8 : 0.45), bz = az + (X ? 0.45 : 0.8); box(ax, h, az, bx, h + 0.5, bz, MAP.wall, SIDES); box(ax - 0.04, h + 0.5, az - 0.04, bx + 0.04, h + 0.62, bz + 0.04, MAP.trim); } }
+  };
+  /** a slab in the air on beams: bridge decks and tunnel roofs */
+  const slab = (x0, y0, z0, x1, y1, z1, col) => {
+    solid(x0, y0, z0, x1, y1, z1); box(x0, y1 - 0.18, z0, x1, y1, z1, col); edge(x0, y1 - 0.12, z0, x1, z1);
+    const X = x1 - x0 >= z1 - z0, L = X ? x1 - x0 : z1 - z0;
+    for (let u = 0.2; u < L; u += 1.9) X ? box(x0 + u, y0 - 0.08, z0 + 0.05, x0 + u + 0.2, y1 - 0.18, z1 - 0.05, beam) : box(x0 + 0.05, y0 - 0.08, z0 + u, x1 - 0.05, y1 - 0.18, z0 + u + 0.2, beam);
+    for (const s of [0, 1]) X ? box(x0, y0, s ? z1 - 0.12 : z0, x1, y1 - 0.18, s ? z1 : z0 + 0.12, beam) : box(s ? x1 - 0.12 : x0, y0, z0, s ? x1 : x0 + 0.12, y1 - 0.18, z1, beam);
+  };
+  const zone = (x0, z0, x1, z1, k) => {
+    zones.push({ x0, z0, x1, z1, k }); if (!fresh) return;
+    if (k === 'ice') pushTerrain(draw, x0, z0, x1, z1, 1, () => 0.02, (x, z) => GL3D.on(lerp3([0.66, 0.87, 0.97], [0.86, 0.96, 1], n(x * 0.4, z * 0.4)), 'ice'));
+    else if (k === 'mud') pushTerrain(draw, x0, z0, x1, z1, 0.5, (x, z) => 0.01 + 0.07 * n(x * 1.1, z * 1.1), (x, z) => n(x * 1.1, z * 1.1) < 0.45 ? '#35241a~wet' : '#5b4230~soil');
+    else if (k !== 'jump') {
+      const zap = k === 'zap', X = k[0] === 'x'; box(x0, 0, z0, x1, 0.025, z1, zap ? '#1d2530~panel' : '#262a31~panel', NOBASE, 0);
+      for (const s of [0, 1]) { if (zap || X) box(x0, 0, s ? z1 - 0.14 : z0, x1, 0.06, s ? z1 : z0 + 0.14, zap ? '#6a7481~metal' : '#d9a11f~paint'); if (zap || !X) box(s ? x1 - 0.14 : x0, 0, z0, s ? x1 : x0 + 0.14, 0.06, z1, zap ? '#6a7481~metal' : '#d9a11f~paint'); }
+      if (zap) { for (let x = x0 + 0.5; x < x1; x += 0.5) pushBox(wires, x - 0.025, 0.03, z0 + 0.14, x + 0.025, 0.05, z1 - 0.14, [1, 1, 1]); for (let z = z0 + 0.5; z < z1; z += 0.5) pushBox(wires, x0 + 0.14, 0.03, z - 0.025, x1 - 0.14, 0.05, z + 0.025, [1, 1, 1]); }
+    }
+  };
+  if (fresh) { const [fa, fb, fs] = MAP.floor, A = hexRgb(fa), B = hexRgb(fb); pushTerrain(draw, -HALF, -HALF, HALF, HALF, 2, () => 0, (x, z) => GL3D.on(lerp3(A, B, clamp01(n(x * 0.12, z * 0.12) * 0.9 + n(x * 0.7, z * 0.7 + 40) * 0.5 - 0.2)), fs)); }
   // outer walls
-  add(-HALF - 1, 0, -HALF - 1, HALF + 1, 5, -HALF, MAP.wall); add(-HALF - 1, 0, HALF, HALF + 1, 5, HALF + 1, MAP.wall);
-  add(-HALF - 1, 0, -HALF, -HALF, 5, HALF, MAP.wall); add(HALF, 0, -HALF, HALF + 1, 5, HALF, MAP.wall);
+  wall(-HALF - 1, -HALF - 1, HALF + 1, 5, -HALF); wall(-HALF - 1, HALF, HALF + 1, 5, HALF + 1); wall(-HALF - 1, -HALF, -HALF, 5, HALF); wall(HALF, -HALF, HALF + 1, 5, HALF);
   // the hand-drawn plan: cells of the same kind are joined into big boxes, then everything is copied turned round
   const plan = window.ArenaMaps.find(m => m.name === MAP.name), G2 = plan.plan.map(l => l.padEnd(30, '.').slice(0, 30).split(''));
-  breaks = []; slides = []; zones = []; slideT = 0; const lamps = [];
   const both = (x0, z0, x1, z1, f) => { f(x0, z0, x1, z1, 1); f(-x1, -z1, -x0, -z0, -1); };
-  const KIND = { '#': 4, H: 5, c: 1.1, b: 2, C: 2.5, D: 5, o: 4.2, '=': 0, r: 0 }, ZK = { i: 'ice', m: 'mud', z: 'zap', j: 'jump', '>': 'x1', '<': 'x-1', v: 'z1', '^': 'z-1' };
+  const KIND = { '#': 4, H: 5, c: 1.1, b: 2, C: 2.5 }, ZK = { i: 'ice', m: 'mud', z: 'zap', j: 'jump', '>': 'x1', '<': 'x-1', v: 'z1', '^': 'z-1' };
   for (let r = 0; r < G2.length; r++) for (let c = 0; c < 30; c++) {
     const ch = G2[r][c]; if (ch === '.' || ch === ' ') continue;
     let w = 1, d = 1; const one = ch === 'x' || ch === 'j' || ch === 'o', same = (cc, rr) => G2[rr] && G2[rr][cc] === ch, lim = ch === 'C' || ch === 'D' ? 4 : 30;
@@ -347,36 +341,39 @@ function buildMap(mi) {
     for (let a = 0; a < d; a++) for (let b = 0; b < w; b++) G2[r + a][c + b] = '.';
     const X0 = -HALF + c * 2, Z0 = r * 2, X1 = X0 + w * 2, Z1 = Z0 + d * 2, col = MAP.props[(r * 7 + c * 3) % MAP.props.length];
     both(X0, Z0, X1, Z1, (x0, z0, x1, z1, sg) => {
-      if (ZK[ch]) { let k = ZK[ch]; if (sg < 0 && k.length > 1 && /^[xz]-?1$/.test(k)) k = k[0] + (k.endsWith('-1') ? '1' : '-1'); zones.push({ x0, z0, x1, z1, k }); return; }
+      if (ZK[ch]) { let k = ZK[ch]; if (sg < 0 && k.length > 1 && /^[xz]-?1$/.test(k)) k = k[0] + (k.endsWith('-1') ? '1' : '-1'); return zone(x0, z0, x1, z1, k); }
       if (ch === 'x') { const b = [x0 + 0.15, 0, z0 + 0.15, x1 - 0.15, 1.7, z1 - 0.15]; world.push(b); breaks.push({ b, hp: 90, col: hexRgb(col) }); return; }
-      if (ch === 'r') { add(x0, 3.1, z0, x1, 3.5, z1, MAP.wall); for (let x = x0 + 1; x < x1; x += 6) for (let z = z0 + 1; z < z1; z += 6) lamps.push([x, z]); return; }
-      if (ch === '=') { add(x0, 2.15, z0, x1, 2.5, z1, MAP.props[0]); return; }
-      if (ch >= '1' && ch <= '9') { add(x0, 0, z0, x1, +ch * 0.5, z1, +ch % 2 ? MAP.wall : MAP.floor[0]); return; }
-      if (ch === 'o') { const m = 0.35, b = [x0 + m, 0, z0 + m, x1 - m, 4.2, z1 - m]; prop('pillar', ...b, col); return; }
-      const h = KIND[ch], b = [x0, 0, z0, x1, h, z1, col], face = x1 - x0 >= z1 - z0 ? 'n' : 'e';
-      if (ch === 'D') for (const y of [0, 2.5]) prop('container', x0, y, z0, x1, y + 2.5, z1, y ? MAP.props[1] : col, face);
-      else if (ch === 'C') prop('container', x0, 0, z0, x1, h, z1, col, face);
-      else if (ch === 'b' && MAP.kind === 'crates') for (let x = x0; x < x1 - 0.1; x += 2) for (let z = z0; z < z1 - 0.1; z += 2) prop((x + z) % 4 ? 'crate_tint' : 'crate_supply', x, 0, z, x + 2, 2, z + 2, col);
-      else add(...b.slice(0, 6), ch === '#' || ch === 'H' ? MAP.wall : col);
+      if (ch === 'r') { slab(x0, 3.1, z0, x1, 3.5, z1, MAP.deck); for (let x = x0 + 1; x < x1; x += 6) for (let z = z0 + 1; z < z1; z += 6) { lamps.push({ p: [x, 2.6, z], c: [0.95, 0.68, 0.36], r: 7.5 }); box(x - 0.34, 2.94, z - 0.13, x + 0.34, 3.06, z + 0.13, '#2b2f36~metal'); lit(x - 0.27, 2.9, z - 0.08, x + 0.27, 2.95, z + 0.08, [1, 0.85, 0.55]); } return; }
+      if (ch === '=') return slab(x0, 2.15, z0, x1, 2.5, z1, MAP.deck);
+      if (ch >= '1' && ch <= '9') { const h = +ch * 0.5; solid(x0, 0, z0, x1, h, z1); box(x0, 0, z0, x1, h, z1, MAP.step, NOBASE); box(x0 - 0.03, h - 0.07, z0 - 0.03, x1 + 0.03, h + 0.004, z1 + 0.03, MAP.trim); edge(x0, h - 0.06, z0, x1, z1); return; }
+      if (ch === 'o') return fit('pillar', x0 + 0.35, 0, z0 + 0.35, x1 - 0.35, 4.2, z1 - 0.35, '#d9ceb4');
+      const h = KIND[ch], X = x1 - x0 >= z1 - z0, face = X ? 'n' : 'e';
+      if (ch === 'D') for (const y of [0, 2.5]) fit('container', x0, y, z0, x1, y + 2.5, z1, y ? MAP.props[1] : col, face);
+      else if (ch === 'C') fit('container', x0, 0, z0, x1, h, z1, col, face);
+      else if (ch === 'b' && MAP.kind === 'crates') for (let x = x0; x < x1 - 0.1; x += 2) for (let z = z0; z < z1 - 0.1; z += 2) fit((x + z) % 4 ? 'crate_tint' : 'crate_supply', x, 0, z, x + 2, 2, z + 2, col);
+      else if (ch === 'b') cells(MAP.stack, x0, z0, x1, h, z1, MAP.neon ? col : '#cbd5e1');
+      else if (ch === 'c') cells(MAP.cover, x0, z0, x1, h, z1, MAP.coverCol || (MAP.cover === 'f_barrier' ? '#facc15' : col), MAP.cover === 'f_barrier' || MAP.cover === 'f_sandbags' ? (X ? 0 : Math.PI / 2) : null);
+      else wall(x0, z0, x1, h, z1);
     });
   }
-  for (const m of plan.movers) for (const sg of [1, -1]) { const b = [0, 0, 0, 0, m.h, 0]; world.push(b); slides.push({ ...m, sg, b, col: hexRgb(MAP.props[1] || MAP.props[0]) }); }
-  placeSlides(0);
   // spawn cover
-  for (const s of [-1, 1]) { add(-6, 0, s * 22 - 0.4, -3, 1.2, s * 22 + 0.4, MAP.wall); add(3, 0, s * 22 - 0.4, 6, 1.2, s * 22 + 0.4, MAP.wall); }
-  // wall caps + (Neon Grid) glowing edges
-  const glow = [];
-  for (const [x, z] of lamps) { pushBox(glow, x - 0.5, 3.0, z - 0.12, x + 0.5, 3.1, z + 0.12, [1, 0.85, 0.5]); pushBox(draw, x - 0.8, 0.004, z - 0.8, x + 0.8, 0.012, z + 0.8, hexRgb(MAP.floor[0]).map((v, i) => Math.min(1, v * 1.5 + [0.16, 0.11, 0.03][i]))); }
-  for (const b of world) { const [x0, y0, z0, x1, y1, z1] = b; if (y1 - y0 < 0.5) continue;
-    const top = hexRgb(MAP.wall).map(v => Math.min(1, v * 1.35)); if (MAP.kind !== 'crates' && MAP.kind !== 'containers' && MAP.kind !== 'pillars' || x1 - x0 > 9 || z1 - z0 > 9 || Math.abs(z0) > 21) pushBox(draw, x0 - 0.04, y1, z0 - 0.04, x1 + 0.04, y1 + 0.08, z1 + 0.04, top);
-    if (MAP.name === 'Neon Grid') { const c = [[0.7, 0.35, 1], [1, 0.3, 0.7], [0.3, 0.85, 1]][Math.abs(Math.round(x0 * 3 + z0)) % 3]; pushBox(glow, x0 - 0.06, y1 + 0.02, z0 - 0.06, x1 + 0.06, y1 + 0.12, z0 + 0.06, c); pushBox(glow, x0 - 0.06, y1 + 0.02, z1 - 0.06, x1 + 0.06, y1 + 0.12, z1 + 0.06, c); pushBox(glow, x0 - 0.06, y1 + 0.02, z0, x0 + 0.06, y1 + 0.12, z1, c); pushBox(glow, x1 - 0.06, y1 + 0.02, z0, x1 + 0.06, y1 + 0.12, z1, c); } }
-  if (MAP.name === 'Neon Grid') for (let x = -HALF; x <= HALF; x += 4) { pushBox(glow, x - 0.03, 0.005, -HALF, x + 0.03, 0.02, HALF, [0.35, 0.2, 0.7]); pushBox(glow, -HALF, 0.005, x - 0.03, HALF, 0.02, x + 0.03, [0.35, 0.2, 0.7]); }
-  // lamps in the corners, spare barrels by the walls (outside the playing lanes), trees and an arch for New Year
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { MD.push(draw, 'lamp', sx * (HALF + 0.4), 0, sz * (HALF - 9), { ry: sx > 0 ? Math.PI : 0 }); if (MAP.kind === 'crates' || MAP.kind === 'containers') for (const k of [0, 0.95]) MD.push(draw, 'barrel', sx * (HALF - 0.5), 0, sz * (HALF - 3 - k), { tint: k ? '#b45309' : '#1d4ed8' }); }
-  if (window.SJFX && SJFX.ny) for (const s of [-1, 1]) { MD.push(draw, 'arch_ny', 0, 0.4, s * (HALF + 0.55), { ry: s > 0 ? 0 : Math.PI, s: 1.5, always: 1 }); for (const x of [-17, -11, 11, 17]) MD.push(draw, 'festive_tree', x, 5, s * (HALF + 0.5), { s: 1.6, ry: x }); }
-  staticMesh = mesh(draw); glowMesh = glow.length ? mesh(glow) : null;
-  buildLook(rand);
-  gl.clearColor(...hexRgb(MAP.sky), 1);
+  for (const s of [-1, 1]) { wall(-6, s * 22 - 0.4, -3, 1.2, s * 22 + 0.4); wall(3, s * 22 - 0.4, 6, 1.2, s * 22 + 0.4); }
+  if (fresh) {
+    if (MAP.neon) for (let x = -HALF; x <= HALF; x += 4) { lit(x - 0.025, 0.004, -HALF, x + 0.025, 0.014, HALF, [0.35, 0.2, 0.7]); lit(-HALF, 0.004, x - 0.025, HALF, 0.014, x + 0.025, [0.35, 0.2, 0.7]); }
+    // lamps in the corners, spare barrels by the walls (outside the playing lanes), trees and an arch for New Year
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { put('lamp', sx * (HALF + 0.4), 0, sz * (HALF - 9), { ry: sx > 0 ? Math.PI : 0 }); if (MAP.kind === 'crates' || MAP.kind === 'containers') for (const k of [0, 0.95]) put('barrel', sx * (HALF - 0.55), 0, sz * (HALF - 3 - k), { tint: k ? '#b45309' : '#1d4ed8' }); }
+    if (window.SJFX && SJFX.ny) for (const s of [-1, 1]) { put('arch_ny', 0, 0.4, s * (HALF + 0.55), { ry: s > 0 ? 0 : Math.PI, s: 1.5, always: 1 }); for (const x of [-17, -11, 11, 17]) put('festive_tree', x, 5, s * (HALF + 0.5), { s: 1.6, ry: x }); }
+    const far = []; buildFar(far, glow, rand);
+    for (const m of [...built.map(q => q[0]), ...moving, live]) if (m) R.free(m);
+    built = [[R.mesh(draw), 0], [R.mesh(far), 0]]; built[1][0].noShadow = true; moving = plan.movers.map(slideMesh); if (glow.length) built.push([R.mesh(glow), 1]); live = wires.length ? R.mesh(wires) : null; shown = key;
+    const sky = hexRgb(MAP.sky), [az, el] = MAP.sun, night = MAP.night;
+    ENV = { sky, skyTop: MAP.top ? hexRgb(MAP.top) : night ? sky.map(v => v * 0.35) : [sky[0] * 0.5 + 0.04, sky[1] * 0.62 + 0.08, Math.min(1, sky[2] * 0.78 + 0.22)], skyHorizon: sky, fog: night ? [45, 380] : [70, 560], fogCol: sky, sun: [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], amb: [1, 1, 1], stars: night ? 1 : 0, clouds: night ? 0.15 : 0.65,
+      sunCol: night ? [0.34, 0.34, 0.5] : MAP.warm ? [0.78, 0.62, 0.42] : [0.72, 0.68, 0.6], hemi: night ? [[0.4, 0.38, 0.58], [0.2, 0.19, 0.27]] : [sky.map(v => 0.3 + v * 0.18), [0.28, 0.26, 0.24]], sunGlow: night ? [0.6, 0.6, 1] : MAP.warm ? [1, 0.6, 0.3] : [1, 0.95, 0.75] };
+    if (MAP.far === 'pit') Object.assign(ENV, { hemi: [[0.52, 0.49, 0.5], [0.32, 0.28, 0.26]], sunCol: [0.44, 0.4, 0.36] });
+    if (MAP.fort) ENV.hemi = [[0.56, 0.6, 0.68], [0.4, 0.42, 0.46]];   // snow throws light back
+  }
+  plan.movers.forEach((m, i) => { for (const sg of [1, -1]) { const b = [0, 0, 0, 0, m.h, 0]; world.push(b); slides.push({ ...m, sg, b, mesh: moving[i] }); } });
+  placeSlides(0);
   buildNav();
 }
 
@@ -779,6 +776,8 @@ function swap(e, s) {
 }
 
 // ====================== BOTS ======================
+/** the shorter way round for an angle of any size (fighters add up whole turns) */
+const turnBy = a => Math.atan2(Math.sin(a), Math.cos(a));
 function botThink(e, dt) {
   if (e.zombie) return zombieThink(e, dt);
   const D = DIFFS[opts.diff], ai = e.ai;
@@ -812,7 +811,7 @@ function botThink(e, dt) {
     if (w.slot === 2 && !w.instant) aimY += td * 0.18;
     const wantYaw = Math.atan2(-dx, -dz) + ai.errX, wantPitch = Math.atan2(aimY - (e.y + EYE), Math.hypot(dx, dz)) + ai.errY;
     const turn = (blind ? 0 : 6) * dt;
-    let dy = ((wantYaw - e.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    let dy = turnBy(wantYaw - e.yaw);
     e.yaw += Math.max(-turn, Math.min(turn, dy)); e.pitch += Math.max(-turn, Math.min(turn, wantPitch - e.pitch));
     const range = w.slot === 3 ? w.reach : w.slot === 2 ? 20 : (w.range || 60);
     const aimed = Math.abs(dy) < 0.12 + 0.6 / Math.max(td, 1);
@@ -854,7 +853,7 @@ function botThink(e, dt) {
     const gx = tgtP ? tgtP.x : 0, gz = tgtP ? tgtP.z : 0;
     const wantYaw = Math.atan2(-(gx - e.x), -(gz - e.z));
     if (e.blocked) { input.jump = true; ai.pathT = Math.min(ai.pathT, 0.3); }
-    let dy = ((wantYaw - e.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    let dy = turnBy(wantYaw - e.yaw);
     e.yaw += Math.max(-7 * dt, Math.min(7 * dt, dy)); e.pitch *= 0.9;
     input.fwd = 1; input.sprint = true;
   }
@@ -882,7 +881,7 @@ function zombieThink(e, dt) {
     if (wp) { gx = wp.x; gz = wp.z; }
   }
   const want = Math.atan2(-(gx - e.x), -(gz - e.z));
-  let dy = ((want - e.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  let dy = turnBy(want - e.yaw);
   e.yaw += Math.max(-6 * dt, Math.min(6 * dt, dy));
   e.pitch = 0;
   input.fwd = td > 1.2 ? 1 : 0;
@@ -1033,126 +1032,104 @@ document.getElementById('again').onclick = startMatch;
 document.getElementById('toMenu').onclick = () => { state = 'menu'; showMenu(); };
 
 let camEnt = null;
+const UNIT = (() => { const a = []; pushBlob(a, 0, 0, 0, 0.5, 0.5, 0.5, '#ffffff', { nu: 12, nv: 8 }); return R.mesh(a); })();   // a round ball, 1 m across: smoke, blasts, flames
+const FLASH = [[0.055, 0.2, 7], [0.032, 0.11, 6]].map(([r, l, n]) => { const a = []; for (let i = 0; i < n; i++) { const t = i * 6.2832 / n; pushTube(a, [0, 0, 0], [Math.cos(t) * r * 1.6, Math.sin(t) * r * 1.6, -l * 0.55], r * 0.42, '#ffffff', 5, false, 0.003); } pushTube(a, [0, 0, 0.01], [0, 0, -l * 0.45], r * 0.7, '#ffffff', 8, false, r); pushTube(a, [0, 0, -l * 0.45], [0, 0, -l * 1.5], r, '#ffffff', 8, false, 0.003); return R.mesh(a); });   // muzzle flash: orange fire round a white core
+const pick = (l, i) => l[i % l.length];
+const SKIN = ['#f8cfa5', '#c98f62', '#8a5a3a', '#e8b48a'], HAIR = ['#2b1d14', '#6b4426', '#c9a25a', '#1c1c22'];
+/** what a fighter wears: the kit of the team with a helmet; zombies come in six kinds, all in rags */
+function lookOf(e) {
+  if (e.look) return e.look;
+  if (e.zombie) { const i = Math.random() * 6 | 0; return e.look = { skin: pick(['#7f9f5f', '#8fa77a', '#6f8f6a'], i), hair: pick(['#2a2a22', '#3d3226'], i), eye: '#ff4a33', shirt: e.brute ? '#4a2c36' : pick(['#5b5a42', '#4d5648', '#62483a'], i), shirt2: '#3a3a30', pants: pick(['#3b3f35', '#46392f'], i), shoes: '#241f1a', shirtStyle: e.brute ? 9 : pick([0, 9, 3], i), hairStyle: pick([0, 3], i), body: e.brute ? 2 : e.name === 'Runner' ? 0 : 1 }; }
+  const own = e === me && window.SJLook && SJLook.cached, i = e.idx + e.team * 2;
+  return e.look = { skin: own && own.skin || pick(SKIN, i), hair: pick(HAIR, i), eye: '#1f2937', shirt: e.team ? '#c93434' : '#2f6fe0', shirt2: e.team ? '#3a1518' : '#14264a', pants: e.team ? '#3a2b2b' : '#28344a', shoes: '#15181d', shirtStyle: 5, hat: 6, hatColor: e.team ? '#8f1d1d' : '#1b479f', body: 1 };
+}
+/** a sleeve and a hand in front of your eyes; at = place of the fist seen from the camera, side = -1 left, 1 right */
+function arm(cam, at, side, look) {
+  const e = side > 0 ? [at[0] + 0.088, at[1] - 0.193, at[2] + 0.281] : [at[0] - 0.162, at[1] - 0.195, at[2] + 0.243];
+  GL3DPeople.forearm(R, chain(cam, GL3DPeople.bone(e, at)), look.shirt, look.skin, 0, true);
+}
+/** the height of what lies under a fighter in the air */
+const under = e => world.reduce((y, b) => e.x > b[0] && e.x < b[3] && e.z > b[2] && e.z < b[5] && b[4] <= e.y + 0.05 && b[4] > y ? b[4] : y, 0);
+/** the weapon in your hands. The camera's own picture angle stays out of it, so aiming does not blow it up */
+function drawWeapon(eye, yaw, pitch, w, h, now) {
+  const wp = W(me), col = hexRgb(wp.color), sp = Math.min(1, Math.hypot(me.vx, me.vz) / 5), kick = me.kick || 0, vm = gunModel(wp), ads = me.ads ? 1 : 0;
+  if (ads && wp.zoom >= 3) return;   // looking through the scope
+  R.front(1.1);
+  const cam = chain(T(...eye), RY(yaw), RX(pitch)), look = lookOf(me), hand = (m, p, side) => { if (R.low) return; const q = chain(m, T(...p)); arm(cam, [q[12], q[13], q[14]], side, look); };
+  const bobX = Math.sin(me.walk * 1.1) * 0.012 * sp, bobY = Math.abs(Math.cos(me.walk * 1.1)) * 0.014 * sp, sw = me.swapT > 0 ? me.swapT * 1.2 : 0;
+  const rel = me.reloadT > 0 ? Math.sin(Math.min(1, 1 - me.reloadT / wp.rel) * Math.PI) * 0.5 : 0, s = me.swing ? Math.sin(me.swing * Math.PI) : 0;
+  const side = Math.min(0.22, 0.05 + 0.13 * w / h);   // closer to the middle on tall phone screens, so the weapon stays in view
+  const base = chain(T(side - ads * side + bobX, -0.22 + ads * 0.08 - bobY - sw - rel * 0.1, -0.45 + kick * 0.06), RX(rel * 0.8 + kick * 0.08 + sw));
+  const how = HOLD[vm] || GUN, show = m => MD.draw(R, vm, chain(cam, m), { tint: col, tint2: how.tint2, emit: wp.energy ? 0.7 : 0 });
+  if (!vm) { for (const q of [-1, 1]) hand(base, [q > 0 ? -0.02 - s * 0.1 : -2 * side + 0.02, 0.04 + (q > 0 ? s * 0.08 : 0), q > 0 ? -s * 0.3 : -0.04], q); return; }   // bare fists
+  if (wp.slot === 3) {
+    if (how.thrust) { const m = chain(base, T(0, 0.02, -0.1 - s * 0.5), RX(0.05), S(0.8)); show(m); hand(m, [0, -0.02, 0.08], 1); hand(m, [-0.02, 0, -0.34], -1); return; }   // a spear stabs, a chainsaw is pushed
+    const m = how.lie ? chain(base, RZ(-0.4 - s * 1.2), RX(0.25 - s * 0.6), T(0, 0, vm === 'bat' ? 0.15 : 0), S(0.55 + Math.min(0.5, wp.reach * 0.1))) : chain(base, T(0, -0.04, -0.1), RZ(-0.25 - s * 0.5), RX(-0.1 - s * 1.3), S(how.v)); show(m); hand(m, [0, 0, vm === 'bat' ? -0.15 : 0], 1); return;
+  }
+  if (wp.slot === 2) { const m = chain(base, T(0, 0, -0.1), RY(0.4), S(how.v || 1)); show(m); hand(m, vm === 'medkit' ? [0, 0.36, 0] : vm === 'mine' ? [0.1, -0.04, 0.24] : [0.02, -0.05, 0.04], 1); return; }
+  const m = chain(base, vm === 'bow' ? chain(T(0, 0.09, -0.12), RZ(-0.35)) : T(0, ads && vm === 'w_sniper' ? -0.06 : 0, -0.12), S(vm === 'w_blade' ? 0.35 : how.v || 0.8)), L = gunLen[vm]; show(m);
+  if (vm === 'bow') { hand(m, [0, 0, 0], -1); hand(m, [0.01, 0, 0.17], 1); return; }
+  hand(m, [0, -0.03, 0.02], 1); if (vm !== 'w_blade') hand(m, L < 0.3 ? [-0.03, -0.07, 0.03] : [-0.01, -0.03 - rel * 0.5, -Math.min(0.42, L * 0.45) + rel * 0.4], -1);
+  if (kick > 0.6 && !wp.proj) FLASH.forEach((f, i) => R.draw(f, chain(cam, m, T(0, 0.03, -L), RZ(now * 9), S(0.7 + kick * 0.5)), i ? [1, 0.97, 0.82] : [1, 0.55, 0.16], i ? 1 : 0.7, 1));
+}
 function render() {
-  const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
-  if (glc.width !== Math.floor(w * dpr) || glc.height !== Math.floor(h * dpr)) { glc.width = hud.width = Math.floor(w * dpr); glc.height = hud.height = Math.floor(h * dpr); }
-  gl.viewport(0, 0, glc.width, glc.height);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  if (!staticMesh) { if (state === 'menu') { buildMap(opts.map); } else return; }
+  const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, now = performance.now() / 1000;
+  if (hud.width !== Math.floor(w * dpr) || hud.height !== Math.floor(h * dpr)) { hud.width = Math.floor(w * dpr); hud.height = Math.floor(h * dpr); }
+  if (!MAP) { if (state !== 'menu') return; buildMap(opts.map); }
   // camera: you, or a living teammate after you die, or a slow orbit in the menu
   let eye, yaw, pitch;
-  const now = performance.now() / 1000;
   if (state === 'menu' || !me) { eye = [Math.sin(now * 0.1) * 26, 9, Math.cos(now * 0.1) * 26]; yaw = now * 0.1; pitch = -0.3; }
   else {
     camEnt = me.alive ? me : (ents.find(e => e.alive && e.team === me.team) || ents.find(e => e.alive) || me);
     if (camEnt === me) { const bob = me.onGround ? Math.sin(me.walk * 2.2) * 0.04 : 0; eye = [me.x, me.y + EYE + bob, me.z]; yaw = me.yaw; pitch = me.pitch; }
     else { const d = dirOf(camEnt.yaw, -0.35); eye = [camEnt.x - d[0] * 4, camEnt.y + 3, camEnt.z - d[2] * 4]; yaw = camEnt.yaw; pitch = -0.35; }
   }
-  const zoom = me && me.alive && me.ads && camEnt === me ? (W(me).zoom || 1.3) : 1;
-  const P = persp(1.25 / zoom, w / h, 0.05, 1200);
-  const V = chain(RX(-pitch), RY(-yaw), T(-eye[0], -eye[1], -eye[2]));
-  gl.uniformMatrix4fv(U.uVP, false, mul(P, V)); gl.uniform3fv(U.uCam, eye);
-  const sky = hexRgb(MAP.sky), Lt = LIGHT; gl.uniform3fv(U.uFC, sky);
-  gl.uniform3fv(U.uSun, Lt.sun); gl.uniform3fv(U.uSunC, Lt.sunC); gl.uniform3fv(U.uSkyA, Lt.skyA); gl.uniform3fv(U.uGndA, Lt.gndA); gl.uniform1f(U.uSpec, 0);
-  // sky dome + sun/moon follow the eye; far scenery ring around the arena
-  gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.uniform2f(U.uFog, 20000, 30000); gl.uniform3fv(U.uT, [1, 1, 1]); gl.uniform1f(U.uA, 1); gl.uniform1f(U.uE, 1);
-  bindMesh(skyMesh); gl.uniformMatrix4fv(U.uM, false, T(eye[0], 0, eye[2])); gl.drawArrays(gl.TRIANGLES, 0, skyMesh.n);
-  bindMesh(DISC); { const sd = Lt.sun, sp = [eye[0] + sd[0] * 850, sd[1] * 850, eye[2] + sd[2] * 850], ay = Math.atan2(sd[0], sd[2]), ax = -Math.asin(sd[1]);
-    gl.enable(gl.BLEND); for (const [r, a] of [[Lt.r * 3.2, 0.12], [Lt.r * 1.8, 0.22]]) drawCube(chain(T(...sp), RY(ay), RX(ax), Sc(r, r, r)), Lt.halo, a, 1); gl.disable(gl.BLEND); drawCube(chain(T(...sp), RY(ay), RX(ax), Sc(Lt.r, Lt.r, Lt.r)), Lt.disc, 1, 1); }
-  gl.depthMask(true); gl.uniform2f(U.uFog, 150, 700); gl.uniform1f(U.uE, Lt.night ? 0.3 : 0.15); bindMesh(farMesh); gl.uniformMatrix4fv(U.uM, false, I4()); gl.uniform3fv(U.uT, [1, 1, 1]); gl.uniform1f(U.uA, 1); gl.drawArrays(gl.TRIANGLES, 0, farMesh.n);
-  gl.enable(gl.CULL_FACE); gl.uniform2f(U.uFog, 30, 110);
-  bindMesh(staticMesh); gl.uniformMatrix4fv(U.uM, false, I4()); gl.uniform3fv(U.uT, [1, 1, 1]); gl.uniform1f(U.uA, 1); gl.uniform1f(U.uE, Lt.night ? 0.12 : 0);
-  gl.drawArrays(gl.TRIANGLES, 0, staticMesh.n);
-  if (glowMesh) { bindMesh(glowMesh); gl.uniform1f(U.uE, 1); gl.drawArrays(gl.TRIANGLES, 0, glowMesh.n); }
-  bindMesh(CUBE);
-  // soft shadows under fighters
-  gl.enable(gl.BLEND); gl.depthMask(false);
-  for (const e of ents) if (e.alive && !(e === me && camEnt === me)) drawCube(chain(T(e.x, e.y + 0.012, e.z), Sc(0.9, 0.01, 0.9)), [0, 0, 0], Lt.night ? 0.25 : 0.32, 1);
-  gl.disable(gl.BLEND); gl.depthMask(true);
-  const box = (x0, y0, z0, x1, y1, z1, col, a = 1, e = 0) => drawCube(chain(T((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Sc(x1 - x0, y1 - y0, z1 - z0)), col, a, e);
-  // fighters
+  const first = me && me.alive && camEnt === me && state !== 'menu', zoom = first && me.ads ? (W(me).zoom || 1.3) : 1;
+  // blasts, fires and shots light up what is around them
+  const lights = lamps.slice(), dir = dirOf(yaw, pitch);
+  for (const f of fx) if (f.kind === 'boom') lights.push({ p: [f.x, f.y + 0.5, f.z], c: f.col.map(v => v * f.t * 3.5), r: f.r * 3 + 2 });
+  for (const a of areas) if (a.kind === 'fire') lights.push({ p: [a.x, 0.9, a.z], c: [1.2, 0.55 + 0.1 * Math.sin(now * 17), 0.18], r: a.r * 2.6 });
+  if (first && me.kick > 0.6 && me.slot < 2) lights.push({ p: [eye[0] + dir[0], eye[1] + dir[1], eye[2] + dir[2]], c: [0.9, 0.7, 0.35], r: 6 });
+  R.begin({ eye, yaw, pitch, fov: 1.25 / zoom, near: 0.05, far: 700 }, { ...ENV, lights });
+  for (const [m, e] of built) R.draw(m, ID, undefined, 1, e);
+  const box = (x0, y0, z0, x1, y1, z1, col, a = 1, e = 0) => R.box(x0, y0, z0, x1, y1, z1, col, a, e), ball = (x, y, z, s, col, a = 1, e = 1, sy = s) => R.draw(UNIT, chain(T(x, y, z), S(s, sy, s)), col, a, e);
+  // fighters; the dead fall over and stay down for a moment
   for (const e of ents) {
-    if (!e.alive || (e === me && camEnt === me)) continue;
-    const tc = e.zombie ? (e.brute ? [0.35, 0.2, 0.25] : [0.3, 0.38, 0.22]) : TEAM_COL[e.team], skin = e.zombie ? [0.45, 0.65, 0.35] : [0.98, 0.8, 0.62], swing = Math.sin(e.walk * 2.2) * 0.6 * Math.min(1, Math.hypot(e.vx, e.vz) / 5);
-    const base = chain(T(e.x, e.y, e.z), RY(e.yaw));
-    const part = (m, col, shape) => { const em = e.hitFlash > 0 ? 0.8 : 0; if (!shape || !model(shape, chain(base, m), { tint: col, emit: em })) drawCube(chain(base, m), col, 1, em); };
-    part(chain(T(-0.16, 0.85, 0), RX(swing), T(0, -0.4, 0), Sc(0.24, 0.85, 0.26)), [0.15, 0.17, 0.22], 'u_limb');
-    part(chain(T(0.16, 0.85, 0), RX(-swing), T(0, -0.4, 0), Sc(0.24, 0.85, 0.26)), [0.15, 0.17, 0.22], 'u_limb');
-    part(chain(T(-0.16, 0.85, 0), RX(swing), T(0, -0.82, -0.05), Sc(0.26, 0.14, 0.38)), [0.08, 0.08, 0.09], 'u_body');
-    part(chain(T(0.16, 0.85, 0), RX(-swing), T(0, -0.82, -0.05), Sc(0.26, 0.14, 0.38)), [0.08, 0.08, 0.09], 'u_body');
-    gl.uniform1f(U.uSpec, 0.35); part(chain(T(0, 1.15, 0), Sc(0.62, 0.64, 0.36)), tc, 'u_body'); gl.uniform1f(U.uSpec, 0);
-    part(chain(T(0, 0.86, 0), Sc(0.64, 0.08, 0.36)), [0.12, 0.12, 0.14]);
-    if (!e.zombie) part(chain(T(0, 1.2, -0.18), Sc(0.3, 0.3, 0.02)), TEAM_COL[e.team].map(v => Math.min(1, v * 0.6 + 0.35)));
-    part(chain(T(0, 1.68, 0), Sc(0.42, 0.44, 0.42)), skin, 'u_head');
-    if (e.zombie) part(chain(T(0, 1.73, -0.22), Sc(0.3, 0.08, 0.02)), [0.1, 0.1, 0.12]); else { part(chain(T(0, 1.72, -0.215), Sc(0.34, 0.11, 0.02)), [0.08, 0.1, 0.14]); part(chain(T(0, 1.9, 0), Sc(0.48, 0.16, 0.48)), TEAM_COL[e.team].map(v => v * 0.7), 'u_body'); }
-    if (e.zombie) { part(chain(T(-0.09, 1.73, -0.22), Sc(0.07, 0.07, 0.02)), [1, 0.3, 0.2]); part(chain(T(0.09, 1.73, -0.22), Sc(0.07, 0.07, 0.02)), [1, 0.3, 0.2]); }
-    const wpn = W(e), wc = hexRgb(wpn.color);
-    const armPitch = e.pitch * 0.8 - (e.swing ? Math.sin(e.swing * Math.PI) * 1.2 : 0);
-    part(chain(T(0.36, 1.35, -0.05), RX(armPitch + 1.4), T(0, -0.3, 0), Sc(0.18, 0.62, 0.18)), tc, 'u_limb');
-    part(chain(T(-0.36, 1.35, -0.05), RX(armPitch + 1.3), T(0, -0.3, 0), Sc(0.18, 0.58, 0.18)), tc, 'u_limb');
-    const L = wpn.slot === 3 ? 0.9 : (wpn.len || 0.6);
-    const gm = gunModel(wpn), gs = wpn.slot === 3 ? Math.max(0.8, (wpn.reach || 2) * 0.4) : wpn.slot === 2 ? 1.3 : 1.1;
-    if (!gm || !model(gm, chain(base, T(0.22, 1.32, -0.5), RX(armPitch), Sc(gs, gs, gs)), { tint: wc, emit: wpn.energy ? 0.6 : 0 })) part(chain(T(0.22, 1.32, -0.55), RX(armPitch), T(0, 0, -L / 2 + 0.2), Sc(0.1, 0.14, L)), wc);
-    // name + hp bar drawn on HUD
+    if (e.alive) e.diedAt = 0; else if (!e.diedAt) e.diedAt = now;
+    const down = e.diedAt ? Math.min(1, (now - e.diedAt) * 3) : 0; if (e === me && first || e.diedAt && now - e.diedAt > 6) continue;
+    const wpn = W(e), wc = hexRgb(wpn.color), gm = gunModel(wpn), melee = wpn.slot === 3;
+    R.person(lookOf(e), e.x, e.y, e.z, e.yaw, { walk: down ? 0 : e.walk * 2.2, speed: Math.min(1, Math.hypot(e.vx, e.vz) / 5), pitch: e.pitch, lie: down, groundY: down ? undefined : e.onGround ? e.y : under(e), reach: e.zombie && !down, noHeld: true, noPet: true, scale: e.brute ? 1.1 : 1,
+      swing: melee && !down && !e.zombie && e.swing ? Math.max(0.01, 1 - e.swing) : 0, hold: down || !gm ? 0 : wc, item: down || !gm ? null : { m: gm, tint: wc, emit: wpn.energy ? 0.6 : 0, ...(HOLD[gm] || GUN), ...(gm === 'w_blade' || gm === 'bat' ? { s: melee ? Math.max(0.8, wpn.reach * 0.35) : 0.4 } : null) } });
   }
-  for (const q of breaks) { const k = q.hit > 0 ? 1.5 : 0.75 + 0.25 * q.hp / 90; box(...q.b, q.col.map(v => Math.min(1, v * k))); const b = q.b; for (const y of [0.25, 1.35]) box(b[0] - 0.04, y, b[2] - 0.04, b[3] + 0.04, y + 0.14, b[5] + 0.04, q.col.map(v => v * 0.55)); }
-  for (const q of slides) { const b = q.b; box(...b, q.col); box(b[0] - 0.03, b[4] - 0.35, b[2] - 0.03, b[3] + 0.03, b[4] - 0.15, b[5] + 0.03, [0.98, 0.8, 0.1], 1, 0.5); }
-  for (const z of zones) { const c = { ice: [0.66, 0.9, 1], mud: [0.3, 0.2, 0.12], jump: [0.3, 1, 0.5] }[z.k]; if (c) { if (z.k === 'jump') { const p = 0.3 + 0.15 * Math.sin(slideT * 5); box(z.x0 + p, 0, z.z0 + p, z.x1 - p, 0.09, z.z1 - p, c, 1, 0.7); } else box(z.x0, 0, z.z0, z.x1, 0.03, z.z1, c); }
-    else if (z.k === 'zap') { const on = zapOn(), warn = !on && slideT % 4.5 > 2 && Math.sin(slideT * 40) > 0; box(z.x0, 0, z.z0, z.x1, 0.03, z.z1, on ? [0.2, 0.9, 1] : warn ? [0.9, 0.8, 0.2] : [0.12, 0.16, 0.2], 1, on ? 0.9 : warn ? 0.5 : 0); }
-    else { box(z.x0, 0, z.z0, z.x1, 0.03, z.z1, [0.16, 0.18, 0.22]); const ax = z.k[0], sg = +z.k.slice(1), L = ax === 'x' ? z.x1 - z.x0 : z.z1 - z.z0; for (let a = 0; a < L - 0.4; a += 1.6) { const u = ((a + sg * slideT * 4.5) % (L - 0.4) + L - 0.4) % (L - 0.4); if (ax === 'x') box(z.x0 + u, 0.03, z.z0 + 0.2, z.x0 + u + 0.4, 0.05, z.z1 - 0.2, [0.98, 0.8, 0.1], 1, 0.4); else box(z.x0 + 0.2, 0.03, z.z0 + u, z.x1 - 0.2, 0.05, z.z0 + u + 0.4, [0.98, 0.8, 0.1], 1, 0.4); } } }
-  for (const d of dynBoxes) { if (d.alpha) { gl.enable(gl.BLEND); gl.depthMask(false); } box(...d.b, d.col, d.alpha || 1, 0.3); gl.disable(gl.BLEND); gl.depthMask(true); }
-  for (const p of projs) { const s = p.size; if (p.util && model('w_grenade', chain(T(p.x, p.y, p.z), RY(now * 6), RX(now * 8), Sc(1.5, 1.5, 1.5)), { tint: p.col })) continue; if (!p.util && s > 0.2 && model('rocket', chain(T(p.x, p.y, p.z), RY(Math.atan2(-p.vx, -p.vz)), Sc(s * 2.2, s * 2.2, s * 2.2)), { tint: p.col, emit: 0.4 })) continue; drawCube(chain(T(p.x, p.y, p.z), RY(Math.atan2(p.vx, p.vz)), Sc(s, s, p.util ? s : s * 2.5)), p.col, 1, 0.5); }
+  for (const q of breaks) { const b = q.b, k = 0.6 + 0.4 * q.hp / 90, x = (b[0] + b[3]) / 2, z = (b[2] + b[5]) / 2, col = q.col.map(v => Math.min(1, v * k)); if (R.low || !MD.draw(R, 'crate_tint', chain(T(x, 0, z), S(1.69)), { tint: col, emit: q.hit > 0 ? 0.4 : 0 })) box(...b, col, 1, q.hit > 0 ? 0.4 : 0); }
+  for (const q of slides) R.draw(q.mesh, T((q.b[0] + q.b[3]) / 2, 0, (q.b[2] + q.b[5]) / 2));
+  if (live) { const on = zapOn(), warn = !on && slideT % 4.5 > 2 && Math.sin(slideT * 40) > 0; R.draw(live, ID, on ? [0.35 + 0.3 * Math.random(), 0.95, 1] : warn ? [1, 0.8, 0.2] : [0.16, 0.24, 0.3], 1, on || warn ? 1 : 0.3); if (on) for (const z of zones) if (z.k === 'zap') for (let i = 0; i < 3; i++) R.glow([z.x0 + Math.random() * (z.x1 - z.x0), 0.15, z.z0 + Math.random() * (z.z1 - z.z0)], 0.7, [0.4, 0.9, 1], 0.6); }
+  for (const z of zones) {
+    if (z.k === 'jump') { const p = 0.7 + 0.3 * Math.sin(slideT * 5); if (R.low || !MD.draw(R, 'f_pad', T((z.x0 + z.x1) / 2, 0, (z.z0 + z.z1) / 2), { tint: [0.29 * p, 0.95 * p, 0.5 * p] })) box(z.x0 + 0.3, 0, z.z0 + 0.3, z.x1 - 0.3, 0.09, z.z1 - 0.3, [0.3 * p, p, 0.5 * p], 1, 0.7); }
+    else if (/^[xz]-?1$/.test(z.k)) { const X = z.k[0] === 'x', sg = +z.k.slice(1), L = X ? z.x1 - z.x0 : z.z1 - z.z0; for (let a = 0; a < L - 0.4; a += 1.6) { const u = ((a + sg * slideT * 4.5) % (L - 0.4) + L - 0.4) % (L - 0.4); if (X) box(z.x0 + u, 0.026, z.z0 + 0.3, z.x0 + u + 0.4, 0.04, z.z1 - 0.3, [0.98, 0.8, 0.1], 1, 0.35); else box(z.x0 + 0.3, 0.026, z.z0 + u, z.x1 - 0.3, 0.04, z.z0 + u + 0.4, [0.98, 0.8, 0.1], 1, 0.35); } }
+  }
+  for (const d of dynBoxes) { const b = d.b; if (d.pad && !R.low && MD.draw(R, 'f_pad', chain(T((b[0] + b[3]) / 2, b[1] + 0.05, (b[2] + b[5]) / 2), S(0.82, 1.1, 0.82)), { tint: d.col })) continue; box(...b, d.col, d.alpha || 1, 0.3); if (d.alpha) for (const s of [0, 1]) { const X = b[3] - b[0] > b[5] - b[2]; X ? box(s ? b[3] - 0.06 : b[0], b[1], b[2], s ? b[3] : b[0] + 0.06, b[4], b[5], d.col, 1, 0.9) : box(b[0], b[1], s ? b[5] - 0.06 : b[2], b[3], b[4], s ? b[5] : b[2] + 0.06, d.col, 1, 0.9); } }
+  for (const p of projs) {
+    const s = p.size, turn = RY(Math.atan2(-p.vx, -p.vz)); if (p.util ? MD.draw(R, 'w_grenade', chain(T(p.x, p.y, p.z), RY(now * 6), RX(now * 8), S(1.5)), { tint: p.col }) : s > 0.2 && MD.draw(R, 'rocket', chain(T(p.x, p.y, p.z), turn, S(s * 1.6)), { tint: p.col })) { if (!p.util) R.glow([p.x, p.y, p.z], s * 4, [1, 0.6, 0.2], 0.7); continue; }
+    R.draw(UNIT, chain(T(p.x, p.y, p.z), turn, S(s, s, p.util ? s : s * 2.8)), p.col, 1, 1); R.glow([p.x, p.y, p.z], s * 5, p.col, 0.6);
+  }
   for (const a of areas) {
-    if (a.kind === 'mine' && model('mine', T(a.x, a.y, a.z), { tint: a.by.team === me?.team ? [0.3, 0.6, 1] : [1, 0.25, 0.25] })) continue;
-    if (a.kind === 'mine') { box(a.x - 0.25, a.y, a.z - 0.25, a.x + 0.25, a.y + 0.12, a.z + 0.25, a.by.team === me?.team ? [0.3, 0.6, 1] : [1, 0.25, 0.25], 1, 0.6); continue; }
-    if (a.kind === 'fire' || a.kind === 'ice') {
-      for (let i = 0; i < 10; i++) { const ang = i * 0.628 + now, rr = a.r * (0.3 + (i % 3) * 0.25); const fh = a.kind === 'fire' ? 0.4 + Math.abs(Math.sin(now * 8 + i)) * 0.6 : 0.12; box(a.x + Math.cos(ang) * rr - 0.3, 0, a.z + Math.sin(ang) * rr - 0.3, a.x + Math.cos(ang) * rr + 0.3, fh, a.z + Math.sin(ang) * rr + 0.3, a.kind === 'fire' ? [1, 0.45 + (i % 2) * 0.3, 0.1] : [0.7, 0.95, 1], 1, 1); }
-    }
+    if (a.kind === 'mine') { const c = a.by.team === me?.team ? [0.3, 0.6, 1] : [1, 0.25, 0.25]; if (!MD.draw(R, 'mine', T(a.x, a.y, a.z), { tint: c })) box(a.x - 0.25, a.y, a.z - 0.25, a.x + 0.25, a.y + 0.12, a.z + 0.25, c, 1, 0.6); }
+    else if (a.kind === 'fire') for (let i = 0; i < 12; i++) { const an = i * 2.4 + 0.3 * Math.sin(now * 2 + i), rr = a.r * Math.sqrt((i + 0.5) / 12) * 0.9, x = a.x + Math.cos(an) * rr, z = a.z + Math.sin(an) * rr, u = (now * (1.3 + (i % 3) * 0.25) + i * 0.37) % 1, s = 0.75 * (1 - u * 0.75); ball(x, 0.1 + u * 1.1, z, s, [1, 0.32 + 0.12 * (i % 2), 0.05], 0.55 * (1 - u), 1, s * 1.7); ball(x, 0.08 + u * 0.5, z, s * 0.5, [1, 0.86, 0.35], 0.9 * (1 - u), 1, s * 0.9); if (i % 3 === 0) R.glow([x, 0.5, z], 1.8, [1, 0.45, 0.1], 0.5); }
+    else if (a.kind === 'ice') for (let i = 0; i < 12; i++) { const an = i * 2.4, rr = a.r * Math.sqrt((i + 0.5) / 12) * 0.9; R.cube(chain(T(a.x + Math.cos(an) * rr, 0.1, a.z + Math.sin(an) * rr), RY(i), RX(0.5 * Math.sin(i * 5)), RZ(0.6 * Math.cos(i * 3)), S(0.24, 0.5 + 0.3 * (i % 3), 0.24)), '#bfe8ff~ice', 1, 0.15); }
   }
-  gl.enable(gl.BLEND); gl.depthMask(false);
-  for (const a of areas) if (a.kind === 'smoke') { const fade = Math.min(1, a.t / 1.5); for (let i = 0; i < 7; i++) { const ang = i * 0.9, rr = i ? a.r * 0.45 : 0, s = a.r * (i ? 0.9 : 1.2); box(a.x + Math.cos(ang) * rr - s / 2, a.y - s / 2 + (i % 2) * 0.5, a.z + Math.sin(ang) * rr - s / 2, a.x + Math.cos(ang) * rr + s / 2, a.y + s / 2, a.z + Math.sin(ang) * rr + s / 2, [0.85, 0.87, 0.9], 0.55 * fade, 0.7); } }
+  for (const a of areas) if (a.kind === 'smoke') { const fade = Math.min(1, a.t / 1.5); for (let i = 0; i < 9; i++) { const an = i * 0.7 + now * 0.12, rr = i ? a.r * 0.5 : 0, s = a.r * (i ? 0.95 : 1.4) * (1 + 0.06 * Math.sin(now * 1.3 + i)); ball(a.x + Math.cos(an) * rr, a.y + (i % 3) * 0.45 - 0.3, a.z + Math.sin(an) * rr, s, [0.82, 0.84, 0.87], 0.5 * fade, 0.55); } }
   for (const f of fx) {
-    if (f.kind === 'tracer') { const dx = f.p[0] - f.o[0], dy = f.p[1] - f.o[1], dz = f.p[2] - f.o[2], L = Math.hypot(dx, dy, dz); const m = chain(T((f.o[0] + f.p[0]) / 2, (f.o[1] + f.p[1]) / 2, (f.o[2] + f.p[2]) / 2), RY(Math.atan2(dx, dz)), RX(-Math.asin(dy / (L || 1))), Sc(0.03, 0.03, L)); drawCube(m, f.col, Math.min(1, f.t * 12), 1); }
-    else if (f.kind === 'boom') { const k = 1 - f.t / 0.45, s = f.r * (0.4 + k * 0.9); box(f.x - s / 2, f.y - s / 2, f.z - s / 2, f.x + s / 2, f.y + s / 2, f.z + s / 2, f.col, (1 - k) * 0.85, 1); }
-    else if (f.kind === 'spark' || f.kind === 'flame') { const s = f.kind === 'flame' ? 0.6 : 0.15; box(f.x - s / 2, f.y - s / 2, f.z - s / 2, f.x + s / 2, f.y + s / 2, f.z + s / 2, f.kind === 'flame' ? [1, 0.5, 0.1] : [1, 0.9, 0.5], 0.9, 1); }
-    else if (f.kind === 'ring') { const k = 1 - f.t / 0.6, r = f.r * k; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; box(f.x + Math.cos(a) * r - 0.15, f.y, f.z + Math.sin(a) * r - 0.15, f.x + Math.cos(a) * r + 0.15, f.y + 0.3, f.z + Math.sin(a) * r + 0.15, [1, 0.85, 0.3], 1 - k, 1); } }
+    if (f.kind === 'tracer') { const dx = f.p[0] - f.o[0], dy = f.p[1] - f.o[1], dz = f.p[2] - f.o[2], L = Math.hypot(dx, dy, dz) || 1; R.cube(chain(T((f.o[0] + f.p[0]) / 2, (f.o[1] + f.p[1]) / 2, (f.o[2] + f.p[2]) / 2), RY(Math.atan2(dx, dz)), RX(-Math.asin(dy / L)), S(0.025, 0.025, L)), f.col, Math.min(1, f.t * 12), 1); }
+    else if (f.kind === 'boom') { const k = Math.min(1, 1 - f.t / 0.45), s = f.r * (0.4 + k * 0.9); ball(f.x, f.y, f.z, s * 1.15, f.col.map(v => v * 0.75), (1 - k) * 0.5); ball(f.x, f.y, f.z, s * 0.75, f.col, (1 - k) * 0.7); ball(f.x, f.y, f.z, s * 0.4, [1, 0.95, 0.8], 1 - k); R.glow([f.x, f.y, f.z], s * 3, f.col, (1 - k) * 0.9);
+      for (let i = 0; i < 8; i++) { const an = i * 0.785 + f.x, q = f.r * k; R.cube(chain(T(f.x + Math.cos(an) * q, f.y + q * (0.5 + 0.3 * (i % 3)) - 1.6 * k * k, f.z + Math.sin(an) * q), RX(k * 9 + i), S(0.12 * (1 - k * 0.6))), f.col, 1 - k, 0.8); } }
+    else if (f.kind === 'spark') { R.glow([f.x, f.y, f.z], 0.55, [1, 0.8, 0.4], Math.min(1, f.t * 7)); for (let i = 0; i < 4; i++) { const an = i * 1.6 + f.x * 9, q = (0.15 - f.t) * 2.4; R.cube(chain(T(f.x + Math.cos(an) * q, f.y + q * (0.4 + (i & 1) * 0.6), f.z + Math.sin(an) * q), S(0.03)), [1, 0.85, 0.45], 1, 1); } }
+    else if (f.kind === 'flame') { const s = 0.35 + (0.25 - f.t) * 2.2; ball(f.x, f.y, f.z, s, [1, 0.4, 0.08], 0.6); ball(f.x, f.y, f.z, s * 0.5, [1, 0.85, 0.4], 0.8); R.glow([f.x, f.y, f.z], s * 2.4, [1, 0.5, 0.15], 0.6); }
+    else if (f.kind === 'ring') { const k = 1 - f.t / 0.6, r = f.r * k; for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; R.cube(chain(T(f.x + Math.cos(a) * r, f.y + 0.12, f.z + Math.sin(a) * r), RY(-a), S(0.1, 0.24, Math.max(0.1, r * 0.2))), [1, 0.85, 0.3], 1 - k, 1); } }
+    else if (f.kind === 'heal') for (let i = 0; i < 8; i++) { const a = i * 0.785, u = 1 - f.t / 0.6; R.glow([f.e.x + Math.cos(a) * 0.5, f.e.y + 0.3 + u * 1.5 + (i % 2) * 0.2, f.e.z + Math.sin(a) * 0.5], 0.3, [0.3, 1, 0.5], 1 - u); }
   }
-  gl.disable(gl.BLEND); gl.depthMask(true);
-  // first-person weapon
-  if (me && me.alive && camEnt === me && state !== 'menu') {
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.uniformMatrix4fv(U.uVP, false, persp(1.1, w / h, 0.01, 10)); gl.uniform2f(U.uFog, 100, 200); gl.uniform3fv(U.uCam, [0, 0, 0]);
-    const wp = W(me), col = hexRgb(wp.color), sp = Math.hypot(me.vx, me.vz);
-    const bobX = Math.sin(me.walk * 1.1) * 0.012 * Math.min(1, sp / 5), bobY = Math.abs(Math.cos(me.walk * 1.1)) * 0.014 * Math.min(1, sp / 5);
-    const rel = me.reloadT > 0 ? Math.sin(Math.min(1, 1 - me.reloadT / wp.rel) * Math.PI) * 0.5 : 0;
-    const sw = me.swapT > 0 ? me.swapT * 1.2 : 0;
-    const ads = me.ads ? 1 : 0;
-    const side = Math.min(0.22, 0.05 + 0.13 * w / h);   // closer to the middle on tall phone screens, so the weapon stays in view
-    const base = chain(T(side - ads * side + bobX, -0.22 + ads * 0.08 - bobY - sw - rel * 0.1, -0.45 + (me.kick || 0) * 0.06), RX(rel * 0.8 + (me.kick || 0) * 0.08 + sw));
-    const part = (m, c, e = 0) => drawCube(chain(base, m), c, 1, e);
-    const vm = gunModel(wp), tintW = { tint: col, emit: wp.energy ? 0.7 : 0 };
-    if (vm && wp.slot === 3 && MD.has(vm)) { const s = me.swing ? Math.sin(me.swing * Math.PI) : 0, k = 0.55 + Math.min(0.5, wp.reach * 0.1); model(vm, chain(base, RZ(-0.4 - s * 1.2), RX(-0.1 - s * 0.6), RX(0.35), T(0, 0, vm === 'bat' ? 0.15 : 0), Sc(k, k, k)), tintW); }
-    else if (vm && wp.slot === 2 && MD.has(vm)) model(vm, chain(base, T(0, 0, -0.1), RY(0.4), Sc(1, 1, 1)), tintW);
-    else if (vm && wp.slot !== 3 && wp.slot !== 2 && MD.has(vm)) { model(vm, chain(base, T(0, ads && vm === 'w_sniper' ? -0.06 : 0, -0.12), Sc(0.8, 0.8, 0.8)), tintW); if ((me.kick || 0) > 0.6 && !wp.proj) { const L = gunLen[vm] * 0.8 + 0.2; part(chain(T(0, 0.02, -L), RZ(now * 9), Sc(0.09, 0.09, 0.12)), [1, 0.85, 0.4], 1); part(chain(T(0, 0.02, -L), RZ(now * 9 + 0.8), Sc(0.13, 0.03, 0.05)), [1, 0.7, 0.25], 1); } }
-    else if (wp.slot === 3) {
-      const s = me.swing ? Math.sin(me.swing * Math.PI) : 0;
-      const mb = chain(RZ(-0.4 - s * 1.2), RX(-0.3 - s * 0.6));
-      part(chain(mb, T(0, -0.02, 0), Sc(0.05, 0.05, 0.16)), [0.25, 0.18, 0.12]);
-      const blade = wp.arch === 'fists' ? Sc(0.1, 0.1, 0.1) : Sc(0.03, 0.09, wp.reach * 0.22);
-      part(chain(mb, T(0, 0.02, -wp.reach * 0.11 - 0.08), blade), col, wp.energy ? 0.8 : 0);
-    } else if (wp.slot === 2) {
-      part(chain(T(0, 0, -0.08), Sc(0.11, 0.13, 0.11)), col, 0.2);
-      part(chain(T(0, 0.08, -0.08), Sc(0.04, 0.04, 0.04)), [0.6, 0.6, 0.6]);
-    } else {
-      const L = (wp.len || 0.6) * 0.75;
-      part(chain(T(0, 0, -L / 2), Sc(0.07, 0.1, L)), col);
-      part(chain(T(0, 0.02, -L - 0.08), Sc(0.035, 0.035, 0.2)), [0.15, 0.15, 0.17]);
-      part(chain(T(0, -0.09, -L * 0.45), Sc(0.05, 0.12, 0.08)), [0.2, 0.2, 0.22]);
-      part(chain(T(0, -0.07, -0.05), RX(-0.3), Sc(0.06, 0.14, 0.07)), [0.25, 0.2, 0.18]);
-      if (wp.zoom) part(chain(T(0, 0.09, -L * 0.5), Sc(0.05, 0.05, 0.22)), [0.1, 0.1, 0.12]);
-      if ((me.kick || 0) > 0.6 && !wp.proj) part(chain(T(0, 0.02, -L - 0.25), Sc(0.09, 0.09, 0.09)), [1, 0.85, 0.4], 1);
-    }
-  }
+  R.end();
+  if (first) drawWeapon(eye, yaw, pitch, w, h, now);
   drawHud(w, h, dpr);
 }
 function drawHud(w, h, dpr) {
@@ -1245,7 +1222,7 @@ function chips(el, items, cur, onPick) {
   items.forEach((label, i) => { const b = document.createElement('button'); b.textContent = label; if (i === cur) b.classList.add('sel'); b.onclick = () => onPick(i); el.appendChild(b); });
 }
 function showMenu() {
-  me = null; staticMesh = null; showOv('menu');
+  me = null; MAP = null; showOv('menu');
   const L = $('loadout'); L.innerHTML = '';
   loadout.forEach((id, i) => {
     const w = W_BY_ID[id], d = document.createElement('div'); d.className = 'slot';
@@ -1253,7 +1230,7 @@ function showMenu() {
     d.onclick = () => openArmory(i); L.appendChild(d);
   });
   chips($('modes'), MODES.map(m => m[0]), opts.mode, i => { opts.mode = i; store.set('opts', opts); showMenu(); });
-  chips($('mapsel'), MAPS.map(m => m.name), opts.map, i => { opts.map = i; store.set('opts', opts); staticMesh = null; showMenu(); });
+  chips($('mapsel'), MAPS.map(m => m.name), opts.map, i => { opts.map = i; store.set('opts', opts); showMenu(); });
   chips($('diffs'), DIFFS.map(d => d[0]), opts.diff, i => { opts.diff = i; store.set('opts', opts); showMenu(); });
   chips($('rounds'), ['Best of 3', 'Best of 5', 'Best of 7'], [3, 5, 7].indexOf(opts.rounds), i => { opts.rounds = [3, 5, 7][i]; store.set('opts', opts); showMenu(); });
   let zb = 0; try { zb = +localStorage.getItem('sj-arena-zbest') || 0; } catch {}
@@ -1289,12 +1266,10 @@ function renderArmory() {
   }
 }
 window.__arenaT = { buildMap, findPath, nav: () => nav, floorH: () => floorH, start: startMatch, opts, get ents() { return ents; }, update, get state() { return state; }, set state(v) { state = v; }, world: () => world, get me() { return me; }, botThink, set meBot(v) { me.ai = me.ai || {}; me.bot = v; } };
-window.__arenaDbg = () => ({ sky: skyMesh && skyMesh.n, far: farMesh && farMesh.n, glow: glowMesh && glowMesh.n, LIGHT, render });
 window.__arena = () => ({ state, round, score: score.slice(), kills: ents.map(e => e.name + ':' + e.kills + (e.alive ? '' : '✝')), hp: ents.map(e => Math.round(e.hp)), projs: projs.length, areas: areas.length, w: WEAPONS.length });
 showMenu();
 requestAnimationFrame(frame);
 })();
 </script>
-<script src="../sj-gamekit/gl3d.js"></script>
 <script>window.GL3D && GL3D.fullscreenButton({ style: "top:12px;right:12px;left:auto;margin:0" });</script>
 </body></html>

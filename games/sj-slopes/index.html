@@ -170,7 +170,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><script src="../sj-gamekit/models/ski.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><link rel="offline" href="../sj-gamekit/models/wear.js"><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 /* Sanji Slopes — an original freeski game for SanjivramOS: five parks, spins/flips/corks/grabs/rails/butters,
@@ -545,28 +545,28 @@ const I = GL3D.Input(canvas, { lock: false });
 let PK = null, MESH = null, parkId = 'fresh';
 const hexc = GL3D.hex;
 /** a vertex: position, normal, colour */
-const pv = (arr, p, n, c) => arr.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2]);
+const pv = (arr, p, n, c, k) => { arr.push(p[0], p[1], p[2], n[0] * k, n[1] * k, n[2] * k, c[0], c[1], c[2]); };
 /** a triangle with per-vertex normals, wound to face up (ground) */
 function triN(arr, a, b, c, na, nb, nc, ca, cb, cc) {
   const cr = V.cross(V.sub(b, a), V.sub(c, a));
-  if (cr[1] < 0) { pv(arr, a, na, ca); pv(arr, c, nc, cc); pv(arr, b, nb, cb); } else { pv(arr, a, na, ca); pv(arr, b, nb, cb); pv(arr, c, nc, cc); }
+  const k = GL3D.surface(ca);   // one surface for the whole triangle: a mix of two codes would show the patterns that lie between them
+  if (cr[1] < 0) { pv(arr, a, na, ca, k); pv(arr, c, nc, cc, k); pv(arr, b, nb, cb, k); } else { pv(arr, a, na, ca, k); pv(arr, b, nb, cb, k); pv(arr, c, nc, cc, k); }
 }
 /** an oriented box: centre, three half-axis vectors */
 function obox(arr, c, ex, ey, ez, col) {
-  col = typeof col === 'string' ? hexc(col) : col;
   const P = (sx, sy, sz) => [c[0] + ex[0] * sx + ey[0] * sy + ez[0] * sz, c[1] + ex[1] * sx + ey[1] * sy + ez[1] * sz, c[2] + ex[2] * sx + ey[2] * sy + ez[2] * sz];
   const F = [[ex, [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]], [V.mul(ex, -1), [[-1, -1, 1], [-1, 1, 1], [-1, 1, -1], [-1, -1, -1]]], [ey, [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]], [V.mul(ey, -1), [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]]], [ez, [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]], [V.mul(ez, -1), [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]]];
   for (const [n0, q] of F) { const n = V.norm(n0), v = q.map(s => P(...s)); GL3D.tri(arr, v[0], v[1], v[2], n, col); GL3D.tri(arr, v[0], v[2], v[3], n, col); }
 }
 function snowCol(rel, d, row) {
-  if (Math.abs(rel) < PK.W && PK.iceAt(rel, d)) return row & 1 ? [0.42, 0.66, 0.78] : [0.47, 0.71, 0.82];
+  if (Math.abs(rel) < PK.W && PK.iceAt(rel, d)) return GL3D.on(row & 1 ? [0.42, 0.66, 0.78] : [0.47, 0.71, 0.82], 'ice');
   const def = PK.secAt(d), inC = Math.abs(rel) < PK.W;
   let c = inC ? (row & 1 ? [0.925, 0.948, 0.975] : [0.955, 0.972, 0.99]) : [0.97, 0.982, 1];
   if (def.night) c = [c[0] * 0.92, c[1] * 0.94, c[2]];
   if (def.powder && !inC) c = [1, 1, 1];
   c = def.night ? c : [c[0] * (row & 1 ? 0.64 : 0.7), c[1] * (row & 1 ? 0.69 : 0.74), c[2] * (row & 1 ? 0.76 : 0.8)];   // sun plus sky light is brighter than 1, so pure white snow lost all its shape
-  if (Math.abs(d - PK.L) < 1.2 && inC) c = [0.86, 0.2, 0.25];   // the finish line
-  return c;
+  if (Math.abs(d - PK.L) < 1.2 && inC) return GL3D.on([0.86, 0.2, 0.25], 'snow');   // the finish line
+  return GL3D.on(c, 'snow');
 }
 function xOffsets(dense) {
   const W = PK.W, xs = [];
@@ -591,13 +591,13 @@ function terrainChunk(d0, d1) {
 }
 const nrmBase = (x, z) => { const e = 0.6; return V.norm([PK.hBase(x - e, z) - PK.hBase(x + e, z), 2 * e, PK.hBase(x, z - e) - PK.hBase(x, z + e)]); };
 function kickerMesh(k) {
-  const arr = [], len = k.Lr + k.T + k.Ll, lip = hexc(k.lip), half = k.w / 2 + 2.5;
+  const arr = [], len = k.Lr + k.T + k.Ll, lip = GL3D.on(hexc(k.lip), 'snow'), half = k.w / 2 + 2.5;
   for (let t = 0; t < len - 0.01; t += 0.4) {
     const t2 = Math.min(t + 0.4, len), d = k.d0 + t, d2 = k.d0 + t2;
     for (let x = -half; x < half - 0.01; x += 0.5) {
       const P = (tt, xx) => { const dd = k.d0 + tt, X = PK.cx(dd) + k.x + xx; return [X, PK.h(X, -dd) + 0.04, -dd]; };
       const N = p => PK.normal(p[0], p[2]);
-      const col = tt => tt > k.Lr - 0.6 && tt <= k.Lr ? lip : tt < k.Lr ? (k.ramp ? [0.82, 0.86, 0.92] : [1, 1, 1]) : tt < k.Lr + k.T ? [0.94, 0.96, 0.99] : [0.965, 0.978, 0.995];
+      const col = tt => tt > k.Lr - 0.6 && tt <= k.Lr ? lip : tt < k.Lr ? GL3D.on(k.ramp ? [0.82, 0.86, 0.92] : [1, 1, 1], 'snow') : GL3D.on(tt < k.Lr + k.T ? [0.94, 0.96, 0.99] : [0.965, 0.978, 0.995], 'snow');
       const a = P(t, x), b = P(t, x + 0.5), c = P(t2, x + 0.5), e = P(t2, x);
       triN(arr, a, b, c, N(a), N(b), N(c), col(t), col(t), col(t2)); triN(arr, a, c, e, N(a), N(c), N(e), col(t), col(t2), col(t2));
     }
@@ -607,11 +607,11 @@ function kickerMesh(k) {
 function railGeo(arr, r) {
   const u = V.norm(V.sub(r.b, r.a)), len = V.len(V.sub(r.b, r.a)), c = V.mul(V.add(r.a, r.b), 0.5);
   const s = V.norm(V.cross(u, [0, 1, 0])), w = V.cross(s, u);
-  if (r.box) { obox(arr, V.add(c, V.mul(w, -0.06)), V.mul(u, len / 2), V.mul(w, 0.06), V.mul(s, r.w), r.col); obox(arr, V.add(c, V.mul(w, -0.3)), V.mul(u, len / 2), V.mul(w, 0.2), V.mul(s, r.w * 0.92), '#475569'); }
-  else obox(arr, V.add(c, V.mul(w, -0.04)), V.mul(u, len / 2 + 0.03), V.mul(w, 0.045), V.mul(s, 0.045), r.col);
+  if (r.box) { obox(arr, V.add(c, V.mul(w, -0.06)), V.mul(u, len / 2), V.mul(w, 0.06), V.mul(s, r.w), r.col + '~wet'); obox(arr, V.add(c, V.mul(w, -0.3)), V.mul(u, len / 2), V.mul(w, 0.2), V.mul(s, r.w * 0.92), '#475569~panel'); }
+  else GL3D.pushTube(arr, V.add(r.a, V.mul(w, -0.05)), V.add(r.b, V.mul(w, -0.05)), 0.05, r.col + '~metal', 10);
   for (let t = 0.08; t < 1; t += Math.max(0.12, 2.6 / len)) {   // supports down into the snow
     const p = V.add(r.a, V.mul(V.sub(r.b, r.a), t)), g = PK.hBase(p[0], p[2]), top = p[1] - (r.box ? 0.45 : 0.08);
-    if (top > g) obox(arr, [p[0], (top + g) / 2 - 0.1, p[2]], [0.05, 0, 0], [0, (top - g) / 2 + 0.1, 0], [0, 0, 0.05], '#64748b');
+    if (top > g) obox(arr, [p[0], (top + g) / 2 - 0.1, p[2]], [0.05, 0, 0], [0, (top - g) / 2 + 0.1, 0], [0, 0, 0.05], '#64748b~metal');
   }
 }
 function treeGeo(arr, t) {
@@ -634,25 +634,25 @@ function* meshRange(D0, D1, part, first) {
   for (const k of part.kick) MESH.kick.push({ d0: k.d0, d1: k.d0 + k.Lr + k.T + k.Ll, m: kickerMesh(k) });
   yield;
   const byChunk = new Map();
-  for (const t of part.trees) { const ci = Math.floor(-t.z / 150); if (!byChunk.has(ci)) byChunk.set(ci, []); treeGeo(byChunk.get(ci), t); }
-  for (const r of part.rocks) { const arr = byChunk.get(Math.floor(r.d / 150)) || []; byChunk.set(Math.floor(r.d / 150), arr); GL3D.pushCone(arr, r.wx, r.y - 0.3, r.z, r.r * 1.3, r.r * 1.4, '#64748b', 5); GL3D.pushCone(arr, r.wx + 0.3, r.y - 0.3, r.z + 0.2, r.r, r.r * 0.9, '#475569', 5); }
+  for (const t of part.trees) { const ci = Math.floor(-t.z / 150); if (!byChunk.has(ci)) byChunk.set(ci, Object.assign([], { put: [] })); treeGeo(byChunk.get(ci), t); }
+  for (const r of part.rocks) { const arr = byChunk.get(Math.floor(r.d / 150)) || Object.assign([], { put: [] }); byChunk.set(Math.floor(r.d / 150), arr); GL3D.pushRock(arr, r.wx, r.y + r.r * 0.3, r.z, r.r * 1.15, '#64748b~stone', r.d); GL3D.pushRock(arr, r.wx + r.r * 0.7, r.y + r.r * 0.05, r.z + 0.2, r.r * 0.6, '#56616f~stone', r.d + 1); }
   for (const [ci, arr] of byChunk) trees.push({ d0: ci * 150, d1: ci * 150 + 150, m: R.mesh(arr) });
   yield;
   // decor: rails, start gate, finish arch, flags, the lift line, floodlights
   const a = [], cx = PK.cx, h = PK.hBase, col = PK.def.col;
   for (const r of part.rails) railGeo(a, r);
-  const arch = (d, c1, c2, label) => { const x = cx(d), y = h(x, -d), w = PK.W * 0.55; for (const s of [-1, 1]) obox(a, [x + s * w, y + 2.6, -d], [0.25, 0, 0], [0, 2.6, 0], [0, 0, 0.25], c1); obox(a, [x, y + 5.3, -d], [w + 0.4, 0, 0], [0, 0.55, 0], [0, 0, 0.18], c2); for (let i = -3; i <= 3; i++) obox(a, [x + i * w / 3.6, y + 5.3, -d + 0.2], [0.5, 0, 0], [0, 0.35, 0], [0, 0, 0.02], i & 1 ? '#ffffff' : c1); };
+  const arch = (d, c1, c2, label) => { const x = cx(d), y = h(x, -d), w = PK.W * 0.55; for (const s of [-1, 1]) obox(a, [x + s * w, y + 2.6, -d], [0.25, 0, 0], [0, 2.6, 0], [0, 0, 0.25], c1 + '~panel'); obox(a, [x, y + 5.3, -d], [w + 0.4, 0, 0], [0, 0.55, 0], [0, 0, 0.18], c2 + '~cloth'); for (let i = -3; i <= 3; i++) obox(a, [x + i * w / 3.6, y + 5.3, -d + 0.2], [0.5, 0, 0], [0, 0.35, 0], [0, 0, 0.02], (i & 1 ? '#ffffff' : c1) + '~cloth'); };
   if (first) arch(8, col[1], col[0]);
   if (!endless) arch(PK.L, '#991b1b', '#ef4444');
   else for (let d = Math.ceil(Math.max(D0, 1) / 500) * 500; d < D1; d += 500) arch(d, '#0e7490', '#22d3ee');   // a gate every 500 m
-  for (let d = Math.max(30, Math.ceil((D0 - 30) / 45) * 45 + 30); d < Math.min(D1, PK.L); d += 45) for (const s of [-1, 1]) { const x = cx(d) + s * (PK.W + 1.5), y = h(x, -d); obox(a, [x, y + 1.1, -d], [0.04, 0, 0], [0, 1.1, 0], [0, 0, 0.04], '#e5e7eb'); obox(a, [x + s * 0.32, y + 1.9, -d], [0.3, 0, 0], [0, 0.2, 0], [0, 0, 0.02], s < 0 ? col[0] : '#f97316'); }
+  for (let d = Math.max(30, Math.ceil((D0 - 30) / 45) * 45 + 30); d < Math.min(D1, PK.L); d += 45) for (const s of [-1, 1]) { const x = cx(d) + s * (PK.W + 1.5), y = h(x, -d), tint = s < 0 ? col[0] : '#f97316'; if (GL3DModels.push(a, 'piste_flag', x, y, -d, { tint, ry: s < 0 ? Math.PI : 0 })) continue; obox(a, [x, y + 1.1, -d], [0.04, 0, 0], [0, 1.1, 0], [0, 0, 0.04], '#e5e7eb'); obox(a, [x + s * 0.32, y + 1.9, -d], [0.3, 0, 0], [0, 0.2, 0], [0, 0, 0.02], tint); }
   if (first) {
-    for (let d = -30; d < (endless ? 700 : PK.L + 60); d += 80) { const x = cx(d) + PK.W + 24, y = h(x, -d); obox(a, [x, y + 8, -d], [0.35, 0, 0], [0, 8, 0], [0, 0, 0.35], '#94a3b8'); obox(a, [x, y + 16, -d], [2.6, 0, 0], [0, 0.25, 0], [0, 0, 0.3], '#64748b'); PK.lift.push([x, y + 15.6, -d]); }
+    for (let d = -30; d < (endless ? 700 : PK.L + 60); d += 80) { const x = cx(d) + PK.W + 24, y = h(x, -d); PK.lift.push([x, y + 15.6, -d]); if (GL3DModels.push(a, 'lift_tower', x, y, -d, { tint: '#94a3b8', tint2: '#facc15' })) continue; obox(a, [x, y + 8, -d], [0.35, 0, 0], [0, 8, 0], [0, 0, 0.35], '#94a3b8'); obox(a, [x, y + 16, -d], [2.6, 0, 0], [0, 0.25, 0], [0, 0, 0.3], '#64748b'); }
     for (let i = 0; i < PK.lift.length - 1; i++) for (const s of [-1.9, 1.9]) { const p = V.add(PK.lift[i], [s, 0, 0]), q = V.add(PK.lift[i + 1], [s, 0, 0]), u = V.sub(q, p), L = V.len(u), un = V.mul(u, 1 / L); obox(a, V.mul(V.add(p, q), 0.5), V.mul(un, L / 2), V.norm(V.cross(un, [1, 0, 0])).map(v => v * 0.03), [0.03, 0, 0], '#1f2937'); }
   }
   for (let d = Math.max(20, Math.ceil((D0 - 20) / 34) * 34 + 20); d < Math.min(D1, PK.L); d += 34) if (PK.secAt(d).night) for (const s of [-1, 1]) {
     const x = cx(d) + s * (PK.pipe && d > PK.pipe.d0 - 10 && d < PK.pipe.d1 + 10 ? PK.pipe.wb + PK.pipe.R + 3 : PK.W - 2), y = h(x, -d);
-    obox(a, [x, y + 4.5, -d], [0.1, 0, 0], [0, 4.5, 0], [0, 0, 0.1], '#334155'); obox(a, [x - s * 0.4, y + 9, -d], [0.5, 0, 0], [0, 0.15, 0], [0, 0, 0.3], '#e2e8f0');
+    obox(a, [x, y + 4.5, -d], [0.1, 0, 0], [0, 4.5, 0], [0, 0, 0.1], '#334155~metal'); obox(a, [x - s * 0.4, y + 9, -d], [0.5, 0, 0], [0, 0.15, 0], [0, 0, 0.3], '#e2e8f0');
     PK.lights.push({ p: [x - s * 0.8, y + 8.6, -d], c: [1, 0.92, 0.75], r: 30 });
   }
   MESH.decor.push({ d0: D0 - 10, d1: D1 + 10, all: first, m: R.mesh(a) });
@@ -968,13 +968,17 @@ function gearCols(g) {
   const it = id => ITEM[id] || ITEMS[0];
   return { j: it(g.jacket).c, p: it(g.pants).c, h: it(g.helmet).c, gg: it(g.goggles).c[0], s: it(g.skis).c };
 }
-let HELMET = null;
+/** a body part model that hangs down from joint a and has its next joint `len` below: turned and stretched to reach b */
+function limb(base, name, a, b, len, o) {
+  const d = V.sub(a, b), l = V.len(d) || 0.001, y = V.mul(d, 1 / l), x = V.norm(V.cross(y, [0, 0, 1])), z = V.cross(x, y), k = l / len;
+  GL3DModels.draw(R, name, M.mul(base, new Float32Array([x[0], x[1], x[2], 0, y[0] * k, y[1] * k, y[2] * k, 0, z[0], z[1], z[2], 0, a[0], a[1], a[2], 1])), o);
+}
 /** a round low-poly helmet (one shared mesh, tinted per rider) */
 function helmetMesh() {
-  if (HELMET) return HELMET;
+  if (R.helmet) return R.helmet;   // one per engine: the locker draws with its own
   const a = [], at = (i, j) => { const t = i / 6 * Math.PI, f = j / 10 * Math.PI * 2; return [Math.sin(t) * Math.cos(f), Math.cos(t), Math.sin(t) * Math.sin(f)]; };
   for (let i = 0; i < 6; i++) for (let j = 0; j < 10; j++) { const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)], n = V.norm(V.add(V.add(q[0], q[1]), V.add(q[2], q[3]))); GL3D.tri(a, q[0], q[1], q[2], n, [1, 1, 1]); GL3D.tri(a, q[0], q[2], q[3], n, [1, 1, 1]); }
-  return (HELMET = R.mesh(a));
+  return (R.helmet = R.mesh(a));
 }
 /** a skier. o: {p, q, crouch, grab, gear, alpha, crash} — rider space: −Z forward, +Y up, feet at the origin */
 function drawRider(o) {
@@ -982,27 +986,44 @@ function drawRider(o) {
   const base = Q.mat(o.q, o.p), gc = o.cols || gearCols(o.gear || SV.gear), c = o.crouch || 0, gp = o.grab ? GRABS[o.grab] : null;
   const fy = gp ? 0.28 : 0, hipY = 0.98 - 0.38 * c + fy * 0.4, kneeY = 0.52 - 0.12 * c + fy, kz = -0.14 - 0.12 * c;
   const lean = 0.08 + 0.2 * c, chest = [0, hipY + 0.52, -lean], head = [0, hipY + 0.78, -lean - 0.05];
+  const real = !(window.SJFX && SJFX.low) && GL3DModels.has('p_head'), part = (n, m, tint, tint2) => GL3DModels.draw(R, n, M.mul(base, m), { tint, tint2 });   // the modelled skier; boxes in Low-End Mode and until people.js is there
   // skis + boots
   for (const s of [-1, 1]) {
     const tw = gp ? gp.tw * (gp.cross ? s : 1) : 0, cs = Math.cos(tw), sn = Math.sin(tw);
     const fx = s * 0.13, sk = (z, y) => [fx + sn * z, fy + y, z * cs];
+    const foot = [fx, fy + 0.2, 0], knee = [s * 0.14, kneeY, kz], hip = [s * 0.12, hipY, 0.04], L = s < 0 ? '~' : '';
+    if (real) {
+      const on = M.chain(M.T(fx, fy, 0), M.RY(tw)), pants = { tint: gc.p[gc.p.length > 1 && s > 0 ? 1 : 0] };
+      part('ski', on, gc.s[0], gc.s[1]); part('ski_boot', M.chain(on, M.T(0, 0.022, 0)), '#1f2937', gc.s[1]);
+      limb(base, 'p_shin' + L, knee, [fx, fy + 0.13, 0.015], 0.31, pants); limb(base, 'p_leg' + L, hip, knee, 0.385, pants); continue;
+    }
     beam(base, sk(0.84, 0.03), sk(-0.8, 0.03), 0.1, gc.s[0], 0.03); beam(base, sk(-0.8, 0.05), sk(-0.95, 0.14), 0.1, gc.s[1], 0.03);
     beam(base, sk(0.2, 0.04), sk(-0.2, 0.04), 0.1, gc.s[1], 0.035);
     R.cube(M.mul(base, M.chain(M.T(fx, fy + 0.13, -0.02), M.S(0.14, 0.2, 0.3))), '#1f2937');
-    const foot = [fx, fy + 0.2, 0], knee = [s * 0.14, kneeY, kz], hip = [s * 0.12, hipY, 0.04];
     beam(base, foot, knee, 0.15, gc.p[0]); beam(base, knee, hip, 0.17, gc.p[gc.p.length > 1 && s > 0 ? 1 : 0]);
   }
   // torso + head
+  if (real) {
+    const up = M.chain(M.T(0, hipY, 0.03), M.RX(-Math.atan2(lean + 0.03, 0.52))), at = M.T(head[0], head[1], head[2]);
+    part('p_hips', M.chain(up, M.T(0, -0.8, 0)), gc.p[0]); part('p_shirt2', M.chain(up, M.S(1, 0.95, 1), M.T(0, -0.86, 0)), gc.j[0], gc.j[1]);
+    part('p_head', at, SKIN); part('p_mouth1', at); part('ski_helmet', at, gc.h[0], gc.h[1] || '#f1f5f9'); part('goggles', at, gc.gg, '#1f2430');
+  } else {
   beam(base, [0, hipY - 0.05, 0.03], chest, 0.42, gc.j[0], 0.26); beam(base, [0, hipY + 0.2, 0.02 - lean * 0.5], [0, hipY + 0.32, -lean * 0.6], 0.43, gc.j[1], 0.27);
   R.draw(helmetMesh(), M.mul(base, M.chain(M.T(head[0], head[1] + 0.02, head[2]), M.S(0.17, 0.18, 0.19))), gc.h[0]);
   if (gc.h[1]) R.cube(M.mul(base, M.chain(M.T(head[0], head[1] + 0.17, head[2]), M.S(0.1, 0.1, 0.1))), gc.h[1]);
   R.cube(M.mul(base, M.chain(M.T(head[0], head[1] - 0.01, head[2] - 0.15), M.S(0.24, 0.09, 0.04))), gc.gg, 1, 0.35);
   R.cube(M.mul(base, M.chain(M.T(head[0], head[1] - 0.13, head[2] - 0.11), M.S(0.16, 0.08, 0.08))), SKIN);
+  }
   // arms: holding the poles, or reaching for the grab
   for (const s of [-1, 1]) {
     const sh = [s * 0.25, chest[1] - 0.04, chest[2]], hand = (k => gp && (gp.hand === 'B' || (gp.hand === 'L') === (s < 0)) ? [gp.t[0] * (gp.hand === 'B' ? s : 1) * (gp.cross ? 1 : 1), fy + gp.t[1], gp.t[2]] : null)();
     const h = hand || [s * 0.34, hipY + 0.12 - c * 0.1, -0.38 - c * 0.12];
     const el = V.add(V.mul(V.add(sh, h), 0.5), [s * 0.12, 0.05, 0.05]);
+    if (real) {
+      const L = s < 0 ? '~' : '', wrist = V.add(h, V.mul(V.norm(V.sub(h, el)), -0.06)), sleeve = { tint: gc.j[0] };
+      limb(base, 'p_arm1' + L, sh, el, 0.29, sleeve); limb(base, 'p_fore1' + L, el, wrist, 0.27, { tint: gc.j[1] || gc.j[0] }); limb(base, 'p_glove' + L, el, wrist, 0.27, { tint: '#1b1f27' });
+      if (!hand) limb(base, 'ski_pole', h, V.add(h, [s * 0.05, -0.95 + c * 0.25, 0.55]), 1.12, { tint: gc.s[0], tint2: '#1b1f27' }); continue;
+    }
     beam(base, sh, el, 0.12, gc.j[0]); beam(base, el, h, 0.11, gc.j[1] || gc.j[0]);
     R.cube(M.mul(base, M.chain(M.T(...h), M.S(0.09, 0.09, 0.09))), '#111827');
     if (!hand) beam(base, h, V.add(h, [s * 0.05, -0.95 + c * 0.25, 0.55]), 0.028, '#94a3b8');
@@ -1020,6 +1041,7 @@ function drawWorld(env) {
   if (PK.lift.length > 1) for (let i = 0; i < 10; i++) for (const s of [-1, 1]) {
     let f = ((tt * 0.012 * s + i / 10) % 1 + 1) % 1; const seg = f * (PK.lift.length - 1), a = PK.lift[Math.floor(seg)], b = PK.lift[Math.min(PK.lift.length - 1, Math.floor(seg) + 1)], u = seg % 1;
     const p = V.add(V.add(a, V.mul(V.sub(b, a), u)), [s * 1.9, -1.6, 0]);
+    if (GL3DModels.draw(R, 'gondola', M.T(p[0], p[1] - 1.45, p[2]), { tint: PK.def.col[0], tint2: '#f1f5f9' })) continue;
     R.box(p[0] - 0.9, p[1] - 1.1, p[2] - 0.8, p[0] + 0.9, p[1] + 0.4, p[2] + 0.8, PK.def.col[0]); R.box(p[0] - 0.06, p[1] + 0.4, p[2] - 0.06, p[0] + 0.06, p[1] + 1.6, p[2] + 0.06, '#334155');
   }
   drawAvalanche();

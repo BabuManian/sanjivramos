@@ -65,7 +65,7 @@ h2{margin:0 0 10px;font:400 28px Georgia,serif}
 <script src="../sj-gamekit/fx.js" data-pause></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><script src="../sj-gamekit/models/life.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><link rel="offline" href="../sj-gamekit/models/wear.js"><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/built.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
 <script>
 (() => {
@@ -81,7 +81,7 @@ const kit = window.SJG ? SJG.init('manor', { title: 'Blackwood Manor', vs: false
   { id: 'coop', name: 'Together', desc: 'Escape with a friend', icon: '🤝' },
   { id: 'allnotes', name: 'The Whole Story', desc: 'Read every note in one game', icon: '📚' },
 ] }) : null;
-const G3 = window.GL3D, { M, dirOf, pushBox } = G3, $ = id => document.getElementById(id);
+const G3 = window.GL3D, { M, dirOf, pushBox, pushWall, on } = G3, $ = id => document.getElementById(id);
 const TEST = /[?&]nogl\b/.test(location.search);
 let R = null; if (!TEST) try { R = G3.create($('gl'), { maxDpr: matchMedia('(pointer:coarse)').matches ? 1 : 1.25 }); } catch (e) { console.warn(e); }
 if (!R && !TEST) $('menu').querySelector('.sub').textContent = 'This browser can’t run WebGL, so Blackwood Manor can’t be drawn here.';
@@ -105,6 +105,12 @@ const ROOMS = [
   { id: 'kitchen', n: 'Kitchen', r: [23, 18, 29, 23], f: '#3b3b36', w: '#3c3a33' },
   { id: 'cellar', n: 'Cellar', r: [31, 15, 35, 23], f: '#1f1d1b', w: '#272422' },
 ];
+// what the rooms are made of: wall, lower part of the wall, floor, ceiling; beam: timbers under the ceiling
+const LOOK = {
+  chapel: { wall: 'stone', floor: 'tiles', roof: 'planks', beam: 1 }, study: { wall: 'paper', low: 'planks', floor: 'planks' }, corr: { wall: 'paper', low: 'planks', floor: 'planks' }, library: { wall: 'planks', floor: 'planks', roof: 'planks', beam: 1 },
+  gallery: { wall: 'paper', low: 'planks', floor: 'planks' }, nursery: { wall: 'paper', floor: 'planks' }, green: { wall: 'brick', floor: 'stone', roof: 'panel' }, hall: { wall: 'plaster', low: 'planks', floor: 'tiles', roof: 'planks', beam: 1 },
+  dining: { wall: 'paper', low: 'planks', floor: 'planks' }, foyer: { wall: 'plaster', low: 'planks', floor: 'tiles' }, kitchen: { wall: 'plaster', low: 'tiles', floor: 'tiles' }, cellar: { wall: 'brick', floor: 'stone', roof: 'brick' },
+};
 // doorways between rooms (tile in the wall). lock: brass | iron | silver | power | exit
 const DOORS = [
   { id: 'dChapel', t: [16, 5], lock: 'silver' }, { id: 'dStudy', t: [16, 10] }, { id: 'dLib', t: [7, 14], lock: 'brass' },
@@ -120,26 +126,27 @@ function buildHouse() {
   for (const d of DOORS) { const [x, y] = d.t; grid[y][x] = 0; roomGrid[y][x] = { id: 'door', n: 'Doorway', f: '#2a211b', w: '#33302c' }; d.open = !d.lock; d.vert = grid[y][x - 1] === 1 && grid[y][x + 1] === 1; }
   tileBoxes = new Map();
   const a = [], addBox = (b) => { const tx0 = Math.floor(b[0] / TS), tx1 = Math.floor((b[3] - 0.001) / TS), tz0 = Math.floor(b[2] / TS), tz1 = Math.floor((b[5] - 0.001) / TS); for (let y = tz0; y <= tz1; y++) for (let x = tx0; x <= tx1; x++) { const k = y * GW + x; if (!tileBoxes.has(k)) tileBoxes.set(k, []); tileBoxes.get(k).push(b); } };
-  const wallCol = (x, y) => { for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const r = roomGrid[y + dy] && roomGrid[y + dy][x + dx]; if (r && r.id !== 'door') return r.w; } return '#2b2622'; };
+  const lookOf = rm => rm._look || (rm._look = (() => { const K = LOOK[rm.id] || LOOK.corr, w = G3.hex(rm.w).map(v => v * 1.75), low = K.low === 'tiles' ? w.map(v => v * 1.25 + 0.05) : [w[0] * 0.55 + 0.1, w[1] * 0.55 + 0.055, w[2] * 0.55 + 0.03]; return { K, wall: on(w, K.wall), low: K.low && on(low, K.low), split: 1.15, rail: K.wall === 'brick' || K.wall === 'stone' ? null : '#5a3f28~wood', base: '#3a281a~wood', crown: K.wall === 'brick' ? null : '#46301e~wood' }; })());
+  const roomOf = (x, y) => roomGrid[y] && !grid[y][x] ? roomGrid[y][x] : null, corr = ROOMS.find(r => r.id === 'corr');
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-    const x0 = x * TS, z0 = y * TS, x1 = x0 + TS, z1 = z0 + TS, n = ((x * 7 + y * 13) % 5) * 0.012;
-    if (grid[y][x]) {
-      const c = G3.hex(wallCol(x, y)), cc = [c[0] - n, c[1] - n, c[2] - n];
-      pushBox(a, x0, 0, z0, x1, WH, z1, cc); pushBox(a, x0 - 0.02, 0, z0 - 0.02, x1 + 0.02, 0.28, z1 + 0.02, '#1c1410');
-      pushBox(a, x0 - 0.02, 2.55, z0 - 0.02, x1 + 0.02, 2.62, z1 + 0.02, '#4a3b2a');
+    const x0 = x * TS, z0 = y * TS, x1 = x0 + TS, z1 = z0 + TS;
+    if (grid[y][x]) {   // every room papers its own side of the wall
+      const side = [roomOf(x + 1, y), roomOf(x - 1, y), roomOf(x, y + 1), roomOf(x, y - 1)].map(r => r && r.id === 'door' ? corr : r);
+      for (const rm of new Set(side)) if (rm) pushWall(a, x0, z0, x1, z1, WH, side.map(r => r === rm), lookOf(rm));
       addBox([x0, 0, z0, x1, WH, z1]);
     } else {
-      const rm = roomGrid[y][x], fc = G3.hex(rm.f), k = (x + y) % 2 ? 0.02 : 0;
-      pushBox(a, x0, -0.2, z0, x1, 0, z1, [fc[0] + k, fc[1] + k, fc[2] + k]);
-      pushBox(a, x0, WH, z0, x1, WH + 0.2, z1, rm.id === 'green' ? '#1a2a22' : '#1d1714');
+      const rm = roomGrid[y][x], door = rm.id === 'door', K = LOOK[rm.id] || LOOK.corr, k = K.floor === 'tiles' && (x + y) % 2 ? 2 : 1.65;
+      pushBox(a, x0, -0.2, z0, x1, 0, z1, on(rm.f, K.floor, k), [1, 1, 0, 1, 1, 1]);
+      pushBox(a, x0, WH, z0, x1, WH + 0.2, z1, on(rm.id === 'green' ? '#2f4a3c' : K.roof ? '#3d2d20' : '#4a433c', K.roof || 'plaster'), [1, 1, 1, 0, 1, 1]);
+      if (K.beam && !door) pushBox(a, x0, WH - 0.26, z0 + 1.35, x1, WH, z0 + 1.65, '#4e3725~woodx', [grid[y][x + 1] === 0, grid[y][x - 1] === 0, 1, 0, 0, 0]);
     }
   }
   // door frames: posts + lintel, so every doorway is 1.8 m wide
   for (const d of DOORS) {
     const [x, y] = d.t, x0 = x * TS, z0 = y * TS;
     const posts = d.vert ? [[x0, 0, z0 + 0.2, x0 + 0.6, WH, z0 + TS - 0.2], [x0 + TS - 0.6, 0, z0 + 0.2, x0 + TS, WH, z0 + TS - 0.2]] : [[x0 + 0.2, 0, z0, x0 + TS - 0.2, WH, z0 + 0.6], [x0 + 0.2, 0, z0 + TS - 0.6, x0 + TS - 0.2, WH, z0 + TS]];
-    for (const p of posts) { pushBox(a, ...p, '#3a2c22'); addBox(p); }
-    pushBox(a, ...(d.vert ? [x0, 2.5, z0 + 0.2, x0 + TS, WH, z0 + TS - 0.2] : [x0 + 0.2, 2.5, z0, x0 + TS - 0.2, WH, z0 + TS]), '#3a2c22');
+    for (const p of posts) { pushBox(a, ...p, '#54402f~woody'); addBox(p); }
+    pushBox(a, ...(d.vert ? [x0, 2.5, z0 + 0.2, x0 + TS, WH, z0 + TS - 0.2] : [x0 + 0.2, 2.5, z0, x0 + TS - 0.2, WH, z0 + TS]), '#54402f~wood');
   }
   // furniture (tile units): [x0, z0, x1, z1, y0, y1, colour, solid]
   const FURN = [];
@@ -192,7 +199,7 @@ function buildHouse() {
   for (const [x, z] of [[33.3, 22.8], [34.2, 22.8]]) SET.push(['wood_barrel', x, z, x + 0.7, z + 0.7, 1, 'n']);
   const made = SET.filter(m => window.GL3DModels && GL3DModels.fit(a, m[0], m[1] * TS, 0, m[2] * TS, m[3] * TS, m[5], m[4] * TS, { face: m[6], tint: m[7] || '#5a3a24' }));
   const covered = f => { const x = (f[0] + f[3]) / 2 / TS, z = (f[2] + f[5]) / 2 / TS; return f[4] > 0.05 && made.some(m => (x > m[1] - 0.05 && x < m[3] + 0.05 && z > m[2] - 0.05 && z < m[4] + 0.05)); };
-  for (const f of FURN) { if (!covered(f)) pushBox(a, f[0], f[1], f[2], f[3], f[4], f[5], f[6]); if (f[7]) addBox(f.slice(0, 6)); }
+  for (const f of FURN) { if (!covered(f)) pushBox(a, f[0], f[1], f[2], f[3], f[4], f[5], f[4] < 0.04 ? f[6] + '~cloth' : f[6] + '~wood'); if (f[7]) addBox(f.slice(0, 6)); }
   // wardrobes (hiding spots): tile + wall side
   for (const w of WARDS) {
     const [x, y] = w.t, [dx, dy] = w.wall, cx = (x + 0.5) * TS + dx * 1.05, cz = (y + 0.5) * TS + dy * 1.05;
@@ -560,6 +567,7 @@ function update(dt) {
   $('ward').style.display = S.hidden ? 'block' : 'none';
   IN.endFrame();
 }
+const LAMP = { m: 'lantern', at: 'hang', s: 0.8, tint: '#ffd98a' };
 function render(now) {
   if (!R) return;
   const bob = Math.sin(P.walk) * (S.crouch ? 0.02 : 0.045), eyeY = S.hidden ? 1.6 : (S.crouch ? 0.95 : 1.62) + bob;
@@ -578,19 +586,22 @@ function render(now) {
   if (lamp) lights.push({ p: [eye[0] + f[0] * 0.4, eye[1] - 0.3, eye[2] + f[2] * 0.4], c: [1.0 * lk, 0.72 * lk, 0.4 * lk], r: 9 });
   const dark = !S.power;
   R.begin({ eye, yaw, pitch, fov: 1.2, far: 70 }, { sky: '#000000', fog: [1.5, lamp ? 20 : dark ? 8 : 16], fogCol: '#030205', sun: [0.3, 1, 0.2], sunCol: [0, 0, 0], amb: dark ? [0.03, 0.03, 0.045] : [0.06, 0.055, 0.06], hemi: [[1, 1, 1], [0.6, 0.6, 0.6]], spec: 0.25, rim: 0, lights,
-    flash: lamp ? { p: [eye[0] + f[0] * 0.2, eye[1] - 0.2, eye[2] + f[2] * 0.2], d: f, c: [0.9 * lk, 0.7 * lk, 0.45 * lk], range: 16 } : null });
+    flash: lamp ? { p: [eye[0] + f[0] * 0.2, eye[1] - 0.2, eye[2] + f[2] * 0.2], d: f, c: [1.3 * lk, 1.0 * lk, 0.66 * lk], range: 18 } : null });
   R.draw(mesh);
   // doors
+  const leaf = (b, d) => {   // a panelled door in the box b, front on both sides
+    const w = b[3] - b[0], z = b[5] - b[2], tint = d.lock === 'exit' ? '#5a2323' : '#5a3a24';
+    if (!GL3DModels.draw(R, 'door', M.chain(M.T(w > z ? b[0] : (b[0] + b[3]) / 2, 0, w > z ? (b[2] + b[5]) / 2 : b[5]), M.RY(w > z ? 0 : Math.PI / 2), M.S(Math.max(w, z), b[4], 0.12)), { tint })) R.box(...b, tint);
+  };
   for (const d of DOORS) {
     const [x, y] = d.t, x0 = x * TS, z0 = y * TS, col = d.lock ? LOCKCOL[d.lock] : '#4a3020';
     if (!d.lock) continue;
     if (!d.open) {
       const b = d.vert ? [x0 + 0.6, 0, z0 + TS / 2 - 0.08, x0 + TS - 0.6, 2.5, z0 + TS / 2 + 0.08] : [x0 + TS / 2 - 0.08, 0, z0 + 0.6, x0 + TS / 2 + 0.08, 2.5, z0 + TS - 0.6];
-      R.box(...b, d.lock === 'exit' ? '#3f1d1d' : '#4a3020');
-      const cx = x0 + TS / 2, cz = z0 + TS / 2; R.box(cx - 0.12, 1.05, cz - 0.12, cx + 0.12, 1.3, cz + 0.12, col, 1, d.lock === 'power' ? 0.6 : 0.25);
+      leaf(b, d); const cx = x0 + TS / 2, cz = z0 + TS / 2; for (const s of [-0.1, 0.1]) if (!GL3DModels.draw(R, 'padlock', M.chain(M.T(cx + (d.vert ? 0 : s), 1.17, cz + (d.vert ? s : 0)), M.RY(d.vert ? 0 : Math.PI / 2), M.S(1.5)), { tint: col, emit: d.lock === 'power' ? 0.6 : 0.25 })) R.box(cx - 0.12, 1.05, cz - 0.12, cx + 0.12, 1.3, cz + 0.12, col, 1, 0.25);
     } else { // swung open against the frame
       const b = d.vert ? [x0 + 0.6, 0, z0 + 0.6, x0 + 0.76, 2.5, z0 + TS / 2 + 0.1] : [x0 + 0.6, 0, z0 + 0.6, x0 + TS / 2 + 0.1, 2.5, z0 + 0.76];
-      R.box(...b, d.lock === 'exit' ? '#3f1d1d' : '#4a3020');
+      leaf(b, d);
     }
   }
   // items
@@ -600,6 +611,7 @@ function render(now) {
     else if (it.kind === 'key' && GL3DModels.draw(R, 'key', M.chain(M.T(it.x, it.y + 0.2, it.z), M.RY(sp), M.S(0.6)), { tint: it.col, emit: 0.4 })) R.glow([it.x, it.y + 0.2, it.z], 0.35, G3.hex(it.col), 0.35);
     else if (it.kind === 'mem' && GL3DModels.draw(R, 'gem', M.chain(M.T(it.x, it.y + 0.16 + Math.sin(sp * 2) * 0.03, it.z), M.RY(sp * 0.8), M.S(0.5)), { tint: it.col, emit: 0.6 })) R.glow([it.x, it.y + 0.16, it.z], 0.7, [0.7, 0.55, 1], 0.4);
     else if (it.kind === 'fuse' && GL3DModels.draw(R, 'fuse', M.chain(M.T(it.x, it.y + 0.07, it.z), M.RY(0.7), M.RX(1.57)), { tint: it.col, emit: 0.3 })) {}
+    else if (it.kind === 'oil' && GL3DModels.draw(R, 'fuel_can', M.chain(M.T(it.x, 0.22, it.z), M.RY(0.5), M.S(0.9)), { tint: '#65a30d', emit: 0.12 })) {}
     else if (it.kind === 'note') R.cube(M.chain(M.T(it.x, it.y + 0.01, it.z), M.RY(0.4), M.S(0.22, 0.01, 0.3)), it.col, 1, 0.25);
     else if (it.kind === 'key') { R.cube(M.chain(M.T(it.x, it.y + 0.03, it.z), M.RY(sp), M.S(0.22, 0.03, 0.05)), it.col, 1, 0.5); R.glow([it.x, it.y + 0.1, it.z], 0.35, G3.hex(it.col), 0.35); }
     else if (it.kind === 'mem') { const y = it.y + 0.12 + Math.sin(sp * 2) * 0.03; R.cube(M.chain(M.T(it.x, y, it.z), M.RY(sp * 0.8), M.S(0.16, 0.16, 0.16)), it.col, 1, 0.6); R.glow([it.x, y, it.z], 0.7, [0.7, 0.55, 1], 0.4); }
@@ -607,27 +619,29 @@ function render(now) {
     else if (it.kind === 'oil') { R.box(it.x - 0.12, 0, it.z - 0.08, it.x + 0.12, 0.32, it.z + 0.08, '#65a30d', 1, 0.15); R.box(it.x - 0.03, 0.32, it.z - 0.03, it.x + 0.03, 0.4, it.z + 0.03, '#3f3f46'); }
   }
   // fixtures: fuse box, safe, candles
-  R.box(35.85 * TS, 1.1, 23.1 * TS, 36 * TS, 1.9, 23.6 * TS, S.power ? '#16a34a' : '#52525b', 1, S.power ? 0.5 : 0);
-  R.box(19.85 * TS, 0.9, 6.3 * TS, 20 * TS, 1.6, 6.9 * TS, S.safe ? '#1c1917' : '#3f3f46');
-  for (const l of staticLights) if (l.candle) { R.box(l.p[0] - 0.03, l.p[1] - 0.25, l.p[2] - 0.03, l.p[0] + 0.03, l.p[1] - 0.05, l.p[2] + 0.03, '#f5f5f4'); R.glow([l.p[0], l.p[1], l.p[2]], 0.35, [1, 0.6, 0.25], 0.8); }
+  const wall = M.RY(Math.PI / 2), safe = M.chain(M.T(20 * TS - 0.21, 0.85, 6.6 * TS), wall);   // both hang on an east wall
+  if (!GL3DModels.draw(R, 'fuse_box', M.chain(M.T(36 * TS - 0.13, 1.05, 23.35 * TS), wall), { tint: S.power ? '#22c55e' : '#7f1d1d', emit: S.power ? 0.3 : 0 })) R.box(35.85 * TS, 1.1, 23.1 * TS, 36 * TS, 1.9, 23.6 * TS, S.power ? '#16a34a' : '#52525b', 1, S.power ? 0.5 : 0);
+  if (GL3DModels.draw(R, 'safe', safe, {})) GL3DModels.draw(R, 'safe_door', M.chain(safe, M.T(0.45, 0.4, -0.2), M.RY(S.safe ? -1.9 : 0)), {}); else R.box(19.85 * TS, 0.9, 6.3 * TS, 20 * TS, 1.6, 6.9 * TS, S.safe ? '#1c1917' : '#3f3f46');
+  for (const l of staticLights) if (l.candle) { if (!GL3DModels.draw(R, 'candle', M.T(l.p[0], l.p[1] - 0.25, l.p[2]), {})) R.box(l.p[0] - 0.03, l.p[1] - 0.25, l.p[2] - 0.03, l.p[0] + 0.03, l.p[1] - 0.05, l.p[2] + 0.03, '#f5f5f4'); R.glow(l.p, 0.35, [1, 0.6, 0.25], 0.8); }
   for (const p of PAINTS) if (S.power) R.glow([(p.tx + 0.5) * TS, 2.7, 8.9], 0.5, [1, 0.85, 0.6], 0.3);
-  if (S.placedSet) [...S.placedSet].forEach((k, i) => { const x = (15.4 + i * 0.55) * TS, y = 1.15; R.cube(M.chain(M.T(x, y, 1.4 * TS), M.S(0.14, 0.14, 0.14)), items.find(it => it.id === k) ? items.find(it => it.id === k).col : '#e5e7eb', 1, 0.8); R.glow([x, y, 1.4 * TS], 0.5, [0.8, 0.7, 1], 0.5); });
+  if (S.placedSet) [...S.placedSet].forEach((k, i) => { const x = (15.4 + i * 0.55) * TS, y = 1.15, z = 1.4 * TS, col = (items.find(it => it.id === k) || { col: '#e5e7eb' }).col; if (!GL3DModels.draw(R, 'gem', M.chain(M.T(x, y, z), M.S(0.45)), { tint: col, emit: 0.8 })) R.cube(M.chain(M.T(x, y, z), M.S(0.14)), col, 1, 0.8); R.glow([x, y, z], 0.5, [0.8, 0.7, 1], 0.5); });
   // the Widow: floating black dress, veil, long pale hands
   if (mon.active && mon.st !== 'gone') {
     const fl = 0.15 + Math.sin(mon.bob) * 0.08, b = M.chain(M.T(mon.x, fl, mon.z), M.RY(mon.yaw)), dress = [0.06, 0.05, 0.08], pale = [0.85, 0.83, 0.86];
-    if (!GL3DModels.draw(R, 'ghost_dress', M.chain(b, M.RY(Math.sin(mon.bob) * 0.06)), { tint: dress })) {
+    const veiled = GL3DModels.draw(R, 'ghost_dress', M.chain(b, M.RY(Math.sin(mon.bob) * 0.06)), { tint: dress });
+    if (!veiled) {
     for (let i = 0; i < 5; i++) { const w = 0.75 - i * 0.1; R.cube(M.chain(b, M.T(0, 0.25 + i * 0.32, 0), M.RY(Math.sin(mon.bob + i) * 0.08), M.S(w, 0.34, w * 0.8)), dress); }
     R.cube(M.chain(b, M.T(0, 1.95, 0), M.S(0.42, 0.5, 0.3)), dress);
     }
-    for (const sx of [-0.27, 0.27]) { const a = mon.st === 'chase' ? -1.25 : -0.15; R.cube(M.chain(b, M.T(sx, 2.1, 0), M.RX(a), M.T(0, -0.55, 0), M.S(0.09, 1.1, 0.09)), dress); R.cube(M.chain(b, M.T(sx, 2.1, 0), M.RX(a), M.T(0, -1.18, 0), M.S(0.1, 0.22, 0.06)), pale); }
-    R.cube(M.chain(b, M.T(0, 2.45, 0), M.S(0.3, 0.36, 0.28)), pale);
-    R.cube(M.chain(b, M.T(0, 2.5, 0.02), M.S(0.38, 0.5, 0.34)), [0.08, 0.07, 0.1], 0.75);
-    for (const sx of [-0.07, 0.07]) R.cube(M.chain(b, M.T(sx, 2.48, -0.16), M.S(0.06, 0.03, 0.01)), [0.75, 0.6, 1], 1, 1);
+    mon.arms = (mon.arms || 0) + ((mon.st === 'chase' ? 1.25 : 0.15) - (mon.arms || 0)) * 0.08;
+    for (const sx of [-0.27, 0.27]) { const a = -mon.arms; if (GL3DModels.draw(R, sx < 0 ? 'widow_arm~' : 'widow_arm', M.chain(b, M.T(sx, 1.95, 0), M.RX(mon.arms + Math.sin(mon.bob + sx * 4) * 0.06)), { tint: dress, tint2: pale })) continue; R.cube(M.chain(b, M.T(sx, 2.1, 0), M.RX(a), M.T(0, -0.55, 0), M.S(0.09, 1.1, 0.09)), dress); R.cube(M.chain(b, M.T(sx, 2.1, 0), M.RX(a), M.T(0, -1.18, 0), M.S(0.1, 0.22, 0.06)), pale); }
+    if (!veiled) { R.cube(M.chain(b, M.T(0, 2.45, 0), M.S(0.3, 0.36, 0.28)), pale); R.cube(M.chain(b, M.T(0, 2.5, 0.02), M.S(0.38, 0.5, 0.34)), [0.08, 0.07, 0.1], 0.75); }
+    for (const sx of [-0.07, 0.07]) R.cube(M.chain(b, M.T(sx, 2.44, veiled ? -0.219 : -0.16), M.RZ(veiled ? sx * 4 : 0), M.S(0.055, 0.022, 0.01)), [0.75, 0.6, 1], 1, 1);   // they burn through the veil
     R.glow([mon.x, 2.5 + fl, mon.z], 0.6, [0.5, 0.3, 0.9], mon.st === 'chase' ? 0.6 : 0.3);
   }
-  if (F) F.draw(R, o => ({ hold: o.t.lit ? '#f59e0b' : null }), o => !o.t.hid);
+  if (F) F.draw(R, o => ({ item: o.t.lit ? LAMP : null, hold: o.t.lit ? '#f59e0b' : null }), o => !o.t.hid);
   R.end();
-  if (!S.hidden && lamp) R.viewModel({ eye, yaw, pitch }, { walk: P.walk, speed: Math.hypot(P.vx, P.vz) / 3, hold: '#3f3f46', holdLen: 0.18, holdHead: [0.16, 0.2, 0.16], holdHeadCol: [1, 0.7, 0.3], holdGlow: 0.9 });
+  if (!S.hidden && lamp) R.viewModel({ eye, yaw, pitch }, { walk: P.walk, speed: Math.hypot(P.vx, P.vz) / 3, item: LAMP, hold: '#3f3f46', holdLen: 0.18, holdHead: [0.16, 0.2, 0.16], holdHeadCol: [1, 0.7, 0.3], holdGlow: 0.9 });
 }
 let hudT = 0;
 function hud(dt) {

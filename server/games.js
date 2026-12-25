@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const DIR = path.resolve(process.env.GAMES_DIR || path.join(os.homedir(), 'games'));
 const TYPES = {
@@ -49,6 +50,21 @@ export function serveUgsHtml(req, res, file) {
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
+// Text files are sent gzipped (index.html shrinks from ~1.7 MB to ~400 KB); each file is compressed once per change. index.js uses this too.
+export const COMPRESSIBLE = /^(text\/|application\/(json|javascript|manifest\+json|xml)|image\/svg)/;
+const gzCache = new Map();
+export function gzipped(file, etag, cb) {
+  const hit = gzCache.get(file);
+  if (hit && hit.etag === etag) { cb(null, hit.buf); return; }
+  fs.readFile(file, (err, raw) => {
+    if (err) { cb(err); return; }
+    zlib.gzip(raw, { level: 6 }, (e, buf) => {
+      if (!e) { gzCache.set(file, { etag, buf }); if (gzCache.size > 64) gzCache.delete(gzCache.keys().next().value); }
+      cb(e, buf);
+    });
+  });
+}
+
 /** Serves /games/<name>/...; returns false for other paths. */
 export function serveGame(req, res, url) {
   const m = /^\/games\/([\w.-]+)(\/.*)?$/.exec(url.pathname);
@@ -84,6 +100,17 @@ export function serveGame(req, res, url) {
     if (start > end || start >= st.size) { res.writeHead(416, { 'content-range': `bytes */${st.size}` }); res.end(); return true; }
     res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${st.size}`, 'content-length': end - start + 1 });
     if (req.method === 'HEAD') res.end(); else fs.createReadStream(file, { start, end }).pipe(res);
+    return true;
+  }
+  headers.etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`; headers.vary = 'Accept-Encoding';
+  if (req.headers['if-none-match'] === headers.etag) { res.writeHead(304, headers); res.end(); return true; }
+  // big files (over 8 MB) are streamed as they are: compressing them would hold the whole file in memory
+  if (COMPRESSIBLE.test(headers['content-type']) && st.size > 1024 && st.size < 8e6 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    gzipped(file, headers.etag, (e, buf) => {
+      if (e) { res.writeHead(500); res.end(); return; }
+      res.writeHead(200, { ...headers, 'content-encoding': 'gzip', 'content-length': buf.length });
+      res.end(req.method === 'HEAD' ? undefined : buf);
+    });
     return true;
   }
   res.writeHead(200, { ...headers, 'content-length': st.size });

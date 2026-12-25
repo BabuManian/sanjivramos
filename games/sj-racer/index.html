@@ -52,7 +52,7 @@ table{border-collapse:collapse}td{padding:4px 12px;border-bottom:1px solid #1e29
 </div>
 <div class="ov" id="pause"><h1>PAUSED</h1><button class="pri" id="resume">Resume</button><button id="restart">Restart race</button><button id="quit">Quit to menu</button></div>
 <div class="ov" id="results"><h1 id="resT">FINISHED</h1><table id="resTable"></table><div class="row"><button class="pri" id="again">Race again</button><button id="toMenu">Menu</button></div></div>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/cars.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="../sj-gamekit/gl3d.js"></script><script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/cars.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script src="../sj-gamekit/fx.js"></script>
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
@@ -62,71 +62,16 @@ table{border-collapse:collapse}td{padding:4px 12px;border-bottom:1px solid #1e29
 <script>
 (() => {
 'use strict';
-// ---------- tiny WebGL renderer ----------
+// ---------- drawing: the engine all 3D games share ----------
 const glc = document.getElementById('gl'), hud = document.getElementById('hud'), H = hud.getContext('2d');
-const gl = glc.getContext('webgl', { antialias: true });
-if (!gl) { document.getElementById('menu').innerHTML = '<h1>TURBO DRIVE 3D</h1><p>This browser has no WebGL, so the 3D game can’t run here.</p>'; return; }
-const VS = `attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;uniform mat4 uVP;uniform mat4 uM;uniform vec3 uT;uniform vec3 uCam;uniform vec2 uFog;varying vec3 vC;varying vec3 vN;varying vec3 vV;varying float vF;
-void main(){vec4 w=uM*vec4(aP,1.);gl_Position=uVP*w;vN=(uM*vec4(aN,0.)).xyz;vec3 d=uCam-w.xyz;vV=normalize(d);vF=clamp((length(d)-uFog.x)/(uFog.y-uFog.x),0.,1.);vC=aC*uT;}`;
-const FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-varying vec3 vC;varying vec3 vN;varying vec3 vV;varying float vF;uniform vec3 uFC;uniform float uE;uniform float uA;uniform vec3 uSun;uniform vec3 uSunC;uniform vec3 uSkyA;uniform vec3 uGndA;uniform float uSpec;
-void main(){vec3 n=normalize(vN);vec3 amb=mix(uGndA,uSkyA,n.y*.5+.5);vec3 c=vC*(amb+uSunC*max(dot(n,uSun),0.));
-if(uSpec>0.){vec3 v=normalize(vV);c+=uSunC*uSpec*pow(max(dot(reflect(-uSun,n),v),0.),28.)+uSkyA*uSpec*.4*pow(1.-max(dot(n,v),0.),3.);}
-c=mix(c,vC,uE);float f=vF*vF*(3.-2.*vF);gl_FragColor=vec4(mix(c,uFC,f),uA);}`;
-function sh(t, s) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; }
-const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-const U = {}; ['uVP', 'uM', 'uT', 'uCam', 'uFog', 'uFC', 'uE', 'uA', 'uSun', 'uSunC', 'uSkyA', 'uGndA', 'uSpec'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
-const A_ = { p: gl.getAttribLocation(prog, 'aP'), n: gl.getAttribLocation(prog, 'aN'), c: gl.getAttribLocation(prog, 'aC') };
-gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(U.uA, 1); gl.uniform1f(U.uSpec, 0);
-const hex = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
-// Pushes a quad, wound counter-clockwise when seen from the side its normal points to.
-let YOFF = 0;   // trackside things are built from height 0 and lifted to the road beside them
-function pushQuad(arr, a, b, c, d, n, col) {
-  if (YOFF) { a = [a[0], a[1] + YOFF, a[2]]; b = [b[0], b[1] + YOFF, b[2]]; c = [c[0], c[1] + YOFF, c[2]]; d = [d[0], d[1] + YOFF, d[2]]; }
-  const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-  const v = [a, b, c, d], order = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-  for (const i of order) arr.push(...v[i], ...n, ...col);
-}
-function pushBox(arr, x0, y0, z0, x1, y1, z1, col) {
-  const P = (a, b, c) => [a ? x1 : x0, b ? y1 : y0, c ? z1 : z0];
-  pushQuad(arr, P(1, 0, 0), P(1, 1, 0), P(1, 1, 1), P(1, 0, 1), [1, 0, 0], col);
-  pushQuad(arr, P(0, 0, 1), P(0, 1, 1), P(0, 1, 0), P(0, 0, 0), [-1, 0, 0], col);
-  pushQuad(arr, P(0, 1, 1), P(1, 1, 1), P(1, 1, 0), P(0, 1, 0), [0, 1, 0], col);
-  pushQuad(arr, P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1), [0, -1, 0], col);
-  pushQuad(arr, P(1, 0, 1), P(1, 1, 1), P(0, 1, 1), P(0, 0, 1), [0, 0, 1], col);
-  pushQuad(arr, P(0, 0, 0), P(0, 1, 0), P(1, 1, 0), P(1, 0, 0), [0, 0, -1], col);
-}
-function pushDisc(arr, c, nrm, rx, ry, col, seg = 14) {
-  if (YOFF) c = [c[0], c[1] + YOFF, c[2]];
-  const up = Math.abs(nrm[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
-  const u = [up[1] * nrm[2] - up[2] * nrm[1], up[2] * nrm[0] - up[0] * nrm[2], up[0] * nrm[1] - up[1] * nrm[0]], ul = Math.hypot(...u) || 1; for (let i = 0; i < 3; i++) u[i] /= ul;
-  const v = [nrm[1] * u[2] - nrm[2] * u[1], nrm[2] * u[0] - nrm[0] * u[2], nrm[0] * u[1] - nrm[1] * u[0]];
-  const P = a => [c[0] + u[0] * Math.cos(a) * rx + v[0] * Math.sin(a) * ry, c[1] + u[1] * Math.cos(a) * rx + v[1] * Math.sin(a) * ry, c[2] + u[2] * Math.cos(a) * rx + v[2] * Math.sin(a) * ry];
-  for (let i = 0; i < seg; i++) { const a = P(i / seg * Math.PI * 2), b = P((i + 1) / seg * Math.PI * 2); arr.push(...c, ...nrm, ...col, ...a, ...nrm, ...col, ...b, ...nrm, ...col); }
-}
-function mesh(data) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); return { b, n: data.length / 9 }; }
-const CUBE = (() => { const a = []; pushBox(a, -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, [1, 1, 1]); return mesh(a); })();
-function bindMesh(m) { BOUND = m; gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.enableVertexAttribArray(A_.p); gl.vertexAttribPointer(A_.p, 3, gl.FLOAT, false, 36, 0); gl.enableVertexAttribArray(A_.n); gl.vertexAttribPointer(A_.n, 3, gl.FLOAT, false, 36, 12); gl.enableVertexAttribArray(A_.c); gl.vertexAttribPointer(A_.c, 3, gl.FLOAT, false, 36, 24); }
-const I4 = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-function mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
-const T = (x, y, z) => { const m = I4(); m[12] = x; m[13] = y; m[14] = z; return m; };
-const Sc = (x, y, z) => { const m = I4(); m[0] = x; m[5] = y; m[10] = z; return m; };
-const RY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
-const RX = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
-const RZ = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
-const chain = (...ms) => ms.reduce((a, b) => mul(a, b));
-const DISC = (() => { const a = []; pushDisc(a, [0, 0, 0], [0, 0, 1], 1, 1, [1, 1, 1], 20); return mesh(a); })();
-function persp(fy, asp, n, f) { const t = 1 / Math.tan(fy / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); }
-let BOUND = null;
-function drawCube(m, col, emit = 0) { gl.uniformMatrix4fv(U.uM, false, m); gl.uniform3fv(U.uT, col); gl.uniform1f(U.uE, emit); gl.drawArrays(gl.TRIANGLES, 0, (BOUND || CUBE).n); }
+const R = window.GL3D && GL3D.create(glc, { maxDpr: 1.5 });
+if (!R) { document.getElementById('menu').innerHTML = '<h1>TURBO DRIVE 3D</h1><p>This browser has no WebGL, so the 3D game can’t run here.</p>'; return; }
+const gl = R.gl, { hex, on, rng, noise2, tri, surface, pushBox, pushBeam, pushTube, pushCone, pushRock, pushBlob, pushTerrain } = GL3D, { T, RX, RY, RZ, chain } = GL3D.M, Sc = GL3D.M.S, MD = window.GL3DModels;
+/** a flat four-sided face that looks along n */
+function quad(arr, a, b, c, d, n, col) { tri(arr, a, b, c, n, col); tri(arr, a, c, d, n, col); }
+const model = (name, m, o) => MD.draw(R, name, m, o);   // false: the model is not there, draw something simple
 
 // ---------- tracks ----------
-function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const TRACKS = [
   { name: 'Green Valley', seed: 3, pts: 9, radius: 230, wob: 0.35, sky: '#9fd5ff', grass: ['#4d9a3a', '#55a340'], road: '#3f3f46', scen: 'trees' },
   { name: 'Desert Canyon', seed: 11, pts: 11, radius: 260, wob: 0.45, sky: '#fed7aa', grass: ['#d6a35c', '#dcab66'], road: '#57534e', scen: 'rocks' },
@@ -139,7 +84,7 @@ const TRACKS = [
   { name: 'Jungle Loop', seed: 103, pts: 12, radius: 240, wob: 0.55, sky: '#a7f3d0', grass: ['#2f6b2a', '#357531'], road: '#4a3f35', scen: 'jungle' },
   { name: 'Farm Fields', seed: 117, pts: 9, radius: 280, wob: 0.35, sky: '#bae6fd', grass: ['#a3b34a', '#b5c45a'], road: '#57534e', scen: 'farm' },
   { name: 'Ice Lake', seed: 131, pts: 10, radius: 250, wob: 0.45, sky: '#dbeafe', grass: ['#cfe8f7', '#d8eefa'], road: '#64748b', scen: 'ice' },
-  { name: 'Midnight Forest', seed: 149, pts: 11, radius: 250, wob: 0.5, sky: '#0b1324', grass: ['#14261c', '#172b20'], road: '#27272a', scen: 'pines', night: true },
+  { name: 'Midnight Forest', seed: 149, pts: 11, radius: 250, wob: 0.5, sky: '#0b1324', grass: ['#14261c', '#172b20'], road: '#27272a', scen: 'pines', night: true, land: 'grass' },
   { name: 'Sunset Strip', seed: 163, pts: 8, radius: 270, wob: 0.35, sky: '#fb923c', grass: ['#3f3f46', '#45454d'], road: '#27272a', scen: 'city' },
   { name: 'Canyon Rapids', seed: 179, pts: 13, radius: 280, wob: 0.6, sky: '#fecaca', grass: ['#b45309', '#bd5c10'], road: '#44403c', scen: 'rocks' },
   { name: 'Grand Prix', seed: 191, pts: 7, radius: 310, wob: 0.3, sky: '#93c5fd', grass: ['#3f8f3a', '#46993f'], road: '#3f3f46', scen: 'trees' },
@@ -164,192 +109,301 @@ const CARS = [
 ];
 const N = Circuits.N;
 let ROAD_W = 16, CT = null, hgt = [], mpi = 4, inTun = 0;   // CT: the circuit (circuits.js); hgt: road height; mpi: metres between points
-const m2i = m => Math.max(1, Math.round(m / mpi));
-let TR, center = [], tang = [], trackMesh = null, glowMesh = null, skyMesh = null, farMesh = null, LIGHT = null, scenery = [], trackLen = 0;
-const MD = window.GL3DModels, MDRAW = MD.drawer(d => mesh(d), (b, m, c, a, e) => { bindMesh(b); drawCube(m, c, e); });
-{ const push = MD.push; MD.push = (arr, name, x, y, z, o) => push.call(MD, arr, name, x, y + YOFF, z, o); }
-function model(name, m, o) { const ok = MDRAW(name, m, o); if (ok) bindMesh(CUBE); return ok; }   // false: draw the boxes instead
+const m2i = m => Math.max(1, Math.round(m / mpi)), wrapN = i => ((i % N) + N) % N, inSpan = (i, o) => { const k = wrapN(i - o.i0); return k <= o.i1 - o.i0; };
+let TR, center = [], tang = [], cells = null, farMesh = null, seaMesh = null, ENV = null, lamps = [], trackLen = 0;
+/** what each kind of country is made of. hill: metres; steps: flat-topped cliffs; rock: steep ground and tunnel mouths; wall: the barrier on high roads; far: height of the mountains on the horizon */
+const COUNTRY = {
+  trees: { land: 'grass', hill: 20, rock: '#857b6d~stone', wall: 'rail', far: 60 },
+  jungle: { land: 'grass', hill: 24, rock: '#666b52~stone', wall: 'logs', far: 85 },
+  farm: { land: 'grass', hill: 7, rock: '#8a6f55~brick', wall: 'rail', far: 34 },
+  pines: { land: 'snow', hill: 36, rock: '#6f7988~stone', wall: 'rail', far: 135 },
+  ice: { land: 'snow', hill: 15, rock: '#7fa3bf~stone', wall: 'rail', far: 95 },
+  rocks: { land: 'sand', hill: 38, steps: 4, rock: '#b0623a~stone', wall: 'stone', far: 80 },
+  palms: { land: 'sand', hill: 8, sea: 1, rock: '#b9a078~stone', wall: 'stone', far: 40 },
+  lava: { land: 'soil', hill: 28, rock: '#3b302c~stone', wall: 'concrete', far: 110 },
+  moon: { land: 'soil', hill: 15, rock: '#858b96~stone', wall: 'panel', far: 60 },
+  city: { land: 'slab', hill: 0, rock: '#555a68~slab', wall: 'concrete', far: 0 },
+};
+const CELL = 120, smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, mix3 = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+let cellAt = null, LINE = [], SUB = 1, LAND = null;   // LINE: the road as it is drawn, SUB points for each point of the race
+function traceRoad() {
+  SUB = Math.max(1, Math.round(mpi / 3)); LINE = [];
+  for (let k = 0; k < N * SUB; k++) {
+    const i = k / SUB | 0, u = k / SUB - i, [a, b, c, d] = [-1, 0, 1, 2].map(q => center[wrapN(i + q)]), t0 = tang[i], t1 = tang[wrapN(i + 1)];
+    const cur = q => b[q] + 0.5 * u * (c[q] - a[q] + u * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + u * (3 * (b[q] - c[q]) + d[q] - a[q])));
+    let tx = t0[0] + (t1[0] - t0[0]) * u, tz = t0[1] + (t1[1] - t0[1]) * u; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    LINE.push({ x: cur(0), z: cur(1), y: hgt[i] + (hgt[wrapN(i + 1)] - hgt[i]) * u, tx, tz, nx: -tz, nz: tx });
+  }
+  LINE.forEach((p, k) => { const s = (at(k + 1, 0)[1] - at(k - 1, 0)[1]) / (2 * mpi / SUB), l = Math.hypot(s, 1); p.up = [-p.tx * s / l, 1 / l, -p.tz * s / l]; });
+}
+const wrapK = k => { const n = LINE.length; return ((k % n) + n) % n; };
+/** a point beside the drawn road: off = metres right of the middle, y = above the road */
+const at = (k, off, y = 0) => { const p = LINE[wrapK(k)]; return [p.x + p.nx * off, p.y + y, p.z + p.nz * off]; };
+const by = k => { const p = LINE[wrapK(k)]; return cellAt(p.x, p.z); };
+/** one stretch of a strip lying on the road from offset lo to hi; y1 = height of the hi edge; tone(off, k) shades it */
+function band(to, k, lo, hi, y, col, tone, y1 = y) {
+  const c = typeof col === 'string' ? hex(col) : col, s = surface(col), v = (q, off, h) => { const p = LINE[wrapK(q)], t = tone ? tone(off, wrapK(q)) : 1; to.push(p.x + p.nx * off, p.y + h, p.z + p.nz * off, p.up[0] * s, p.up[1] * s, p.up[2] * s, c[0] * t, c[1] * t, c[2] * t); };
+  v(k, lo, y); v(k, hi, y1); v(k + 1, hi, y1); v(k, lo, y); v(k + 1, hi, y1); v(k + 1, lo, y);
+}
+/** an upright box across the road: hw = half its width, len = its length along the road */
+function block(k, off, hw, len, y0, y1, col, to = by(k).a) {
+  const p = LINE[wrapK(k)], c = at(k, off), l = len / 2, P = (a, b, y) => [c[0] + p.nx * a + p.tx * b, c[1] + y, c[2] + p.nz * a + p.tz * b];
+  quad(to, P(-hw, -l, y1), P(hw, -l, y1), P(hw, l, y1), P(-hw, l, y1), [0, 1, 0], col);
+  for (const q of [-1, 1]) { quad(to, P(-hw, q * l, y0), P(hw, q * l, y0), P(hw, q * l, y1), P(-hw, q * l, y1), [p.tx * q, 0, p.tz * q], col); quad(to, P(q * hw, -l, y0), P(q * hw, l, y0), P(q * hw, l, y1), P(q * hw, -l, y1), [p.nx * q, 0, p.nz * q], col); }
+}
+/** the country around the road: level where cars can run off, hills further away */
+function shapeLand() {
+  const C = COUNTRY[TR.scen], S = 10, xs = center.map(p => p[0]), zs = center.map(p => p[1]), lo = v => Math.floor((Math.min(...v) - 290) / CELL) * CELL, hi = v => Math.ceil((Math.max(...v) + 290) / CELL) * CELL;
+  const x0 = lo(xs), z0 = lo(zs), x1 = hi(xs), z1 = hi(zs), nx = (x1 - x0) / S, nz = (z1 - z0) / S, n = noise2(TR.seed), Y = new Float32Array((nx + 1) * (nz + 1)), D = new Float32Array(Y.length), sea = C.sea ? Math.max(...zs) + ROAD_W / 2 + 32 : 1e9;
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+    const x = x0 + i * S, z = z0 + j * S; let d = 1e18; for (let q = 0; q < N; q += 3) { const a = center[q][0] - x, b = center[q][1] - z, v = a * a + b * b; if (v < d) d = v; } d = Math.sqrt(d) - ROAD_W / 2;
+    let v = n(x / 115, z / 115) * 0.72 + n(x / 36 + 9, z / 36) * 0.28; if (C.steps) { const q = v * C.steps * 1.5, f = Math.floor(q); v = (f + smooth((q - f - 0.6) / 0.4)) / C.steps / 1.5; } else v *= v * 1.7;
+    let y = v * C.hill * smooth((d - 45) / 90) * smooth(Math.min(x - x0, x1 - x, z - z0, z1 - z) / 80); if (z > sea) y += (-7 - y) * smooth((z - sea) / 45);
+    Y[i * (nz + 1) + j] = y; D[i * (nz + 1) + j] = d;
+  }
+  LAND = { x0, z0, x1, z1, nx, nz, S, Y, D, sea, C, n, g: TR.grass.map(hex) };
+}
+const landPt = (a, x, z) => { const L = LAND, i = Math.max(0, Math.min(L.nx, Math.round((x - L.x0) / L.S))), j = Math.max(0, Math.min(L.nz, Math.round((z - L.z0) / L.S))); return a[i * (L.nz + 1) + j]; };
+/** height of the land under a point */
+function landAt(x, z) { const S = LAND.S, X = Math.floor(x / S) * S, Z = Math.floor(z / S) * S, u = (x - X) / S, v = (z - Z) / S, y = (a, b) => landPt(LAND.Y, X + a * S, Z + b * S); return (y(0, 0) * (1 - u) + y(1, 0) * u) * (1 - v) + (y(0, 1) * (1 - u) + y(1, 1) * u) * v; }
+const FIELDS = ['#b99a3f~grass', '#7d9a3a~grass', '#6f5236~soil', '#93a94a~grass', '#c8ae58~grass'];
+/** colour and surface of the ground at a point */
+function ground(x, z, steep = 0) {
+  const { C, n, g, sea } = LAND, k = n(x / 60 + 40, z / 60) * 0.7 + n(x / 13, z / 13 + 70) * 0.3;
+  if (steep > 0.6) return on(C.rock, C.rock.split('~')[1], 0.75 + k * 0.5);
+  if (TR.scen === 'farm' && landPt(LAND.D, x, z) > 24) { const f = FIELDS[Math.floor(n(Math.floor(x / 70) * 3.7, Math.floor(z / 50) * 5.3) * 4.99)]; return on(f, f.split('~')[1], 0.85 + k * 0.3); }
+  if (z > sea + 6) return on('#c4ab7a', 'sand', 0.9);
+  return on(mix3(g[0].map(v => v * 0.8), g[1].map(v => Math.min(1, v * 1.12)), k), TR.land || C.land);
+}
+function buildLand() {
+  const L = LAND, S = L.S, y = (x, z) => landPt(L.Y, x, z);
+  for (let x = L.x0; x < L.x1; x += CELL) for (let z = L.z0; z < L.z1; z += CELL) pushTerrain(cellAt(x + 1, z + 1).a, x, z, x + CELL, z + CELL, S, y, (px, pz) => { const a = y(px - 5, pz - 5), b = y(px + 5, pz - 5), c = y(px - 5, pz + 5), d = y(px + 5, pz + 5); return ground(px, pz, (Math.max(a, b, c, d) - Math.min(a, b, c, d)) / S); });
+  // level ground from there to where the haze hides everything
+  const F = 700, out = [], c = on(mix3(L.g[0], L.g[1], 0.5), TR.land || L.C.land, 0.96), flat = (a, b, d, e) => quad(out, [a, -0.03, b], [d, -0.03, b], [d, -0.03, e], [a, -0.03, e], [0, 1, 0], c);
+  flat(L.x0 - F, L.z0 - F, L.x1 + F, L.z0); flat(L.x0 - F, L.z0, L.x0, Math.min(L.z1, L.sea + 12)); flat(L.x1, L.z0, L.x1 + F, Math.min(L.z1, L.sea + 12)); if (L.sea > 1e8) flat(L.x0 - F, L.z1, L.x1 + F, L.z1 + F);
+  else quad(out, [L.x0 - F, -1.1, L.sea + 4], [L.x1 + F, -1.1, L.sea + 4], [L.x1 + F, -1.1, L.z1 + F], [L.x0 - F, -1.1, L.z1 + F], [0, 1, 0], '#1f8fb8~wet');
+  return out;
+}
 function buildTrack(ti) {
   TR = trackDef(ti);
   const rand = rng(TR.seed);
   CT = Circuits.build(TR.random ? Circuits.randomRow(TR.random) : Circuits.ROWS[ti], TR.random ? 0.7 : Math.min(1, ti / 16));
-  ROAD_W = CT.w; center = CT.P; tang = CT.T; hgt = CT.H; mpi = CT.mpi; trackLen = CT.L; speedPlan();
-  const arr = [], glow = [], up = [0, 1, 0];
-  // ground
-  const G = 1400; for (let x = -G; x < G; x += 100) for (let z = -G; z < G; z += 100) pushQuad(arr, [x, 0, z], [x + 100, 0, z], [x + 100, 0, z + 100], [x, 0, z + 100], up, hex(TR.grass[((x + z) / 100 & 1)]));
-  { const F = 2600, g = hex(TR.grass[0]); for (const [x0, z0, x1, z1] of [[-F, -F, F, -G], [-F, G, F, F], [-F, -G, -G, G], [G, -G, F, G]]) pushQuad(arr, [x0, -0.02, z0], [x1, -0.02, z0], [x1, -0.02, z1], [x0, -0.02, z1], up, g); }
-  const roadCol = hex(TR.road), stripe = [0.95, 0.95, 0.95], curbR = [0.86, 0.15, 0.15];
-  for (let i = 0; i < N; i++) {
-    const a = center[i], b = center[(i + 1) % N], ta = tang[i], tb = tang[(i + 1) % N];
-    const na = [-ta[1], ta[0]], nb = [-tb[1], tb[0]], h = ROAD_W / 2;
-    const ya = hgt[i], yb = hgt[(i + 1) % N], L = (p, n, s, y) => [p[0] + n[0] * s, y + (p === a ? ya : yb), p[1] + n[1] * s];
-    pushQuad(arr, L(a, na, -h, 0.05), L(a, na, h, 0.05), L(b, nb, h, 0.05), L(b, nb, -h, 0.05), up, roadCol);
-    if (i % 6 < 3) pushQuad(arr, L(a, na, -0.25, 0.07), L(a, na, 0.25, 0.07), L(b, nb, 0.25, 0.07), L(b, nb, -0.25, 0.07), up, stripe);
-    const cc = i % 4 < 2 ? curbR : stripe;
-    pushQuad(arr, L(a, na, h, 0.08), L(a, na, h + 1.2, 0.08), L(b, nb, h + 1.2, 0.08), L(b, nb, h, 0.08), up, cc);
-    pushQuad(arr, L(a, na, -h - 1.2, 0.08), L(a, na, -h, 0.08), L(b, nb, -h, 0.08), L(b, nb, -h - 1.2, 0.08), up, cc);
-    if (i === 0 || i === 1) for (let k = 0; k < 8; k++) { const s0 = -h + k * ROAD_W / 8, s1 = s0 + ROAD_W / 8; pushQuad(arr, L(a, na, s0, 0.09), L(a, na, s1, 0.09), L(b, nb, s1, 0.09), L(b, nb, s0, 0.09), up, (k + i) % 2 ? [1, 1, 1] : [0.05, 0.05, 0.05]); }
-  }
-  buildStructures(arr, glow);
-  // start gantry (a lit 2027 arch in the New Year theme)
-  if (window.SJFX && SJFX.ny) { const a = center[0]; MD.push(arr, 'arch_ny', a[0], 0, a[1], { ry: Math.atan2(tang[0][0], tang[0][1]), sx: (ROAD_W / 2 + 2) / 6, always: 1, glow }); for (const s of [-1, 1]) for (let i = 8; i < 60; i += 9) { const [x, z] = trackPt(i, s * (ROAD_W / 2 + 4)); MD.push(arr, 'festive_tree', x, 0, z, { s: 2.2, ry: i, glow }); } }
-  else { const a = center[0], n = [-tang[0][1], tang[0][0]]; for (const s of [-1, 1]) { const x = a[0] + n[0] * s * (ROAD_W / 2 + 2), z = a[1] + n[1] * s * (ROAD_W / 2 + 2); pushBox(arr, x - 0.5, 0, z - 0.5, x + 0.5, 7, z + 0.5, [0.8, 0.8, 0.85]); }
-    const x0 = a[0] - n[0] * (ROAD_W / 2 + 2), z0 = a[1] - n[1] * (ROAD_W / 2 + 2), x1 = a[0] + n[0] * (ROAD_W / 2 + 2), z1 = a[1] + n[1] * (ROAD_W / 2 + 2);
-    for (let k = 0; k <= 10; k++) { const x = x0 + (x1 - x0) * k / 10, z = z0 + (z1 - z0) * k / 10; pushBox(arr, x - 1.2, 6, z - 1.2, x + 1.2, 7.4, z + 1.2, k % 2 ? [0.05, 0.05, 0.05] : [1, 1, 1]); } }
-  // scenery placed away from the road
-  const near = (x, z, d) => { for (let i = 0; i < N; i += 4) if (Math.hypot(center[i][0] - x, center[i][1] - z) < d) return true; return false; };
-  
-  let placed = 0, bx = 0, bz = 0; for (const p of center) { bx = Math.max(bx, Math.abs(p[0])); bz = Math.max(bz, Math.abs(p[1])); }
-  const clear = (x, z) => { for (let i = 0; i < N; i += 3) if (Math.hypot(center[i][0] - x, center[i][1] - z) < ROAD_W / 2 + 7 + (CT.deck[i] ? 0 : hgt[i] * 1.5)) return false; return true; };
-  for (let k = 0; k < 4200 && placed < 330; k++) {
-    // half of it close to the road, where it is seen
-    let x = (rand() - 0.5) * 2 * (bx + 120), z = (rand() - 0.5) * 2 * (bz + 120); if (k % 2) { const i = rand() * N | 0, o = (rand() < 0.5 ? -1 : 1) * (ROAD_W / 2 + 9 + rand() * 34); [x, z] = trackPt(i, o); }
-    if (!clear(x, z)) continue;
-    placed++;
-    const s = 0.8 + rand() * 0.8;
-    if (propFor(arr, glow, TR.scen, x, z, s, rand)) continue;
-    if (TR.scen === 'trees') { const lv = TR.leaves || [[0.15, 0.5, 0.18], [0.2, 0.58, 0.22]]; pushBox(arr, x - 0.5 * s, 0, z - 0.5 * s, x + 0.5 * s, 3 * s, z + 0.5 * s, [0.4, 0.26, 0.13]); pushBox(arr, x - 2.2 * s, 2.6 * s, z - 2.2 * s, x + 2.2 * s, 6.5 * s, z + 2.2 * s, lv[rand() * lv.length | 0]); }
-    else if (TR.scen === 'jungle') { pushBox(arr, x - 0.7 * s, 0, z - 0.7 * s, x + 0.7 * s, 9 * s, z + 0.7 * s, [0.35, 0.24, 0.12]); pushBox(arr, x - 4 * s, 8 * s, z - 4 * s, x + 4 * s, 11 * s, z + 4 * s, rand() < 0.5 ? [0.05, 0.4, 0.15] : [0.1, 0.48, 0.12]); if (rand() < 0.5) pushBox(arr, x + 2, 0, z - 1, x + 4, 1.5, z + 1, [0.15, 0.55, 0.2]); }
-    else if (TR.scen === 'lava') { if (rand() < 0.4) pushBox(glow, x - 4 * s, 0, z - 3 * s, x + 4 * s, 0.15, z + 3 * s, rand() < 0.5 ? [1, 0.35, 0.05] : [1, 0.6, 0.1]); else { const w = (1 + rand() * 4) * s; pushBox(arr, x - w, 0, z - w, x + w, (2 + rand() * 9) * s, z + w, [0.12, 0.1, 0.1]); } }
-    else if (TR.scen === 'moon') { if (rand() < 0.5) { const r = (2 + rand() * 4) * s; for (const [ax, az, bx, bz] of [[-r, -r, r, -r + 1], [-r, r - 1, r, r], [-r, -r, -r + 1, r], [r - 1, -r, r, r]]) pushBox(arr, x + ax, 0, z + az, x + bx, 0.8, z + bz, [0.55, 0.57, 0.6]); } else if (rand() < 0.15) { pushBox(arr, x - 4, 0, z - 4, x + 4, 3, z + 4, [0.85, 0.87, 0.9]); pushBox(arr, x - 0.2, 3, z - 0.2, x + 0.2, 9, z + 0.2, [0.8, 0.8, 0.8]); } else { const w = (0.6 + rand() * 2.5) * s; pushBox(arr, x - w, 0, z - w, x + w, w * 1.2, z + w, [0.45, 0.46, 0.5]); } }
-    else if (TR.scen === 'farm') { if (rand() < 0.12) { pushBox(arr, x - 5, 0, z - 4, x + 5, 6, z + 4, [0.7, 0.12, 0.1]); pushBox(arr, x - 5.5, 6, z - 4.5, x + 5.5, 7.5, z + 4.5, [0.3, 0.3, 0.32]); } else if (rand() < 0.5) pushBox(arr, x - 1, 0, z - 1.4, x + 1, 1.6, z + 1.4, [0.9, 0.78, 0.35]); else { pushBox(arr, x - 0.4, 0, z - 0.4, x + 0.4, 2.5, z + 0.4, [0.4, 0.26, 0.13]); pushBox(arr, x - 1.8, 2.2, z - 1.8, x + 1.8, 5, z + 1.8, [0.25, 0.55, 0.2]); } }
-    else if (TR.scen === 'ice') { const w = (1 + rand() * 3) * s, h = (1 + rand() * 6) * s; pushBox(arr, x - w, 0, z - w * 0.7, x + w, h, z + w * 0.7, rand() < 0.5 ? [0.75, 0.9, 1] : [0.6, 0.82, 0.95]); }
-    else if (TR.scen === 'pines') { pushBox(arr, x - 0.4 * s, 0, z - 0.4 * s, x + 0.4 * s, 2 * s, z + 0.4 * s, [0.35, 0.22, 0.12]); for (let l = 0; l < 3; l++) { const w = (2.4 - l * 0.7) * s; pushBox(arr, x - w, (2 + l * 1.8) * s, z - w, x + w, (3.8 + l * 1.8) * s, z + w, l === 2 ? [0.95, 0.97, 1] : [0.1, 0.36, 0.22]); } }
-    else if (TR.scen === 'rocks') { const w = (1 + rand() * 4) * s, h = (1 + rand() * 7) * s; pushBox(arr, x - w, 0, z - w * 0.8, x + w, h, z + w * 0.8, rand() < 0.5 ? [0.72, 0.42, 0.25] : [0.62, 0.35, 0.2]); if (rand() < 0.3) pushBox(arr, x - 0.3, 0, z - 0.3, x + 0.3, 3, z + 0.3, [0.2, 0.55, 0.25]); }
-    else if (TR.scen === 'palms') { pushBox(arr, x - 0.35, 0, z - 0.35, x + 0.35, 7 * s, z + 0.35, [0.55, 0.4, 0.22]); pushBox(arr, x - 3 * s, 7 * s, z - 0.6, x + 3 * s, 7.6 * s, z + 0.6, [0.15, 0.6, 0.25]); pushBox(arr, x - 0.6, 7 * s, z - 3 * s, x + 0.6, 7.6 * s, z + 3 * s, [0.15, 0.6, 0.25]); }
-    else { const w = 6 + rand() * 10, d = 6 + rand() * 10, h = 10 + rand() * 50; if (near(x, z, ROAD_W / 2 + 7 + Math.max(w, d))) { placed--; continue; } if (MD.push(arr, 'tower_' + 'abc'[rand() * 3 | 0], x, 0, z, { sx: w, sz: d, sy: h / 3, glow })) continue; const c = [[0.12, 0.13, 0.2], [0.16, 0.12, 0.25], [0.1, 0.16, 0.22]][rand() * 3 | 0]; pushBox(arr, x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, c); for (let y = 3; y < h - 2; y += 4) if (rand() < 0.7) pushBox(glow, x - w / 2 - 0.05, y, z - d / 2 + 1, x + w / 2 + 0.05, y + 1.4, z + d / 2 - 1, rand() < 0.5 ? [1, 0.85, 0.4] : [0.3, 0.9, 1]); }
-  }
-  dressTrack(arr, glow, rand);
-  trackMesh = mesh(arr); glowMesh = glow.length ? mesh(glow) : null;
-  buildSky(rand);
-  gl.clearColor(...hex(TR.sky), 1);
-  buildPickups();
+  ROAD_W = CT.w; center = CT.P; tang = CT.T; hgt = CT.H; mpi = CT.mpi; trackLen = CT.L; speedPlan(); traceRoad(); shapeLand();
+  for (const c of cells || []) { R.free(c.m); R.free(c.g); } R.free(farMesh); R.free(seaMesh);
+  const map = new Map(); lamps = [];
+  cellAt = (x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i + ',' + j; let c = map.get(k); if (!c) map.set(k, c = { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, a: Object.assign([], { put: [] }), g: [] }); return c; };
+  const out = buildLand(); buildRoad(); buildStructures(rand); buildStart(rand); dressTrack(rand); buildScenery(rand);
+  cells = [...map.values()].map(c => ({ x: c.x, z: c.z, r: CELL * 0.71 + 25, m: R.mesh(c.a), g: c.g.length ? R.mesh(c.g) : null }));
+  seaMesh = R.mesh(out); seaMesh.noShadow = true; farMesh = R.mesh(buildFar(rand)); farMesh.noShadow = true;
+  ENV = lightFor(TR); buildPickups();
 }
-/* one Blender-made prop for this kind of track; false = not available, use the boxes */
-function propFor(arr, glow, kind, x, z, s, rand) {
-  const P = (n, k, o) => MD.push(arr, n, x, -0.15, z, Object.assign({ s: k * s, ry: rand() * 6.28, glow }, o)), r = rand(), one = l => l[rand() * l.length | 0];
-  switch (kind) {
-    case 'trees': return r < 0.12 ? P('rock_moss', 1.4) : r < 0.24 ? P('bush', 2) : P('oak_tint', 1.5, { tint: one(TR.leaves || [[0.2, 0.52, 0.2], [0.25, 0.6, 0.24]]) });
-    case 'jungle': return r < 0.2 ? P('fern', 4) : r < 0.45 ? P('palm', 2) : P('jungle', 2.1);
-    case 'lava': return r < 0.4 ? false : P('lava_rock', 2 + r * 4);
-    case 'moon': return r < 0.5 ? P('crater', 2 + r * 4) : r < 0.6 ? P('moon_base', 1) : P('rock', 1 + r * 1.6);
-    case 'farm': return r < 0.09 ? P('barn', 1) : r < 0.17 ? P('house', 1) : r < 0.5 ? P('hay', 1.05) : P('oak', 1.3);
-    case 'ice': return r < 0.3 ? P('rock_snow', 1.6) : r < 0.5 ? P('pine_snow', 1.6) : P('ice', 1.4 + r * 2);
-    case 'pines': return r < 0.15 ? P('rock_snow', 1.5) : r < 0.6 ? P('pine_snow', 1.6) : P('pine', 1.7);
-    case 'rocks': return r < 0.35 ? P('cactus', 1.6) : r < 0.55 ? P('mesa', 3 + r * 5) : P('rock_red', 1.2 + r * 2.4);
-    case 'palms': return r < 0.2 ? P('rock', 1) : P('palm', 1.9);
-    default: return false;
-  }
-}
-// Light rig per track: sun (or moon) direction + colour, sky/ground ambient tinted by the sky colour
-function lightFor(tr) {
-  const sky = hex(tr.sky), r = rng(tr.seed * 13 + 5), az = r() * Math.PI * 2, el = tr.night ? 0.75 : 0.35 + r() * 0.45;
-  const sun = [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)];
-  const warm = /canyon|sunset|desert|volcano/i.test(tr.name) || tr.scen === 'rocks';
-  if (tr.night) return { sun, sunC: [0.28, 0.31, 0.42], skyA: sky.map((v, i) => 0.3 + v * 0.25 + (i === 2 ? 0.08 : 0)), gndA: [0.17, 0.17, 0.21], disc: [0.92, 0.94, 1], halo: [0.6, 0.7, 1], discR: 34 };
-  return { sun, sunC: warm ? [0.72, 0.58, 0.42] : [0.66, 0.63, 0.56], skyA: sky.map(v => 0.32 + v * 0.22), gndA: [0.3, 0.28, 0.25], disc: warm ? [1, 0.85, 0.55] : [1, 0.98, 0.88], halo: warm ? [1, 0.6, 0.3] : [1, 0.95, 0.75], discR: 46 };
-}
-function zenithOf(tr) { const c = hex(tr.sky); return tr.night ? c.map(v => v * 0.35) : [c[0] * 0.5 + 0.04, c[1] * 0.62 + 0.08, Math.min(1, c[2] * 0.78 + 0.22)]; }
-// Sky dome (gradient, clouds or stars) + a ring of distant mountains / skyline. Both follow the camera.
-function buildSky(rand) {
-  LIGHT = lightFor(TR);
-  const R = 2000, a = [], hz = hex(TR.sky), zen = zenithOf(TR), SEG = 28, ROWS = 9;
-  const dir = (az, el) => [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)];
-  const colAt = el => { const t = Math.max(0, el) / (Math.PI / 2), k = Math.pow(t, 0.55); return hz.map((v, i) => v + (zen[i] - v) * k); };
-  const els = [-0.3, 0, 0.05, 0.12, 0.22, 0.36, 0.55, 0.8, 1.15, Math.PI / 2];
-  for (let rI = 0; rI < ROWS; rI++) for (let k = 0; k < SEG; k++) {
-    const a0 = k / SEG * Math.PI * 2, a1 = (k + 1) / SEG * Math.PI * 2, e0 = els[rI], e1 = els[rI + 1];
-    const P = (az, el) => dir(az, el).map(v => v * R), c0 = colAt(e0), c1 = colAt(e1), n = [0, -1, 0];
-    for (const [pp, cc] of [[P(a0, e0), c0], [P(a1, e0), c0], [P(a1, e1), c1], [P(a0, e0), c0], [P(a1, e1), c1], [P(a0, e1), c1]]) a.push(...pp, ...n, ...cc);
-  }
-  if (TR.night) for (let i = 0; i < 320; i++) { const d = dir(rand() * Math.PI * 2, 0.08 + Math.pow(rand(), 0.7) * 1.4), b = 0.55 + rand() * 0.45; pushDisc(a, d.map(v => v * R * 0.97), d.map(v => -v), 2 + rand() * 3.5, 2 + rand() * 3.5, [b, b, b * (0.9 + rand() * 0.1)], 4); }
-  else if (TR.scen !== 'moon') for (let i = 0; i < 22; i++) {
-    const az = rand() * Math.PI * 2, el = 0.06 + rand() * 0.3, base = dir(az, el), cc = hz.map(v => v + (1 - v) * 0.8);
-    for (let k = 0; k < 4 + (rand() * 4 | 0); k++) { const d = dir(az + (k - 2) * 0.03 + rand() * 0.02, el + rand() * 0.025); pushDisc(a, d.map(v => v * R * 0.95), d.map(v => -v), 60 + rand() * 70, 26 + rand() * 22, cc.map(v => v * (0.93 + rand() * 0.07)), 10); }
-  }
-  skyMesh = mesh(a);
-  // far ring
-  const f = [], city = TR.scen === 'city', base = hex(TR.grass[0]), mt = TR.scen === 'moon' ? [0.5, 0.5, 0.55] : TR.scen === 'ice' || TR.name === 'Snow Peak' ? [0.55, 0.62, 0.72] : TR.scen === 'rocks' ? [0.62, 0.36, 0.22] : TR.scen === 'lava' ? [0.16, 0.1, 0.09] : base.map(v => v * 0.55 + 0.12);
-  const haze = c => c.map((v, i) => v + (hz[i] - v) * (TR.night ? 0.25 : 0.45));
-  const K = city ? 90 : 46, peaks = [];
-  for (let k = 0; k < K; k++) { const ang = k / K * Math.PI * 2 + rand() * 0.02, rr = 1150 + rand() * 260, h = city ? 40 + rand() * 190 : 70 + Math.pow(rand(), 1.6) * 260; peaks.push([Math.cos(ang) * rr, h, Math.sin(ang) * rr, ang]); }
-  if (city) for (const [x, h, z, ang] of peaks) { const w = 30 + rand() * 40, nx = Math.cos(ang), nz = Math.sin(ang), tx = -nz, tz = nx; const c = haze([0.1, 0.11, 0.18]);
-    const A = [x - tx * w, -5, z - tx * 0 - tz * w], B = [x + tx * w, -5, z + tz * w], C = [x + tx * w, h, z + tz * w], D = [x - tx * w, h, z - tz * w]; pushQuad(f, A, B, C, D, [-nx, 0, -nz], c);
-    if (TR.night) for (let y = 12; y < h - 6; y += 14) if (rand() < 0.55) pushQuad(f, [A[0] - nx, y, A[2] - nz], [B[0] - nx, y, B[2] - nz], [B[0] - nx, y + 4, B[2] - nz], [A[0] - nx, y + 4, A[2] - nz], [-nx, 0, -nz], rand() < 0.5 ? [0.95, 0.8, 0.4] : [0.4, 0.85, 1]); }
-  else for (let k = 0; k < K; k++) {
-    const p = peaks[k], q = peaks[(k + 1) % K], mid = [(p[0] + q[0]) / 2, Math.min(p[1], q[1]) * (0.35 + rand() * 0.3), (p[2] + q[2]) / 2];
-    for (const [A, B] of [[p, mid], [mid, q]]) {
-      const n = [-(A[0] + B[0]) / 2, 600, -(A[2] + B[2]) / 2], L = Math.hypot(...n); for (let i = 0; i < 3; i++) n[i] /= L;
-      const snowy = Math.max(A[1], B[1]) > 190 && !['lava', 'moon', 'jungle', 'palms'].includes(TR.scen), k1 = 0.7;
-      pushQuad(f, [A[0], -5, A[2]], [B[0], -5, B[2]], [B[0], B[1] * k1, B[2]], [A[0], A[1] * k1, A[2]], n, haze(mt));
-      pushQuad(f, [A[0], A[1] * k1, A[2]], [B[0], B[1] * k1, B[2]], [B[0], B[1], B[2]], [A[0], A[1], A[2]], n, haze(snowy ? [0.93, 0.95, 0.98] : mt.map(v => v * 1.12)));
+function buildRoad() {
+  const h = ROAD_W / 2, e = h + 1.2, road = TR.road + '~road', white = '#e6e6e0~road', fast = CT.lines[0].f, n = LAND.n, verge = TR.scen === 'city' ? '#6b7080~slab' : TR.scen === 'moon' ? '#aeb4bf~panel' : '#8d8577~soil', cut = [-1, -0.7, -0.42, -0.14, 0.14, 0.42, 0.7, 1].map(v => v * h);
+  // darker where the tyres run, patchy elsewhere
+  const worn = (off, k) => { const p = LINE[k], d = Math.abs(off - fast[k / SUB | 0]); return (0.9 + 0.24 * n(p.x / 8 + off, p.z / 8)) * (1 - 0.22 * Math.exp(-((d - 0.9) ** 2) / 1.3)); };
+  for (let k = 0; k < LINE.length; k++) {
+    const i = k / SUB | 0, { a } = by(k), bend = Math.max(bendAt(i - m2i(24), m2i(30)), bendAt(i, m2i(30))) > 0.03;
+    for (let q = 1; q < cut.length; q++) band(a, k, cut[q - 1], cut[q], 0.05, road, worn);
+    if (k % 4 < 2) band(a, k, -0.13, 0.13, 0.068, white);
+    for (const s of [-1, 1]) {
+      const lo = Math.min(s * h, s * e), hi = Math.max(s * h, s * e); band(a, k, Math.min(s * (h - 0.4), s * (h - 0.22)), Math.max(s * (h - 0.4), s * (h - 0.22)), 0.066, white);
+      if (!bend) { band(a, k, lo, hi, 0.05, verge); continue; }
+      band(a, k, lo, hi, s > 0 ? 0.06 : 0.2, k % 2 ? '#d32626~paint' : '#f1f1ee~paint', null, s > 0 ? 0.2 : 0.06); quad(a, at(k, s * e, -0.1), at(k, s * e, 0.2), at(k + 1, s * e, 0.2), at(k + 1, s * e, -0.1), [LINE[k].nx * s, 0, LINE[k].nz * s], '#8a8a88~slab');
     }
   }
-  farMesh = mesh(f);
+  for (let k = 0; k < 2; k++) for (let c = 0; c < 12; c++) band(by(k).a, k, -h + c * h / 6, -h + (c + 1) * h / 6, 0.075, (c + k) % 2 ? '#f4f4f2~road' : '#141416~road');
 }
-// Trackside dressing: tyre walls on the outside of tight bends, chevron boards, grandstands at the start, lamps at night
-function dressTrack(arr, glow, rand) {
-  const h = ROAD_W / 2;
-  for (let i = 0; i < N; i += 3) {
-    const b = bendAt(i, m2i(45)); if (b < 0.06 || CT.wall[i] || hgt[i] > 0.6) continue;
-    const t0 = tang[i], t1 = tang[(i + m2i(45)) % N], side = (t0[0] * t1[1] - t0[1] * t1[0]) > 0 ? -1 : 1; // outside of the bend
-    const [x, z] = trackPt(i, side * (h + 5));
-    if (!MD.push(arr, 'tyres', x, 0, z, { s: 1.35, tint: (i / 3) % 2 ? [0.9, 0.9, 0.92] : [0.82, 0.12, 0.12] })) for (let l = 0; l < 2; l++) pushBox(arr, x - 0.7, l * 0.6, z - 0.7, x + 0.7, l * 0.6 + 0.55, z + 0.7, (i / 3 + l) % 2 ? [0.9, 0.9, 0.92] : [0.82, 0.12, 0.12]);
-    if (i % 12 === 0 && b > 0.12) { const [cx, cz] = trackPt(i - 18, side * (h + 5.5)), t = tang[(i - 18 + N) % N], nx = -t[1] * side, nz = t[0] * side;
-      if (MD.push(arr, 'arrow_sign', cx, 0, cz, { s: 1.25, ry: Math.atan2(t[0], t[1]), sx: side, glow })) continue;
-      pushBox(arr, cx - 0.12, 0, cz - 0.12, cx + 0.12, 2.4, cz + 0.12, [0.3, 0.3, 0.32]);
-      for (let k = -1; k <= 1; k++) { const ox = t[0] * k * 1.1, oz = t[1] * k * 1.1; pushQuad(arr, [cx + ox - t[0] * 0.5 - nx * 0.05, 2.2, cz + oz - t[1] * 0.5 - nz * 0.05], [cx + ox + t[0] * 0.5 - nx * 0.05, 2.2, cz + oz + t[1] * 0.5 - nz * 0.05], [cx + ox + t[0] * 0.5 - nx * 0.05, 3.4, cz + oz + t[1] * 0.5 - nz * 0.05], [cx + ox - t[0] * 0.5 - nx * 0.05, 3.4, cz + oz - t[1] * 0.5 - nz * 0.05], [-nx, 0, -nz], k ? [0.98, 0.8, 0.1] : [0.08, 0.08, 0.08]); } }
-  }
-  // grandstands both sides of the start straight
-  for (const side of [-1, 1]) for (let q = -7; q <= 7; q++) {
-    const i = Math.round(q * 6.5 / mpi);
-    const a = trackPt(i, side * (h + 7)), t = tang[(i + N) % N], nx = -t[1] * side, nz = t[0] * side;
-    for (let row = 0; row < 4; row++) { const ox = nx * row * 1.6, oz = nz * row * 1.6, y = row * 1.1; pushBox(arr, a[0] + ox - 1.2, 0, a[1] + oz - 1.2, a[0] + ox + 1.2, y + 0.9, a[1] + oz + 1.2, [0.55, 0.57, 0.62]);
-      for (let k = 0; k < 2; k++) if (rand() < 0.8) { const px = a[0] + ox + t[0] * (k - 0.5) * 1.1, pz = a[1] + oz + t[1] * (k - 0.5) * 1.1; pushBox(arr, px - 0.3, y + 0.9, pz - 0.3, px + 0.3, y + 1.7, pz + 0.3, [[0.9, 0.2, 0.2], [0.2, 0.4, 0.9], [0.95, 0.8, 0.2], [0.2, 0.7, 0.3], [0.95, 0.95, 0.95], [0.6, 0.2, 0.7]][rand() * 6 | 0]); } }
-    const r = trackPt(i, side * (h + 7 + 6.4)); pushBox(arr, r[0] - 1.3, 0, r[1] - 1.3, r[0] + 1.3, 7, r[1] + 1.3, [0.42, 0.44, 0.5]);
-  }
-  // start lights on the gantry
-  { const a = center[0], n = [-tang[0][1], tang[0][0]]; for (let k = -2; k <= 2; k++) { const x = a[0] + n[0] * k * 1.6, z = a[1] + n[1] * k * 1.6; pushBox(glow, x - 0.4, 5.2, z - 0.4, x + 0.4, 5.9, z + 0.4, [1, 0.25, 0.15]); } }
-  // street lamps (night tracks) every 20 points, alternating sides
-  if (TR.night) for (let i = 0; i < N; i += 14) { if (CT.covered[i]) continue; YOFF = hgt[i]; const side = (i / 14) % 2 ? 1 : -1, [x, z] = trackPt(i, side * (h + 2.2)), t = tang[i], nx = -t[1] * side, nz = t[0] * side;
-    if (MD.push(arr, 'lamp', x, 0, z, { s: 1.15, ry: Math.atan2(nz, -nx), glow })) { pushDisc(glow, [x - nx * 2.6, 0.06, z - nz * 2.6], [0, 1, 0], 4.2, 4.2, [0.3, 0.27, 0.19], 12); continue; }
-    pushBox(arr, x - 0.15, 0, z - 0.15, x + 0.15, 7, z + 0.15, [0.35, 0.36, 0.4]); pushBox(arr, x - nx * 1.6 - 0.12, 6.8, z - nz * 1.6 - 0.12, x + 0.12, 7.1, z + 0.12, [0.35, 0.36, 0.4]);
-    pushBox(glow, x - nx * 1.6 - 0.45, 6.55, z - nz * 1.6 - 0.45, x - nx * 1.6 + 0.45, 6.8, z - nz * 1.6 + 0.45, [1, 0.88, 0.6]);
-    const lx = x - nx * 2.6, lz = z - nz * 2.6; pushDisc(glow, [lx, 0.06, lz], [0, 1, 0], 4.2, 4.2, [0.3, 0.27, 0.19], 12); }
-  YOFF = 0;
+/** one stretch of the barrier beside the road; s: which side */
+const halfAt = k => { k = wrapK(k); const i = k / SUB | 0, u = k / SUB - i; return CT.half[i] + (CT.half[wrapN(i + 1)] - CT.half[i]) * u; };
+function barrier(k, s, kind) {
+  const { a, g } = by(k), p = at(k, s * (halfAt(k) + 0.5)), q = at(k + 1, s * (halfAt(k + 1) + 0.5)), open = i => !CT.wall[wrapN(i)] || CT.covered[wrapN(i)], ends = open((k - 1) / SUB | 0) || open((k + 1) / SUB | 0), post = (w, y, col) => pushBox(a, p[0] - w, p[1] - 0.3, p[2] - w, p[0] + w, p[1] + y, p[2] + w, col);
+  const neon = TR.scen === 'moon' ? [0.35, 0.8, 1] : TR.scen === 'lava' ? [1, 0.45, 0.1] : s > 0 ? [1, 0.25, 0.65] : [0.2, 0.85, 1];
+  if (kind === 'works') { const c = k % 2 ? '#e8551c~paint' : '#efefec~paint'; pushBeam(a, p, q, 0.3, 0, 0.45, c, ends); pushBeam(a, p, q, 0.17, 0.45, 0.95, c, ends); }
+  else if (kind === 'rail') { post(0.07, 0.85, '#757c85~metal'); pushBeam(a, p, q, 0.05, 0.5, 0.86, '#c3cad2~metal', ends); pushBeam(a, p, q, 0.09, 0.56, 0.62, '#aab2bb~metal', ends); pushBeam(a, p, q, 0.09, 0.74, 0.8, '#aab2bb~metal', ends); }
+  else if (kind === 'logs') { post(0.16, 1, '#5d4128~woody'); for (const y of [0.42, 0.8]) pushTube(a, [p[0], p[1] + y, p[2]], [q[0], q[1] + y, q[2]], 0.12, '#7a5836~wood', 6, false); }
+  else if (kind === 'stone') { pushBeam(a, p, q, 0.27, -0.3, 0.85, LAND.C.rock, ends); pushBeam(a, p, q, 0.34, 0.85, 0.98, '#cdbb98~slab', ends); }
+  else if (kind === 'panel') { post(0.12, 1.02, '#6d7480~metal'); pushBeam(a, p, q, 0.08, 0.12, 0.86, '#d5dae2~panel', ends); pushBeam(g, p, q, 0.1, 0.9, 0.98, neon, ends); }
+  else { pushBeam(a, p, q, 0.32, -0.1, 0.28, '#8c8f98~slab', ends); pushBeam(a, p, q, 0.18, 0.28, 0.92, '#9da0a8~slab', ends); if (TR.night) pushBeam(g, p, q, 0.19, 0.92, 0.99, neon, ends); else pushBeam(a, p, q, 0.19, 0.92, 0.99, '#d9a520~paint', ends); }
 }
-// ---------- hills, bridges, tunnels and obstacles ----------
-const wrapN = i => ((i % N) + N) % N, inSpan = (i, o) => { const k = wrapN(i - o.i0); return k <= o.i1 - o.i0; };
-function buildStructures(arr, glow) {
-  const h = ROAD_W / 2, grass = hex(TR.grass[0]), bank = grass.map(v => v * 0.82), stone = TR.night ? [0.3, 0.32, 0.4] : [0.62, 0.63, 0.66], dark = stone.map(v => v * 0.6), up = [0, 1, 0];
-  const at = (i, off, y) => { const [x, z] = trackPt(i, off); return [x, hgt[wrapN(i)] + y, z]; }, nrm = (i, s, y = 0) => { const t = tang[wrapN(i)]; return [-t[1] * s, y, t[0] * s]; };
-  /** a long box that follows the road between two offsets */
-  const strip = (i, lo, hi, y0, y1, col, to = arr) => { const j = i + 1; pushQuad(to, at(i, lo, y1), at(i, hi, y1), at(j, hi, y1), at(j, lo, y1), up, col); pushQuad(to, at(i, lo, y0), at(i, lo, y1), at(j, lo, y1), at(j, lo, y0), nrm(i, -1), col); pushQuad(to, at(i, hi, y0), at(i, hi, y1), at(j, hi, y1), at(j, hi, y0), nrm(i, 1), col); };
-  const block = (i, off, hw, len, y0, y1, col, to = arr) => { const t = tang[wrapN(i)], c = at(i, off, 0), P = (a, b, y) => [c[0] - t[1] * a + t[0] * b, c[1] + y, c[2] + t[0] * a + t[1] * b], l = len / 2; pushQuad(to, P(-hw, -l, y1), P(hw, -l, y1), P(hw, l, y1), P(-hw, l, y1), up, col); for (const q of [-1, 1]) { pushQuad(to, P(-hw, q * l, y0), P(hw, q * l, y0), P(hw, q * l, y1), P(-hw, q * l, y1), [t[0] * q, 0, t[1] * q], col); pushQuad(to, P(q * hw, -l, y0), P(q * hw, l, y0), P(q * hw, l, y1), P(q * hw, -l, y1), [-t[1] * q, 0, t[0] * q], col); } };
-  for (let i = 0; i < N; i++) {
-    const j = wrapN(i + 1), y = hgt[i], yb = hgt[j], e = h + 1.2;
-    if (y > 0.1 || yb > 0.1) for (const q of [-1, 1]) {
-      if (CT.deck[i]) { pushQuad(arr, at(i, q * e, -1.2), at(i, q * e, 0.08), at(i + 1, q * e, 0.08), at(i + 1, q * e, -1.2), nrm(i, q), stone); if (q > 0) pushQuad(arr, at(i, -e, -1.2), at(i, e, -1.2), at(i + 1, e, -1.2), at(i + 1, -e, -1.2), [0, -1, 0], dark); }
-      else { const wd = Math.max(0.4, Math.min(y * 1.6, CT.room[i] / 2 - e - 1)), wb = Math.max(0.4, Math.min(yb * 1.6, CT.room[j] / 2 - e - 1)); pushQuad(arr, at(i, q * e, 0.07), at(i, q * (e + wd), -y - 0.02), at(i + 1, q * (e + wb), -yb - 0.02), at(i + 1, q * e, 0.07), nrm(i, q * 0.5, 0.86), wd < y ? stone : bank); }
+/** hills, bridges, tunnels and obstacles */
+function buildStructures(rand) {
+  const h = ROAD_W / 2, e = h + 1.2, C = LAND.C, up = [0, 1, 0], night = !!TR.night, stone = night ? '#5b6070~slab' : '#a9a89f~slab', dark = night ? '#3c404c~slab' : '#77766f~slab', wide = i => CT.room[wrapN(i)] / 2 - e - 1;
+  /** an earth bank from offset o0 at height y0 above the road down to the ground at offset o1 */
+  const bank = (k, s, o0, y0, o1, a) => {
+    const n = Math.max(1, Math.ceil((o1(k) - o0) / 9)), P = (q, u) => { const p = LINE[wrapK(q)], o = o0 + (o1(q) - o0) * u, top = p.y + y0, x = p.x + p.nx * o * s, z = p.z + p.nz * o * s; return [x, top + (-0.05 - top) * u, z]; };
+    const p = LINE[k], run = Math.max(0.1, o1(k) - o0), l = Math.hypot(p.y + y0, run), nr = [p.nx * s * (p.y + y0) / l, run / l, p.nz * s * (p.y + y0) / l], steep = nr[1] < 0.72;
+    for (let q = 0; q < n; q++) { const A = P(k, q / n), c = ground(A[0], A[2], steep ? 1 : 0); quad(a, A, P(k, (q + 1) / n), P(k + 1, (q + 1) / n), P(k + 1, q / n), nr, c); }
+  };
+  for (let k = 0; k < LINE.length; k++) {
+    const i = k / SUB | 0, j = wrapN(i + 1), p = LINE[k], y = p.y, { a, g } = by(k), first = k % SUB === 0, every = m => k % Math.max(1, Math.round(m * SUB / mpi)) === 0;
+    if (!CT.covered[i] && (y > 0.1 || at(k + 1, 0)[1] > 0.1)) for (const s of [-1, 1]) {
+      if (CT.deck[i]) {
+        quad(a, at(k, s * e, -1.3), at(k, s * e, 0.08), at(k + 1, s * e, 0.08), at(k + 1, s * e, -1.3), [p.nx * s, 0, p.nz * s], stone); quad(a, at(k, s * (e + 0.25), -0.55), at(k, s * (e + 0.25), -0.05), at(k + 1, s * (e + 0.25), -0.05), at(k + 1, s * (e + 0.25), -0.55), [p.nx * s, 0, p.nz * s], '#c9502c~metal');
+        if (s > 0) quad(a, at(k, -e, -1.3), at(k, e, -1.3), at(k + 1, e, -1.3), at(k + 1, -e, -1.3), [0, -1, 0], dark);
+      } else bank(k, s, e, 0.05, q => e + Math.max(0.4, Math.min(LINE[wrapK(q)].y * 1.6, wide(k / SUB | 0))), a);
     }
-    if (CT.deck[i] && i % m2i(24) === 0) for (const q of [-1, 1]) { const [x, z] = trackPt(i, q * h * 0.8); let free = true; for (let k = 0; k < N; k++) if (hgt[k] < y - 5 && Math.hypot(center[k][0] - x, center[k][1] - z) < h + 2.5) { free = false; break; } if (free) pushBox(arr, x - 0.8, 0, z - 0.8, x + 0.8, y - 1.1, z + 0.8, dark); }
-    if (CT.wall[i] && !CT.covered[i]) for (const q of [-1, 1]) { const o = CT.half[i] + 0.25, narrow = CT.half[i] < h - 0.2; strip(i, Math.min(q * o, q * (o + 0.5)), Math.max(q * o, q * (o + 0.5)), 0, 0.95, narrow ? (i % 4 < 2 ? [0.95, 0.5, 0.08] : [0.95, 0.95, 0.95]) : stone); }
+    if (CT.deck[i] && first && i % m2i(22) === 0 && y > 3) for (const s of [-1, 1]) { const [x, , z] = at(k, s * h * 0.78); let free = true; for (let q = 0; q < N; q++) if (hgt[q] < y - 5 && Math.hypot(center[q][0] - x, center[q][1] - z) < h + 2.5) { free = false; break; } if (free) { pushTube(a, [x, -0.5, z], [x, y - 2, z], 0.8, stone, 12, false); pushBox(a, x - 1.3, y - 2.1, z - 1.3, x + 1.3, y - 1.3, z + 1.3, dark); pushBox(a, x - 1.2, -0.5, z - 1.2, x + 1.2, 0.5, z + 1.2, dark); } }
+    if (CT.wall[i] && !CT.covered[i]) for (const s of [-1, 1]) barrier(k, s, CT.half[i] < h - 0.2 ? 'works' : C.wall);
     if (CT.covered[i]) {
-      const H = 7, e2 = h + 1.3, wall = TR.night ? [0.2, 0.22, 0.3] : [0.45, 0.44, 0.46];
-      for (const q of [-1, 1]) { pushQuad(arr, at(i, q * e2, 0), at(i, q * e2, H), at(i + 1, q * e2, H), at(i + 1, q * e2, 0), nrm(i, -q), wall); pushQuad(arr, at(i, q * (e2 + 1), -y), at(i, q * (e2 + 1), H + 0.8), at(i + 1, q * (e2 + 1), H + 0.8), at(i + 1, q * (e2 + 1), -yb), nrm(i, q), bank); strip(i, q * e2 - 0.12, q * e2 + 0.12, 1.1, 1.35, [1, 0.62, 0.15], glow); }
-      pushQuad(arr, at(i, -e2, H), at(i, e2, H), at(i + 1, e2, H), at(i + 1, -e2, H), [0, -1, 0], wall.map(v => v * 0.7)); pushQuad(arr, at(i, -e2 - 1, H + 0.8), at(i, e2 + 1, H + 0.8), at(i + 1, e2 + 1, H + 0.8), at(i + 1, -e2 - 1, H + 0.8), up, bank);
-      if (i % m2i(13) < 1) block(i, 0, 1.6, 2.2, H - 0.25, H - 0.05, [1, 0.93, 0.75], glow);
+      const HT = 7, w = h + 1.3, city = TR.scen === 'city', tile = night ? '#59607a~tiles' : '#b9b4a6~tiles', low = night ? '#343949~tiles' : '#7c776b~tiles', o1 = q => w + 0.8 + Math.max(0.6, Math.min((LINE[wrapK(q)].y + HT + 1) * 1.25, CT.room[wrapN(q / SUB | 0)] / 2 - w - 1.6)), face = (s, off, y0, y1, col, dir) => quad(a, at(k, s * off, y0), at(k, s * off, y1), at(k + 1, s * off, y1), at(k + 1, s * off, y0), [p.nx * dir, 0, p.nz * dir], col);
+      for (const s of [-1, 1]) {
+        face(s, w, 0, 1.5, low, -s); face(s, w, 1.5, HT - 1, tile, -s); quad(a, at(k, s * w, HT - 1), at(k, s * (w - 1.6), HT), at(k + 1, s * (w - 1.6), HT), at(k + 1, s * w, HT - 1), [-p.nx * s * 0.53, -0.85, -p.nz * s * 0.53], dark);
+        pushBeam(a, at(k, s * (w - 0.1)), at(k + 1, s * (w - 0.1)), 0.14, 0, 0.35, '#c9a227~paint'); pushBeam(g, at(k, s * (w - 0.04)), at(k + 1, s * (w - 0.04)), 0.07, 1.42, 1.56, city ? (s > 0 ? [1, 0.25, 0.65] : [0.2, 0.85, 1]) : [1, 0.62, 0.15]);
+        if (city) face(s, w + 0.8, -y, HT + 1, '#4d5262~slab', s); else bank(k, s, w + 0.8, HT + 1, o1, a);
+      }
+      quad(a, at(k, -w + 1.6, HT), at(k, w - 1.6, HT), at(k + 1, w - 1.6, HT), at(k + 1, -w + 1.6, HT), [0, -1, 0], dark);
+      for (const s of [-1, 1]) quad(a, at(k, 0, HT + (city ? 1 : 1.9)), at(k, s * (w + 0.8), HT + 1), at(k + 1, s * (w + 0.8), HT + 1), at(k + 1, 0, HT + (city ? 1 : 1.9)), up, city ? '#4d5262~slab' : ground(p.x, p.z));
+      if (every(13)) { block(k, 0, 1.7, 0.7, HT - 0.22, HT - 0.02, dark, a); block(k, 0, 1.5, 0.5, HT - 0.27, HT - 0.21, [1, 0.93, 0.75], g); lamps.push({ p: at(k, 0, HT - 1), c: [1.1, 0.95, 0.7], r: 15 }); }
+      if (every(9)) for (const s of [-1, 1]) block(k, s * (w - 0.12), 0.16, 0.7, 0, HT - 0.9, dark, a);
     }
   }
-  const wet = /ice|pines/.test(TR.scen) ? [0.72, 0.9, 1] : TR.night ? [0.16, 0.24, 0.42] : [0.3, 0.42, 0.55];
+  const wet = /ice|pines/.test(TR.scen) ? '#a9d3ea~ice' : night ? '#1d2a48~wet' : '#48647d~wet';
   for (const o of CT.objs) {
-    if (o.k === 'tunnel') for (const i of [o.i0, o.i1 + 1]) { for (const q of [-1, 1]) block(i, q * (h + 2.2), 1.5, 2.2, -hgt[wrapN(i)], 8.6, stone); block(i, 0, h + 3.7, 2.2, 7, 9, stone); block(i, 0, h * 0.7, 2.3, 7.5, 8.2, [1, 0.72, 0.2], glow); }
-    if (o.k === 'ice') for (let i = o.i0; i < o.i1; i++) { const a = (i - o.i0) / (o.i1 - o.i0), w = h * Math.min(1, 0.55 + 3 * Math.min(a, 1 - a)); pushQuad(arr, at(i, -w, 0.075), at(i, w, 0.075), at(i + 1, w, 0.075), at(i + 1, -w, 0.075), up, wet.map(v => v * (0.94 + 0.06 * (i % 3)))); }
-    if (o.k === 'gravel') for (let i = o.i0; i < o.i1; i++) pushQuad(arr, at(i, o.lo, 0.075), at(i, o.hi, 0.075), at(i + 1, o.hi, 0.075), at(i + 1, o.lo, 0.075), up, i % 2 ? [0.55, 0.44, 0.3] : [0.6, 0.49, 0.34]);
-    if (o.k === 'split') { for (let i = o.i0; i < o.i1; i++) strip(i, o.at - 0.45, o.at + 0.45, 0, 1.15, i % 4 < 2 ? [0.9, 0.16, 0.16] : [0.95, 0.95, 0.95]); block(o.i0, o.at, 0.6, 0.8, 0, 2.6, [1, 0.75, 0.1], glow); for (let i = o.i0; i < o.i1; i++) { const a = o.at + o.s * 0.6, b = o.s * h; pushQuad(arr, at(i, Math.min(a, b), 0.07), at(i, Math.max(a, b), 0.07), at(i + 1, Math.max(a, b), 0.07), at(i + 1, Math.min(a, b), 0.07), up, [0.5, 0.16, 0.12]); } }
-    if (o.k === 'block') { block(o.i, o.at, o.hw, 2.4, 0, 1.3, [0.92, 0.92, 0.92]); block(o.i, o.at, o.hw + 0.03, 2.46, 0.45, 0.85, [0.9, 0.2, 0.1]); block(o.i, o.at - Math.sign(o.at) * (o.hw - 0.3), 0.25, 0.5, 1.3, 2, [1, 0.6, 0.1], glow); }
-    if (o.k === 'jump') { for (let i = o.i1 - m2i(12); i < o.i1; i += 2) for (const q of [-1, 1]) pushQuad(glow, at(i, q * h * 0.55 - 1.2, 0.09), at(i, q * h * 0.55 + 1.2, 0.09), at(i + 1, q * h * 0.55 + 1.2, 0.09), at(i + 1, q * h * 0.55 - 1.2, 0.09), up, [1, 0.8, 0.1]); }
+    const K = o.i * SUB, k0 = o.i0 * SUB, k1 = o.i1 * SUB;
+    if (o.k === 'tunnel') for (const [k, s] of [[k0, -1], [k1 + SUB, 1]]) {   // the mouths
+      const c = C.rock, y = LINE[wrapK(k)].y; for (const q of [-1, 1]) { block(k, q * (h + 2.5), 1.35, 2.4, -y - 0.3, 8.4, c); block(k, q * (h + 2.5), 1.6, 2.8, 8.4, 9, stone); }
+      block(k, 0, h + 4, 2.2, 7, 9.2, c); block(k, 0, h + 4.4, 2.8, 9.2, 9.8, stone); block(k, 0, 1.1, 2.7, 6.9, 9.4, stone); block(k, 0, h * 0.7, 2.3, 7.5, 7.75, [1, 0.72, 0.2], by(k).g);
+    }
+    if (o.k === 'ice') for (let k = k0; k < k1; k++) { const f = q => { const u = (q - k0) / (k1 - k0); return h * Math.min(1, 0.45 + 3 * Math.min(u, 1 - u)); }; band(by(k).a, k, -f(k), f(k), 0.078, wet, (off, q) => 0.92 + 0.16 * LAND.n(LINE[q].x / 5 + off, LINE[q].z / 5)); }
+    if (o.k === 'gravel') for (let k = k0; k < k1; k++) { band(by(k).a, k, o.lo, o.hi, 0.078, '#8c7452~soil', (off, q) => 0.85 + 0.3 * LAND.n(LINE[q].x / 3 + off, LINE[q].z / 3)); if (rand() < 0.5) { const [x, y, z] = at(k, o.lo + rand() * (o.hi - o.lo), 0.1); pushRock(by(k).a, x, y, z, 0.12 + rand() * 0.14, '#77654a~stone', rand() * 99); } }
+    if (o.k === 'split') {
+      for (let k = k0; k < k1; k++) { const { a } = by(k), p = at(k, o.at), q = at(k + 1, o.at), c = k % 2 ? '#d32626~paint' : '#f1f1ee~paint', lane = [o.at + o.s * 0.6, o.s * (h - 0.5)].sort((x, y) => x - y); pushBeam(a, p, q, 0.45, 0, 0.4, '#8c8f98~slab'); pushBeam(a, p, q, 0.26, 0.4, 1.15, c); band(a, k, lane[0], lane[1], 0.072, '#8a3324~road'); }
+      block(k0, o.at, 0.75, 1.1, 0, 1.5, '#f2c21b~paint'); block(k0, o.at, 0.12, 0.2, 1.5, 3, '#757c85~metal'); block(k0, o.at, 0.6, 0.12, 2.1, 3.1, '#1b1c20~paint'); for (const q of [-1, 1]) block(k0, o.at + q * 0.3, 0.13, 0.16, 2.3, 2.9, [1, 0.75, 0.1], by(k0).g);
+      for (const q of [-1, 1]) { const [x, y, z] = at(k0 - 1, o.at + q * 1.1); MD.push(by(k0).a, 'cone_marker', x, y, z, { s: 1.3 }); }
+    }
+    if (o.k === 'block') {
+      const n = Math.max(2, Math.round(o.hw / 0.9)); block(K, o.at, o.hw, 2.4, 0, 0.45, '#8c8f98~slab');
+      for (let q = 0; q < n; q++) block(K, o.at - o.hw + (q + 0.5) * o.hw * 2 / n, o.hw / n - 0.03, 1.7, 0.45, 1.3, q % 2 ? '#d32626~paint' : '#f1f1ee~paint');
+      for (const q of [-1, 1]) { block(K, o.at + q * (o.hw - 0.35), 0.1, 0.2, 1.3, 1.7, '#2a2c31~metal'); block(K, o.at + q * (o.hw - 0.35), 0.2, 0.4, 1.7, 2, [1, 0.6, 0.1], by(K).g); }
+    }
+    if (o.k === 'narrow') for (let q = 1; q < 5; q++) for (const s of [-1, 1]) { const [x, y, z] = at(k0 - q * 2, s * (h - 0.6 + q * 0.3)); MD.push(by(k0).a, 'cone_marker', x, y, z, { s: 1.2 }); }
+    if (o.k === 'jump') for (let k = k1 - Math.round(14 * SUB / mpi); k < k1; k++) for (const q of [-1, 1]) if (k % 2 === 0) band(by(k).g, k, q * h * 0.55 - 1.2, q * h * 0.55 + 1.2, 0.085, [1, 0.72, 0.1]);
   }
+}
+const FONT = { A: '25755', B: '65656', D: '65556', E: '74647', I: '72227', J: '11152', N: '9db99', O: '75557', R: '65655', S: '34216', T: '72222', U: '55557', V: '55552' };   // five rows of dots each, one hex digit per row
+/** block letters on a wall: c = the middle, r = the direction they run in, s = size of one dot */
+function letters(to, text, c, r, s, col) {
+  const n = [-r[2], 0, r[0]], wide = ch => ch === 'N' ? 4 : 3; let q = [...text].reduce((w, ch) => w - wide(ch) - 1, 1) / 2;
+  for (const ch of text) {
+    const w = wide(ch);
+    [...(FONT[ch] || '')].forEach((b, row) => { for (let x = 0; x < w; x++) if (parseInt(b, 16) >> (w - 1 - x) & 1) { const u = (q + x) * s, y = (2.5 - row) * s, P = (a, d) => [c[0] + r[0] * (u + a), c[1] + y - d, c[2] + r[2] * (u + a)]; quad(to, P(0, 0), P(s, 0), P(s, s), P(0, s), n, col); } });
+    q += w + 1;
+  }
+}
+/** an advertising board facing the road */
+function advert(k, side, off, text, col) {
+  const { a } = by(k), p = LINE[wrapK(k)], c = at(k, side * off), r = [-p.tx * side, 0, -p.tz * side], e = q => [c[0] + r[0] * q, c[1], c[2] + r[2] * q];
+  pushBeam(a, e(-3.2), e(3.2), 0.07, 0.35, 1.75, col, 1); pushBeam(a, e(-3.3), e(3.3), 0.1, 1.72, 1.82, '#c3cad2~metal', 1); pushBeam(a, e(-3.3), e(3.3), 0.1, 0.28, 0.38, '#c3cad2~metal', 1); for (const q of [-2.6, 2.6]) { const f = e(q); pushBox(a, f[0] - 0.06, f[1] - 0.2, f[2] - 0.06, f[0] + 0.06, f[1] + 0.35, f[2] + 0.06, '#5c636c~metal'); }
+  letters(a, text, [c[0] - p.nx * side * 0.09, c[1] + 1.05, c[2] - p.nz * side * 0.09], r, 0.2, '#ffffff~paint');
+}
+/** gantry with the start lights, grid, grandstands full of people */
+function buildStart(rand) {
+  const h = ROAD_W / 2, p = LINE[0], { a, g } = by(0), out = h + 2.4;
+  if (window.SJFX && SJFX.ny) { MD.push(a, 'arch_ny', p.x, p.y, p.z, { ry: Math.atan2(p.tx, p.tz), sx: (h + 2) / 6, always: 1, glow: g }); for (const s of [-1, 1]) for (let q = 24; q < 200; q += 26) { const k = Math.round(q * SUB / mpi), [x, y, z] = at(k, s * (h + 4)); MD.push(by(k).a, 'festive_tree', x, y, z, { s: 2.2, ry: q, glow: by(k).g }); } }
+  else {
+    const steel = '#c8ced6~metal', bar = (o0, y0, o1, y1, d0 = 0, d1 = 0, r = 0.07) => { const P = (o, y, d) => { const q = at(0, o, y); return [q[0] + p.tx * d, q[1], q[2] + p.tz * d]; }; pushTube(a, P(o0, y0, d0), P(o1, y1, d1), r, steel, 6, false); };
+    for (const s of [-1, 1]) { for (const o of [out - 0.45, out + 0.45]) for (const d of [-0.45, 0.45]) bar(s * o, -0.2, s * o, 7.6, d, d, 0.09); for (let y = 0; y < 7.5; y += 1.25) for (const d of [-0.45, 0.45]) { bar(s * (out - 0.45), y, s * (out + 0.45), y + 1.25, d, d); bar(s * (out + (d < 0 ? 0.45 : -0.45)), y, s * (out + (d < 0 ? 0.45 : -0.45)), y + 1.25, d, -d); } block(0, s * out, 0.8, 1.6, -0.2, 0.35, '#8c8f98~slab'); }
+    for (const y of [6.2, 7.6]) for (const d of [-0.45, 0.45]) bar(-out, y, out, y, d, d, 0.09); for (let o = -out; o < out - 0.7; o += 1.4) for (const d of [-0.45, 0.45]) bar(o, 6.2, o + 1.4, 7.6, d, d);
+    block(0, 0, h * 0.8, 1.02, 6.15, 7.75, '#12141a~paint', a); const c = at(0, 0, 6.95), w = h * 0.8;
+    for (const s of [-1, 1]) { letters(a, 'TURBO DRIVE', [c[0] + p.tx * s * 0.54, c[1], c[2] + p.tz * s * 0.54], [-p.nx * s, 0, -p.nz * s], 0.2, '#ffc21a~paint'); }
+    for (let q = 0; q < 24; q++) for (const y of [0, 1]) block(0, -w + (q + 0.5) * w / 12, w / 24, 1.06, 7.75 + y * 0.35, 8.1 + y * 0.35, (q + y) % 2 ? '#f4f4f2~paint' : '#141416~paint', a);
+  }
+  for (let q = -2; q <= 2; q++) { block(0, q * 1.5, 0.5, 0.5, 5.2, 6.1, '#17181c~paint', a); block(0, q * 1.5, 0.3, 0.56, 5.35, 5.95, [1, 0.2, 0.12], g); }
+  for (let q = 0; q < 12; q++) { const k = (N - m2i(9) - (q >> 1) * m2i(8)) * SUB, o = q % 2 ? 3.5 : -3.5, c = at(k, o), L = LINE[wrapK(k)], P = (u, v) => [c[0] + L.nx * u + L.tx * v, c[1] + 0.075, c[2] + L.nz * u + L.tz * v], mark = (u0, u1, v0, v1) => quad(by(k).a, P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1), [0, 1, 0], '#e6e6e0~road'); mark(-1.5, 1.5, 2.8, 2.95); mark(-1.5, -1.35, 1.6, 2.8); mark(1.35, 1.5, 1.6, 2.8); }
+  const ADS = [['TURBO', '#c81e3a~paint'], ['SANJI', '#1d4ed8~paint'], ['NITRO', '#0f8a4b~paint'], ['DRIVE', '#6d28d9~paint']], step = Math.round(19.8 * SUB / mpi);
+  for (const s of [-1, 1]) for (let q = -2; q <= 2; q++) {
+    const k = q * step, L = LINE[wrapK(k)], [x, y, z] = at(k, s * (h + 6.5)), ox = L.nx * s, oz = L.nz * s, c = by(k), seats = MD.push(c.a, 'stand', x, y, z, { ry: Math.atan2(-ox, -oz), glow: c.g });
+    for (let r = 0; r < 4; r++) { if (!seats) block(k, s * (h + 7.2 + r * 1.4), 0.7, 18, 0, 0.9 + r * 0.9, '#8c8f98~slab'); for (let u = -9; u <= 9; u += 1.5) if (rand() < 0.8) { const d = 0.6 + r * 1.4, fx = x + ox * d + L.tx * u, fz = z + oz * d + L.tz * u, fy = y + 0.9 + r * 0.9, one = l => l[rand() * l.length | 0]; pushBox(c.a, fx - 0.24, fy, fz - 0.2, fx + 0.24, fy + 0.62, fz + 0.2, one(['#d83a3a~cloth', '#2f63d6~cloth', '#e8c12f~cloth', '#2fa352~cloth', '#eeeeea~cloth', '#8b3fc4~cloth'])); pushBox(c.a, fx - 0.14, fy + 0.64, fz - 0.14, fx + 0.14, fy + 0.94, fz + 0.14, one(['#e8c3a0', '#9a6b48', '#5f3f2a', '#d2a077'])); if (rand() < 0.35) pushBox(c.a, fx - 0.16, fy + 0.86, fz - 0.16, fx + 0.16, fy + 1, fz + 0.16, one(['#c81e3a', '#1d4ed8', '#17181c', '#f4f4f2'])); } }
+    for (const d of [-0.25, 0.25]) advert(k + Math.round(d * step), s, h + 3.4, ...ADS[(q + 4 + (d > 0 ? 1 : 0) + (s > 0 ? 2 : 0)) % 4]);
+  }
+}
+/** beside the road: tyre walls and signs at tight bends, adverts, lamps at night */
+function dressTrack(rand) {
+  const h = ROAD_W / 2, far = m => Math.max(1, Math.round(m * SUB / mpi));
+  for (let i = 0; i < N; i += Math.max(1, Math.round(7 / mpi))) {
+    const b = bendAt(i, m2i(45)); if (b < 0.06 || CT.wall[i] || hgt[i] > 0.6) continue;
+    const t0 = tang[i], t1 = tang[(i + m2i(45)) % N], side = (t0[0] * t1[1] - t0[1] * t1[0]) > 0 ? -1 : 1, [x, y, z] = at(i * SUB, side * (h + 5)), c = by(i * SUB), red = i / 2 % 2 < 1;   // on the outside of the bend
+    if (!MD.push(c.a, 'tyres', x, y, z, { s: 1.35, tint: red ? [0.82, 0.12, 0.12] : [0.9, 0.9, 0.92] })) pushTube(c.a, [x, y, z], [x, y + 1.3, z], 0.8, red ? '#d11f1f' : '#e6e6ea', 8);
+  }
+  for (let i = 0; i < N; i += m2i(38)) { const b = bendAt(i, m2i(45)); if (b < 0.12 || CT.wall[i] || hgt[i] > 0.6) continue; const t0 = tang[i], t1 = tang[(i + m2i(45)) % N], side = (t0[0] * t1[1] - t0[1] * t1[0]) > 0 ? -1 : 1, k = i * SUB, L = LINE[k], [x, y, z] = at(k, side * (h + 7)); MD.push(by(k).a, 'arrow_sign', x, y, z, { s: 1.25, ry: Math.atan2(-L.tx, -L.tz), sx: side, glow: by(k).g }); }
+  const words = [['TURBO', '#c81e3a~paint'], ['NITRO', '#0f8a4b~paint'], ['SANJI', '#1d4ed8~paint'], ['DRIVE', '#17181c~paint']];
+  for (let i = m2i(130); i < N - m2i(120); i += m2i(95)) if (!CT.wall[i] && hgt[i] < 0.6 && bendAt(i - 3, m2i(40)) < 0.05) for (const q of [0, 1]) advert(i * SUB + q * far(7.5), i % 2 ? 1 : -1, h + 4, ...words[rand() * 4 | 0]);
+  if (TR.scen === 'city') for (let k = 0; k < LINE.length; k++) {   // pavements, with palms along the streets that see the sun
+    const i = k / SUB | 0; if (hgt[i] > 0.15 || CT.covered[i] || CT.wall[i]) continue;
+    for (const s of [-1, 1]) { const c = by(k), o = s * (h + 3.6); pushBeam(c.a, at(k, o), at(k + 1, o), 1.9, 0, 0.16, '#8a8f9c~slab'); if (!TR.night && k % far(24) === 0) { const [x, y, z] = at(k, o); pushTube(c.a, [x, y, z], [x, y + 0.5, z], 0.95, '#6d7280~slab', 8); MD.push(c.a, 'palm', x, y + 0.3, z, { s: 2 + rand() * 0.5, ry: rand() * 6.3 }); } }
+  }
+  if (TR.night) for (let k = far(20), n = 0; k < LINE.length - far(20); k += far(46), n++) {
+    const i = k / SUB | 0; if (CT.covered[i]) continue; const s = n % 2 ? 1 : -1, L = LINE[k], [x, y, z] = at(k, s * (h + 2.2)), c = by(k), ix = -L.nx * s, iz = -L.nz * s;
+    lamps.push({ p: [x + ix * 2, y + 6.2, z + iz * 2], c: [1.25, 1, 0.66], r: 21, lamp: 1 });
+    if (!MD.push(c.a, 'lamp', x, y, z, { s: 1.15, ry: Math.atan2(-iz, ix), glow: c.g })) { pushBox(c.a, x - 0.12, y, z - 0.12, x + 0.12, y + 7, z + 0.12, '#5a5f68~metal'); pushBeam(c.g, [x, y, z], [x + ix * 1.8, y, z + iz * 1.8], 0.14, 6.8, 6.95, [1, 0.88, 0.6]); }
+  }
+}
+/** trees, rocks and houses, thickest near the road where they are seen */
+function buildScenery(rand) {
+  const h = ROAD_W / 2, L = LAND, few = R.low, city = TR.scen === 'city', woods = /trees|jungle|pines/.test(TR.scen), stands = Math.round(56 / mpi);
+  const clear = (x, z, r = 0) => { for (let i = 0; i < N; i += 2) { const d = Math.hypot(center[i][0] - x, center[i][1] - z) - r; if (d < h + 7 + (CT.deck[i] ? 0 : hgt[i] * 1.6 + (CT.covered[i] ? 13 : 0)) || (d < h + 17 && (i < stands || i > N - stands))) return false; } return true; };
+  for (let k = 0, placed = 0; k < 7000 && placed < (few ? 230 : woods ? 900 : 380); k++) {
+    let x, z; if (k % 5 < 3) { const p = trackPt(rand() * N | 0, (rand() < 0.5 ? -1 : 1) * (h + 9 + rand() * rand() * 55)); x = p[0]; z = p[1]; } else { x = L.x0 + 90 + rand() * (L.x1 - L.x0 - 180); z = L.z0 + 90 + rand() * (L.z1 - L.z0 - 180); }
+    if (z > L.sea - 4 || (woods && L.n(x / 34 + 5, z / 34) < 0.42 && k % 9)) continue;   // trees stand in groves with clearings between them
+    const s = 0.8 + rand() * 0.8, w = city ? 7 + rand() * 9 : 0; if (!clear(x, z, w * 0.75)) continue;
+    placed++; prop(x, landAt(x, z), z, s, w, landPt(L.D, x, z), rand);
+  }
+  if (!few) for (let k = 0; k < 420; k++) { const [x, z] = trackPt(rand() * N | 0, (rand() < 0.5 ? -1 : 1) * (h + 2.4 + rand() * 13)); if (clear(x, z, 0) || landPt(L.D, x, z) < 3) tuft(x, z, rand); }
+}
+/** small plants and stones beside the road */
+function tuft(x, z, rand) {
+  let i = 0, b = 1e9; for (let q = 0; q < N; q += 2) { const d = Math.hypot(center[q][0] - x, center[q][1] - z); if (d < b) { b = d; i = q; } } if (hgt[i] > 0.15 || CT.covered[i] || b < ROAD_W / 2 + 2) return;
+  const { a } = cellAt(x, z), k = TR.scen, r = rand(), g = hex(TR.grass[1]);
+  if (/trees|farm|jungle/.test(k) || (k === 'pines' && TR.land)) MD.push(a, k === 'jungle' && r < 0.4 ? 'fern' : r < 0.86 || TR.night ? 'grass' : 'flower', x, -0.03, z, { s: 1.1 + rand() * 1.1, ry: rand() * 6.3, tint: g.map(v => v * (0.9 + r * 0.3)) });
+  else if (k !== 'city' && r < 0.5) pushRock(a, x, 0.05, z, 0.15 + rand() * 0.4, k === 'palms' ? '#c2ad84~stone' : LAND.C.rock, rand() * 99);
+}
+function prop(x, y, z, s, w, d, rand) {
+  const { a, g } = cellAt(x, z), far = d > 34, r = rand(), kind = TR.scen, one = l => l[rand() * l.length | 0], P = (n, k, o) => MD.push(a, n, x, y - 0.15, z, Object.assign({ s: k * s, ry: rand() * 6.28, glow: g }, o)), leaf = one(TR.leaves || (kind === 'farm' ? [[0.26, 0.5, 0.18]] : [[0.17, 0.44, 0.16], [0.22, 0.52, 0.2], [0.3, 0.55, 0.2]]));
+  const pine = TR.land ? (far ? 'pine_lo' : 'pine') : r < 0.62 ? (far ? 'pine_snow_lo' : 'pine_snow') : far ? 'pine_lo' : 'pine', oak = far ? 'oak_tint_lo' : 'oak_tint';
+  let ok = false;
+  if (kind === 'trees') ok = r < 0.1 ? P('rock_moss', 1.4) : r < 0.2 ? P('bush', 2) : P(oak, 1.5, { tint: leaf });
+  else if (kind === 'jungle') ok = r < 0.18 ? P('fern', 4) : r < 0.42 ? P('palm', 2) : far ? P('oak_tint_lo', 2.1, { tint: [0.1 + r * 0.06, 0.36 + r * 0.1, 0.12] }) : P('jungle', 2.1);
+  else if (kind === 'lava') { if (r < 0.3 && y < 0.3) { const q = 3 + rand() * 5; pushBlob(g, x, y - 0.1, z, q, 0.2, q * (0.6 + rand() * 0.4), one([[1, 0.3, 0.04], [1, 0.45, 0.06]]), { nu: 14, nv: 3 }); for (let i = 0; i < 9; i++) { const t = i / 9 * 6.28; pushRock(a, x + Math.cos(t) * q * 1.05, y, z + Math.sin(t) * q * 0.9, 0.7 + rand() * 0.9, LAND.C.rock, rand() * 99); } lamps.push({ p: [x, y + 1.5, z], c: [1.5, 0.5, 0.12], r: 16 }); return; } ok = P('lava_rock', 2 + r * 4); }
+  else if (kind === 'moon') ok = r < 0.45 ? P('crater', 2 + r * 4) : r < 0.53 ? P('moon_base', 1.2) : P('rock', 1 + r * 1.6);
+  else if (kind === 'farm') ok = r < 0.05 ? P('barn', 1.1) : r < 0.09 ? P('house', 1.1) : r < 0.45 ? P('hay', 1.05) : P(oak, 1.4, { tint: leaf });
+  else if (kind === 'ice') ok = r < 0.26 ? P(far ? 'rock_snow_lo' : 'rock_snow', 1.6) : r < 0.6 ? P(far ? 'pine_snow_lo' : 'pine_snow', 1.6) : P('ice', 1.4 + r * 2);
+  else if (kind === 'pines') ok = r < 0.12 ? P(TR.land ? 'rock_moss' : far ? 'rock_snow_lo' : 'rock_snow', 1.5) : P(pine, 1.7);
+  else if (kind === 'rocks') ok = r < 0.4 ? P('cactus', 1.6) : r < 0.5 && far ? P('mesa', 3 + r * 5) : P('rock_red', 1.2 + r * 2.4);
+  else if (kind === 'palms') ok = r < 0.14 ? P('rock', 1) : P('palm', 1.9);
+  else {   // a tower block
+    const t = 12 + rand() * rand() * 62; if (d < 40) ok = MD.push(a, 'tower_' + one('abc'), x, y, z, { sx: w, sz: w, sy: t / 3, ry: (rand() * 4 | 0) * Math.PI / 2, glow: g });
+    if (!ok) tower(a, g, x, z, w, t, rand); return;
+  }
+  if (!ok) plain(a, x, y, z, s, leaf, rand);
+}
+/** the simple version of a prop, for Low-End Mode */
+function plain(a, x, y, z, s, leaf, rand) {
+  const k = TR.scen, trunk = '#6b4a2b', stem = (h, r) => pushTube(a, [x, y - 0.3, z], [x, y + h * s, z], r * s, trunk, 5, false);
+  if (/trees|farm|jungle/.test(k)) { const t = k === 'jungle' ? 6.5 : 2.6; stem(t, 0.35); pushBlob(a, x, y + (t + 1.5) * s, z, 2.6 * s, 2.1 * s, 2.6 * s, leaf, { nu: 7, nv: 4 }); }
+  else if (k === 'pines') { stem(1.8, 0.3); for (let l = 0; l < 3; l++) pushCone(a, x, y + (1.4 + l * 1.7) * s, z, (2.3 - l * 0.6) * s, 2.6 * s, l === 2 && !TR.land ? '#eef3fa' : '#1f5a3a', 6); }
+  else if (k === 'palms') { stem(6.5, 0.24); for (let q = 0; q < 6; q++) { const t = q / 6 * 6.28 + s, c = Math.cos(t), i = Math.sin(t), top = y + 6.5 * s; for (const f of [1, -1]) tri(a, [x - i * 0.5, top, z + c * 0.5], [x + i * 0.5, top, z - c * 0.5], [x + c * 3 * s, top - 1.3 * s, z + i * 3 * s], [0, f, 0], '#2f8a3f'); } }
+  else if (k === 'ice') pushCone(a, x, y - 0.2, z, (1 + rand() * 1.6) * s, (2 + rand() * 5) * s, '#a9d6ee', 5);
+  else pushRock(a, x, y + 0.4 * s, z, (1 + rand() * 2.4) * s, LAND.C.rock, rand() * 99);
+}
+/** a plain tower block with rows of lit windows */
+function tower(a, g, x, z, w, t, rand, y = 0) {
+  const u = w / 2, c = ['#2a2f42~panel', '#33283f~brick', '#26343f~tiles', '#3a3540~slab'][rand() * 4 | 0], lit = rand() < 0.5 ? [1, 0.82, 0.42] : [0.45, 0.85, 1];
+  pushBox(a, x - u, y - 0.5, z - u, x + u, t, z + u, c); pushBox(a, x - u - 0.2, t, z - u - 0.2, x + u + 0.2, t + 0.5, z + u + 0.2, '#4a4f5c~slab'); pushBox(a, x - u * 0.4, t + 0.5, z - u * 0.4, x + u * 0.3, t + 2.2, z + u * 0.3, '#3b3f4a~panel');
+  for (let q = y + 3; q < t - 2; q += 3.6) for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let v = -2; v <= 2; v++) { if (rand() < (TR.night ? 0.5 : 0.75)) continue; const b = v * w / 5.4, hw = w / 14, o = u + 0.03, P = (e, f) => nx ? [x + nx * o, q + f, z + b + e * hw] : [x + b + e * hw, q + f, z + nz * o]; quad(g, P(-1, 0), P(1, 0), P(1, 1.5), P(-1, 1.5), [nx, 0, nz], lit.map(e => e * (0.55 + rand() * 0.45))); }
+}
+/** the horizon: mountains or a skyline that move along with the camera */
+function buildFar(rand) {
+  const a = [], C = LAND.C, n = noise2(TR.seed + 31), sea = (x, z) => LAND.sea < 1e8 ? 1 - smooth((z / Math.hypot(x, z) + 0.15) / 0.35) : 1, snowy = /pines|ice/.test(TR.scen) && !TR.land, top = snowy ? 0.25 : C.far > 100 ? 2 : 0.92, land = TR.scen === 'rocks' ? on('#b06a42', 'stone') : TR.scen === 'lava' ? on('#2b211e', 'stone') : TR.scen === 'moon' ? on('#8b909b', 'stone') : on(hex(TR.grass[0]), 'leaf', 0.62), rock = on(C.rock, 'stone', 0.9), snow = on('#e8eef6', 'snow');
+  if (!C.far) { for (let k = 0; k < 84; k++) { const t = k / 84 * 6.283 + rand() * 0.05, r = 400 + rand() * 120, q = a.length; tower(a, a, Math.cos(t) * r, Math.sin(t) * r, 14 + rand() * 18, 24 + rand() * rand() * 95, rand, -4); } return a; }
+  const high = (x, z) => { const r = Math.hypot(x, z), v = 1 - Math.abs(2 * n(x / 150, z / 150) - 1); let y = (0.25 + 0.75 * v * v) * 0.8 + n(x / 44, z / 44) * 0.2; if (C.steps) y = Math.round(y * 5) / 5; let peak = y * C.far; if (TR.scen === 'lava') { const d = Math.hypot(x - 300, z + 330) / 95; peak = Math.max(peak * 0.6, d < 0.2 ? 118 : 150 * (1.02 - d)); } return -4 + (peak + 4) * smooth((r - 385) / 85) * sea(x, z); };
+  const B = 112; for (let x = -6; x < 6; x++) for (let z = -6; z < 6; z++) { const near = Math.hypot(Math.max(0, Math.min(Math.abs(x), Math.abs(x + 1))) * B, Math.max(0, Math.min(Math.abs(z), Math.abs(z + 1))) * B), wide = Math.hypot(Math.max(Math.abs(x), Math.abs(x + 1)), Math.max(Math.abs(z), Math.abs(z + 1))) * B; if (wide < 385 || near > 590) continue; pushTerrain(a, x * B, z * B, x * B + B, z * B + B, 28, high, (px, pz, y) => y > C.far * top ? snow : y > C.far * 0.55 ? rock : land); }
+  return a;
+}
+/** sun or moon, sky and light of a track */
+function lightFor(tr) {
+  const sky = hex(tr.sky), r = rng(tr.seed * 13 + 5), az = r() * Math.PI * 2, el = tr.night ? 0.75 : 0.42 + r() * 0.42, sun = [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], warm = /canyon|sunset|desert/i.test(tr.name), base = { sun, sky: tr.sky, skyHorizon: tr.sky, amb: [1, 1, 1], fog: [150, 660], skyGround: hex(tr.grass[0]).map(v => v * 0.7), shadowRadius: 46 };
+  if (tr.night) return Object.assign(base, { skyTop: sky.map(v => v * 0.35), sunCol: [0.4, 0.44, 0.62], hemi: [sky.map((v, i) => 0.3 + v * 0.3 + (i === 2 ? 0.08 : 0)), [0.17, 0.17, 0.21]], sunGlow: [0.5, 0.6, 0.9], stars: 1, clouds: 0 });
+  return Object.assign(base, { skyTop: [sky[0] * 0.42, sky[1] * 0.58 + 0.04, Math.min(1, sky[2] * 0.75 + 0.2)], sunCol: warm ? [0.95, 0.74, 0.52] : [0.9, 0.85, 0.74], hemi: [sky.map(v => 0.3 + v * 0.24), [0.3, 0.28, 0.25]], sunGlow: warm ? [1, 0.6, 0.3] : [1, 0.95, 0.75], stars: 0, clouds: 0.6 });
 }
 /** how fast each point can be taken on each racing line, with room to brake before it */
 let PLAN = [], MAPK = 1 / 700;
@@ -380,7 +434,7 @@ function roadContact(c, idx, dt) {
   if (CT.wall[idx]) { const lim = CT.half[idx] - 0.95; if (Math.abs(lat) > lim) { const s = Math.sign(lat); shove(s * (lim - Math.abs(lat))); const v = stopSide(s); bang(v, Math.max(0.5, 1 - v * 0.02 - 0.5 * dt)); } }
   c.lat = lat;
   // height: follow the road, fly off crests, roll down the banks beside it
-  const f = along / mpi, j = wrapN(idx + (f < 0 ? -1 : 1)), edge = Math.abs(lat) - h - 1.2, g0 = hgt[idx] + (hgt[j] - hgt[idx]) * Math.min(1, Math.abs(f)), g = edge > 0 ? Math.max(0, g0 - edge * 0.62) : g0;
+  const f = along / mpi, j = wrapN(idx + (f < 0 ? -1 : 1)), edge = Math.abs(lat) - h - 1.2, g0 = hgt[idx] + (hgt[j] - hgt[idx]) * Math.min(1, Math.abs(f)), g = edge > 0 ? Math.max(landAt(c.x, c.z), g0 - edge * 0.62) : g0;
   if (c.y == null) { c.y = g; c.vy = 0; }
   const rise = (g - c.gy) / Math.max(dt, 1e-4); c.vy -= 24 * dt; c.y += c.vy * dt;
   if (c.y <= g + 0.02) { if (c.air && c.airT > 0.35) { if (!c.ai) { sfx('hit'); c.shakeT = 0.2; } } c.y = g; c.vy = Math.max(-30, Math.min(16, rise || 0)); c.air = false; c.airT = 0; } else { c.air = c.y > g + 0.25; c.airT = (c.airT || 0) + dt; }
@@ -443,7 +497,7 @@ function useItem(c) {
     rockets.push({ x: c.x + fx * 3, z: c.z + fz * 3, yaw: c.yaw, tgt, owner: c, life: 7, idx: c.idx });
     if (!c.ai) sfx('shoot');
   }
-  else if (k === 'oil' || k === 'spikes') hazards.push({ kind: k, x: c.x - fx * 4.5, z: c.z - fz * 4.5, yaw: c.yaw, owner: c, life: 30, arm: 0.6 });
+  else if (k === 'oil' || k === 'spikes') hazards.push({ kind: k, x: c.x - fx * 4.5, y: c.gy - Math.sin(c.pitch || 0) * 4.5, z: c.z - fz * 4.5, yaw: c.yaw, pitch: c.pitch, owner: c, life: 30, arm: 0.6 });
   else if (k === 'shield') { c.shieldT = 9; if (!c.ai) sfx('power'); }
   else if (k === 'phase') { c.phaseT = 3.5; if (!c.ai) sfx('power'); }
   else if (k === 'emp') {
@@ -466,7 +520,7 @@ function updWorld(dt) {
     if (r.tgt && !r.tgt.out) want = Math.atan2(-(r.tgt.x - r.x), -(r.tgt.z - r.z));
     else { const p = center[(r.idx + m2i(36)) % N]; want = Math.atan2(-(p[0] - r.x), -(p[1] - r.z)); }
     { const [i] = nearestIdx(r.x, r.z, r.idx ?? r.owner.idx, 14); r.idx = i; r.y = hgt[i]; }
-    let d = ((want - r.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    const d = turnBy(want - r.yaw);
     r.yaw += Math.max(-4 * dt, Math.min(4 * dt, d));
     r.x += -Math.sin(r.yaw) * 95 * dt; r.z += -Math.cos(r.yaw) * 95 * dt;
     for (const o of cars) if (o !== r.owner && !o.out && Math.hypot(o.x - r.x, o.z - r.z) < 2.8 && Math.abs((o.y || 0) - r.y) < 4) {
@@ -479,7 +533,7 @@ function updWorld(dt) {
     if (c.out) continue;
     if (PUON) {
       if (!c.done) for (const b of boxes) if (b.t <= 0 && Math.hypot(b.x - c.x, b.z - c.z) < 2.6 && Math.abs(b.y - c.y) < 4) { b.t = 2.5; if (!c.item) { c.item = rollItem(c); c.uses = PU[c.item].uses || 0; c.aiItemT = 0.6 + Math.random() * 2.5; if (!c.ai) sfx('coin'); } }
-      for (const h of hazards) if (h.life > 0 && (h.arm <= 0 || h.owner !== c) && Math.hypot(h.x - c.x, h.z - c.z) < 2.6) { if (spinOut(c, h.owner, h.kind) || c.shieldT <= 0) h.life = 0; }
+      for (const h of hazards) if (h.life > 0 && (h.arm <= 0 || h.owner !== c) && Math.hypot(h.x - c.x, h.z - c.z) < 2.6 && Math.abs(h.y - (c.y || 0)) < 4) { if (spinOut(c, h.owner, h.kind) || c.shieldT <= 0) h.life = 0; }
     }
     for (const p of pads) if (Math.hypot(p.x - c.x, p.z - c.z) < 3.6 && Math.abs(p.y - c.y) < 2 && c.padCD <= 0) { c.boost = Math.max(c.boost, 1.0); c.padCD = 1; c.speed = Math.max(c.speed, c.spec.top); if (!c.ai) sfx('power'); }
   }
@@ -545,6 +599,8 @@ function myInput(c = me) {
   if (g) { for (const k of ['gas', 'brake', 'left', 'right', 'drift', 'item']) i[k] = i[k] || g[k]; if (g.steerAmt != null) i.steerAmt = g.steerAmt; }
   return i;
 }
+/** the shorter way round for an angle of any size (cars add up whole turns on a lap) */
+const turnBy = a => Math.atan2(Math.sin(a), Math.cos(a));
 function aiInput(c) {
   const v = Math.max(8, c.speed), h = ROAD_W / 2, smart = opts.skill, wary = SKILLS[smart][2];
   if (c.laneLap !== c.lap) { c.laneLap = c.lap; c.lane = Math.random() < 0.25 + smart * 0.13 ? 1 : 0; }   // better drivers dare the thin lane more often
@@ -561,7 +617,7 @@ function aiInput(c) {
   }
   const lim = CT.half[ti] - 1.6; off = Math.max(-lim, Math.min(lim, off));
   const tx = p[0] - t[1] * off, tz = p[1] + t[0] * off, want = Math.atan2(-(tx - c.x), -(tz - c.z));
-  let d = ((want - c.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  const d = turnBy(want - c.yaw);
   const bend = bendAt(c.idx, m2i(60)), corner = PLAN[c.lane][wrapN(c.idx + m2i(v * 0.1))] * (1.2 - 0.17 * wary) * Math.pow(c.spec.turn / 1.9, 0.6) * Math.pow(c.spec.grip, 0.15);
   let target = Math.min(Math.max(c.spec.top, 54) * c.skill, corner) * slow; if (Math.abs(d) > 0.5) target = Math.min(target, 20);
   // stuck against something: back onto the road
@@ -751,86 +807,42 @@ function update(dt) {
 }
 
 // ---------- render ----------
-function carMatrix(c, m) { return chain(T(c.x, (c.y || 0) + 0, c.z), RY(c.yaw + c.spinVis), RX(c.pitch || 0), m); }
+const carMatrix = (c, m) => chain(T(c.x, c.y || 0, c.z), RY(c.yaw + c.spinVis), RX(c.pitch || 0), m), spotOn = (c, x, y, z) => carMatrix(c, T(x, y, z)).slice(12, 15);
+let PUFF = null, OIL = null, SPIKES = null, OWN = null;   // small meshes made on first use; OWN: where the ghost was looked up last
 function drawCar(c, alpha = 1) {
   if (c.phaseT > 0 && Math.floor(performance.now() / 70) % 2) return;
-  const col = hex(c.spec.color), dark = col.map(v => v * 0.55), glass = [0.16, 0.22, 0.3], black = [0.07, 0.07, 0.08], chrome = [0.78, 0.8, 0.84];
-  const body = (m, cl, e = 0) => drawCube(carMatrix(c, m), cl, e);
-  const lean = -c.steer * Math.min(1, c.speed / 30) * 0.05, L = RZ(lean);
-  const nm = c.spec.name, isTruck = nm === 'Truck', isKart = nm === 'Kart', isF = nm === 'Formula', open = isKart || isF || nm === 'Buggy';
-  const len = isTruck ? 4.8 : isF ? 4.6 : 4.2, hl = len / 2;
-  gl.uniform1f(U.uSpec, 0.75);
-  const trim = nm === 'Rally' ? [0.95, 0.95, 0.95] : nm === 'Muscle' ? [0.95, 0.85, 0.2] : dark, shaped = model('car_' + nm.toLowerCase(), carMatrix(c, L), { tint: col, tint2: trim });
-  if (shaped) { /* the Blender body has it all */ }
-  else if (isF) {
-    body(chain(L, T(0, 0.55, 0.1), Sc(1.0, 0.45, len)), col);                       // tub
-    body(chain(L, T(0, 0.45, -hl + 0.2), Sc(0.6, 0.3, 0.9)), col);                  // nose
-    for (const sx of [-0.85, 0.85]) body(chain(L, T(sx, 0.5, 0.4), Sc(0.55, 0.42, 1.8)), col.map(v => v * 0.85)); // sidepods
-    body(chain(L, T(0, 0.95, 0.05), Sc(0.62, 0.22, 0.9)), black);                  // cockpit
-    body(chain(L, T(0, 1.1, 0.3), Sc(0.45, 0.4, 0.4)), [0.95, 0.95, 0.95]);       // helmet
-    body(chain(T(0, 0.25, -hl - 0.1), Sc(2.4, 0.08, 0.55)), dark);                  // front wing
-    body(chain(T(0, 1.2, hl - 0.2), Sc(2.0, 0.1, 0.55)), dark); for (const sx of [-0.95, 0.95]) body(chain(T(sx, 0.95, hl - 0.2), Sc(0.06, 0.6, 0.6)), dark);
-  } else if (isKart) {
-    body(chain(L, T(0, 0.38, 0), Sc(1.7, 0.18, 3.4)), col);
-    body(chain(L, T(0, 0.55, -1.5), Sc(1.5, 0.3, 0.4)), col.map(v => v * 0.8));
-    body(chain(L, T(0, 0.75, 0.6), Sc(0.7, 0.6, 0.6)), black); body(chain(L, T(0, 1.35, 0.55), Sc(0.5, 0.5, 0.5)), [0.95, 0.95, 0.95]);
-    body(chain(L, T(0, 0.95, -0.3), Sc(0.5, 0.06, 0.12)), black);
-  } else {
-    const bh = isTruck ? 0.95 : 0.62, by = isTruck ? 0.95 : 0.72;
-    body(chain(L, T(0, by, 0), Sc(2.05, bh, len)), col);                             // main body
-    body(chain(L, T(0, by + bh / 2 - 0.02, -hl + 0.55), RX(0.13), Sc(1.95, 0.1, 1.2)), col.map(v => Math.min(1, v * 1.08))); // sloped hood
-    body(chain(L, T(0, by - bh / 2 + 0.06, 0), Sc(2.12, 0.16, len - 0.3)), black);   // skirt
-    if (nm !== 'Buggy') {
-      const cy = by + bh / 2 + 0.3, cz = isTruck ? -0.9 : 0.35, cl = isTruck ? 1.7 : 2.0;
-      body(chain(L, T(0, cy, cz), Sc(1.72, 0.58, cl)), dark);                       // roof/cabin
-      body(chain(L, T(0, cy - 0.02, cz - cl / 2 - 0.22), RX(-0.55), Sc(1.62, 0.6, 0.06)), glass, 0.15);  // windscreen
-      if (!isTruck) body(chain(L, T(0, cy - 0.02, cz + cl / 2 + 0.2), RX(0.6), Sc(1.6, 0.55, 0.06)), glass, 0.15); // rear screen
-      for (const sx of [-0.87, 0.87]) body(chain(L, T(sx, cy + 0.02, cz), Sc(0.02, 0.36, cl - 0.3)), glass, 0.15);       // side windows
-      for (const sx of [-1.08, 1.08]) body(chain(L, T(sx, cy - 0.12, cz - cl / 2 + 0.1), Sc(0.18, 0.12, 0.22)), col);  // mirrors
-      if (isTruck) body(chain(L, T(0, by + bh / 2 + 0.25, 1.25), Sc(1.95, 0.5, 1.9)), col.map(v => v * 0.7)); // bed
-    }
-    if (nm === 'Roadster' || nm === 'Hyper') { body(chain(T(0, by + 0.75, hl - 0.25), Sc(1.95, 0.08, 0.45)), dark); for (const sx of [-0.7, 0.7]) body(chain(T(sx, by + 0.48, hl - 0.25), Sc(0.08, 0.5, 0.25)), dark); }
-    if (nm === 'Muscle' || nm === 'Rally') for (const sx of [-0.3, 0.3]) body(chain(L, T(sx, by + bh / 2 + 0.01, 0), Sc(0.22, 0.02, len - 0.05)), nm === 'Rally' ? [0.95, 0.95, 0.95] : [0.95, 0.85, 0.2]); // stripes
-    if (nm === 'Hyper') body(chain(L, T(0, by + 0.02, -hl - 0.02), Sc(1.9, 0.16, 0.06)), black);
-    for (const sx of [-0.5, 0.5]) body(chain(T(sx, by - 0.2, hl + 0.06), Sc(0.16, 0.16, 0.18)), chrome);        // exhausts
-    body(chain(T(0, by - 0.05, -hl - 0.02), Sc(0.9, 0.2, 0.05)), black);                                         // grille
-  }
-  if (nm === 'Buggy' && !shaped) { body(chain(T(0, 1.95, 0.2), Sc(1.8, 0.08, 2.0)), [0.15, 0.15, 0.15]); for (const sx of [-0.85, 0.85]) body(chain(T(sx, 1.5, 0.2), Sc(0.08, 0.9, 1.8)), [0.15, 0.15, 0.15]); body(chain(T(0, 1.3, 0.5), Sc(0.5, 0.5, 0.5)), [0.95, 0.95, 0.95]); }
-  gl.uniform1f(U.uSpec, 0);
-  // lights
-  const fy = isF || isKart ? 0.5 : isTruck ? 0.95 : 0.82, fz = -hl - 0.03;
-  if (!isF && !shaped) for (const sx of [-0.65, 0.65]) body(chain(T(sx, fy, fz), Sc(0.42, 0.17, 0.06)), [1, 1, 0.85], 1);
-  const braking = c.inp && c.inp.brake && c.speed > 1;
-  if (!shaped || (braking && !isF)) for (const sx of [-0.65, 0.65]) body(chain(T(sx, fy, hl + 0.03), Sc(0.42, 0.16, 0.06)), braking ? [1, 0.12, 0.1] : [0.55, 0.05, 0.05], braking ? 1 : 0.35);
-  const t = performance.now() / 1000;
-  if (c.drift > 0.5 && c.mt > 0.8) for (const sx of [-1.05, 1.05]) body(chain(T(sx, 0.25, 1.6), Sc(0.3, 0.3, 0.3)), c.mt > 1.6 ? [1, 0.5, 0.1] : [0.3, 0.7, 1], 1);
-  if (c.boost > 0) { const Lb = 1 + Math.random() * 1.4; body(chain(T(0, 0.7, hl + 0.1 + Lb / 2), Sc(0.9, 0.4, Lb)), [1, 0.55, 0.1], 1); body(chain(T(0, 0.7, hl + 0.1 + Lb / 3), Sc(0.5, 0.25, Lb * 0.6)), [1, 0.95, 0.5], 1); }
-  if (c.shieldT > 0) for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + t * 3; drawCube(chain(T(c.x + Math.cos(a) * 3.2, (c.y || 0) + 1.0 + Math.sin(t * 4 + k) * 0.3, c.z + Math.sin(a) * 3.2), Sc(0.35, 0.35, 0.35)), [0.3, 0.9, 1], 1); }
-  // wheels: tyre + rim + hub
-  const wz = isTruck ? 1.6 : isF ? 1.6 : isKart ? 1.2 : 1.35, wx = isF ? 1.1 : isKart ? 0.95 : 1.05, wr = isTruck ? 0.95 : isKart ? 0.6 : 0.84;
+  const col = hex(c.spec.color), nm = c.spec.name, isTruck = nm === 'Truck', isKart = nm === 'Kart', isF = nm === 'Formula', hl = isTruck ? 2.4 : isF ? 2.3 : 2.1, fy = isF || isKart ? 0.5 : isTruck ? 0.95 : 0.82, t = performance.now() / 1000;
+  const put = (x, y, z, sx, sy, sz, cl, e = 0) => R.cube(carMatrix(c, chain(T(x, y, z), Sc(sx, sy, sz))), cl, alpha, e), glow = (x, y, z, s, cl, a) => R.glow(spotOn(c, x, y, z), s, cl, a * alpha);
+  const trim = nm === 'Rally' ? [0.95, 0.95, 0.95] : nm === 'Muscle' ? [0.95, 0.85, 0.2] : col.map(v => v * 0.55);
+  if (!model('car_' + nm.toLowerCase(), carMatrix(c, RZ(-c.steer * Math.min(1, c.speed / 30) * 0.05)), { tint: col, tint2: trim, alpha })) { put(0, 0.72, 0, 2, 0.6, hl * 2, col); if (!isF && !isKart) put(0, 1.25, 0.3, 1.6, 0.55, 2, [0.16, 0.22, 0.3]); }   // the models did not load
+  const wz = isTruck || isF ? 1.6 : isKart ? 1.2 : 1.35, wx = isF ? 1.1 : isKart ? 0.95 : 1.05, wr = isTruck ? 0.95 : isKart ? 0.6 : 0.84;
   for (const [sx, sz, front] of [[-1, -1, 1], [1, -1, 1], [-1, 1, 0], [1, 1, 0]]) {
-    const base = chain(T(sx * wx, wr / 2, sz * wz), RY(front ? c.steer * 0.45 : 0));
-    if (model(isTruck || nm === 'Buggy' ? 'wheel_off' : 'wheel_car', carMatrix(c, chain(base, RX(c.wheelSpin * 2), Sc(isF ? 1.35 : 1, wr, wr))), { tint: isKart ? col : chrome })) continue;
-    body(chain(base, RX(c.wheelSpin * 2), Sc(isF ? 0.5 : 0.36, wr, wr)), [0.06, 0.06, 0.07]);
-    body(chain(base, T(sx * 0.17, 0, 0), RX(c.wheelSpin * 2 + 0.785), Sc(0.06, wr * 0.62, wr * 0.62)), isKart ? col : chrome);
+    const base = chain(T(sx * wx, wr / 2, sz * wz), RY(front ? c.steer * 0.45 : 0), RX(c.wheelSpin * 2));
+    if (!model(isTruck || nm === 'Buggy' ? 'wheel_off' : 'wheel_car', carMatrix(c, chain(base, Sc(isF ? 1.35 : 1, wr, wr))), { tint: isKart ? col : [0.78, 0.8, 0.84], alpha })) R.cube(carMatrix(c, chain(base, Sc(0.36, wr, wr))), [0.06, 0.06, 0.07], alpha);
+  }
+  if (c.inp && c.inp.brake && c.speed > 1) for (const s of [-0.65, 0.65]) { if (!isF) put(s, fy, hl + 0.03, 0.42, 0.16, 0.06, [1, 0.12, 0.1], 1); glow(s, fy, hl + 0.15, 1.3, [1, 0.12, 0.08], 0.55); }
+  if (TR.night || inTun > 0.5) for (const s of [-0.68, 0.68]) { glow(s, fy, -hl - 0.2, 0.8, [1, 0.93, 0.75], 0.9); glow(s, fy, hl + 0.12, 0.7, [1, 0.1, 0.06], 0.35); }
+  if (c.drift > 0.5 && c.mt > 0.8) for (const s of [-1.05, 1.05]) { const cl = c.mt > 1.6 ? [1, 0.5, 0.1] : [0.3, 0.7, 1]; put(s, 0.25, 1.6, 0.26, 0.26, 0.26, cl, 1); glow(s, 0.3, 1.7, 1.4, cl, 0.8); }
+  if (c.boost > 0) for (const s of [-0.45, 0.45]) { const l = 0.8 + Math.random() * 1.2; for (const [w, k, cl, a] of [[0.42, 1.5, [1, 0.42, 0.05], 0.75], [0.24, 0.95, [1, 0.92, 0.6], 0.95]]) R.draw(PUFF, carMatrix(c, chain(T(s, 0.6, hl - 0.1 + l * k / 2), Sc(w, w, l * k))), cl, a * alpha, 1); glow(s, 0.85, hl + 0.3 + l / 2, 1.5, [1, 0.5, 0.12], 0.7); }
+  if (c.shieldT > 0) {
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 + t * 3; const p = [c.x + Math.cos(a) * 2.9, (c.y || 0) + 1 + Math.sin(t * 4 + k) * 0.3, c.z + Math.sin(a) * 2.9]; R.glow(p, 0.95, [0.2, 0.75, 1], alpha); R.glow(p, 0.4, [0.8, 1, 1], alpha); }
+    R.draw(PUFF, chain(T(c.x, (c.y || 0) + 0.9, c.z), Sc(5.8, 3.6, 5.8)), [0.35, 0.85, 1], 0.16, 0.9);
   }
 }
+/** a soft shadow under a car, on the ground even while it flies */
+function under(c) { for (const z of [-1.1, 1.1]) { const [x, , q] = spotOn(c, 0, 0, z); R.shadow(x, (c.gy ?? c.y ?? 0) + 0.07 - z * Math.tan(c.air ? 0 : c.pitch || 0), q, 1.55, 0.75); } }
 function render() {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, Hh = innerHeight;
-  if (glc.width !== Math.floor(W * dpr) || glc.height !== Math.floor(Hh * dpr)) { glc.width = hud.width = Math.floor(W * dpr); glc.height = hud.height = Math.floor(Hh * dpr); }
-  if (!trackMesh) buildTrack(opts.track);
+  if (hud.width !== Math.floor(W * dpr) || hud.height !== Math.floor(Hh * dpr)) { hud.width = Math.floor(W * dpr); hud.height = Math.floor(Hh * dpr); }
   H.setTransform(1, 0, 0, 1, 0, 0); H.clearRect(0, 0, hud.width, hud.height);
-  gl.enable(gl.SCISSOR_TEST);
   const views = split && me2 && state !== 'menu' ? (W >= Hh * 1.2 ? [[me, 0, 0, W / 2, Hh], [me2, W / 2, 0, W / 2, Hh]] : [[me, 0, 0, W, Hh / 2], [me2, 0, Hh / 2, W, Hh / 2]]) : [[me, 0, 0, W, Hh]];
   for (const [c, x, y, w, h] of views) {
-    const vx = Math.round(x * dpr), vy = Math.round((Hh - y - h) * dpr), vw = Math.round(w * dpr), vh = Math.round(h * dpr);
-    gl.viewport(vx, vy, vw, vh); gl.scissor(vx, vy, vw, vh); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    drawView(c, w, h);
+    drawView(c, w, h, views.length > 1 ? [x / W, y / Hh, w / W, h / Hh] : null, x, y);
     H.setTransform(dpr, 0, 0, dpr, x * dpr, y * dpr); H.save(); H.beginPath(); H.rect(0, 0, w, h); H.clip(); drawHud(w, h, dpr, c); H.restore();
   }
   if (views.length > 1) { H.setTransform(dpr, 0, 0, dpr, 0, 0); H.fillStyle = '#000'; if (views[1][1] > 0) H.fillRect(W / 2 - 2, 0, 4, Hh); else H.fillRect(0, Hh / 2 - 2, W, 4); }
 }
-function drawView(view, w, h) {
+function drawView(view, w, h, part, left, top) {
   const me = view;
   const now = performance.now() / 1000;
   let eye, look;
@@ -849,63 +861,61 @@ function drawView(view, w, h) {
   const dx = look[0] - eye[0], dy = look[1] - eye[1], dz = look[2] - eye[2];
   const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
   const fov = 1.1 + (me ? Math.min(0.25, Math.max(0, me.speed / 260)) + (me.boost > 0 ? 0.12 : 0) + (me.draft || 0) * 0.04 : 0);
-  const P = persp(fov, w / h, 0.3, 2600), V = chain(RX(-pitch), RY(-yaw), T(-eye[0], -eye[1], -eye[2]));
-  const Lt = LIGHT || lightFor(TR), sky = hex(TR.sky), tunI = me && state !== 'menu' ? me.idx : Math.floor(now * 8) % N; inTun += ((CT.covered[tunI] ? 1 : 0) - inTun) * Math.min(1, frameDt * 5); const dim = v => v.map(q => q * (1 - 0.6 * inTun));
-  gl.uniformMatrix4fv(U.uVP, false, mul(P, V)); gl.uniform3fv(U.uCam, eye); gl.uniform3fv(U.uFC, sky);
-  gl.uniform3fv(U.uSun, Lt.sun); gl.uniform3fv(U.uSunC, dim(Lt.sunC)); gl.uniform3fv(U.uSkyA, dim(Lt.skyA)); gl.uniform3fv(U.uGndA, dim(Lt.gndA)); gl.uniform1f(U.uA, 1); gl.uniform1f(U.uSpec, 0);
-  // sky dome, sun/moon and the far mountains follow the camera
-  gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.uniform2f(U.uFog, 20000, 30000); gl.uniform3fv(U.uT, [1, 1, 1]); gl.uniform1f(U.uE, 1);
-  if (skyMesh) { bindMesh(skyMesh); gl.uniformMatrix4fv(U.uM, false, T(eye[0], 0, eye[2])); gl.drawArrays(gl.TRIANGLES, 0, skyMesh.n); }
-  bindMesh(DISC);
-  { const sd = Lt.sun, sp = [eye[0] + sd[0] * 1850, sd[1] * 1850, eye[2] + sd[2] * 1850], ay = Math.atan2(sd[0], sd[2]), ax = -Math.asin(sd[1]);
-    gl.enable(gl.BLEND); for (const [r, a] of [[Lt.discR * 3.2, 0.12], [Lt.discR * 1.8, 0.22]]) { gl.uniform1f(U.uA, a); drawCube(chain(T(...sp), RY(ay), RX(ax), Sc(r, r, r)), Lt.halo, 1); }
-    gl.uniform1f(U.uA, 1); gl.disable(gl.BLEND); drawCube(chain(T(...sp), RY(ay), RX(ax), Sc(Lt.discR, Lt.discR, Lt.discR)), Lt.disc, 1); }
-  gl.depthMask(true);
-  if (farMesh) { gl.uniform2f(U.uFog, 1500, 4200); gl.uniform1f(U.uE, TR.night ? 0.55 : 0.3); bindMesh(farMesh); gl.uniformMatrix4fv(U.uM, false, T(eye[0], 0, eye[2])); gl.drawArrays(gl.TRIANGLES, 0, farMesh.n); }
-  gl.enable(gl.CULL_FACE);
-  gl.uniform2f(U.uFog, 150, 660);
-  bindMesh(trackMesh); gl.uniformMatrix4fv(U.uM, false, I4()); gl.uniform3fv(U.uT, [1, 1, 1]); gl.uniform1f(U.uE, TR.night ? 0.1 : 0); gl.drawArrays(gl.TRIANGLES, 0, trackMesh.n);
-  if (glowMesh) { bindMesh(glowMesh); gl.uniform1f(U.uE, 1); gl.drawArrays(gl.TRIANGLES, 0, glowMesh.n); }
-  // skid marks + car shadows (see-through, no depth writes)
-  gl.enable(gl.BLEND); gl.depthMask(false); gl.uniform1f(U.uE, 1);
-  if (skN) { if (!skBuf) skBuf = { b: gl.createBuffer(), n: 0 }; if (skDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, skBuf.b); gl.bufferData(gl.ARRAY_BUFFER, SK, gl.DYNAMIC_DRAW); skDirty = false; }
-    skBuf.n = Math.min(skN, MAXSK) * 6; bindMesh(skBuf); gl.disable(gl.CULL_FACE); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); gl.uniform1f(U.uA, 0.5); gl.drawArrays(gl.TRIANGLES, 0, skBuf.n); gl.disable(gl.POLYGON_OFFSET_FILL); gl.enable(gl.CULL_FACE); }
-  bindMesh(CUBE); gl.uniform1f(U.uA, TR.night ? 0.28 : 0.38);
-  for (const c of cars) if (!c.out && Math.abs(c.x - eye[0]) < 200 && Math.abs(c.z - eye[2]) < 200) drawCube(chain(T(c.x, (c.y || 0) + 0.1, c.z), RY(c.yaw + c.spinVis), RX(c.pitch || 0), Sc(2.5, 0.02, c.spec.name === 'Truck' ? 5.2 : 4.7)), [0, 0, 0], 1);
-  gl.uniform1f(U.uA, 1); gl.depthMask(true); gl.disable(gl.BLEND);
-  for (const c of cars) if (!c.out && !(c === view && camMode === 2)) drawCar(c);
+  const tunI = me && state !== 'menu' ? me.idx : Math.floor(now * 8) % N; inTun += ((CT.covered[tunI] ? 1 : 0) - inTun) * Math.min(1, frameDt * 5); const dim = v => v.map(q => q * (1 - 0.6 * inTun));
+  // what this camera can see, as seen from above
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), half = Math.min(1.5, Math.atan(Math.tan(fov / 2) * w / h) + 0.1), ch = Math.cos(half), sh = Math.sin(half);
+  const seen = (x, z, r) => { const a = x - eye[0], b = z - eye[2], ahead = a * fx + b * fz, side = Math.abs(a * fz - b * fx); return ahead > -r && side * ch - ahead * sh < r && ahead < 670 + r; };
+  const others = [...cars.filter(c => !c.out), ...(me && view === me ? [...remote.values()].map(r => Object.assign(remoteCar(r), { y: hAt(r), tag: r })) : [])].filter(c => c === view || seen(c.x, c.z, 8));
+  const lights = lamps.slice(), head = TR.night ? 1 : inTun; if (head > 0.1) for (const c of others) if (c !== view && Math.hypot(c.x - eye[0], c.z - eye[2]) < 70) lights.push({ p: spotOn(c, 0, 1.2, -7), c: [0.9 * head, 0.8 * head, 0.55 * head], r: 9 });
+  const own = me && state !== 'menu' && head > 0.1 ? { p: spotOn(me, 0, 1, -1.8), d: [-Math.sin(me.yaw), Math.sin(me.pitch || 0) - 0.07, -Math.cos(me.yaw)], c: [1.5 * head, 1.38 * head, 1.1 * head], range: 62 } : null;
+  R.begin({ eye, yaw, pitch, fov, near: 0.35, far: 900, view: part }, Object.assign({}, ENV, { sunCol: dim(ENV.sunCol), hemi: ENV.hemi.map(dim), lights, flash: own }));
+  if (!PUFF) { const m = fn => { const a = []; fn(a); return R.mesh(a); }; PUFF = m(a => pushBlob(a, 0, 0, 0, 0.5, 0.5, 0.5, '#ffffff', { nu: 10, nv: 7 })); OIL = m(a => { for (const [x, z, r] of [[0, 0, 1.45], [0.9, 0.7, 0.75], [-0.95, 0.5, 0.65], [0.3, -1.1, 0.7]]) pushBlob(a, x, 0, z, r, 0.05, r * 0.9, '#0c0c14~wet', { nu: 14, nv: 2, from: 0 }); }); SPIKES = m(a => { pushBox(a, -2.3, 0, -0.35, 2.3, 0.07, 0.35, '#2b2e34~metal'); for (let k = -5; k <= 5; k++) pushCone(a, k * 0.42, 0.06, k % 2 ? 0.14 : -0.14, 0.11, 0.42, '#c9ced6~metal', 6); }); }
+  R.draw(farMesh, T(eye[0], 0, eye[2]), undefined, 1, TR.scen === 'city' ? 0.8 : 0); gl.clear(gl.DEPTH_BUFFER_BIT);   // the horizon stands behind everything
+  R.draw(seaMesh);
+  for (const c of cells) { if (!seen(c.x, c.z, c.r)) continue; c.m.noShadow = Math.hypot(c.x - eye[0], c.z - eye[2]) > c.r + 90; R.draw(c.m); if (c.g) R.draw(c.g, undefined, undefined, 1, 1); }
+  if (skN) {   // skid marks
+    if (!skBuf) skBuf = { b: gl.createBuffer(), n: 0 }; if (skDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, skBuf.b); gl.bufferData(gl.ARRAY_BUFFER, SK, gl.DYNAMIC_DRAW); skDirty = false; }
+    skBuf.n = Math.min(skN, MAXSK) * 6; gl.disable(gl.CULL_FACE); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); R.draw(skBuf, undefined, undefined, 0.5, 1); gl.disable(gl.POLYGON_OFFSET_FILL); gl.enable(gl.CULL_FACE);
+  }
   tagsNow = [];
-  if (remote.size && me && view === me) { const VP = mul(P, V); for (const r of remote.values()) { const rc = remoteCar(r); gl.enable(gl.BLEND); gl.depthMask(false); gl.uniform1f(U.uA, 0.35); drawCube(chain(T(r.x, (r.y || 0) + 0.1, r.z), RY(r.yaw), Sc(2.5, 0.02, 4.7)), [0, 0, 0], 1); gl.uniform1f(U.uA, 1); gl.depthMask(true); gl.disable(gl.BLEND); drawCar(rc);
-    const q = [r.x, 3.2, r.z, 1], o = [0, 1, 2, 3].map(i => VP[i] * q[0] + VP[4 + i] * q[1] + VP[8 + i] * q[2] + VP[12 + i]); if (o[3] > 0.5) tagsNow.push({ x: (o[0] / o[3] * 0.5 + 0.5) * w, y: (1 - (o[1] / o[3] * 0.5 + 0.5)) * h, d: Math.hypot(r.x - eye[0], r.z - eye[2]), name: r.name, lap: r.lap }); } }
+  for (const c of others) {
+    if (c === view && camMode === 2) continue; under(c); drawCar(c);
+    if (c.tag) { const q = R.project([c.x, c.y + 2.6, c.z]); if (q.vis) tagsNow.push({ x: q.x - left, y: q.y - top, d: Math.hypot(c.x - eye[0], c.z - eye[2]), name: c.tag.name, lap: c.tag.lap }); }
+  }
+  drawWorld(seen);
   if (ghostOn && ghost && me && opts.mode === 3 && (state === 'race' || state === 'count')) {
     const k = Math.max(0, (state === 'race' ? raceT - me.lapStart : 0) / 0.1), i = Math.min(ghost.d.length / 3 - 2, Math.floor(k)), f = Math.min(1, k - i), d = ghost.d;
-    if (i >= 0) { const gc = Object.assign({}, me, { x: d[i * 3] + (d[i * 3 + 3] - d[i * 3]) * f, z: d[i * 3 + 1] + (d[i * 3 + 4] - d[i * 3 + 1]) * f, yaw: d[i * 3 + 2], spinVis: 0, boost: 0, shieldT: 0, phaseT: 0, drift: 0, inp: null, spec: { ...me.spec, color: '#a5f3fc' } });
-      gl.enable(gl.BLEND); gl.depthMask(false); gl.uniform1f(U.uA, 0.38); drawCar(gc); gl.uniform1f(U.uA, 1); gl.depthMask(true); gl.disable(gl.BLEND); }
+    if (i >= 0) { OWN = Object.assign(OWN || {}, { x: d[i * 3] + (d[i * 3 + 3] - d[i * 3]) * f, z: d[i * 3 + 1] + (d[i * 3 + 4] - d[i * 3 + 1]) * f }); drawCar(Object.assign({}, me, OWN, { y: hAt(OWN), pitch: 0, yaw: d[i * 3 + 2], spinVis: 0, boost: 0, shieldT: 0, phaseT: 0, drift: 0, inp: null, spec: { ...me.spec, color: '#a5f3fc' } }), 0.38); }
   }
-  drawWorld();
-  // smoke, dust, sparks, flames
-  if (parts.length) { gl.enable(gl.BLEND); gl.depthMask(false);
-    for (const q of parts) if (!q.round) { const k = q.t / q.life, sz = q.s * (1 + (q.grow || 0) * k); gl.uniform1f(U.uA, (q.a || 1) * (1 - k)); drawCube(chain(T(q.x, q.y, q.z), RY(q.x * 3.1), Sc(sz, sz, sz)), q.col, q.e); }
-    bindMesh(DISC); gl.disable(gl.CULL_FACE);
-    for (const q of parts) if (q.round) { const k = q.t / q.life, sz = q.s * (1 + q.grow * k); gl.uniform1f(U.uA, q.a * (1 - k) * Math.min(1, k * 6)); drawCube(chain(T(q.x, q.y, q.z), RY(yaw), RX(-pitch * 0.5), Sc(sz, sz, sz)), q.col, q.e); }
-    gl.enable(gl.CULL_FACE); bindMesh(CUBE);
-    gl.uniform1f(U.uA, 1); gl.depthMask(true); gl.disable(gl.BLEND); }
-  // headlight pools on night tracks (additive)
-  if (TR.night) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); bindMesh(DISC); gl.uniform1f(U.uA, 0.2);
-    for (const c of cars) if (!c.out && Math.abs(c.x - eye[0]) < 150 && Math.abs(c.z - eye[2]) < 150) drawCube(chain(T(c.x, (c.y || 0) + 0.12, c.z), RY(c.yaw + c.spinVis), T(0, 0, -8), RX(-Math.PI / 2), Sc(3.4, 6.5, 1)), [1, 0.9, 0.62], 1);
-    gl.uniform1f(U.uA, 1); gl.depthMask(true); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.BLEND); bindMesh(CUBE); }
+  for (const q of parts) {   // smoke and dust are soft balls, sparks and flames glow
+    const k = q.t / q.life, sz = Math.max(0.02, q.s * (1 + (q.grow || 0) * k)); if (!seen(q.x, q.z, 3)) continue;
+    if (q.round) R.glow([q.x, Math.max(q.y, (q.f || 0) + sz * 1.3), q.z], sz * 1.7, q.e > 0.5 ? q.col : q.col.map(v => v * (TR.night ? 0.4 : 1 - 0.5 * inTun)), q.a * 1.6 * (1 - k) * Math.min(1, k * 6), true);
+    else { const s = sz * (1 - k * 0.6); R.cube(chain(T(q.x, q.y, q.z), RY(q.x * 3.1), Sc(s, s, s)), q.col, 1, q.e); R.glow([q.x, q.y, q.z], s * 3.5, q.col, 0.5 * (1 - k)); }
+  }
+  R.end();
 }
-function drawWorld() {
-  const t = performance.now() / 1000;
-  if (PUON) for (const b of boxes) if (b.t <= 0 && !model('itembox', chain(T(b.x, (b.y || 0) + 1.5 + Math.sin(t * 2 + b.x) * 0.25, b.z), RY(t * 1.5 + b.x), Sc(1.6, 1.6, 1.6)), { tint: window.SJFX && SJFX.ny ? [1, 0.78 + 0.1 * Math.sin(t * 2 + b.z), 0.35] : [0.5 + 0.5 * Math.sin(t * 2 + b.z), 0.5 + 0.5 * Math.sin(t * 2 + 2), 0.5 + 0.5 * Math.sin(t * 2 + 4)], emit: 0.6 })) drawCube(chain(T(b.x, (b.y || 0) + 1.5 + Math.sin(t * 2 + b.x) * 0.25, b.z), RY(t * 1.5 + b.x), RX(0.6), Sc(1.5, 1.5, 1.5)), [0.5 + 0.5 * Math.sin(t * 2 + b.z), 0.5 + 0.5 * Math.sin(t * 2 + 2), 0.5 + 0.5 * Math.sin(t * 2 + 4)], 0.7);
-  for (const o of CT.objs) if (o.k === 'gate') { const off = gateAt(o), [x, z] = trackPt(o.i, off), ry = Math.atan2(tang[o.i][0], tang[o.i][1]), y = hgt[o.i]; drawCube(chain(T(x, y + 0.85, z), RY(ry), Sc(o.hw * 2, 1.3, 1.6)), [0.95, 0.75, 0.1], 0.1); for (const q of [-0.66, 0, 0.66]) drawCube(chain(T(x, y + 0.85, z), RY(ry), T(q * o.hw, 0, 0), Sc(o.hw * 0.3, 1.34, 1.66)), [0.12, 0.12, 0.14], 0); drawCube(chain(T(x, y + 1.8, z), RY(ry), Sc(0.5, 0.5, 0.5)), [1, 0.35, 0.1], 0.5 + 0.5 * Math.sin(t * 10)); }
-  for (const p of pads) { drawCube(chain(T(p.x, (p.y || 0) + 0.1, p.z), RY(p.yaw), Sc(5, 0.06, 6)), [1, 0.55, 0.1], 0.6 + 0.4 * Math.sin(t * 8)); for (let k = 0; k < 3; k++) drawCube(chain(T(p.x, (p.y || 0) + 0.15, p.z), RY(p.yaw), T(0, 0, 2 - k * 2), RY(Math.PI / 4), Sc(1.6, 0.05, 1.6)), [1, 0.95, 0.4], 1); }
-  for (const h of hazards) {
-    if (h.kind === 'oil') drawCube(chain(T(h.x, (h.y || 0) + 0.08, h.z), RY(h.yaw), Sc(3.4, 0.04, 3.4)), [0.04, 0.04, 0.06], 0);
-    else for (let k = -2; k <= 2; k++) drawCube(chain(T(h.x, (h.y || 0) + 0.25, h.z), RY(h.yaw), T(k * 0.9, 0, 0), RY(Math.PI / 4), Sc(0.45, 0.5, 0.45)), [0.75, 0.75, 0.8], 0.1);
+function drawWorld(seen) {
+  const t = performance.now() / 1000, slope = i => Math.atan((hgt[wrapN(i + 1)] - hgt[wrapN(i - 1)]) / (2 * mpi)), on = (p, m) => chain(T(p.x, p.y || 0, p.z), RY(p.yaw), RX(p.pitch || 0), m);
+  if (PUON) for (const b of boxes) if (b.t <= 0 && seen(b.x, b.z, 3)) {
+    const m = chain(T(b.x, (b.y || 0) + 1.5 + Math.sin(t * 2 + b.x) * 0.25, b.z), RY(t * 1.5 + b.x)), col = window.SJFX && SJFX.ny ? [1, 0.78 + 0.1 * Math.sin(t * 2 + b.z), 0.35] : [0, 2, 4].map(q => 0.5 + 0.5 * Math.sin(t * 2 + (q ? q : b.z)));
+    if (!model('itembox', chain(m, Sc(1.6, 1.6, 1.6)), { tint: col, emit: 0.6 })) R.cube(chain(m, RX(0.6), Sc(1.5, 1.5, 1.5)), col, 1, 0.7);
   }
-  for (const r of rockets) { if (!model('rocket', chain(T(r.x, (r.y || 0) + 1.3, r.z), RY(r.yaw), Sc(2.2, 2.2, 2.2)), { tint: [0.9, 0.15, 0.15], emit: 0.25 })) drawCube(chain(T(r.x, (r.y || 0) + 1.3, r.z), RY(r.yaw), Sc(0.6, 0.6, 2)), [0.9, 0.15, 0.15], 0.3); drawCube(chain(T(r.x, (r.y || 0) + 1.3, r.z), RY(r.yaw), T(0, 0, 1.4 + Math.random() * 0.5), Sc(0.45, 0.45, 0.9)), [1, 0.7, 0.2], 1); }
-  for (const f of fxs) { const R = (f.ring === 2 ? 40 : 4) * (1 - f.t / (f.ring === 2 ? 0.7 : 0.5)) + 1; for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; drawCube(chain(T(f.x + Math.cos(a) * R, (f.y || 0) + 1, f.z + Math.sin(a) * R), Sc(0.6, 0.6, 0.6)), f.col, 1); } }
+  for (const o of CT.objs) if (o.k === 'gate') {
+    const [x, z] = trackPt(o.i, gateAt(o)); if (!seen(x, z, 8)) continue;
+    const g = { x, y: hgt[o.i], z, yaw: Math.atan2(-tang[o.i][0], -tang[o.i][1]), pitch: slope(o.i) }, b = 0.5 + 0.5 * Math.sin(t * 10), put = (px, py, sx, sy, sz, col, e) => R.cube(on(g, chain(T(px, py, 0), Sc(sx, sy, sz))), col, 1, e);
+    put(0, 0.95, o.hw * 2, 1.1, 1.3, '#f0b60d~paint'); put(0, 0.28, o.hw * 2 + 0.05, 0.3, 1.6, '#3a3d44~metal'); for (let q = -0.8; q <= 0.81; q += 0.4) put(q * o.hw, 0.95, o.hw * 0.18, 1.12, 1.33, '#17181c~paint');
+    for (const q of [-1, 1]) { put(q * (o.hw - 0.3), 1.65, 0.12, 0.3, 0.12, '#3a3d44~metal'); put(q * (o.hw - 0.3), 1.9, 0.34, 0.26, 0.34, [1, 0.4, 0.1], 0.4 + 0.6 * b); R.glow(on(g, T(q * (o.hw - 0.3), 1.9, 0)).slice(12, 15), 2.4, [1, 0.4, 0.1], 0.7 * b); }
+  }
+  for (const p of pads) if (seen(p.x, p.z, 6)) {
+    p.pitch ??= slope(p.i); R.cube(on(p, chain(T(0, 0.08, 0), Sc(5, 0.06, 6))), '#26282e~metal'); for (const s of [-1, 1]) R.cube(on(p, chain(T(s * 2.42, 0.13, 0), Sc(0.16, 0.08, 6))), [1, 0.5, 0.08], 1, 1);
+    for (let k = 0; k < 3; k++) { const u = (k + t * 1.6) % 3, z = 2.4 - u * 2, e = 0.45 + 0.55 * Math.sin(Math.PI * u / 3); for (const s of [-1, 1]) R.cube(on(p, chain(T(s * 0.95, 0.13, z), RY(s * -0.62), Sc(2.3, 0.05, 0.5))), [1 * e, 0.68 * e, 0.12 * e], 1, 1); }
+  }
+  for (const h of hazards) if (seen(h.x, h.z, 4)) R.draw(h.kind === 'oil' ? OIL : SPIKES, on(h, T(0, 0.06, 0)));
+  for (const r of rockets) if (seen(r.x, r.z, 4)) {
+    const m = chain(T(r.x, (r.y || 0) + 1.3, r.z), RY(r.yaw)); if (!model('rocket', chain(m, Sc(2.2, 2.2, 2.2)), { tint: [0.9, 0.15, 0.15], emit: 0.25 })) R.cube(chain(m, Sc(0.6, 0.6, 2)), [0.9, 0.15, 0.15], 1, 0.3);
+    const f = chain(m, T(0, 0, 1.4 + Math.random() * 0.5)); R.cube(chain(f, Sc(0.4, 0.4, 0.9)), [1, 0.7, 0.2], 1, 1); R.glow(f.slice(12, 15), 3.2, [1, 0.55, 0.15], 0.9);
+  }
+  for (const f of fxs) { const big = f.ring === 2, r = (big ? 40 : 4) * (1 - f.t / (big ? 0.7 : 0.5)) + 1, n = big ? 40 : 14; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, p = [f.x + Math.cos(a) * r, (f.y || 0) + 1, f.z + Math.sin(a) * r]; R.glow(p, 1.9, f.col, 0.85); R.glow(p, 0.6, [1, 1, 1], 0.9); } }
 }
 function drawHud(w, h, dpr, me) {
   if (state === 'menu' || !me) return;
@@ -971,9 +981,9 @@ function showMenu() {
   chips($('modes'), MODES, opts.mode, i => { opts.mode = i; if (i === 2 && opts.rivals < 3) opts.rivals = 7; save(); showMenu(); });
   $('trackSel').innerHTML = TRACKS.map((t, i) => `<option value="${i}">${i + 1}. ${t.name}</option>`).join('') + `<option value="${TRACKS.length}">🎲 Random track (endless seeds)</option>`;
   $('trackSel').value = opts.track; $('seed').value = opts.seed; $('seedBox').style.display = opts.track === TRACKS.length ? '' : 'none';
-  $('trackSel').onchange = () => { opts.track = +$('trackSel').value; save(); trackMesh = null; buildTrack(opts.track); showMenu(); };
-  $('seed').onchange = () => { opts.seed = Math.max(1, Math.floor(+$('seed').value || 1)); save(); trackMesh = null; buildTrack(opts.track); showMenu(); };
-  $('reroll').onclick = () => { opts.seed = 1 + Math.floor(Math.random() * 99999); save(); trackMesh = null; buildTrack(opts.track); showMenu(); };
+  $('trackSel').onchange = () => { opts.track = +$('trackSel').value; save(); buildTrack(opts.track); showMenu(); };
+  $('seed').onchange = () => { opts.seed = Math.max(1, Math.floor(+$('seed').value || 1)); save(); buildTrack(opts.track); showMenu(); };
+  $('reroll').onclick = () => { opts.seed = 1 + Math.floor(Math.random() * 99999); save(); buildTrack(opts.track); showMenu(); };
   $('lapsRow').style.display = opts.mode === 0 || opts.mode === 3 ? '' : 'none';
   $('rivals').parentNode.style.display = $('pups').parentNode.style.display = $('skill').parentNode.style.display = opts.mode === 3 ? 'none' : '';
   const LAPS = [1, 3, 5, 10, 20], RIV = [0, 3, 5, 7, 11, 15, 19];
@@ -1034,7 +1044,7 @@ window.__racer = () => ({ items: cars.map(c => c.item || '-').join(','), rockets
 let last = performance.now();
 window.__racerStep = (n, fn) => { for (let i = 0; i < n; i++) { if (fn) fn(); update(1 / 60); } return window.__racer(); };
 window.__racerStart = startRace;
-window.__racerDbg = () => ({ CT, hgt, center, remote, peerTick, cars, me, me2, boxes, pads, PU, opts, rollItem, useItem, spinOut, myInput, aiInput, tk, parts, skN, ghost, PUON, LIGHT, sky: skyMesh && skyMesh.n, far: farMesh && farMesh.n, glow: glowMesh && glowMesh.n, track: trackMesh && trackMesh.n, render, drawView });
+window.__racerDbg = () => ({ CT, hgt, center, remote, peerTick, cars, me, me2, boxes, pads, PU, opts, rollItem, useItem, spinOut, myInput, aiInput, tk, parts, skN, ghost, PUON, landAt, triangles: cells.reduce((s, c) => s + (c.m.n + (c.g ? c.g.n : 0)) / 3, 0) | 0, render });
 let padStart = false;
 // ---------- online races: everyone's car is on your track (live positions through the SanjivramOS room) ----------
 const remote = new Map(); let peerHooked = false, peerSendT = 0, tagsNow = [];
@@ -1090,6 +1100,5 @@ function frame(t) {
 buildTrack(opts.track); showMenu(); requestAnimationFrame(frame);
 })();
 </script>
-<script src="../sj-gamekit/gl3d.js"></script>
 <script>window.GL3D && GL3D.fullscreenButton({ style: "top:12px;right:12px;left:auto;margin:0" });</script>
 </body></html>

@@ -1,4 +1,4 @@
-"""Writes <pack>.glb (16-bit positions, 8-bit normals, 8-bit baked shade in the spare 4th byte of the normal) and <pack>.js,
+"""Writes <pack>.glb (16-bit positions, 8-bit normals, 8-bit baked shade in the spare 4th byte of the normal, 8-bit wear after the position) and <pack>.js,
 which carries the same .glb as text so a game has its models before its own script runs (no waiting, works offline)."""
 import json, struct, base64, os
 
@@ -20,6 +20,7 @@ def write(folder, pack, objects):
         lo, hi = [min(c[i] for c in co) for i in range(3)], [max(c[i] for c in co) for i in range(3)]
         mid, half = [(a + b) / 2 for a, b in zip(lo, hi)], max(b - a for a, b in zip(lo, hi)) / 2 or 1
         nor, shade, groups = me.corner_normals, me.attributes['_SHADE'].data, {}
+        wear = me.attributes['_EDGE'].data
         for p in me.polygons:
             groups.setdefault(p.material_index, []).append(p)
         prims = []
@@ -28,17 +29,17 @@ def write(folder, pack, objects):
             if m.name not in mat_ids:
                 b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs
                 mat_ids[m.name] = len(mats)
-                mats.append({'name': m.name, 'pbrMetallicRoughness': {'baseColorFactor': [round(v, 5) for v in b['Base Color'].default_value], 'roughnessFactor': round(b['Roughness'].default_value, 3), 'metallicFactor': round(b['Metallic'].default_value, 3)}})
+                mats.append({'name': m.name, 'pbrMetallicRoughness': {'baseColorFactor': [round(v, 5) for v in b['Base Color'].default_value], 'roughnessFactor': round(b['Roughness'].default_value, 3), 'metallicFactor': round(b['Metallic'].default_value, 3)}, **({'extras': {'surf': m['surf']}} if m.get('surf') else {})})
             seen, idx, A, B, mn, mx = {}, [], bytearray(), bytearray(), [32767] * 3, [-32767] * 3
             for p in polys:
                 for li in p.loop_indices:
                     n, c = nor[li].vector, co[me.loops[li].vertex_index]
                     q = tuple(max(-32767, min(32767, round((c[i] - mid[i]) / half * 32767))) for i in range(3))
-                    k = (q, round(n.x * 127), round(n.z * 127), round(-n.y * 127), round(min(1.27, shade[li].value) * 100))
+                    k = (q, round(n.x * 127), round(n.z * 127), round(-n.y * 127), round(min(1.27, shade[li].value) * 100), round(wear[li].value * 15) * 8)
                     if k not in seen:
                         seen[k] = len(seen)
-                        A += struct.pack('<hhhh', *q, 0)
-                        B += struct.pack('<bbbb', *k[1:])
+                        A += struct.pack('<hhhbb', *q, k[5], 0)
+                        B += struct.pack('<bbbb', *k[1:5])
                         for i in range(3):
                             mn[i], mx[i] = min(mn[i], q[i]), max(mx[i], q[i])
                     idx.append(seen[k])
@@ -47,8 +48,9 @@ def write(folder, pack, objects):
             nrm = add(B, {'componentType': 5120, 'normalized': True, 'count': cnt, 'type': 'VEC3'}, 4)
             accs.append({'bufferView': len(views) - 1, 'byteOffset': 3, 'componentType': 5120, 'normalized': True, 'count': cnt, 'type': 'SCALAR'})
             shd = len(accs) - 1
+            accs.append({'bufferView': len(views) - 2, 'byteOffset': 6, 'componentType': 5120, 'normalized': True, 'count': cnt, 'type': 'SCALAR'})
             ind = add(bytearray(struct.pack(f'<{len(idx)}H', *idx)), {'componentType': 5123, 'count': len(idx), 'type': 'SCALAR'})
-            prims.append({'attributes': {'POSITION': pos, 'NORMAL': nrm, '_SHADE': shd}, 'indices': ind, 'material': mat_ids[m.name]})
+            prims.append({'attributes': {'POSITION': pos, 'NORMAL': nrm, '_SHADE': shd, '_EDGE': shd + 1}, 'indices': ind, 'material': mat_ids[m.name]})
         meshes.append({'name': ob.name, 'primitives': prims})
         nodes.append({'name': ob.name, 'mesh': len(meshes) - 1, 'translation': mid, 'scale': [half] * 3})
     ext = ['KHR_mesh_quantization']

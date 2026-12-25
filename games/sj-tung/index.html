@@ -63,12 +63,12 @@ body.touch.playing #touch{display:block}
 <script src="../sj-gamekit/modmenu.js"></script>
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/life.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
 <script>
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const { M, hex, dirOf, pushBox, tri } = GL3D;
+const { M, hex, dirOf, pushBox, pushWall, pushTube, on, tri } = GL3D;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, rnd = Math.random;
 const LS = { get(k, d) { try { const v = localStorage.getItem('sjtung.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('sjtung.' + k, JSON.stringify(v)); } catch {} } };
 let kit = null; try { kit = window.SJG && SJG.init ? SJG.init({ id: 'sj-tung', name: 'Tung Tung Run', trophies: [['door10', 'Ten doors', 'Reach door 10'], ['door25', 'Getting brave', 'Reach door 25'], ['door50', 'Halfway', 'Reach door 50'], ['door100', 'Sahur survivor', 'Reach door 100'], ['hide', 'Hold your breath', 'Hide while Tung walks right past'], ['escape', 'Outran it', 'Escape a chase without hiding']] }) : null; } catch {}
@@ -87,10 +87,10 @@ const KINDS = ['hall', 'maze', 'closets', 'library', 'dark', 'hall', 'closets', 
 /* Every fifteen doors the house changes: new room shapes, new floors, new colours. feat: w water, i ice, k creaking boards */
 const ACTS = [
   { name: 'The House', kinds: ['hall', 'maze', 'closets', 'library', 'dark'], floor: '' },
-  { name: 'The Drowned Cellar', kinds: ['pillars', 'ring', 'maze', 'zig', 'closets', 'dark'], floor: 'w', pal: [[0.24, 0.32, 0.31], [0.14, 0.2, 0.19]] },
-  { name: 'The Creaking Attic', kinds: ['zig', 'library', 'cross', 'ring', 'closets'], floor: 'k', pal: [[0.4, 0.29, 0.18], [0.3, 0.21, 0.13]] },
-  { name: 'The Ice House', kinds: ['pillars', 'cross', 'ring', 'zig', 'hall'], floor: 'i', pal: [[0.36, 0.42, 0.5], [0.3, 0.36, 0.44]] },
-  { name: 'The Endless Rooms', kinds: ['pillars', 'zig', 'cross', 'ring', 'maze', 'library', 'dark'], floor: 'wki', pal: [[0.44, 0.41, 0.22], [0.31, 0.28, 0.15]] },
+  { name: 'The Drowned Cellar', kinds: ['pillars', 'ring', 'maze', 'zig', 'closets', 'dark'], floor: 'w', pal: [[0.27, 0.35, 0.33], [0.2, 0.26, 0.24]], look: { wall: 'brick', floor: 'stone', roof: 'brick' } },
+  { name: 'The Creaking Attic', kinds: ['zig', 'library', 'cross', 'ring', 'closets'], floor: 'k', pal: [[0.4, 0.29, 0.18], [0.3, 0.21, 0.13]], look: { wall: 'planks', floor: 'planks', roof: 'planks', beam: 1 } },
+  { name: 'The Ice House', kinds: ['pillars', 'cross', 'ring', 'zig', 'hall'], floor: 'i', pal: [[0.4, 0.47, 0.56], [0.34, 0.41, 0.5]], look: { wall: 'stone', low: 'snow', floor: 'tiles', roof: 'stone' } },
+  { name: 'The Endless Rooms', kinds: ['pillars', 'zig', 'cross', 'ring', 'maze', 'library', 'dark'], floor: 'wki', pal: [[0.46, 0.43, 0.23], [0.33, 0.3, 0.16]], look: { wall: 'paper', floor: 'cloth', roof: 'tiles' } },
 ];
 const actOf = n => ACTS[Math.min(ACTS.length - 1, (n - 1) / 15 | 0)], feat = new Map();
 function makeRoom() {
@@ -137,16 +137,19 @@ function bfs(ax, az, bx, bz, ignoreDoors) {
   return null;
 }
 const WOOD = [[0.36, 0.24, 0.15], [0.42, 0.28, 0.17]], PAL = { hall: [[0.42, 0.33, 0.27], [0.27, 0.2, 0.16]], maze: [[0.3, 0.32, 0.36], [0.2, 0.21, 0.24]], closets: [[0.4, 0.3, 0.32], [0.24, 0.17, 0.18]], library: [[0.34, 0.3, 0.22], [0.22, 0.18, 0.12]], dark: [[0.22, 0.22, 0.25], [0.12, 0.12, 0.14]] };
+const LOOKS = { hall: { wall: 'paper', low: 'planks', floor: 'planks', roof: 'plaster' }, maze: { wall: 'stone', floor: 'stone', roof: 'plaster' }, closets: { wall: 'paper', low: 'planks', floor: 'cloth', roof: 'plaster' }, library: { wall: 'planks', floor: 'planks', roof: 'planks', beam: 1 }, dark: { wall: 'brick', floor: 'stone', roof: 'plaster' } };
 function buildRoomMesh(R) {
-  const a = [], [wallC, floorC] = R.act.pal || PAL[R.kind] || PAL.hall, up = [0, 1, 0];
-  for (let x = R.x0 - 1; x <= R.x0 + R.w; x++) for (let z = R.z0; z <= R.z0 + R.d + 1; z++) {
+  const a = [], [wallC, floorC] = R.act.pal || PAL[R.kind] || PAL.hall, up = [0, 1, 0], K = R.act.look || LOOKS[R.kind] || LOOKS.hall, last = R.z0 + R.d + 1, trim = on(floorC, 'wood', 0.7);
+  const see = (x, z) => { const t = tileAt(x, z); return t !== 1 && t !== 9; }, half = { wall: on(wallC, K.wall), low: K.low && on(K.low === 'snow' ? wallC.map(v => v * 1.35) : WOOD[1], K.low), split: 1.15, rail: trim, base: trim, crown: trim }, post = on(WOOD[0], 'woody');
+  for (let x = R.x0 - 1; x <= R.x0 + R.w; x++) for (let z = R.z0; z <= last; z++) {
     const t = tileAt(x, z), X = x * TS, Z = z * TS;
-    if (t === 1) { pushBox(a, X, 0, Z, X + TS, WALL_H, Z + TS, (x + z) % 2 ? wallC : wallC.map(v => v * 0.93)); pushBox(a, X - 0.02, 0, Z - 0.02, X + TS + 0.02, 0.25, Z + TS + 0.02, floorC.map(v => v * 0.7)); }
+    if (t === 1) pushWall(a, X, Z, X + TS, Z + TS, WALL_H, [see(x + 1, z), see(x - 1, z), z < last && see(x, z + 1), z > R.z0 && see(x, z - 1)], half);   // the wall between two rooms: each room draws its own side
     else if (t !== 1 && t !== 9) {
-      const ft = feat.get(gk(x, z)), base = ft === 'w' ? [0.08, 0.27, 0.3] : ft === 'i' ? [0.6, 0.74, 0.84] : ft === 'k' ? [0.46, 0.31, 0.16] : floorC, c = (x + z) % 2 ? base : base.map(v => v * 1.12);
+      const ft = feat.get(gk(x, z)), base = ft === 'w' ? [0.08, 0.27, 0.3] : ft === 'i' ? [0.6, 0.74, 0.84] : ft === 'k' ? [0.46, 0.31, 0.16] : floorC, c = on(base, ft === 'w' || ft === 'i' ? 'wet' : ft === 'k' ? 'planks' : K.floor, (x + z) % 2 ? 1 : 1.05);
       tri(a, [X, 0, Z], [X, 0, Z + TS], [X + TS, 0, Z], up, c); tri(a, [X + TS, 0, Z], [X, 0, Z + TS], [X + TS, 0, Z + TS], up, c);
-      const cc = wallC.map(v => v * 0.55); tri(a, [X, WALL_H, Z], [X + TS, WALL_H, Z], [X, WALL_H, Z + TS], [0, -1, 0], cc); tri(a, [X + TS, WALL_H, Z], [X + TS, WALL_H, Z + TS], [X, WALL_H, Z + TS], [0, -1, 0], cc);
-      if (t === 2) { pushBox(a, X - 0.1, 2.5, Z, X + TS + 0.1, WALL_H, Z + TS, wallC); for (const s of [0, 1]) pushBox(a, X - 0.25 + s * (TS + 0.1), 0, Z - 0.05, X - 0.1 + s * (TS + 0.1) + 0.15, 2.6, Z + TS + 0.05, WOOD[0]); }
+      const cc = on(wallC, K.roof, 0.55); tri(a, [X, WALL_H, Z], [X + TS, WALL_H, Z], [X, WALL_H, Z + TS], [0, -1, 0], cc); tri(a, [X + TS, WALL_H, Z], [X + TS, WALL_H, Z + TS], [X, WALL_H, Z + TS], [0, -1, 0], cc);
+      if (K.beam && t !== 2 && z % 2 === 0) pushBox(a, X, WALL_H - 0.24, Z + 0.9, X + TS, WALL_H, Z + 1.1, on(WOOD[0], 'woodx'), [see(x + 1, z), see(x - 1, z), 1, 0, 0, 0]);
+      if (t === 2) { pushBox(a, X - 0.1, 2.5, Z, X + TS + 0.1, WALL_H, Z + TS, half.wall, null, 0); for (const s of [0, 1]) pushBox(a, X - 0.25 + s * (TS + 0.1), 0, Z - 0.05, X - 0.1 + s * (TS + 0.1) + 0.15, 2.6, Z + TS + 0.05, post); pushBox(a, X - 0.25, 2.45, Z - 0.05, X + TS + 0.2, 2.6, Z + TS + 0.05, on(WOOD[0], 'woodx')); }
     }
   }
   for (const p of props) if (p.room === R.n) {
@@ -158,7 +161,7 @@ function buildRoomMesh(R) {
     else if (p.t === 'pillar') pushBox(a, X + 0.45, 0, Z + 0.45, X + TS - 0.45, WALL_H, Z + TS - 0.45, wallC.map(v => v * 1.15));
     else if (p.t === 'ward') { const f = p.face; pushBox(a, X + 0.12, 0, Z + 0.1, X + TS - 0.12, 2.7, Z + TS - 0.1, [0.3, 0.18, 0.1]); const fx = f > 0 ? X + TS - 0.08 : X + 0.02; pushBox(a, fx, 0.15, Z + 0.2, fx + 0.06, 2.55, Z + 0.98, [0.4, 0.25, 0.14]); pushBox(a, fx, 0.15, Z + 1.02, fx + 0.06, 2.55, Z + TS - 0.2, [0.4, 0.25, 0.14]); pushBox(a, fx + (f > 0 ? 0.04 : -0.04), 1.3, Z + 0.85, fx + 0.1 * f + 0.03, 1.45, Z + 1.15, [0.8, 0.65, 0.3]); }
   }
-  for (const l of R.lights) { pushBox(a, l.x - 0.35, WALL_H - 0.12, l.z - 0.35, l.x + 0.35, WALL_H, l.z + 0.35, [0.25, 0.22, 0.2]); }
+  for (const l of R.lights) { const m = on([0.3, 0.26, 0.2], 'metal'); pushTube(a, [l.x, WALL_H - 0.04, l.z], [l.x, WALL_H, l.z], 0.13, m, 12); pushTube(a, [l.x, WALL_H - 0.24, l.z], [l.x, WALL_H - 0.04, l.z], 0.02, m, 6, false); pushTube(a, [l.x, WALL_H - 0.42, l.z], [l.x, WALL_H - 0.24, l.z], 0.3, m, 14, false, 0.07); pushTube(a, [l.x, WALL_H - 0.42, l.z], [l.x, WALL_H - 0.24, l.z], 0.28, [1, 0.88, 0.62], 14, true, 0.06); }
   return R3.mesh(a);
 }
 function ensureRooms(cur) { while (roomN < cur + 3) makeRoom(); while (rooms.length && rooms[0].n < cur - 3) { const R = rooms.shift(); R3.free(R.mesh); } }
@@ -329,8 +332,14 @@ function drawTung() {
   if (!T.on || T.state === 'knock') return;
   const y = Math.abs(Math.sin(T.anim * 9)) * 0.12, base = M.chain(M.T(T.x, y, T.z), M.RY(T.yaw || 0));
   const C = (m, c, e = 0) => R3.cube(M.chain(base, m), c, 1, e);
-  const carved = GL3DModels.draw(R3, 'tung', base, {});
-  if (!carved) {
+  if (GL3DModels.draw(R3, 'tung', base, {})) {   // the jaw, legs and arms of the carved log move on their own
+    const step = Math.sin(T.anim * 9) * 0.55, arm = 1.05 + Math.sin(T.anim * 6) * 0.7, put = (n, ...m) => GL3DModels.draw(R3, n, M.chain(base, ...m), {});
+    put('tung_jaw', M.T(0, -0.02 - Math.abs(Math.sin(T.anim * 7)) * 0.14, 0));
+    put('tung_leg~', M.T(-0.22, 0.58, 0), M.RX(step)); put('tung_leg', M.T(0.22, 0.58, 0), M.RX(-step));
+    put('tung_arm~', M.T(-0.52, 1.92, 0), M.RZ(-0.12), M.RX(-step)); put('tung_arm', M.T(0.52, 1.92, 0), M.RX(arm));
+    GL3DModels.draw(R3, 'bat', M.chain(base, M.T(0.52, 1.92, 0), M.RX(arm), M.T(0.05, -0.7, 0), M.RX(-1.45), M.S(1.2)), { tint: [0.8, 0.62, 0.38] });
+    return;
+  }
   for (const r of [0, 0.785]) C(M.chain(M.T(0, 1.7, 0), M.RY(r), M.S(0.95, 2.4, 0.95)), TUNG.wood);           // log body (octagon)
   C(M.chain(M.T(0, 2.92, 0), M.S(0.7, 0.06, 0.7)), [0.75, 0.55, 0.3]);                                         // cut top ring
   for (const s of [-1, 1]) {
@@ -339,14 +348,13 @@ function drawTung() {
     C(M.chain(M.T(s * 0.24, 2.5, -0.5), M.RZ(s * 0.35), M.S(0.36, 0.07, 0.04)), [0.15, 0.08, 0.03]);           // angry brows
     C(M.chain(M.T(s * 0.22, 0.3, 0), M.S(0.14, 0.6, 0.14)), TUNG.dark);                                         // legs
   }
-  }
   C(M.chain(M.T(0, 1.8, -0.5), M.S(0.42, 0.12 + Math.abs(Math.sin(T.anim * 7)) * 0.12, 0.04)), [0.15, 0.03, 0.02]); // mouth
   const swing = Math.sin(T.anim * 6) * 0.9;
   C(M.chain(M.T(-0.55, 1.6, 0), M.RZ(-0.3), M.S(0.1, 0.8, 0.1)), TUNG.dark);                                   // left arm
   const hand = M.chain(M.T(0.55, 1.9, 0), M.RX(swing - 0.6));                                                    // right arm + bat
   R3.cube(M.chain(base, hand, M.T(0, -0.35, 0), M.S(0.1, 0.7, 0.1)), TUNG.dark);
-  if (!GL3DModels.draw(R3, 'bat', M.chain(base, hand, M.T(0, -0.7, 0), M.S(1.2)), { tint: [0.8, 0.62, 0.38] })) { R3.cube(M.chain(base, hand, M.T(0, -0.7, -0.6), M.RX(1.4), M.S(0.16, 1.4, 0.16)), [0.8, 0.62, 0.38]);
-  R3.cube(M.chain(base, hand, M.T(0, -0.7, -1.25), M.RX(1.4), M.S(0.22, 0.3, 0.22)), [0.7, 0.52, 0.3]); }
+  R3.cube(M.chain(base, hand, M.T(0, -0.7, -0.6), M.RX(1.4), M.S(0.16, 1.4, 0.16)), [0.8, 0.62, 0.38]);
+  R3.cube(M.chain(base, hand, M.T(0, -0.7, -1.25), M.RX(1.4), M.S(0.22, 0.3, 0.22)), [0.7, 0.52, 0.3]);
 }
 function render(now) {
   const t = now / 1000, eyeY = P.hidden ? 1.5 : 1.62 + Math.sin(P.bob) * 0.06, f = dirOf(P.yaw, P.pitch);

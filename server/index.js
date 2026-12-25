@@ -6,7 +6,6 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import ipaddr from 'ipaddr.js';
 import { handleShell, handleAskpass } from './shell.js';
@@ -19,7 +18,7 @@ import { handleVip, chromiumPath } from './vip.js';
 import { ttApi } from './tiktok.js';
 import { handleFiles } from './files.js';
 import { handleRestore } from './restore.js';
-import { serveGame, gameRedirect, installedGames, gamesApi } from './games.js';
+import { serveGame, gameRedirect, installedGames, gamesApi, gzipped, COMPRESSIBLE } from './games.js';
 import { parseSpec, runGui, exportDesktop, removeDesktop, readJson, scanApps, iconFileOk, sysInfo, distros, NATIVE, listXWins, xwinOp, setXMargins } from './linuxapps.js';
 import { spawn } from 'node:child_process';
 import { ensureDesktop } from './vnc.js';
@@ -75,21 +74,6 @@ const SHELL_ON = process.env.SANJIVRAM_SHELL === '1';
 // SANJIVRAM_TRUST_FORWARD=1 lets forwarded requests use the shell too — but only when a site password is set.
 const TRUST_FORWARD = process.env.SANJIVRAM_TRUST_FORWARD === '1' && !!PASSWORD;
 const shellOk = req => SHELL_ON && authorized(req) && (TRUST_FORWARD || (!viaTunnel(req) && fromOwnNetwork(req)));
-
-// Text files are sent gzipped (index.html shrinks from ~1.7 MB to ~400 KB); each file is compressed once per change.
-const COMPRESSIBLE = /^(text\/|application\/(json|javascript|manifest\+json|xml)|image\/svg)/;
-const gzCache = new Map();
-function gzipped(file, etag, cb) {
-  const hit = gzCache.get(file);
-  if (hit && hit.etag === etag) { cb(null, hit.buf); return; }
-  fs.readFile(file, (err, raw) => {
-    if (err) { cb(err); return; }
-    zlib.gzip(raw, { level: 6 }, (e, buf) => {
-      if (!e) { gzCache.set(file, { etag, buf }); if (gzCache.size > 64) gzCache.delete(gzCache.keys().next().value); }
-      cb(e, buf);
-    });
-  });
-}
 
 // One misbehaving connection must never take the whole server down.
 process.on('uncaughtException', err => console.error('error:', err.message));

@@ -113,8 +113,10 @@ h2{margin:0 0 8px;font:700 22px Georgia,serif;color:#fde68a}
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><script src="../sj-gamekit/models/life.js"></script><script src="../sj-gamekit/models/tools.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><link rel="offline" href="../sj-gamekit/models/wear.js"><link rel="offline" href="../sj-gamekit/models/guns.js"><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/indoor.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="../sj-gamekit/models/camp.js"></script>
 <script src="../sj-gamekit/friends3d.js"></script>
+<script src="world.js"></script>
 <script>
 /* Play with friends (SanjivramOS rooms): everyone sees everyone else's character live, with name tags */
 let F = null;
@@ -230,6 +232,7 @@ function groundCol(x, z, h) {
   if (d < 9) return n > 0.5 ? '#5c6b38' : '#56633a';
   return n > 0.66 ? '#3f6b2e' : n > 0.33 ? '#365f29' : '#2f5524';
 }
+const groundSurf = (x, z, h) => { const c = groundCol(x, z, h); return c + (c === '#8a7d5a' ? '~sand' : c === '#6b5a3c' ? '~soil' : '~grass'); };
 
 // --- static things: trees, rocks, bushes, scrap (grouped in chunks so chopping a tree rebuilds only its chunk)
 const CH = 20, NCH = HALF * 2 / CH;
@@ -244,8 +247,7 @@ for (let i = 0; i < 2000; i++) { const x = (rnd() * 2 - 1) * (HALF - 5), z = (rn
 for (let i = 0; i < 1500; i++) { const x = (rnd() * 2 - 1) * (HALF - 8), z = (rnd() * 2 - 1) * (HALF - 8); if (Math.hypot(x, z) < 10 || nearLM(x, z, 7) || inCaveRock(x, z) || onPath(x, z) < 2) continue; bushes.push({ id: bushes.length, x, z, berries: 3, regrow: 0, y: groundH(x, z) }); }
 // the orchard: apple trees in rows, and extra boulders at the quarry
 for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const x = LM.orchard.x + i * 5 + (rnd() - 0.5), z = LM.orchard.z + j * 5 + (rnd() - 0.5); trees.push({ id: trees.length, x, z, s: 0.9 + rnd() * 0.3, kind: 1, apple: true, hp: 0, alive: true, y: groundH(x, z) }); }
-for (let i = 0; i < 26; i++) for (const q of [LM.quarry, LM.mine]) { const a = rnd() * 6.283, r = 6 + rnd() * 10, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r; rocks.push({ id: rocks.length, x, z, s: 0.9 + rnd() * 1.1, left: 3, y: groundH(x, z) }); }
-if (0) for (let i = 0; i < 26; i++) { const a = rnd() * 6.283, r = 6 + rnd() * 10, x = LM.quarry.x + Math.cos(a) * r, z = LM.quarry.z + Math.sin(a) * r; rocks.push({ id: rocks.length, x, z, s: 0.9 + rnd() * 1.1, left: 3, y: groundH(x, z) }); }
+for (let i = 0; i < 26; i++) for (const q of [LM.quarry, LM.mine]) { const a = rnd() * 6.283, r = 6 + rnd() * 10, x = q.x + Math.cos(a) * r, z0 = q.z + Math.sin(a) * r, z = q === LM.mine && z0 > q.z && Math.abs(x - q.x) < 3.4 ? 2 * q.z - z0 : z0; rocks.push({ id: rocks.length, x, z, s: 0.9 + rnd() * 1.1, left: 3, y: groundH(x, z) }); }
 // little things everywhere so the woods never feel empty: ferns, flowers, stumps, fallen logs, grass
 const decor = [];
 { const dr = G3.rng(SEED + 404); for (let i = 0; i < 11500; i++) { const x = (dr() * 2 - 1) * (HALF - 4), z = (dr() * 2 - 1) * (HALF - 4); if (Math.hypot(x, z) < 9 || inCaveRock(x, z) || nearLake(x, z, 0.5) || onPath(x, z) < 1.8 || nearLM(x, z, 5)) continue; const r = dr(); decor.push({ x, z, y: groundH(x, z), k: r < 0.38 ? 'fern' : r < 0.6 ? 'grass' : r < 0.78 ? 'flower' : r < 0.9 ? 'stump' : r < 0.96 ? 'fallen' : 'mush', s: 0.7 + dr() * 0.6, a: dr() * 6.283, c: (dr() * 5) | 0 }); } }
@@ -255,9 +257,9 @@ for (const k of Object.keys(LM).filter(k => k !== 'camp')) for (let i = 0; i < 3
 const chunkOf = (x, z) => clamp(Math.floor((x + HALF) / CH), 0, NCH - 1) * NCH + clamp(Math.floor((z + HALF) / CH), 0, NCH - 1);
 const chunks = Array.from({ length: NCH * NCH }, (_, i) => ({ i, cx: -HALF + Math.floor(i / NCH) * CH + CH / 2, cz: -HALF + (i % NCH) * CH + CH / 2, mesh: null, dirty: true, boxes: [], trees: [], rocks: [], bushes: [], decor: [] }));
 for (const [list, key] of [[trees, 'trees'], [rocks, 'rocks'], [bushes, 'bushes'], [decor, 'decor']]) for (const o of list) chunks[chunkOf(o.x, o.z)][key].push(o);
-function apples(a, t, y, s) { for (let q = 0; q < 5; q++) { const an = q * 1.26 + t.id, ax = t.x + Math.cos(an) * 1.32 * s, az = t.z + Math.sin(an) * 1.32 * s, ay = y + (2.5 + (q % 3) * 0.6) * s; pushBox(a, ax - 0.13, ay, az - 0.13, ax + 0.13, ay + 0.26, az + 0.13, '#dc2626'); } }
+function apples(a, t, y, s) { for (let q = 0; q < 5; q++) { const an = q * 1.26 + t.id, ax = t.x + Math.cos(an) * 1.32 * s, az = t.z + Math.sin(an) * 1.32 * s, ay = y + (2.5 + (q % 3) * 0.6) * s; GL3D.pushBlob(a, ax, ay + 0.13, az, 0.16, 0.15, 0.16, '#dc2626~wet', { nu: 6, nv: 4 }); } }
 function buildChunk(c) {
-  const a = []; c.boxes = [];
+  const a = Object.assign([], { put: [] }); c.boxes = [];
   for (const t of c.trees) {
     const y = t.y, s = t.s;
     if (GL3DModels.push(a, !t.alive ? 'stump' : t.kind === 0 ? 'pine' : 'oak', t.x, y - 0.25, t.z, { s: t.alive ? s * (t.kind === 0 ? 1.12 : 0.98) : s * 0.7, ry: t.id * 1.7 })) { if (t.alive) { if (t.kind !== 0 && (t.apple || t.id % 3 === 0)) apples(a, t, y, s); c.boxes.push([t.x - 0.3 * s, y - 1, t.z - 0.3 * s, t.x + 0.3 * s, y + 5, t.z + 0.3 * s]); } continue; }
@@ -282,118 +284,25 @@ function buildChunk(c) {
   }
   for (const b of c.bushes) {
     if (!GL3DModels.push(a, 'bush', b.x, b.y - 0.1, b.z, { ry: b.id })) pushCone(a, b.x, b.y - 0.1, b.z, 0.9, 1.2, '#2f6b33', 6);
-    for (let k = 0; k < b.berries; k++) { const an = k * 2.1 + b.id; pushBox(a, b.x + Math.cos(an) * 0.45 - 0.08, b.y + 0.4 + k * 0.12, b.z + Math.sin(an) * 0.45 - 0.08, b.x + Math.cos(an) * 0.45 + 0.08, b.y + 0.56 + k * 0.12, b.z + Math.sin(an) * 0.45 + 0.08, '#dc2626'); }
+    for (let k = 0; k < b.berries; k++) { const an = k * 2.1 + b.id; GL3D.pushBlob(a, b.x + Math.cos(an) * 0.45, b.y + 0.48 + k * 0.12, b.z + Math.sin(an) * 0.45, 0.09, 0.09, 0.09, '#dc2626~wet', { nu: 6, nv: 4 }); }
   }
-  if (R) { if (c.mesh) R.free(c.mesh); c.mesh = a.length ? R.mesh(a) : null; }
+  if (R) { if (c.mesh) R.free(c.mesh); c.mesh = a.length || a.put.length ? R.mesh(a) : null; }
   c.dirty = false; c.freed = false;
 }
 const dirtyAt = (x, z) => { chunks[chunkOf(x, z)].dirty = true; };
 
-// --- buildings (static mesh + collision boxes)
+// --- buildings (static mesh + collision boxes, made in world.js)
 const solid = [];   // [x0,y0,z0,x1,y1,z1]
 let staticMesh = null, terrainMesh = null, waterMesh = null, tiles = [];
 const TT = 60, NTT = HALF * 2 / TT;
-function wall(a, x0, y0, z0, x1, y1, z1, col, collide = true) { pushBox(a, x0, y0, z0, x1, y1, z1, col); if (collide) solid.push([x0, y0, z0, x1, y1, z1]); }
 const SPOTS = {};   // interactable fixed spots (filled while building)
 function buildWorld() {
-  const a = [];
-  // camp: fire ring, beacon, workbench, tent, logs to sit on
-  for (let i = 0; i < 10; i++) { const an = i / 10 * 6.283; pushBox(a, Math.cos(an) * 1.3 - 0.25, 0, Math.sin(an) * 1.3 - 0.25, Math.cos(an) * 1.3 + 0.25, 0.35, Math.sin(an) * 1.3 + 0.25, '#6b7280'); }
-  wall(a, -6.6, 0, -3.6, -5.4, 2.2, -2.4, '#9ca3af'); wall(a, -6.9, 2.2, -3.9, -5.1, 2.6, -2.1, '#57534e');   // beacon pillar + brazier
-  SPOTS.beacon = [-6, 2.8, -3];
-  wall(a, 4.2, 0, -4.6, 6.6, 0.9, -3.4, '#8b5a2b'); pushBox(a, 4.3, 0.9, -4.5, 4.9, 1.2, -4.0, '#9ca3af'); pushBox(a, 5.6, 0.9, -4.3, 6.4, 1.0, -3.6, '#a16207'); SPOTS.bench = [5.4, 0.9, -4];
-  pushCone(a, 5, 0, 5, 2.4, 2.6, '#b45309', 4); SPOTS.tent = [5, 0, 5];
-  // the grinder: bolted onto the end of the workbench, hopper on top — drop things in
-  wall(a, 6.6, 0, -4.7, 7.9, 1.05, -3.3, '#57534e'); pushBox(a, 6.5, 1.05, -4.8, 8.0, 1.5, -3.2, '#78716c'); pushBox(a, 6.75, 1.5, -4.55, 7.75, 1.58, -3.45, '#292524'); pushBox(a, 7.9, 0.3, -4.2, 8.25, 0.65, -3.8, '#b45309'); SPOTS.grinder = [7.25, 0, -4];
-  // the camp pile: a wooden pallet next to the workbench
-  pushBox(a, 0.2, 0, -7.0, 2.4, 0.18, -5.2, '#6b4a2b'); SPOTS.pile = [1.3, 0, -6.1];
-  for (const [x, z, r] of [[-2.8, 1.8, 0.6], [2.6, 2.4, -0.5], [0.2, -3.1, 0.1]]) { pushBox(a, x - 1.1, 0, z - 0.3, x + 1.1, 0.5, z + 0.3, '#5b3a22'); }
-  // ranger cabin (door on the -z side)
-  { const { x, z } = LM.cabin, w = 4, d = 3.5, h = 3; const c = '#7c5a3a';
-    wall(a, x - w, 0, z + d - 0.3, x + w, h, z + d, c); wall(a, x - w, 0, z - d, x - w + 0.3, h, z + d, c); wall(a, x + w - 0.3, 0, z - d, x + w, h, z + d, c);
-    wall(a, x - w, 0, z - d, x - 1, h, z - d + 0.3, c); wall(a, x + 1, 0, z - d, x + w, h, z - d + 0.3, c); wall(a, x - 1, 2.3, z - d, x + 1, h, z - d + 0.3, c, false);
-    pushBox(a, x - w - 0.5, h, z - d - 0.5, x + w + 0.5, h + 0.4, z + d + 0.5, '#44403c'); pushBox(a, x - w + 0.5, h + 0.4, z - d + 0.5, x + w - 0.5, h + 1.3, z + d - 0.5, '#57534e');
-    wall(a, x + 2, 0, z + 1.5, x + 3.6, 0.8, z + 3, '#6b4a2b'); SPOTS.cabinDesk = [x + 2.8, 0.9, z + 2.2]; }
-  // standing stones
-  { const { x, z } = LM.stones; for (let i = 0; i < 7; i++) { const an = i / 7 * 6.283, px = x + Math.cos(an) * 6, pz = z + Math.sin(an) * 6; wall(a, px - 0.6, -0.2, pz - 0.4, px + 0.6, 3.6 + (i % 3) * 0.6, pz + 0.4, '#6b7280'); }
-    wall(a, x - 1.2, 0, z - 0.8, x + 1.2, 0.9, z + 0.8, '#78716c'); SPOTS.altar = [x, 1.3, z]; }
-  // lake dock
-  { const [lx, lz] = LAKE; pushBox(a, lx - 22, WATER_Y - 0.05, lz - 0.9, lx - 4, WATER_Y + 0.55, lz + 0.9, '#8b6b45'); solid.push([lx - 22, -9, lz - 0.9, lx - 4, WATER_Y + 0.55, lz + 0.9]);
-    for (let i = 0; i < 6; i++) pushBox(a, lx - 21 + i * 3.4, WATER_Y - 3, lz + 0.8, lx - 20.7 + i * 3.4, WATER_Y + 0.6, lz + 1.1, '#5b3a22');
-    SPOTS.dockEnd = [lx - 5, WATER_Y + 0.6, lz]; }
-  // fire watchtower with stairs
-  { const { x, z } = LM.tower, H = 6;
-    for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) wall(a, x + dx - 0.2, 0, z + dz - 0.2, x + dx + 0.2, H, z + dz + 0.2, '#6b4a2b');
-    wall(a, x - 2.4, H, z - 2.4, x + 2.4, H + 0.3, z + 2.4, '#8b6b45');
-    for (const [x0, z0, x1, z1] of [[-2.4, -2.4, 2.4, -2.2], [-2.4, 2.2, 2.4, 2.4], [-2.4, -2.4, -2.2, 2.4]]) wall(a, x + x0, H + 0.3, z + z0, x + x1, H + 1.3, z + z1, '#6b4a2b');
-    pushBox(a, x - 2.6, H + 2.6, z - 2.6, x + 2.6, H + 2.9, z + 2.6, '#44403c'); for (const [dx, dz] of [[-2.3, -2.3], [2.3, -2.3], [-2.3, 2.3], [2.3, 2.3]]) pushBox(a, x + dx - 0.1, H + 0.3, z + dz - 0.1, x + dx + 0.1, H + 2.6, z + dz + 0.1, '#6b4a2b');
-    for (let i = 0; i < 40; i++) { const sx = x + 2.4 + i * 0.62, top = H + 0.3 - i * 0.42, g = Math.min(groundH(sx, z - 1), groundH(sx + 0.62, z + 1), groundH(sx + 0.31, z)); if (top <= g + 0.05) break; wall(a, sx, g - 1, z - 1, sx + 0.62, top, z + 1, '#7c5a3a'); }
-    SPOTS.towerTop = [x, H + 0.3, z]; }
-  // hollow cave: a tunnel of rock you walk into, dark inside
-  { const { x, z } = LM.cave, len = 18;
-    pushBox(a, x - 9, -0.5, z - 1, x + 9, 7, z + len + 6, '#57534e'); solid.push([x - 9, -0.5, z - 1, x - 2, 7, z + len + 6], [x + 2, -0.5, z - 1, x + 9, 7, z + len + 6], [x - 2, 3.4, z - 1, x + 2, 7, z + len + 6], [x - 2, -0.5, z + len, x + 2, 7, z + len + 6]);
-    // carve: draw the inside as darker boxes facing in (floor + walls)
-    pushBox(a, x - 2, -0.02, z - 1.05, x + 2, 0.02, z + len, '#292524');
-    pushBox(a, x - 2.02, 0, z - 1.05, x - 1.98, 3.4, z + len, '#3f3a36'); pushBox(a, x + 1.98, 0, z - 1.05, x + 2.02, 3.4, z + len, '#3f3a36'); pushBox(a, x - 2, 3.38, z - 1.05, x + 2, 3.42, z + len, '#33302d');
-    pushBox(a, x - 2.5, 3.4, z - 1.2, x + 2.5, 4.2, z - 0.9, '#44403c');
-    SPOTS.caveEnd = [x, 0.4, z + len - 1.5]; }
-  // old mill + water wheel axle
-  { const { x, z } = LM.mill, c = '#8b6b45';
-    wall(a, x - 3.5, 0, z - 3, x - 3.2, 4, z + 3, c); wall(a, x + 3.2, 0, z - 3, x + 3.5, 4, z + 3, c); wall(a, x - 3.5, 0, z + 2.7, x + 3.5, 4, z + 3, c); wall(a, x - 3.5, 0, z - 3, x - 1, 4, z - 2.7, c); wall(a, x + 1, 0, z - 3, x + 3.5, 4, z - 2.7, c);
-    pushCone(a, x, 4, z, 5.2, 3, '#7f1d1d', 4); SPOTS.mill = [x, 0, z]; SPOTS.wheel = [x + 4.2, 2.5, z]; wall(a, x - 1, 0, z - 1, x + 1, 1.2, z + 1, '#a8a29e'); }
-  // abandoned camp: collapsed tents and a cold fire
-  { const { x, z } = LM.oldcamp; pushCone(a, x - 4, 0, z + 2, 2, 1.6, '#475569', 4); pushCone(a, x + 3.5, 0, z - 2.5, 2.2, 1.4, '#7c2d12', 4); for (let i = 0; i < 8; i++) { const an = i / 8 * 6.283; pushBox(a, x + Math.cos(an) - 0.2, 0, z + Math.sin(an) - 0.2, x + Math.cos(an) + 0.2, 0.3, z + Math.sin(an) + 0.2, '#57534e'); } wall(a, x + 1, 0, z + 4, x + 3.5, 1.1, z + 5.2, '#475569'); SPOTS.oldcamp = [x, 0, z]; }
-  // ---- the outer places ----
-  const hut = (x, z, w, d, h, col, roof, door = true) => {
-    wall(a, x - w, 0, z + d - 0.3, x + w, h, z + d, col); wall(a, x - w, 0, z - d, x - w + 0.3, h, z + d, col); wall(a, x + w - 0.3, 0, z - d, x + w, h, z + d, col);
-    if (door) { wall(a, x - w, 0, z - d, x - 1.1, h, z - d + 0.3, col); wall(a, x + 1.1, 0, z - d, x + w, h, z - d + 0.3, col); wall(a, x - 1.1, 2.3, z - d, x + 1.1, h, z - d + 0.3, col, false); } else wall(a, x - w, 0, z - d, x + w, h, z - d + 0.3, col);
-    pushBox(a, x - w + 0.3, 0.01, z - d + 0.3, x + w - 0.3, 0.05, z + d - 0.3, '#3f3a36');
-    if (roof) { pushBox(a, x - w - 0.4, h, z - d - 0.4, x + w + 0.4, h + 0.3, z + d + 0.4, roof); pushBox(a, x - w + 0.4, h + 0.3, z - d + 0.4, x + w - 0.4, h + 1.1, z + d - 0.4, roof); }
-  };
-  { const { x, z } = LM.farm; hut(x, z, 5, 4, 3.2, '#e7e5e4', '#7f1d1d'); hut(x + 13, z + 1, 5, 6, 4.6, '#991b1b', '#44403c');
-    for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) pushBox(a, x - 18 + i * 2.4, 0.05, z + 7 + j * 2.4, x - 17 + i * 2.4, 0.45, z + 8 + j * 2.4, j % 2 ? '#65a30d' : '#ca8a04');
-    wall(a, x - 20, 0, z + 5.6, x - 6, 1, z + 5.8, '#8b6b45'); wall(a, x - 20, 0, z + 17, x - 6, 1, z + 17.2, '#8b6b45'); }
-  { const { x, z } = LM.quarry; for (const [x0, z0, x1, z1, h] of [[-16, -16, 16, -14, 5], [-16, -16, -14, 10, 6], [14, -16, 16, 8, 4.5]]) wall(a, x + x0, -0.5, z + z0, x + x1, h, z + z1, '#a8a29e');
-    wall(a, x - 2, 0, z + 2, x + 1, 1.2, z + 3.5, '#57534e'); pushBox(a, x - 1.8, 1.2, z + 2.2, x + 0.8, 1.5, z + 3.3, '#78350f'); for (let i = 0; i < 8; i++) pushBox(a, x - 12 + i * 2.5, 0.01, z + 6 - 0.15, x - 11 + i * 2.5, 0.1, z + 6 + 0.15, '#57534e'); }
-  { const { x, z } = LM.radio, H = 20; for (const [dx, dz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) wall(a, x + dx - 0.15, 0, z + dz - 0.15, x + dx + 0.15, H, z + dz + 0.15, '#b91c1c');
-    for (let k = 1; k < 10; k++) pushBox(a, x - 1.6, k * 2, z - 1.6, x + 1.6, k * 2 + 0.12, z + 1.6, k % 2 ? '#e5e7eb' : '#b91c1c'); hut(x + 6, z + 1, 2.5, 2.2, 2.6, '#64748b', '#334155'); SPOTS.radioTop = [x, H + 0.4, z]; }
-  { const { x, z } = LM.chapel, c = '#a8a29e'; wall(a, x - 5, 0, z + 8, x + 5, 4.5, z + 8.4, c); wall(a, x - 5, 0, z - 8, x - 4.6, 4.5, z + 1, c); wall(a, x - 5, 0, z + 4, x - 4.6, 3, z + 8, c); wall(a, x + 4.6, 0, z - 8, x + 5, 3.8, z + 8, c);
-    wall(a, x - 5, 0, z - 8.4, x - 1.2, 4.5, z - 8, c); wall(a, x + 1.2, 0, z - 8.4, x + 5, 2.5, z - 8, c); wall(a, x - 1.5, 0, z + 8.4, x + 1.5, 9, z + 11, '#78716c'); pushCone(a, x, 9, z + 9.7, 2.2, 3, '#44403c', 4);
-    for (let i = 0; i < 4; i++) { wall(a, x - 3.5, 0, z - 5 + i * 3, x - 1, 0.6, z - 4.4 + i * 3, '#6b4a2b'); wall(a, x + 1, 0, z - 5 + i * 3, x + 3.5, 0.6, z - 4.4 + i * 3, '#6b4a2b'); } wall(a, x - 1.5, 0, z + 5.5, x + 1.5, 1.1, z + 6.6, '#d6d3d1'); }
-  { const { x, z } = LM.trailers; for (const [dx, dz, col] of [[-8, -4, '#e2e8f0'], [3, -6, '#99f6e4'], [-3, 7, '#fde68a']]) { wall(a, x + dx - 4, 0.3, z + dz - 1.4, x + dx + 4, 3, z + dz + 1.4, col); pushBox(a, x + dx - 3, 1.5, z + dz - 1.45, x + dx - 1.5, 2.4, z + dz - 1.4, '#1e3a5f'); pushBox(a, x + dx + 1, 0.3, z + dz - 1.45, x + dx + 2, 2.5, z + dz - 1.4, '#78716c'); pushBox(a, x + dx - 4.1, 3, z + dz - 1.5, x + dx + 4.1, 3.15, z + dz + 1.5, '#64748b'); }
-    for (let i = 0; i < 6; i++) pushBox(a, x + 9, 0, z - 6 + i * 2, x + 9.2, 1.4, z - 5.8 + i * 2, '#78716c'); }
-  { const { x, z } = LM.bunker; hut(x, z, 5, 4, 2.8, '#6b7280', '#4b5563'); wall(a, x - 6, 0, z - 6, x - 5, 1.2, z + 5, '#57534e'); wall(a, x + 5, 0, z - 6, x + 6, 1.2, z + 5, '#57534e'); for (let i = 0; i < 4; i++) pushBox(a, x - 4 + i * 2.4, 2.8, z - 4.6, x - 3.4 + i * 2.4, 3.6, z - 4, '#a8a29e'); }
-  { const { x, z } = LM.plane; wall(a, x - 9, 0, z - 1.5, x + 7, 3, z + 1.5, '#e5e7eb'); pushBox(a, x - 8.8, 2, z - 1.55, x + 6.8, 2.5, z - 1.5, '#2563eb'); wall(a, x - 3, 1, z - 12, x, 1.4, z - 1.5, '#d1d5db'); pushBox(a, x - 3.4, -0.3, z + 1.5, x - 0.5, 0.6, z + 8, '#9ca3af'); wall(a, x + 7, 0.5, z - 0.3, x + 9, 5, z + 0.3, '#e5e7eb'); pushBox(a, x - 10, 0.4, z - 1.2, x - 9, 2.4, z + 1.2, '#111827');
-    for (let i = 0; i < 6; i++) pushBox(a, x - 14 + i * 3, 0, z + 4 + (i % 2) * 2, x - 13.2 + i * 3, 0.4, z + 4.6 + (i % 2) * 2, '#6b7280'); }
-  { const { x, z } = LM.logging; hut(x, z, 4, 3.5, 3, '#8b6b45', '#57534e'); for (let k = 0; k < 3; k++) for (let i = 0; i < 4; i++) pushBox(a, x - 12 + k * 4, 0.1 + i * 0.5, z + 7, x - 8.5 + k * 4, 0.55 + i * 0.5, z + 7.5, '#7c4a1e');
-    wall(a, x - 12, 0, z + 6.8, x - 0.5, 2, z + 7.7, '#7c4a1e', true); wall(a, x + 7, 0, z - 2, x + 12, 2.4, z + 2, '#1e40af'); pushBox(a, x + 7.2, 2.4, z - 1.8, x + 9.5, 3.4, z + 1.8, '#1e3a8a'); for (const dz of [-2.1, 2.1]) for (const dx of [8, 11]) pushBox(a, x + dx - 0.5, 0, z + dz - 0.2, x + dx + 0.5, 1, z + dz + 0.2, '#111827'); }
-  { const { x, z } = LM.orchard; wall(a, x - 13, 0, z - 13, x + 13, 0.8, z - 12.7, '#a8a29e'); wall(a, x - 13, 0, z + 12.7, x + 13, 0.8, z + 13, '#a8a29e'); }
-  { const { x, z } = LM.mine; pushBox(a, x - 12, -0.5, z + 6, x + 12, 9, z + 18, '#57534e'); solid.push([x - 12, -0.5, z + 6, x - 2, 9, z + 18], [x + 2, -0.5, z + 6, x + 12, 9, z + 18], [x - 2, 3.2, z + 6, x + 2, 9, z + 18], [x - 2, -0.5, z + 9, x + 2, 9, z + 18]);
-    pushBox(a, x - 2, -0.02, z + 5.95, x + 2, 0.02, z + 9, '#1c1917'); pushBox(a, x - 2.4, 0, z + 5.6, x - 2, 3.6, z + 6, '#6b4a2b'); pushBox(a, x + 2, 0, z + 5.6, x + 2.4, 3.6, z + 6, '#6b4a2b'); pushBox(a, x - 2.4, 3.2, z + 5.6, x + 2.4, 3.6, z + 6, '#6b4a2b');
-    for (let i = 0; i < 8; i++) { pushBox(a, x - 0.9, 0.01, z + 5 - i * 1.6, x + 0.9, 0.08, z + 5.3 - i * 1.6, '#5b3a22'); } pushBox(a, x - 0.75, 0.08, z - 7, x - 0.65, 0.16, z + 6, '#71717a'); pushBox(a, x + 0.65, 0.08, z - 7, x + 0.75, 0.16, z + 6, '#71717a');
-    wall(a, x - 0.8, 0.2, z - 2, x + 0.8, 1.3, z - 0.4, '#78350f'); pushBox(a, x - 0.7, 1.3, z - 1.9, x + 0.7, 1.5, z - 0.5, '#44403c'); hut(x + 8, z - 4, 3, 2.5, 2.6, '#7c5a3a', '#44403c'); }
-  { const { x, z } = LM.lodge; hut(x, z, 8, 6, 4.2, '#78350f', '#292524'); pushBox(a, x + 5, 4, z + 2, x + 6.4, 7.5, z + 3.4, '#78716c'); pushBox(a, x - 8.4, 0, z - 9, x + 8.4, 0.35, z - 6, '#8b6b45'); for (const dx of [-8, -3, 3, 8]) pushBox(a, x + dx - 0.15, 0.35, z - 9, x + dx + 0.15, 3.2, z - 8.7, '#5b3a22'); wall(a, x - 2, 0, z + 2, x + 2, 0.8, z + 3, '#5b3a22'); }
-  { const { x, z } = LM.ranger; hut(x, z, 4, 3.5, 3, '#365314', '#1c1917'); for (const [dx, dz] of [[6, -6], [9, -6], [6, -3], [9, -3]]) wall(a, x + dx - 0.15, 0, z + dz - 0.15, x + dx + 0.15, 7, z + dz + 0.15, '#6b4a2b'); pushBox(a, x + 5.6, 7, z - 6.4, x + 9.4, 7.3, z - 2.6, '#8b6b45'); pushCone(a, x + 7.5, 8.8, z - 4.5, 2.6, 1.8, '#365314', 4); pushBox(a, x - 3, 3, z - 4, x - 2.8, 6, z - 3.8, '#e5e7eb'); pushBox(a, x - 2.8, 5.2, z - 4, x - 1.4, 6, z - 3.9, '#16a34a'); }
-  { const { x, z } = LM.ghost; for (const [dx, dz, w, d, roof] of [[-12, -4, 3.5, 3, 1], [12, -2, 3.5, 3, 0], [0, 12, 4, 3, 1], [-1, -14, 3, 2.6, 0], [13, 11, 3, 3, 1], [-13, 11, 3, 3, 0]]) hut(x + dx, z + dz, w, d, 3, ['#a8a29e', '#78716c', '#d6d3d1'][(dx + 20) % 3 | 0], roof ? '#44403c' : null);
-    wall(a, x - 0.3, 0, z - 0.3, x + 0.3, 4, z + 0.3, '#57534e'); pushBox(a, x - 1.2, 0, z - 1.2, x + 1.2, 0.8, z + 1.2, '#78716c'); }
-  { const { x, z } = LM.army; for (const [dx, dz] of [[-8, -6], [8, -6], [-8, 6], [8, 6]]) pushCone(a, x + dx, 0, z + dz, 3, 2.6, '#3f6212', 4); for (let i = -12; i <= 12; i += 2) { wall(a, x + i, 0, z - 13, x + i + 1.9, 0.9, z - 12, '#a8a29e'); wall(a, x + i, 0, z + 12, x + i + 1.9, 0.9, z + 13, '#a8a29e'); }
-    wall(a, x - 1.5, 0, z + 2, x + 1.5, 1.5, z + 3.5, '#4d7c0f'); pushBox(a, x - 13, 0, z - 1, x - 12, 6, z, '#57534e'); pushBox(a, x - 13.5, 6, z - 1.5, x - 11.5, 7.4, z + 0.5, '#3f6212'); }
-  { const { x, z } = LM.windmill; wall(a, x - 2.5, 0, z - 2.5, x + 2.5, 10, z + 2.5, '#e7e5e4'); pushCone(a, x, 10, z, 3.4, 3, '#7f1d1d', 4); pushBox(a, x - 0.8, 0, z - 2.55, x + 0.8, 2.2, z - 2.5, '#5b3a22'); SPOTS.windmill = [x, 9, z - 2.9]; }
-  { const { x, z } = LM.campground; for (const [dx, dz, col] of [[-10, -6, '#2563eb'], [-4, -9, '#dc2626'], [4, -9, '#16a34a'], [10, -6, '#f59e0b'], [10, 6, '#7c3aed']]) pushCone(a, x + dx, 0, z + dz, 2, 2, col, 4);
-    for (const [dx, dz] of [[-6, 4], [2, 5]]) { wall(a, x + dx - 1.2, 0, z + dz - 0.5, x + dx + 1.2, 0.8, z + dz + 0.5, '#8b6b45'); pushBox(a, x + dx - 1.2, 0, z + dz - 1.1, x + dx + 1.2, 0.45, z + dz - 0.8, '#6b4a2b'); pushBox(a, x + dx - 1.2, 0, z + dz + 0.8, x + dx + 1.2, 0.45, z + dz + 1.1, '#6b4a2b'); }
-    for (let i = 0; i < 8; i++) { const an = i / 8 * 6.283; pushBox(a, x + Math.cos(an) - 0.2, 0, z + Math.sin(an) - 0.2, x + Math.cos(an) + 0.2, 0.3, z + Math.sin(an) + 0.2, '#6b7280'); } }
-  { const { x, z } = LM.observatory; hut(x, z, 5, 5, 4, '#e5e7eb', null); pushCone(a, x, 4, z, 6, 4, '#cbd5e1', 12); pushBox(a, x - 0.6, 6, z - 4.8, x + 0.6, 8.2, z - 2.8, '#1e293b'); wall(a, x - 0.8, 0, z + 0.5, x + 0.8, 1.2, z + 2, '#475569'); }
-  { const { x, z } = LM.boathouse; hut(x, z, 4, 4, 3, '#7c5a3a', '#44403c'); pushBox(a, x + 4, WATER_Y - 0.05, z - 1, x + 22, WATER_Y + 0.5, z + 1, "#8b6b45"); solid.push([x + 4, -9, z - 1, x + 22, WATER_Y + 0.5, z + 1]); pushBox(a, x + 7, WATER_Y - 0.2, z + 1.3, x + 11, WATER_Y + 0.4, z + 2.6, '#b45309'); }
-  // map-edge fence
-  for (let i = -HALF; i < HALF; i += 6) for (const [x0, z0, x1, z1] of [[i, -HALF, i + 0.3, -HALF + 0.3], [i, HALF - 0.3, i + 0.3, HALF], [-HALF, i, -HALF + 0.3, i + 0.3], [HALF - 0.3, i, HALF, i + 0.3]]) pushBox(a, x0, groundH(x0, z0) - 0.3, z0, x1, groundH(x0, z0) + 1.2, z1, '#3f2a1a');
-  solid.push([-HALF - 5, -20, -HALF - 5, -HALF + 0.5, 40, HALF + 5], [HALF - 0.5, -20, -HALF - 5, HALF + 5, 40, HALF + 5], [-HALF - 5, -20, -HALF - 5, HALF + 5, 40, -HALF + 0.5], [-HALF - 5, -20, HALF - 0.5, HALF + 5, 40, HALF + 5]);
+  const a = Object.assign([], { put: [] }); LanternWorld.build({ a, solid, LM, LAKE, WATER_Y, HALF, SPOTS, groundH });
   if (R) {
-    // buildings: each triangle goes to the tile its first corner is in
-    const per = Array.from({ length: NTT * NTT }, () => []);
-    for (let i = 0; i < a.length; i += 27) { const ti = clamp(Math.floor((a[i] + HALF) / TT), 0, NTT - 1) * NTT + clamp(Math.floor((a[i + 2] + HALF) / TT), 0, NTT - 1), dst = per[ti]; for (let k = 0; k < 27; k++) dst.push(a[i + k]); }
-    const hf = (x, z) => HG[Math.round((x + HALF) / STEP) * GN + Math.round((z + HALF) / STEP)];
-    for (let ti = 0; ti < NTT * NTT; ti++) { const x0 = -HALF + Math.floor(ti / NTT) * TT, z0 = -HALF + (ti % NTT) * TT, t = []; pushTerrain(t, x0, z0, x0 + TT, z0 + TT, STEP, hf, groundCol);
-      tiles.push({ cx: x0 + TT / 2, cz: z0 + TT / 2, ground: R.mesh(t), stat: per[ti].length ? R.mesh(per[ti]) : null }); }
+    staticMesh = R.mesh(a);
+    const hf = (x, z) => HG[clamp(Math.round((x + HALF) / STEP), 0, GN - 1) * GN + clamp(Math.round((z + HALF) / STEP), 0, GN - 1)];
+    for (let ti = 0; ti < NTT * NTT; ti++) { const x0 = -HALF + Math.floor(ti / NTT) * TT, z0 = -HALF + (ti % NTT) * TT, t = []; pushTerrain(t, x0, z0, x0 + TT, z0 + TT, STEP, hf, groundSurf);
+      tiles.push({ cx: x0 + TT / 2, cz: z0 + TT / 2, ground: R.mesh(t) }); }
     const w = []; for (const l of LAKES) pushBox(w, l[0] - l[2] - 2, WATER_Y - 0.1, l[1] - l[2] - 2, l[0] + l[2] + 2, WATER_Y, l[1] + l[2] + 2, '#1e3a5f'); waterMesh = R.mesh(w);
   }
 }
@@ -883,7 +792,8 @@ function drawAnimal(a, now) {
   const sw = Math.sin(a.walk * 3) * 0.5, bob = Math.abs(Math.sin(a.walk * 3)) * 0.04, lunge = a.bite > 0 ? 0.25 : 0;
   R.shadow(a.x, a.y, a.z, 0.7 * s, 0.32);
   const body = a.kind === 'bear' ? [0.75, 0.6, 1.15] : [0.42, 0.42, 1.1];
-  if (!GL3DModels.draw(R, 'beast', M.chain(b, M.T(0, 0.38 + bob, -lunge), M.S(a.kind === 'bear' ? 1.75 : 1.12, a.kind === 'bear' ? 1.35 : 1.08, a.kind === 'bear' ? 1.15 : 1.1)), { tint: fur, tint2: belly })) {
+  const big = a.kind === 'bear', wild = big ? GL3DModels.draw(R, 'bear', M.chain(b, M.T(0, 0.38 + bob, -lunge)), { tint: fur, tint2: '#8a6238' }) : GL3DModels.draw(R, 'beast', M.chain(b, M.T(0, 0.38 + bob, -lunge), M.S(1.12, 1.08, 1.1)), { tint: fur, tint2: belly });
+  if (!wild) {
   R.cube(M.chain(b, M.T(0, 0.62 + bob, 0), M.S(...body)), fur);
   R.cube(M.chain(b, M.T(0, 0.48 + bob, -0.05), M.S(body[0] * 0.8, 0.12, body[2] * 0.7)), belly);
   const hz = -body[2] / 2 - 0.12 - lunge;
@@ -895,9 +805,9 @@ function drawAnimal(a, now) {
     R.cube(M.chain(b, M.T(sx * 0.09, 0.82 + bob, hz - 0.165), M.S(0.05, 0.04, 0.01)), S.isNight ? [1, 0.85, 0.3] : '#111', 1, S.isNight ? 1 : 0);
   }
   }
-  else if (S.isNight) for (const sx of [-0.07, 0.07]) R.glow([a.x - Math.sin(a.face || 0) * 0.85 * s - Math.cos(a.face || 0) * -sx * s, a.y + 0.95 * s, a.z - Math.cos(a.face || 0) * 0.85 * s + Math.sin(a.face || 0) * -sx * s], 0.16 * s, [1, 0.8, 0.3], 0.8);
-  for (const [lx, lz, ph] of [[-1, -1, 0], [1, -1, Math.PI], [-1, 1, Math.PI], [1, 1, 0]]) R.cube(M.chain(b, M.T(lx * body[0] * 0.38, 0.42, lz * body[2] * 0.36), M.RX(Math.sin(a.walk * 3 + ph) * 0.55), M.T(0, -0.21, 0), M.S(0.12, 0.42, 0.13)), fur);
-  if (a.kind !== 'bear') R.cube(M.chain(b, M.T(0, 0.72 + bob, body[2] / 2 + 0.15), M.RX(0.7 + sw * 0.3), M.T(0, 0, 0.18), M.S(0.1, 0.1, 0.42)), fur);
+  else if (S.isNight) { const fa = a.face || 0, fw = (big ? 0.95 : 0.82) + lunge, up = (big ? 1.29 : 1.14) + bob; for (const sx of big ? [-0.095, 0.095] : [-0.078, 0.078]) R.glow([a.x + (Math.cos(fa) * sx - Math.sin(fa) * fw) * s, a.y + up * s, a.z - (Math.sin(fa) * sx + Math.cos(fa) * fw) * s], 0.16 * s, [1, 0.8, 0.3], 0.8); }
+  for (const [lx, lz, ph] of [[-1, -1, 0], [1, -1, Math.PI], [-1, 1, Math.PI], [1, 1, 0]]) if (!GL3DModels.draw(R, lx < 0 ? 'beast_leg~' : 'beast_leg', M.chain(b, M.T(lx * (big ? 0.285 : 0.16), 0.44, lz * (big ? 0.41 : 0.4)), M.RX(Math.sin(a.walk * 3 + ph) * 0.55), big ? M.S(0.8, 0.43, 0.8) : M.S(0.42)), { tint: fur })) R.cube(M.chain(b, M.T(lx * body[0] * 0.38, 0.42, lz * body[2] * 0.36), M.RX(Math.sin(a.walk * 3 + ph) * 0.55), M.T(0, -0.21, 0), M.S(0.12, 0.42, 0.13)), fur);
+  if (!big && !GL3DModels.draw(R, 'beast_tail', M.chain(b, M.T(0, 0.74 + bob, 0.66), M.RX(0.7 + sw * 0.3), M.S(0.45)), { tint: fur })) R.cube(M.chain(b, M.T(0, 0.72 + bob, body[2] / 2 + 0.15), M.RX(0.7 + sw * 0.3), M.T(0, 0, 0.18), M.S(0.1, 0.1, 0.42)), fur);
   if (S.isNight) { const f = dirOf(a.face || 0); R.glow([a.x + f[0] * 0.75 * s, a.y + 0.82 * s, a.z + f[2] * 0.75 * s], 0.35 * s, [1, 0.8, 0.3], 0.6); }
   if (a.hp < AN[a.kind].hp) { const w = 0.9 * s, k = a.hp / AN[a.kind].hp; R.box(a.x - w / 2, a.y + 1.35 * s, a.z, a.x - w / 2 + w * k, a.y + 1.42 * s, a.z + 0.02, k > 0.3 ? '#ef4444' : '#f97316', 1, 1); }
 }
@@ -912,14 +822,15 @@ const CHESTS = [
 ];
 { const cr = G3.rng(SEED + 303), TIER = { wood: ['a wooden chest', ['can', 'bar', 'soda', 'apple', 'cloth', 'cloth', 'rope', 'battery', 'bandaid', 'bandaid', 'seed', 'arrow', 'arrow', 'arrow', 'coal', 'mushroom', 'bolts', 'gear'], 3, 4],
     iron: ['an iron chest', ['bullets', 'shells', 'bandage', 'medkit', 'fuel', 'cloth', 'rope', 'rope', 'battery', 'rounds', 'crystal', 'bar', 'honey', 'can'], 4, 5], gold: ['a golden chest', ['medkit', 'medkit', 'rounds', 'rounds', 'bullets', 'shells', 'crystal', 'coin', 'coin', 'fuel', 'honey', 'stew'], 5, 6] };
-  const add = (id, x, z, tier, extra) => { const [name, pool, lo, hi] = TIER[tier], n = lo + ((cr() * (hi - lo + 1)) | 0), loot = []; for (let k = 0; k < n; k++) loot.push(pool[(cr() * pool.length) | 0]); if (extra) loot.push(...extra); CHESTS.push({ id, tier, at: () => [x, groundH(x, z) + 0.02, z], loot, name }); };
-  const P2 = { farm: [[-3, 2, 'wood'], [13, 4, 'iron'], [16, -2, 'wood']], quarry: [[3, -10, 'iron'], [-8, 5, 'wood']], radio: [[6, 2, 'iron'], [-4, 4, 'wood']], chapel: [[0, 4.5, 'gold', ['rifle', 'rounds']], [-3, -6.2, 'wood'], [0, -2, 'iron']],
+  const add = (id, x, z, tier, extra) => { const [name, pool, lo, hi] = TIER[tier], n = lo + ((cr() * (hi - lo + 1)) | 0), loot = []; for (let k = 0; k < n; k++) loot.push(pool[(cr() * pool.length) | 0]); if (extra) loot.push(...extra); CHESTS.push({ id, tier, at: () => [x, groundAt(x, z) + 0.02, z], loot, name }); };
+  const clear = (x, z) => { const o = [...rocks, ...trees].find(o => Math.hypot(o.x - x, o.z - z) < 1.9), d = o && (Math.hypot(x - o.x, z - o.z) || 1); return o ? [o.x + (x - o.x) / d * 2.4, o.z + (z - o.z) / d * 2.4] : [x, z]; };   // beside a rock or tree, not in it
+  const P2 = { farm: [[-3, 2, 'wood'], [13, 4, 'iron'], [16, -2, 'wood']], quarry: [[3.4, -7.8, 'iron'], [-8, 5, 'wood']], radio: [[6, 2, 'iron'], [-4, 4, 'wood']], chapel: [[0, 4.5, 'gold', ['rifle', 'rounds']], [-3, -6.2, 'wood'], [0, -2, 'iron']],
     trailers: [[-8, -1.5, 'wood'], [3, -3.6, 'wood'], [-3, 9.6, 'iron'], [7, 6, 'wood']], bunker: [[0, 2, 'gold'], [-3, 0, 'iron'], [3, 0, 'iron']], plane: [[-6, 4, 'iron'], [3, 3, 'wood'], [-12, 3, 'wood']], logging: [[0, 1.5, 'wood'], [-5, 10, 'iron'], [12, 4, 'wood']], orchard: [[2.5, 2.5, 'wood'], [7.5, -7.5, 'wood']],
-    mine: [[4, -4, 'iron'], [-6, 6, 'wood'], [0, 9, 'gold']], lodge: [[-3, 2, 'iron'], [4, 3, 'wood']], ranger: [[0, 1.5, 'wood'], [6, -5, 'iron']], ghost: [[-12, -2, 'wood'], [12, 1, 'wood'], [0, 13, 'iron'], [-1, -13, 'wood']],
-    army: [[0, 0, 'gold'], [-8, 5, 'iron'], [8, 5, 'iron']], windmill: [[2, 0, 'wood'], [-6, 4, 'wood']], campground: [[-6, 0, 'wood'], [6, 0, 'wood'], [0, 7, 'iron']], observatory: [[0, 1, 'gold']], boathouse: [[0, 1, 'iron']],
-    dock: [[-30, 4, 'wood']], cave: [[0, 14, 'iron']], mill: [[-2.2, -1.8, 'wood']], tower: [[5, 4, 'wood']], oldcamp: [[4, 4, 'iron']], cabin: [[6, -5, 'wood']] };
+    mine: [[4, -4, 'iron'], [-6, 4.6, 'wood'], [0, 9, 'gold']], lodge: [[-3, 2, 'iron'], [4, 3, 'wood']], ranger: [[0, 1.5, 'wood'], [6, -5, 'iron']], ghost: [[-12, -2, 'wood'], [12, 0.2, 'wood'], [0, 13, 'iron'], [-1, -13, 'wood']],
+    army: [[0, 0, 'gold'], [-8, 5, 'iron'], [8, 5, 'iron']], windmill: [[1.2, 0.9, 'wood'], [-6, 4, 'wood']], campground: [[-6, 0, 'wood'], [6, 0, 'wood'], [0, 7, 'iron']], observatory: [[0, 1, 'gold']], boathouse: [[0, 1, 'iron']],
+    dock: [[-27.6, 5, 'wood']], cave: [[0, 14, 'iron']], mill: [[-2.2, -1.8, 'wood']], tower: [[5, 4, 'wood']], oldcamp: [[4, 4, 'iron']], cabin: [[6, -5, 'wood']] };
   for (const [k, list] of Object.entries(P2)) list.forEach(([dx, dz, tier, extra], i) => add(`${k}${i}`, LM[k].x + dx, LM[k].z + dz, tier, extra));
-  let n = 0; for (let i = 0; i < 1200 && n < 60; i++) { const x = (cr() * 2 - 1) * (HALF - 12), z = (cr() * 2 - 1) * (HALF - 12); if (Math.hypot(x, z) < 22 || inCaveRock(x, z) || nearLake(x, z, 2) || nearLM(x, z, 12) || (solidGrid.get(Math.floor(x / 10) + ',' + Math.floor(z / 10)) || []).some(b => x > b[0] - 1 && x < b[3] + 1 && z > b[2] - 1 && z < b[5] + 1)) continue; const r = cr(); add('r' + n++, x, z, r < 0.08 ? 'gold' : r < 0.3 ? 'iron' : 'wood'); } }
+  let n = 0; for (let i = 0; i < 1200 && n < 60; i++) { const x = (cr() * 2 - 1) * (HALF - 12), z = (cr() * 2 - 1) * (HALF - 12); if (Math.hypot(x, z) < 22 || inCaveRock(x, z) || nearLake(x, z, 2) || nearLM(x, z, 12) || (solidGrid.get(Math.floor(x / 10) + ',' + Math.floor(z / 10)) || []).some(b => x > b[0] - 1 && x < b[3] + 1 && z > b[2] - 1 && z < b[5] + 1)) continue; const r = cr(); add('r' + n++, ...clear(x, z), r < 0.08 ? 'gold' : r < 0.3 ? 'iron' : 'wood'); } }
 const CHESTCOL = { wood: ['#7c4a1e', '#ca8a04', '#8b5a2b'], iron: ['#475569', '#cbd5e1', '#64748b'], gold: ['#a16207', '#fde047', '#ca8a04'] };
 function openChest(c) { S.chests.push(c.id); const p = c.at(); for (const id of c.loot) dropItem(id, p[0], p[2], 1.2); log(`📦 You open ${c.name}: ` + c.loot.map(id => ITEMS[id].i).join(' ')); sfx('coin'); G3.tone(300, 0.3, 'triangle', 0.05, 600); }
 
@@ -1176,6 +1087,17 @@ function selectSlot(id) { if (S.held !== id) { S.held = id; G3.tone(520, 0.03, '
 
 /* =================== DRAW =================== */
 const look = () => (window.SJLook && SJLook.cached) || null;
+/* what the hand holds, see viewModel() in gl3d.js; without the models the coloured bars of `hold` stand in */
+const HELD = { axe: { m: 'axe', tint: '#c2410c' }, strongaxe: { m: 'strongaxe', tint: '#1e3a5f' }, spear: { m: 'spear', at: 'aim', thrust: true, tint: '#b91c1c' }, chainsaw: { m: 'chainsaw', at: 'gun', thrust: true, tint: '#ea580c', tint2: '#d6d9de' },
+  bow: { m: 'bow', tint: '#a16207' }, revolver: { m: 'revolver', at: 'gun', s: 1.25, tint: '#4b5261', tint2: '#7a4424' }, shotgun: { m: 'w_shotgun', at: 'gun', tint: '#7a4a24', pack: 'guns' }, rifle: { m: 'w_sniper', at: 'gun', tint: '#7a4a24', pack: 'guns' }, rod: { m: 'rod', tint: '#a16207' },
+  build: { m: 'hammer', tint: '#d97706' }, heal: { m: 'medkit', at: 'hang', s: 0.5, y: -0.16 }, flash: { m: 'flashlight', at: 'aim', tint: '#334155' }, lantern: { m: 'lantern', at: 'hang', tint: '#ffd98a' }, post: { m: 'lantern', at: 'hang', tint: '#ffd98a' }, torch: { m: 'torch', tint: '#f97316' } };
+/* dropped things with a model of their own: model, size, height above the ground */
+const DROP_M = { battery: ['battery', 1.2, 0.25], can: ['tin', 0.95, 0.08], fuel: ['fuel_can', 0.8, 0.25], biofuel: ['fuel_can', 0.8, 0.25], medkit: ['medkit', 1, 0.22], crystal: ['gem', 0.6, 0.25], coin: ['coin', 0.6, 0.22], revolver: ['revolver', 1.3, 0.2], shotgun: ['w_shotgun', 0.8, 0.2], rifle: ['w_sniper', 0.7, 0.22], lamp: ['lantern', 0.9, 0.05], radio: ['radio', 0.25, 0.05], mushroom: ['mushroom', 1, 0.05], cookedmush: ['mushroom', 1, 0.05], stone: ['rock', 0.2, 0.02], coal: ['asteroid', 0.16, 0.12], meat: ['meat', 0.8, 0.52], cooked: ['meat', 0.8, 0.52], jerky: ['meat', 0.7, 0.45],
+  berry: ['berries', 1, 0.1], pelt: ['pelt', 1, 0.08], bearpelt: ['pelt', 1.25, 0.08], bullets: ['ammo_box', 0.9, 0.08], shells: ['ammo_box', 0.9, 0.08], rounds: ['ammo_box', 0.75, 0.1], arrow: ['arrows', 0.8, 0.15], seed: ['seed_bag', 0.8, 0.08], carrot: ['carrot', 0.9, 0.08], apple: ['apple', 1, 0.08],
+  fish: ['fish', 0.85, 0.1], bigfish: ['fish', 1.35, 0.06], goldfish: ['fish', 0.7, 0.12], cookedfish: ['fish', 0.85, 0.1], cookedbig: ['fish', 1.35, 0.06], driedfish: ['fish', 0.85, 0.1], honey: ['honey_jar', 1, 0.08], stew: ['bowl', 1, 0.1], pie: ['pie', 1, 0.12], bar: ['bar', 1, 0.14], soda: ['soda_can', 1, 0.08],
+  bandaid: ['bandage', 0.7, 0.12], bandage: ['bandage', 1, 0.08], cloth: ['cloth_pile', 0.9, 0.08], rope: ['rope_coil', 1, 0.06], chain: ['chain_coil', 1, 0.08], kettle: ['kettle', 1, 0.06], boot: ['boot', 0.9, 0.06], gear: ['cog', 0.75, 0.08], clock: ['alarm_clock', 0.95, 0.06], toy: ['teddy', 0.95, 0.08], bike: ['bike_wheel', 0.9, 0.06], bolts: ['bolts', 1.1, 0.1], pipe: ['pipe_bend', 0.95, 0.08] };
+/* a fire s metres high: two copies of the flame that change their turn a few times a second */
+function flames(now, x, y, z, s) { for (const [k, t] of [[1, 130], [0.68, 95]]) GL3DModels.draw(R, 'fire', M.chain(M.T(x, y, z), M.RY(Math.floor(now / t + x) * 2.4), M.S(s * k, s * k * (1 + Math.sin(now * 0.02 + k) * 0.12), s * k))); }
 function render(now) {
   if (!R) return;
   const dk = darkness(), night = dk > 0.4;
@@ -1208,25 +1130,25 @@ function render(now) {
   const viewR = night ? Q.view[1] : Q.view[0], cf = dirOf(camYaw), far = camObj.far;
   // in front of the camera? (a tile/chunk of radius r centred at x,z)
   const seen = (x, z, r, maxD) => { const dx = x - eye[0], dz = z - eye[2], d = Math.hypot(dx, dz); if (d > maxD + r) return false; return d < r * 1.5 || (dx * cf[0] + dz * cf[2]) > -r; };
-  for (const t of tiles) if (seen(t.cx, t.cz, TT * 0.71, far)) { R.draw(t.ground); if (t.stat) R.draw(t.stat); }
+  for (const t of tiles) if (seen(t.cx, t.cz, TT * 0.71, far)) R.draw(t.ground);
+  R.draw(staticMesh);
   for (const c of chunks) { const d = Math.hypot(c.cx - P.x, c.cz - P.z);
     if (d > viewR + 20) { if (c.mesh && d > viewR + 90) { R.free(c.mesh); c.mesh = null; c.freed = true; } continue; }   // give far-away chunks' GPU memory back
     if (!seen(c.cx, c.cz, CH * 0.71, viewR + 20)) continue; if (c.dirty || c.freed) buildChunk(c); if (c.mesh) R.draw(c.mesh); }
   R.draw(waterMesh, M.I4(), [1, 1, 1], 0.72);
   // campfire flames
-  if (S.fire > 0) { const s = 0.4 + S.fire / 140; for (let i = 0; i < 4; i++) { const a = now * 0.004 + i * 1.6; R.cube(M.chain(M.T(Math.sin(a) * 0.15, 0.3 + s * 0.5 + i * 0.12, Math.cos(a) * 0.15), M.RY(a), M.S(s * (0.9 - i * 0.18), s * (1.1 + Math.sin(now * 0.02 + i) * 0.2), s * (0.9 - i * 0.18))), i % 2 ? [1, 0.55, 0.1] : [1, 0.8, 0.2], 0.9, 1); } }
-  for (let i = 0; i < 5; i++) R.box(-0.9 + i * 0.4, 0.05, -0.15, -0.6 + i * 0.4, 0.3, 0.15, '#5b3a22');
+  if (S.fire > 0) flames(now, 0, 0.12, 0, 1 + S.fire / 90);
   // beacon flame / stones in it
-  for (let i = 0; i < S.placed; i++) R.box(SPOTS.beacon[0] - 0.6 + (i % 2) * 0.7, 2.6, SPOTS.beacon[2] - 0.6 + (i >> 1) * 0.7, SPOTS.beacon[0] - 0.1 + (i % 2) * 0.7, 3.0, SPOTS.beacon[2] - 0.1 + (i >> 1) * 0.7, '#fde047', 1, 1);
-  if (S.beaconLit) R.cube(M.chain(M.T(SPOTS.beacon[0], 3.6 + Math.sin(now * 0.01) * 0.1, SPOTS.beacon[2]), M.RY(now * 0.002), M.S(1.2, 1.8, 1.2)), [1, 0.85, 0.35], 0.85, 1);
+  for (let i = 0; i < S.placed; i++) GL3DModels.draw(R, 'gem', M.chain(M.T(SPOTS.beacon[0] - 0.35 + (i % 2) * 0.7, 2.85, SPOTS.beacon[2] - 0.35 + (i >> 1) * 0.7), M.RY(i)), { tint: [1, 0.85, 0.3], emit: 0.7 });
+  if (S.beaconLit) flames(now, SPOTS.beacon[0], 2.6, SPOTS.beacon[2], 2.2);
   // pages + stones
-  PAGES.forEach((pg, i) => { if (S.pages.includes(i)) return; const p = pagePos(i); R.cube(M.chain(M.T(p[0], p[1] + 0.15 + Math.sin(now * 0.003 + i) * 0.05, p[2]), M.RY(now * 0.001 + i), M.S(0.45, 0.04, 0.6)), [0.95, 0.9, 0.75], 1, 0.6); });
+  PAGES.forEach((pg, i) => { if (S.pages.includes(i)) return; const p = pagePos(i); if (!GL3DModels.draw(R, 'page', M.chain(M.T(p[0], p[1] + 0.28 + Math.sin(now * 0.003 + i) * 0.05, p[2]), M.RY(now * 0.001 + i), M.RX(0.9), M.S(1.7)), { emit: 0.4 })) R.cube(M.chain(M.T(p[0], p[1] + 0.15 + Math.sin(now * 0.003 + i) * 0.05, p[2]), M.RY(now * 0.001 + i), M.S(0.45, 0.04, 0.6)), [0.95, 0.9, 0.75], 1, 0.6); });
   for (const k of STONES) if (!S.stones.includes(k)) { const p = SPOTS[k]; const gm = M.chain(M.T(p[0], p[1] + 0.5 + Math.sin(now * 0.003) * 0.12, p[2]), M.RY(now * 0.002)); if (!GL3DModels.draw(R, 'gem', M.chain(gm, M.S(1.1)), { tint: [1, 0.85, 0.3], emit: 0.7 })) R.cube(M.chain(gm, M.RX(0.6), M.S(0.42)), [1, 0.85, 0.3], 1, 1); }
   for (const s of scraps) { if (s.taken) continue; const dx = s.x - P.x, dz = s.z - P.z; if (dx * dx + dz * dz > viewR * viewR) continue; const gy = s.gy ?? (s.gy = groundH(s.x, s.z)); if (GL3DModels.draw(R, s.supply ? 'crate_supply' : 'crate', M.chain(M.T(s.x, gy, s.z), M.RY(s.x), M.S(s.supply ? 0.85 : 0.62)), { emit: s.battery ? 0.15 : 0 })) continue; if (s.supply) { R.box(s.x - 0.45, gy, s.z - 0.35, s.x + 0.45, gy + 0.55, s.z + 0.35, '#3f6212'); R.box(s.x - 0.47, gy + 0.2, s.z - 0.37, s.x + 0.47, gy + 0.28, s.z + 0.37, '#d6d3d1'); } else R.box(s.x - 0.35, gy, s.z - 0.3, s.x + 0.35, gy + 0.45, s.z + 0.3, s.battery ? '#a16207' : '#64748b'); }
-  for (const p of S.posts) { R.box(p.x - 0.1, p.y, p.z - 0.1, p.x + 0.1, p.y + 2, p.z + 0.1, '#5b3a22'); R.box(p.x - 0.22, p.y + 2, p.z - 0.22, p.x + 0.22, p.y + 2.4, p.z + 0.22, [1, 0.75, 0.3], 1, 1); }
-  // mill wheel
-  if (SPOTS.windmill && Math.hypot(SPOTS.windmill[0] - P.x, SPOTS.windmill[2] - P.z) < viewR + 20) { const w = SPOTS.windmill; for (let i = 0; i < 4; i++) R.cube(M.chain(M.T(w[0], w[1], w[2]), M.RZ(now * 0.0008 + i * Math.PI / 2), M.T(0, 3, 0), M.S(0.9, 6, 0.12)), '#d6d3d1'); }
-  { const w = SPOTS.wheel; for (let i = 0; i < 6; i++) R.cube(M.chain(M.T(w[0], w[1], w[2]), M.RX(now * 0.0006 + i * Math.PI / 6), M.S(0.3, 4.6, 0.35)), '#6b4a2b'); }
+  for (const p of S.posts) { R.box(p.x - 0.1, p.y, p.z - 0.1, p.x + 0.1, p.y + 2, p.z + 0.1, '#5b3a22~woody'); if (!GL3DModels.into(R, 'lantern', M.T(p.x, p.y + 2, p.z), 0.36, 0.55, 0.36, { tint: [1, 0.75, 0.3] })) R.box(p.x - 0.22, p.y + 2, p.z - 0.22, p.x + 0.22, p.y + 2.4, p.z + 0.22, [1, 0.75, 0.3], 1, 1); }
+  // mill sails and wheel
+  if (Math.hypot(SPOTS.windmill[0] - P.x, SPOTS.windmill[2] - P.z) < viewR + 20) { const h = M.chain(M.T(...SPOTS.windmill), M.RZ(now * 0.0008)); GL3DModels.draw(R, 'mill_hub', h); for (let i = 0; i < 4; i++) GL3DModels.draw(R, 'mill_sail', M.chain(h, M.RZ(i * Math.PI / 2))); }
+  GL3DModels.draw(R, 'water_wheel', M.chain(M.T(...SPOTS.wheel), M.RX(now * 0.0006)));
   // enemies: shadowy figures with glowing eyes
   for (const e of enemies) {
     const wob = Math.sin(e.phase) * 0.08, b = M.chain(M.T(e.x, e.y, e.z), M.RY(e.face || 0));
@@ -1235,14 +1157,20 @@ function render(now) {
     R.cube(M.chain(b, M.T(0, 0.9 + wob, 0), M.S(0.7, 1.5, 0.5)), [0.05, 0.05, 0.08], 0.92);
     R.cube(M.chain(b, M.T(0, 1.85 + wob, 0), M.S(0.55, 0.5, 0.5)), [0.04, 0.04, 0.06], 0.92);
     }
-    for (const sx of [-0.12, 0.12]) R.cube(M.chain(b, M.T(sx, 1.9 + wob, cloaked ? -0.34 : -0.26), M.S(0.1, 0.07, 0.02)), e.stun > 0 ? [0.5, 0.5, 1] : [1, 0.85, 0.3], 1, 1);
-    for (const sx of [-0.45, 0.45]) R.cube(M.chain(b, M.T(sx, 1.2 + wob, -0.1), M.RX(-0.6 + Math.sin(e.phase * 1.3) * 0.3), M.T(0, -0.4, 0), M.S(0.16, 0.9, 0.16)), [0.05, 0.05, 0.08], 0.9);
+    for (const sx of [-1, 1]) R.cube(M.chain(b, cloaked ? M.T(sx * 0.055, 1.89 + wob, -0.15) : M.T(sx * 0.12, 1.9 + wob, -0.26), M.RZ(cloaked ? sx * 0.35 : 0), cloaked ? M.S(0.055, 0.028, 0.02) : M.S(0.1, 0.07, 0.02)), e.stun > 0 ? [0.5, 0.5, 1] : [1, 0.85, 0.3], 1, 1);
+    for (const sx of [-0.45, 0.45]) if (!cloaked || !GL3DModels.draw(R, sx < 0 ? 'shade_arm~' : 'shade_arm', M.chain(b, M.T(sx * 0.8, 1.38 + wob, -0.08), M.RX(0.9 + Math.sin(e.phase * 1.3 + sx) * 0.3)), { tint: [0.07, 0.07, 0.12] })) R.cube(M.chain(b, M.T(sx, 1.2 + wob, -0.1), M.RX(-0.6 + Math.sin(e.phase * 1.3) * 0.3), M.T(0, -0.4, 0), M.S(0.16, 0.9, 0.16)), [0.05, 0.05, 0.08], 0.9);
   }
   if (warden) {
     const w = warden, b = M.chain(M.T(w.x, w.y, w.z), M.RY(w.face || 0));
-    if (!GL3DModels.draw(R, 'shade', M.chain(b, M.S(1.35, 1.6, 1.35)), { tint: [0.82, 0.85, 0.92] })) { R.cube(M.chain(b, M.T(0, 1.8, 0), M.S(0.7, 3.2, 0.5)), [0.82, 0.85, 0.9]); R.cube(M.chain(b, M.T(0, 3.7, 0), M.S(0.5, 0.7, 0.5)), [0.9, 0.92, 0.95]); }
+    const robed = GL3DModels.draw(R, 'shade', M.chain(b, M.S(1.35, 1.6, 1.35)), { tint: [0.82, 0.85, 0.92] }), sway = Math.sin(now * 0.0013) * 0.06;
+    if (!robed) { R.cube(M.chain(b, M.T(0, 1.8, 0), M.S(0.7, 3.2, 0.5)), [0.82, 0.85, 0.9]); R.cube(M.chain(b, M.T(0, 3.7, 0), M.S(0.5, 0.7, 0.5)), [0.9, 0.92, 0.95]); }
     for (const sx of [-0.12, 0.12]) R.cube(M.chain(b, M.T(sx, 3.1, -0.46), M.S(0.12, 0.12, 0.02)), [0.1, 0.1, 0.12]);
+    if (robed && GL3DModels.draw(R, 'crook', M.chain(b, M.T(0.58, 0, -0.7)), { tint: [0.62, 0.6, 0.58] })) {   // a tall shepherd's crook, the blue lantern hangs from its hook
+      for (const sx of [-1, 1]) GL3DModels.draw(R, sx < 0 ? 'shade_arm~' : 'shade_arm', M.chain(b, M.T(sx * 0.49, 2.45, -0.05), M.RX(sx < 0 ? 0.25 : 0.75), M.S(1.45)), { tint: [0.82, 0.85, 0.92] });
+      GL3DModels.draw(R, 'lantern', M.chain(b, M.T(0.58, 2.52, -1.04), M.RX(sway), M.RZ(sway * 0.7), M.S(1.6), M.T(0, -0.47, 0)), { tint: [0.45, 0.75, 1] });
+    } else {
     R.cube(M.chain(b, M.T(0.55, 2.2, -0.3), M.S(0.12, 2.4, 0.12)), [0.75, 0.78, 0.82]); if (!GL3DModels.draw(R, 'lantern', M.chain(b, M.T(0.55, 0.75, -0.3), M.S(1.6)), { tint: [0.45, 0.75, 1] })) R.cube(M.chain(b, M.T(0.55, 1.0, -0.3), M.S(0.35, 0.45, 0.35)), [0.4, 0.65, 1.2], 1, 1);
+    }
   }
   // glow sprites
   if (S.fire > 0) R.glow([0, 1.1, 0], 2 + fr * 0.25, [1, 0.55, 0.18], 0.55 * flick);
@@ -1252,46 +1180,47 @@ function render(now) {
   for (const k of STONES) if (!S.stones.includes(k)) { const p = SPOTS[k]; R.glow([p[0], p[1] + 0.5, p[2]], 1.6, [1, 0.8, 0.3], 0.7); }
   PAGES.forEach((pg, i) => { if (!S.pages.includes(i)) { const p = pagePos(i); R.glow([p[0], p[1] + 0.3, p[2]], 0.9, [0.9, 0.85, 0.6], 0.35); } });
   for (const e of enemies) { const f2 = dirOf(e.face || 0); R.glow([e.x + f2[0] * 0.3, e.y + 1.9, e.z + f2[2] * 0.3], 0.45, e.stun > 0 ? [0.4, 0.4, 1] : [1, 0.8, 0.3], 0.8); }
-  if (warden) R.glow([warden.x, warden.y + 1, warden.z], 2.2, [0.3, 0.5, 1], 0.7);
+  if (warden) { const fa = warden.face || 0, hung = GL3DModels.has('crook'), sx = hung ? 0.58 : 0.55, fw = hung ? 1.04 : 0.3; R.glow([warden.x + Math.cos(fa) * sx - Math.sin(fa) * fw, warden.y + (hung ? 2.1 : 1), warden.z - Math.sin(fa) * sx - Math.cos(fa) * fw], 2.2, [0.3, 0.5, 1], 0.7); }
   if (S.tools.lantern && S.lanternOn) R.glow([P.x, P.y + 1.2, P.z], 1.4, [1, 0.75, 0.35], 0.45);
   // you
   for (const a of animals) if (Math.hypot(a.x - P.x, a.z - P.z) < Math.min(viewR, night ? 45 : 110)) drawAnimal(a, now);
-  for (const c of CHESTS) { const p = c.at(), open = S.chests.includes(c.id), cc = CHESTCOL[c.tier || 'wood']; if ((p[0] - P.x) ** 2 + (p[2] - P.z) ** 2 > viewR * viewR) continue; if (!open && GL3DModels.draw(R, 'chest', M.chain(M.T(p[0], p[1], p[2]), M.RY(Math.PI)), { tint: Array.isArray(cc) ? cc[0] : cc })) { if ((c.tier || 'wood') !== 'wood') R.glow([p[0], p[1] + 0.9, p[2]], 1, [1, 0.8, 0.4], 0.3); continue; } R.box(p[0] - 0.55, p[1], p[2] - 0.35, p[0] + 0.55, p[1] + 0.55, p[2] + 0.35, cc[0]); R.box(p[0] - 0.57, p[1] + 0.25, p[2] - 0.37, p[0] + 0.57, p[1] + 0.32, p[2] + 0.37, cc[1]); R.cube(M.chain(M.T(p[0], p[1] + 0.55, p[2] + 0.35), M.RX(open ? -1.9 : 0), M.T(0, 0.08, -0.35), M.S(1.12, 0.16, 0.72)), cc[2]); if (!open) R.glow([p[0], p[1] + 0.7, p[2]], c.tier === 'gold' ? 1.8 : 1.1, [1, 0.85, 0.4], c.tier === 'gold' ? 0.6 : 0.3); }
+  for (const c of CHESTS) { const p = c.at(), open = S.chests.includes(c.id), cc = CHESTCOL[c.tier || 'wood']; if ((p[0] - P.x) ** 2 + (p[2] - P.z) ** 2 > viewR * viewR) continue; if (!GL3DModels.draw(R, open ? 'chest_open' : 'chest', M.chain(M.T(p[0], p[1], p[2]), M.RY(Math.PI)), { tint: cc[0] })) R.box(p[0] - 0.55, p[1], p[2] - 0.35, p[0] + 0.55, p[1] + 0.7, p[2] + 0.35, cc[0]); if (!open) R.glow([p[0], p[1] + 0.7, p[2]], c.tier === 'gold' ? 1.8 : 1.1, [1, 0.85, 0.4], c.tier === 'gold' ? 0.6 : 0.3); }
   for (const a of arrows) R.cube(M.chain(M.T(a.x, a.y, a.z), M.RY(Math.atan2(-a.vx, -a.vz)), M.RX(Math.atan2(a.vy, Math.hypot(a.vx, a.vz))), M.S(0.04, 0.04, 0.7)), '#d6a756');
   for (const e of fx) { if (e.k === 'tracer') { const m = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2, (e.a[2] + e.b[2]) / 2], dx = e.b[0] - e.a[0], dy = e.b[1] - e.a[1], dz = e.b[2] - e.a[2], L = Math.hypot(dx, dy, dz); R.cube(M.chain(M.T(...m), M.RY(Math.atan2(-dx, -dz)), M.RX(Math.atan2(dy, Math.hypot(dx, dz))), M.S(0.025, 0.025, L)), [1, 0.9, 0.6], 0.8, 1); } if (e.k === 'muzzle') R.glow([e.x, e.y, e.z], 0.9, [1, 0.75, 0.3], 1); if (e.k === 'blood') R.cube(M.chain(M.T(e.x, e.y, e.z), M.S(0.1)), '#991b1b'); }
   const hold = { chainsaw: '#f97316', rifle: '#57534e', build: '#a8a29e', heal: '#fecaca', strongaxe: '#cbd5e1', bow: '#a16207', revolver: '#1f2937', shotgun: '#3f2a1a', axe: '#9ca3af', spear: '#a16207', flash: '#e5e7eb', lantern: '#fbbf24', post: '#5b3a22', food: '#dc2626' }[S.held] || (S.tools.lantern && S.lanternOn ? '#fbbf24' : null);
+  const item = HELD[S.held] || (S.tools.lantern && S.lanternOn ? HELD.lantern : null);
   // dropped things lying around (only the ones near you)
   const dropR2 = Q.decor ? 2500 : 900; for (const d of S.drops) { const dx = d.x - P.x, dz = d.z - P.z; if (dx * dx + dz * dz > dropR2) continue; const it = ITEMS[d.id], bob = Math.sin(now * 0.003 + d.u) * 0.04;
-    if (d.id === 'log' && GL3DModels.draw(R, 'log', M.chain(M.T(d.x, d.y, d.z), M.RY(d.u * 1.7), M.S(0.45)), {})) continue;
-    if ((d.id === 'battery' || d.id === 'tire' || d.id === 'can') && GL3DModels.draw(R, d.id === 'can' ? 'fuel_can' : d.id === 'tire' ? 'tyres' : 'battery', d.id === 'tire' ? M.chain(M.T(d.x, d.y + 0.08, d.z), M.RY(d.u), M.S(0.55, 0.28, 0.55)) : M.chain(M.T(d.x, d.y + 0.25 + bob, d.z), M.RY(now * 0.001 + d.u), M.S(1.2)), { tint: it.col, emit: 0.15 })) continue;
-    if (d.id === 'log') R.cube(M.chain(M.T(d.x, d.y + 0.2, d.z), M.RY(d.u * 1.7), M.RZ(Math.PI / 2), M.S(0.32, 1.1, 0.32)), it.col);
-    else R.cube(M.chain(M.T(d.x, d.y + 0.22 + bob, d.z), M.RY(now * 0.001 + d.u), M.S(d.id === 'tire' ? 0.6 : 0.35, d.id === 'tire' ? 0.2 : 0.32, d.id === 'tire' ? 0.6 : 0.35)), it.col, 1, d.id === 'battery' || d.id === 'can' ? 0.3 : 0);
+    const dm = DROP_M[d.id];
+    if (d.id === 'log') GL3DModels.draw(R, 'log', M.chain(M.T(d.x, d.y, d.z), M.RY(d.u * 1.7), M.S(0.45)));
+    else if (d.id === 'tire') GL3DModels.draw(R, 'tyres', M.chain(M.T(d.x, d.y + 0.08, d.z), M.RY(d.u), M.S(0.55, 0.28, 0.55)), { tint: it.col });
+    else if (!dm || !GL3DModels.draw(R, dm[0], M.chain(M.T(d.x, d.y + dm[2] + bob, d.z), M.RY(now * 0.001 + d.u), M.S(dm[1])), { tint: it.col, emit: 0.15 })) { if (HELD[d.id] && HELD[d.id].pack) GL3DModels.load(HELD[d.id].pack); R.rcube(M.chain(M.T(d.x, d.y + 0.22 + bob, d.z), M.RY(now * 0.001 + d.u), M.S(0.3, 0.28, 0.3)), it.col); }
     if (dx * dx + dz * dz < 400) R.glow([d.x, d.y + 0.35, d.z], 0.6, [1, 0.95, 0.8], 0.14); }
   // beds around camp
-  for (let b = 0; b < S.beds; b++) { const [x, z] = BEDSPOTS[b], y = groundH(x, z); R.box(x - 0.6, y, z - 1.1, x + 0.6, y + 0.35, z + 1.1, '#6b4a2b'); R.box(x - 0.55, y + 0.35, z - 1.05, x + 0.55, y + 0.5, z + 1.05, ['#1d4ed8', '#be123c', '#15803d', '#7e22ce', '#b45309'][b]); R.box(x - 0.45, y + 0.5, z - 1.0, x + 0.45, y + 0.62, z - 0.55, '#f8fafc'); }
+  for (let b = 0; b < S.beds; b++) { const [x, z] = BEDSPOTS[b]; GL3DModels.draw(R, 'bedroll', M.chain(M.T(x, groundH(x, z), z), M.S(1.2, 1.3, 1.1)), { tint: ['#1d4ed8', '#be123c', '#15803d', '#7e22ce', '#b45309'][b], tint2: '#e8e4d8' }); }
   // camp pile: logs stacked as the pile grows
-  for (let k = 0; k < Math.min(14, S.inv.wood); k++) R.cube(M.chain(M.T(1.3 - 0.7 + (k % 4) * 0.45, 0.35 + Math.floor(k / 4) * 0.3, -6.1), M.RX(Math.PI / 2), M.S(0.3, 1.5, 0.3)), '#7c4a1e');
-  for (let k = 0; k < Math.min(6, S.inv.stone); k++) R.box(2.6 + (k % 2) * 0.4, 0, -7.2 + (k >> 1) * 0.4, 2.9 + (k % 2) * 0.4, 0.3, -6.9 + (k >> 1) * 0.4, '#8b8f99');
+  for (let k = 0; k < Math.min(14, S.inv.wood); k++) if (!GL3DModels.into(R, 'log', M.chain(M.T(1.3 - 0.7 + (k % 4) * 0.45, 0.2 + Math.floor(k / 4) * 0.3, -6.1), M.RY(Math.PI / 2 + (k % 3 - 1) * 0.05)), 1.5, 0.34, 0.32)) R.cube(M.chain(M.T(1.3 - 0.7 + (k % 4) * 0.45, 0.35 + Math.floor(k / 4) * 0.3, -6.1), M.RX(Math.PI / 2), M.S(0.3, 1.5, 0.3)), '#7c4a1e');
+  for (let k = 0; k < Math.min(6, S.inv.stone); k++) if (!GL3DModels.into(R, 'rock', M.chain(M.T(2.75 + (k % 2) * 0.4, 0, -7.05 + (k >> 1) * 0.4), M.RY(k * 1.9)), 0.42, 0.32, 0.38)) R.box(2.6 + (k % 2) * 0.4, 0, -7.2 + (k >> 1) * 0.4, 2.9 + (k % 2) * 0.4, 0.3, -6.9 + (k >> 1) * 0.4, '#8b8f99');
   // grinder teeth spin while grinding
-  { const g = SPOTS.grinder, sp = (S.grindT > 0 ? now * 0.03 : now * 0.002); for (let k = 0; k < 3; k++) R.cube(M.chain(M.T(g[0], 1.62, g[2]), M.RX(sp + k * 1.05), M.S(1.2, 0.08, 0.5)), '#a8a29e'); if (S.grindT > 0) for (let k = 0; k < 4; k++) R.glow([g[0] + (Math.random() - 0.5), 1.9 + Math.random() * 0.6, g[2] + (Math.random() - 0.5)], 0.2, [1, 0.7, 0.3], 0.9); }
+  { const g = SPOTS.grinder; GL3DModels.draw(R, 'grinder_teeth', M.chain(M.T(7.25, 1.19, -4), M.RX(S.grindT > 0 ? now * 0.03 : now * 0.002))); if (S.grindT > 0) for (let k = 0; k < 4; k++) R.glow([g[0] + (Math.random() - 0.5), 1.9 + Math.random() * 0.6, g[2] + (Math.random() - 0.5)], 0.2, [1, 0.7, 0.3], 0.9); }
   // the sack on your back grows as it fills
-  if (S.sack.length && !fp) { const k = 0.25 + 0.35 * S.sack.length / S.sackCap; R.cube(M.chain(M.T(P.x, P.y, P.z), M.RY(P.yaw), M.T(0, 1.15, 0.28 + k * 0.3), M.S(k * 1.3, k * 1.6, k)), '#a16207'); }
+  if (S.sack.length && !fp) { const k = 0.25 + 0.35 * S.sack.length / S.sackCap; R.rcube(M.chain(M.T(P.x, P.y, P.z), M.RY(P.yaw), M.T(0, 1.15, 0.28 + k * 0.3), M.S(k * 1.3, k * 1.6, k)), '#a16207', 1, 0, 'u_body'); }
   for (const e of fx) if (e.k === 'fly') R.cube(M.chain(M.T(e.x, e.y, e.z), M.S(0.2)), e.col, 1, 0.4);
-  if (!fp) R.person(look(), P.x, P.y, P.z, P.yaw, { groundY: groundH(P.x, P.z), walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, hold, holdGlow: hold === '#fbbf24' ? 1 : 0 });
+  if (!fp) R.person(look(), P.x, P.y, P.z, P.yaw, { groundY: groundH(P.x, P.z), walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, item, hold, holdGlow: hold === '#fbbf24' ? 1 : 0 });
   for (const e of fx) { if (e.k === 'fly' || e.k === 'tracer' || e.k === 'muzzle' || e.k === 'blood') continue; const k = e.t; R.cube(M.chain(M.T(e.x, e.y + (0.7 - k), e.z), M.S(0.15 * k * 2)), e.k === 'chip' ? '#a16207' : [0.1, 0.1, 0.15], k, 0); }
   // the camp border: glowing marker stones exactly where the firelight's protection ends
-  { const fr = fireR(); if (fr > 0 && Math.hypot(P.x, P.z) < viewR) { const n = Math.max(Q.decor ? 24 : 12, Math.round(fr * (Q.decor ? 4 : 2))); for (let k = 0; k < n; k++) { const an = k / n * 6.2832 + now * 0.00004, x = Math.cos(an) * fr, z = Math.sin(an) * fr, y = groundH(x, z), pulse = 0.75 + 0.25 * Math.sin(now * 0.003 + k); R.box(x - 0.12, y, z - 0.12, x + 0.12, y + 0.28, z + 0.12, [1, 0.62 * pulse, 0.22], 1, 1); if (k % 2 === 0 && (night || dk > 0.2)) R.glow([x, y + 0.35, z], 0.7, [1, 0.6, 0.2], 0.35 * pulse); } } }
-  for (const t of S.traps) { R.box(t.x - 0.4, t.y, t.z - 0.4, t.x + 0.4, t.y + 0.05, t.z + 0.4, '#57534e'); for (const sx of [-1, 1]) R.cube(M.chain(M.T(t.x + sx * 0.32, t.y + 0.05, t.z), M.RZ(t.armed ? sx * 1.45 : sx * 0.25), M.T(0, 0.2, 0), M.S(0.05, 0.4, 0.75)), '#a8a29e'); }
+  { const fr = fireR(); if (fr > 0 && Math.hypot(P.x, P.z) < viewR) { const n = Math.max(Q.decor ? 24 : 12, Math.round(fr * (Q.decor ? 4 : 2))); for (let k = 0; k < n; k++) { const an = k / n * 6.2832 + now * 0.00004, x = Math.cos(an) * fr, z = Math.sin(an) * fr, y = groundH(x, z), pulse = 0.75 + 0.25 * Math.sin(now * 0.003 + k); GL3DModels.draw(R, 'marker', M.chain(M.T(x, y - LanternWorld.FOOT.marker, z), M.RY(k * 2.1)), { tint: [1, 0.62 * pulse, 0.22] }); if (k % 2 === 0 && (night || dk > 0.2)) R.glow([x, y + 0.35, z], 0.7, [1, 0.6, 0.2], 0.35 * pulse); } } }
+  for (const t of S.traps) for (const [n, k] of [['bear_trap', 0], ['trap_jaw', -1], ['trap_jaw~', 1]]) GL3DModels.draw(R, n, k ? M.chain(M.T(t.x, t.y + 0.05, t.z), M.RZ(k * (t.armed ? 1.4 : 0.15))) : M.T(t.x, t.y, t.z));
   drawBuilds(now, viewR);
-  S.plots.forEach((pl, i) => { const [x, z] = FARMSPOTS[i], y = groundH(x, z); R.box(x - 0.9, y, z - 0.9, x + 0.9, y + 0.15, z + 0.9, '#4a3220'); R.box(x - 0.8, y + 0.15, z - 0.8, x + 0.8, y + 0.2, z + 0.8, '#3b2a1a'); if (pl.crop) for (let k = 0; k < 4; k++) { const cx = x - 0.4 + (k % 2) * 0.8, cz = z - 0.4 + (k >> 1) * 0.8, h = 0.1 + pl.g * 0.55; R.box(cx - 0.06, y + 0.2, cz - 0.06, cx + 0.06, y + 0.2 + h, cz + 0.06, '#65a30d'); if (pl.g >= 1) R.box(cx - 0.1, y + 0.14, cz - 0.1, cx + 0.1, y + 0.24, cz + 0.1, '#f97316'); } if (pl.g >= 1) R.glow([x, y + 0.6, z], 1.2, [1, 0.6, 0.2], 0.3); });
-  for (const r of raiders) { R.person(LOOK_HOOD, r.x, r.y, r.z, r.face || 0, { walk: r.walk, speed: 1, swing: r.swing ? 1 - r.swing / 0.3 : 0, hold: '#f97316', holdGlow: 1 }); const f2 = dirOf(r.face || 0); R.glow([r.x + f2[0] * 0.7 + Math.cos(r.face || 0) * 0.35, r.y + 1.2, r.z + f2[2] * 0.7 - Math.sin(r.face || 0) * 0.35], 1.3, [1, 0.55, 0.15], 0.7); }
+  S.plots.forEach((pl, i) => { const [x, z] = FARMSPOTS[i], y = groundH(x, z); GL3DModels.draw(R, 'planting_bed', M.T(x, y, z)); if (pl.crop) for (let k = 0; k < 4; k++) GL3DModels.draw(R, 'crop', M.chain(M.T(x - 0.45 + (k % 2) * 0.9, y + 0.12 - LanternWorld.FOOT.crop * (0.25 + pl.g * 0.9), z - 0.45 + (k >> 1) * 0.9), M.RY(k * 1.9), M.S(0.25 + pl.g * 0.9)), { tint: pl.g >= 1 ? '#f97316' : '#65a30d' }); if (pl.g >= 1) R.glow([x, y + 0.6, z], 1.2, [1, 0.6, 0.2], 0.3); });
+  for (const r of raiders) { R.person(LOOK_HOOD, r.x, r.y, r.z, r.face || 0, { walk: r.walk, speed: 1, swing: r.swing ? 1 - r.swing / 0.3 : 0, item: HELD.torch, hold: '#f97316', holdGlow: 1 }); const f2 = dirOf(r.face || 0); R.glow([r.x + f2[0] * 0.7 + Math.cos(r.face || 0) * 0.35, r.y + 1.2, r.z + f2[2] * 0.7 - Math.sin(r.face || 0) * 0.35], 1.3, [1, 0.55, 0.15], 0.7); }
   if (S.fishing) { const F = S.fishing, by = WATER_Y + 0.08 + (F.state === 'bite' ? -0.15 : Math.sin(now * 0.004) * 0.04), hx = P.x + dirOf(P.yaw)[0] * 0.8, hz = P.z + dirOf(P.yaw)[2] * 0.8, hy = P.y + 2.2, dx = F.x - hx, dy = by - hy, dz = F.z - hz, L = Math.hypot(dx, dy, dz); R.cube(M.chain(M.T((hx + F.x) / 2, (hy + by) / 2, (hz + F.z) / 2), M.RY(Math.atan2(-dx, -dz)), M.RX(Math.atan2(dy, Math.hypot(dx, dz))), M.S(0.015, 0.015, L)), '#e5e7eb', 0.8, 1); R.box(F.x - 0.08, by, F.z - 0.08, F.x + 0.08, by + 0.16, F.z + 0.08, '#ef4444', 1, 0.4); if (F.state === 'bite') R.glow([F.x, by + 0.1, F.z], 0.8, [1, 1, 1], 0.6); }
   // rain around the camera
   if ((S.weather === 'rain' || S.weather === 'storm') && S.wxK > 0.05 && !inCave) { if (!rainMesh) { const a = [], rr = G3.rng(3); for (let i = 0; i < 420; i++) { const x = (rr() - 0.5) * 30, y = rr() * 18, z = (rr() - 0.5) * 30; pushBox(a, x, y, z, x + 0.025, y + 0.6, z + 0.025, '#94a3b8'); } rainMesh = R.mesh(a); } const ry = -((now * 0.024) % 18); for (const [ox, oz] of [[0, 0], [15, 15]]) for (const off of [0, 18]) R.draw(rainMesh, M.T(Math.floor(eye[0] / 30) * 30 + ox, eye[1] - 8 + ry + off, Math.floor(eye[2] / 30) * 30 + oz), [0.75, 0.8, 0.9], 0.3 * S.wxK); }
   if (F) F.draw(R);
   R.end();
   if (fp) { const lk = look() || {}, held = S.held, gun = held === 'revolver' || held === 'shotgun' || held === 'rifle';
-    R.viewModel(camObj, { walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, sleeve: lk.shirt || '#3b82f6', skin: lk.skin || '#f8c9a0', hold, holdGlow: hold === '#fbbf24' ? 1 : 0,
+    R.viewModel(camObj, { walk: P.walk, speed: Math.min(1, Math.hypot(P.vx, P.vz) / 4), swing: P.swing, sleeve: lk.shirt || '#3b82f6', skin: lk.skin || '#f8c9a0', item, hold, holdGlow: hold === '#fbbf24' ? 1 : 0,
       holdLen: gun ? 0.35 : held === 'bow' ? 0.7 : held === 'spear' ? 1.0 : 0.55, holdHead: held === 'axe' || held === 'strongaxe' ? [0.05, 0.22, 0.16] : held === 'lantern' ? [0.16, 0.2, 0.16] : null, holdHeadCol: held === 'lantern' ? '#fbbf24' : '#9ca3af' }); }
 }
 function mixHex(a, b, t) { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round((v + (B[i] - v) * clamp(t, 0, 1)) * 255).toString(16).padStart(2, '0')).join(''); }
@@ -1489,45 +1418,40 @@ $('storeSack').onclick = e => { const t = e.target.closest('[data-s]'); if (!t |
 $('stIn').onclick = () => { const b = storeB; if (!b) return; while (S.sack.length && b.items.length < BUILDS[b.k].slots) b.items.push(S.sack.shift()); renderStore(); };
 $('stOut').onclick = () => { const b = storeB; if (!b) return; while (b.items.length && sackRoom() > 0) S.sack.push(b.items.shift()); renderStore(); };
 $('stPick').onclick = () => { if (!storeB) return; if (storeB.items.length) return log('Empty it first.'); const b = storeB; closePanels(); pickBuild(b); };
-function drawBuild(b, now, gc) {
-  const B = BUILDS[b.k], y = b.y, ga = gc ? 0.45 : 1, w = B.w / 2, d = B.d / 2;
-  const L = (x0, y0, z0, x1, y1, z1, col, emit = 0) => { const p = rotL(x0, z0, b.r), q = rotL(x1, z1, b.r); R.box(b.x + Math.min(p[0], q[0]), y + y0, b.z + Math.min(p[1], q[1]), b.x + Math.max(p[0], q[0]), y + y1, b.z + Math.max(p[1], q[1]), gc || col, ga, gc ? 0.35 : emit); };
+/* the models of what you build; heights of moving parts are measured from the ground */
+const BUILD_M = { campfire: 'firepit', solar: 'solar_lamp', wall: 'log_wall', stonewall: 'stone_wall', fence: 'rail_fence', spikes: 'spikes', rack: 'rack', pot: 'pot', bio: 'biofuel', compost: 'compost', drill: 'derrick', hive: 'hive', sprinkler: 'sprinkler', turret: 'turret', scarecrow: 'scarecrow', maptable: 'map_table', table: 'camp_table', bedroll: 'bedroll', rug: 'rug', planter: 'flowerbox', flag: 'flag' };
+function drawBuild(b, now, gc) {   // gc: the green or red of a thing not placed yet
+  const B = BUILDS[b.k], y = b.y, on = !gc && lit(b), busy = !gc && b.q ? b.q.length : 0, at = M.chain(M.T(b.x, y, b.z), M.RY(b.r * Math.PI / 2)), name = BUILD_M[b.k];
   const W = (lx, ly, lz) => { const p = rotL(lx, lz, b.r); return [b.x + p[0], y + ly, b.z + p[1]]; };
-  const on = !gc && lit(b), flame = [1, 0.7, 0.28];
+  const paint = o => gc ? { tint: gc, tint2: gc, alpha: 0.45, emit: 0.35 } : o;
+  const part = (n, m, o) => GL3DModels.draw(R, n, M.chain(at, m), paint(o)), put = (n, w, h, d, o, m = M.T(0, 0, 0)) => GL3DModels.into(R, n, M.chain(at, m), w, h, d, paint(o));
+  const post = (r, y0, y1, col) => R.box(b.x - r, y + y0, b.z - r, b.x + r, y + y1, b.z + r, gc || col, gc ? 0.45 : 1, gc ? 0.35 : 0);
+  if (name && !part(name, M.chain(M.T(0, -(LanternWorld.FOOT[name] || 0), 0), M.RY(b.k === 'flag' && !gc ? Math.sin(now * 0.002 + b.x) * 0.25 : 0)), { tint: b.k === 'solar' ? (on ? [0.85, 0.95, 1] : '#334155') : b.k === 'flag' ? '#dc2626' : '#1d4ed8', tint2: '#e8e4d8' })) R.box(...bbox(b), gc || B.col || '#7c5a3a', gc ? 0.45 : 1);
   switch (b.k) {
-    case 'chest': case 'bigchest': L(-w, -0.3, -d, w, B.h * 0.72, d, B.col); L(-w - 0.03, B.h * 0.72, -d - 0.03, w + 0.03, B.h, d + 0.03, b.k === 'chest' ? '#a16207' : '#44403c'); L(-0.09, B.h * 0.45, -d - 0.05, 0.09, B.h * 0.8, -d, '#facc15'); if (b.k === 'bigchest') for (const x of [-w * 0.6, w * 0.6]) L(x - 0.05, -0.3, -d - 0.02, x + 0.05, B.h, d + 0.02, '#a8a29e'); break;
-    case 'cooler': L(-w, -0.3, -d, w, B.h, d, B.col); L(-w + 0.05, 0.1, -d - 0.02, -0.02, B.h - 0.1, -d, '#94a3b8'); L(0.02, 0.1, -d - 0.02, w - 0.05, B.h - 0.1, -d, '#94a3b8'); for (const x of [-0.12, 0.12]) L(x - 0.02, 0.8, -d - 0.06, x + 0.02, 1.1, -d, '#1e293b'); break;
-    case 'torch': L(-0.06, -0.3, -0.06, 0.06, 1.5, 0.06, '#5b3a22'); L(-0.13, 1.5, -0.13, 0.13, 1.75, 0.13, on ? flame : '#292524', on ? 1 : 0); if (on) { R.cube(M.chain(M.T(...W(0, 1.9 + Math.sin(now * 0.02 + b.u) * 0.04, 0)), M.RY(now * 0.004), M.S(0.2, 0.32, 0.2)), [1, 0.6, 0.15], 0.9, 1); R.glow(W(0, 1.9, 0), 1.3, [1, 0.6, 0.2], 0.6); } break;
-    case 'campfire': for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, x = Math.cos(a) * 0.65, z = Math.sin(a) * 0.65; L(x - 0.13, -0.1, z - 0.13, x + 0.13, 0.18, z + 0.13, '#6b7280'); } L(-0.45, 0, -0.08, 0.45, 0.16, 0.08, '#5b3a22'); L(-0.08, 0, -0.45, 0.08, 0.16, 0.45, '#5b3a22');
-      if (on) { const s = 0.3 + Math.min(0.35, b.fuel / 600); for (let i = 0; i < 3; i++) { const a = now * 0.005 + i * 2; R.cube(M.chain(M.T(b.x + Math.sin(a) * 0.08, y + 0.2 + s * 0.5 + i * 0.1, b.z + Math.cos(a) * 0.08), M.RY(a), M.S(s * (1 - i * 0.2), s * 1.2, s * (1 - i * 0.2))), i % 2 ? [1, 0.55, 0.1] : [1, 0.8, 0.2], 0.9, 1); } R.glow([b.x, y + 0.6, b.z], 2.2, [1, 0.55, 0.18], 0.6); } break;
-    case 'fuellamp': L(-0.08, -0.3, -0.08, 0.08, 2.1, 0.08, '#292524'); L(-0.22, 2.1, -0.22, 0.22, 2.55, 0.22, on ? [1, 0.85, 0.5] : '#57534e', on ? 1 : 0); L(-0.26, 2.55, -0.26, 0.26, 2.62, 0.26, '#1c1917'); L(-0.25, -0.3, -0.25, 0.25, 0.2, 0.25, '#b91c1c'); if (on) R.glow(W(0, 2.35, 0), 1.8, [1, 0.8, 0.45], 0.7); break;
-    case 'solar': L(-0.06, -0.3, -0.06, 0.06, 2.2, 0.06, '#9ca3af'); L(-0.3, 2.2, -0.25, 0.3, 2.26, 0.25, '#1e3a8a'); L(-0.12, 1.8, -0.12, 0.12, 2.05, 0.12, on ? [0.85, 0.95, 1] : '#64748b', on ? 1 : 0); if (on) R.glow(W(0, 1.95, 0), 1.3, [0.8, 0.9, 1], 0.6); break;
-    case 'lampost': L(-0.04, -0.3, -0.04, 0.04, 0.95, 0.04, '#1c1917'); L(-0.12, 0.95, -0.12, 0.12, 1.2, 0.12, gc ? null : [1, 0.8, 0.45], 1); if (!gc) R.glow(W(0, 1.08, 0), 0.8, [1, 0.75, 0.4], 0.5); break;
-    case 'wall': for (let i = 0; i < 4; i++) L(-w, -0.3 + i * 0.62, -d, w, 0.28 + i * 0.62, d, i % 2 ? '#7c5a3a' : '#6b4a2b'); for (const x of [-w, w - 0.2]) L(x, -0.3, -d - 0.05, x + 0.2, B.h + 0.15, d + 0.05, '#4a3220'); break;
-    case 'stonewall': for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) L(-w + j + 0.02, -0.3 + i * 0.67, -d, -w + j + 0.98, 0.34 + i * 0.67, d, (i + j) % 2 ? '#78716c' : '#8a8580'); break;
-    case 'fence': for (const x of [-w, 0, w - 0.14]) L(x, -0.3, -0.1, x + 0.14, B.h, 0.1, '#6b4a2b'); L(-w, 0.45, -0.05, w, 0.58, 0.05, B.col); L(-w, 0.85, -0.05, w, 0.98, 0.05, B.col); break;
-    case 'spikes': L(-w, -0.3, -0.2, w, 0.25, 0.2, '#5b3a22'); for (let i = 0; i < 5; i++) { const x = -w + 0.2 + i * (B.w - 0.4) / 4; R.cube(M.chain(M.T(...W(x, 0.45, 0)), M.RY(b.r * Math.PI / 2), M.RX(i % 2 ? 0.55 : -0.55), M.S(0.09, 1.1, 0.09)), gc || '#c8b89a', ga); } break;
-    case 'rack': for (const x of [-w, w - 0.12]) L(x, -0.3, -0.06, x + 0.12, B.h, 0.06, '#6b4a2b'); L(-w, B.h - 0.12, -0.05, w, B.h, 0.05, '#8b6b45'); if (!gc) b.q.concat(b.ready.map(id => ({ out: id, done: 1 }))).slice(0, 5).forEach((q, i) => L(-w + 0.3 + i * 0.25, B.h - 0.75, -0.05, -w + 0.45 + i * 0.25, B.h - 0.15, 0.05, q.done || q.t <= 0 ? '#7c2d12' : '#b91c1c')); break;
-    case 'pot': for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) L(x - 0.04, -0.3, z - 0.04, x + 0.04, 0.3, z + 0.04, '#292524'); L(-0.42, 0.25, -0.42, 0.42, 0.82, 0.42, '#1c1917'); L(-0.46, 0.8, -0.46, 0.46, 0.88, 0.46, '#44403c'); if (!gc && (b.q.length || b.ready.length)) { L(-0.36, 0.82, -0.36, 0.36, 0.86, 0.36, '#c2410c', 0.5); R.glow(W(0, 1.1 + Math.sin(now * 0.004) * 0.1, 0), 0.6, [1, 1, 1], 0.25); } break;
-    case 'bio': L(-w, -0.3, -d, w, 0.3, d, '#334155'); L(-w + 0.1, 0.3, -d + 0.1, 0, 1.8, d - 0.1, '#15803d'); L(0.1, 0.3, -d + 0.15, w - 0.1, 1.2, d - 0.15, '#64748b'); L(-0.1, 1.5, -0.08, 0.5, 1.62, 0.08, '#94a3b8'); L(0.25, 0.8, -d - 0.03, 0.45, 0.95, -d, !gc && b.q.length ? [0.3, 1, 0.4] : '#1e293b', !gc && b.q.length ? 1 : 0); break;
-    case 'compost': L(-w, -0.3, -d, w, 0.1, d, '#5b3a22'); L(-w, 0.1, -d, w, B.h, -d + 0.1, '#6b4a2b'); L(-w, 0.1, d - 0.1, w, B.h, d, '#6b4a2b'); L(-w, 0.1, -d, -w + 0.1, B.h, d, '#6b4a2b'); L(w - 0.1, 0.1, -d, w, B.h, d, '#6b4a2b'); L(-w + 0.1, 0.1, -d + 0.1, w - 0.1, 0.3 + (gc ? 0 : b.q.length * 0.15), d - 0.1, '#3b2a1a'); break;
-    case 'drill': { for (const [x, z] of [[-0.8, -0.8], [0.7, -0.8], [-0.8, 0.7], [0.7, 0.7]]) L(x, -0.3, z, x + 0.1, B.h, z + 0.1, '#57534e'); L(-0.9, B.h - 0.1, -0.9, 0.9, B.h, 0.9, '#44403c'); const bob = gc ? 0 : Math.sin(now * 0.004) * 0.6; L(-0.15, 0.3 + bob + 1, -0.15, 0.15, 1.8 + bob + 1, 0.15, '#facc15'); L(-0.5, -0.3, -0.5, 0.5, 0.3, 0.5, '#1c1917'); for (let i = 0; i < (gc ? 0 : b.ready.length); i++) L(1 + (i % 3) * 0.32, -0.3, -0.5 + (i > 2 ? 0.4 : 0), 1.25 + (i % 3) * 0.32, 0.3, -0.2 + (i > 2 ? 0.4 : 0), '#dc2626'); break; }
-    case 'hive': L(-0.2, -0.3, -0.2, 0.2, 0.3, 0.2, '#5b3a22'); for (let i = 0; i < 3; i++) L(-0.38 + i * 0.04, 0.3 + i * 0.26, -0.38 + i * 0.04, 0.38 - i * 0.04, 0.54 + i * 0.26, 0.38 - i * 0.04, i % 2 ? '#ca8a04' : '#eab308'); if (!gc) for (let i = 0; i < 4; i++) { const a = now * 0.003 + i * 1.6; R.box(b.x + Math.cos(a) * 0.7 - 0.03, y + 0.8 + Math.sin(a * 2) * 0.2, b.z + Math.sin(a) * 0.7 - 0.03, b.x + Math.cos(a) * 0.7 + 0.03, y + 0.86 + Math.sin(a * 2) * 0.2, b.z + Math.sin(a) * 0.7 + 0.03, '#1c1917'); } break;
-    case 'sprinkler': L(-0.05, -0.3, -0.05, 0.05, 0.8, 0.05, '#64748b'); R.cube(M.chain(M.T(b.x, y + 0.82, b.z), M.RY(gc ? 0 : now * 0.004), M.S(0.6, 0.05, 0.06)), gc || '#94a3b8', ga); break;
-    case 'turret': L(-0.4, -0.3, -0.4, 0.4, 0.6, 0.4, '#57534e'); R.cube(M.chain(M.T(b.x, y + 1.05, b.z), M.RY(b.aim || b.r * Math.PI / 2), M.S(0.25, 0.25, 0.9)), gc || '#6b4a2b', ga); R.cube(M.chain(M.T(b.x, y + 1.1, b.z), M.RY(b.aim || b.r * Math.PI / 2), M.T(0, 0, -0.35), M.S(1.1, 0.06, 0.1)), gc || '#a16207', ga); break;
-    case 'scarecrow': L(-0.05, -0.3, -0.05, 0.05, 2, 0.05, '#6b4a2b'); L(-0.7, 1.45, -0.04, 0.7, 1.55, 0.04, '#6b4a2b'); L(-0.25, 0.9, -0.15, 0.25, 1.6, 0.15, '#2563eb'); L(-0.2, 1.65, -0.2, 0.2, 2.05, 0.2, '#ea580c'); L(-0.32, 2.05, -0.32, 0.32, 2.1, 0.32, '#a16207'); L(-0.16, 2.1, -0.16, 0.16, 2.35, 0.16, '#a16207'); break;
-    case 'maptable': case 'table': for (const [x, z] of [[-w + 0.1, -d + 0.1], [w - 0.18, -d + 0.1], [-w + 0.1, d - 0.18], [w - 0.18, d - 0.18]]) L(x, -0.3, z, x + 0.08, B.h - 0.08, z + 0.08, '#5b3a22'); L(-w, B.h - 0.1, -d, w, B.h, d, '#8b6b45'); if (b.k === 'maptable') L(-w + 0.15, B.h, -d + 0.12, w - 0.15, B.h + 0.02, d - 0.12, '#e8dcc0'); break;
-    case 'chair': for (const [x, z] of [[-0.25, -0.25], [0.19, -0.25], [-0.25, 0.19], [0.19, 0.19]]) L(x, -0.3, z, x + 0.06, 0.45, z + 0.06, '#5b3a22'); L(-0.3, 0.45, -0.3, 0.3, 0.52, 0.3, '#8b6b45'); L(-0.3, 0.52, 0.22, 0.3, 1, 0.3, '#8b6b45'); break;
-    case 'flag': L(-0.04, -0.3, -0.04, 0.04, 3, 0.04, '#d6d3d1'); for (let i = 0; i < 4; i++) { const wv = gc ? 0 : Math.sin(now * 0.006 + i) * 0.08; L(0.04 + i * 0.25, 2.3 + wv, -0.02, 0.29 + i * 0.25, 2.9 + wv, 0.02, '#dc2626'); } break;
-    case 'rug': L(-w, 0, -d, w, 0.03, d, '#991b1b'); L(-w + 0.15, 0.03, -d + 0.15, w - 0.15, 0.04, d - 0.15, '#ca8a04'); L(-w + 0.3, 0.04, -d + 0.3, w - 0.3, 0.05, d - 0.3, '#7f1d1d'); break;
-    case 'planter': L(-w, -0.3, -d, w, 0.4, d, '#7c4a1e'); for (let i = 0; i < 5; i++) { const x = -w + 0.15 + i * 0.22; L(x, 0.4, -0.03, x + 0.03, 0.7, 0.03, '#15803d'); L(x - 0.06, 0.7, -0.06, x + 0.09, 0.82, 0.06, ['#f472b6', '#facc15', '#a78bfa', '#f87171', '#fb923c'][i]); } break;
-    case 'bedroll': L(-w, 0, -d, w, 0.12, d, '#1d4ed8'); L(-w + 0.1, 0.12, -d + 0.1, w - 0.1, 0.2, -d + 0.55, '#f8fafc'); break;
+    case 'chest': case 'bigchest': put('chest', B.w, B.h, B.d, { tint: B.col }); break;
+    case 'cooler': put('locker', B.w, B.h, B.d, { tint: B.col }); break;
+    case 'chair': put('chair', B.w, 1.1, B.d, { tint: '#b45309' }); break;
+    case 'torch': post(0.05, -0.3, 1.5, '#5b3a22~woody'); post(0.1, 1.45, 1.7, '#292524~metal'); if (on) { flames(now, b.x, y + 1.66, b.z, 0.42); R.glow(W(0, 1.9, 0), 1.3, [1, 0.6, 0.2], 0.6); } break;
+    case 'campfire': if (on) { flames(now, b.x, y + 0.08, b.z, 0.55 + Math.min(0.55, b.fuel / 400)); R.glow([b.x, y + 0.6, b.z], 2.2, [1, 0.55, 0.18], 0.6); } break;
+    case 'fuellamp': post(0.07, -0.3, 2.1, '#292524~metal'); put('lantern', 0.44, 0.66, 0.44, { tint: on ? '#ffd98a' : '#1e293b' }, M.T(0, 2.06, 0)); put('fuel_can', 0.5, 0.52, 0.3, { tint: '#b91c1c' }, M.T(0.24, -0.02, 0)); if (on) R.glow(W(0, 2.35, 0), 1.8, [1, 0.8, 0.45], 0.7); break;
+    case 'lampost': post(0.04, -0.3, 0.95, '#1c1917~metal'); put('lantern', 0.28, 0.42, 0.28, { tint: '#ffcf80' }, M.T(0, 0.93, 0)); if (!gc) R.glow(W(0, 1.1, 0), 0.8, [1, 0.75, 0.4], 0.5); break;
+    case 'solar': if (on) R.glow(W(0, 1.95, 0), 1.3, [0.8, 0.9, 1], 0.6); break;
+    case 'rack': if (!gc) b.q.concat(b.ready.map(() => ({ t: 0 }))).slice(0, 5).forEach((q, i) => part('meat', M.T(-0.42 + i * 0.25, 1.41, 0), { tint: q.t > 0 ? '#b91c1c' : '#7c2d12' })); break;
+    case 'pot': if (busy || (!gc && b.ready.length)) { part('stew', M.T(0, 0.75, 0), { tint: '#c2410c', emit: 0.25 }); R.glow(W(0, 1.1 + Math.sin(now * 0.004) * 0.1, 0), 0.6, [1, 1, 1], 0.25); } break;
+    case 'bio': if (busy) R.glow(W(0.35, 0.95, -0.6), 0.6, [0.3, 1, 0.4], 0.9); break;
+    case 'compost': part('heap', M.chain(M.T(0, 0.02, 0), M.S(1, 0.5 + busy * 0.2, 1))); break;
+    case 'drill': part('drill_rod', M.T(0, 0.9 + (gc ? 0 : Math.sin(now * 0.004) * 0.5), 0)); for (let i = 0; i < (gc ? 0 : b.ready.length); i++) put('fuel_can', 0.42, 0.47, 0.22, { tint: '#dc2626' }, M.T(1.25 + (i % 3) * 0.5, -0.02, i > 2 ? 0.3 : -0.2)); break;
+    case 'hive': if (!gc) for (let i = 0; i < 4; i++) { const a = now * 0.003 + i * 1.6; R.cube(M.chain(M.T(b.x + Math.cos(a) * 0.7, y + 0.83 + Math.sin(a * 2) * 0.2, b.z + Math.sin(a) * 0.7), M.S(0.05)), '#ca8a04'); } break;
+    case 'sprinkler': part('sprinkler_arm', M.chain(M.T(0, 0.82, 0), M.RY(gc ? 0 : now * 0.004))); break;
+    case 'turret': GL3DModels.draw(R, 'turret_bow', M.chain(M.T(b.x, y + 1.05, b.z), M.RY(b.aim ?? b.r * Math.PI / 2)), paint()); break;
   }
 }
+let oilMesh = null;
+function oilPool() { const a = []; for (const [x, z, r] of [[0, 0, 1], [0.8, 0.35, 0.55], [-0.75, -0.4, 0.6], [0.2, -0.75, 0.4]]) GL3D.pushBlob(a, x, 0.02, z, r, 0.035, r * 0.75, '#0b0a0d~wet', { nu: 14, nv: 4 }); return R.mesh(a); }
 function drawBuilds(now, viewR) {
   for (const b of S.builds) { const dx = b.x - P.x, dz = b.z - P.z; if (dx * dx + dz * dz < viewR * viewR) drawBuild(b, now); }
   if (S.held === 'build') { const g = ghostSpot(); if (g) drawBuild(g, now, g.ok ? '#22c55e' : '#ef4444'); }
-  for (const o of OILS) { const dx = o[0] - P.x, dz = o[1] - P.z; if (dx * dx + dz * dz > viewR * viewR) continue; const y = groundH(o[0], o[1]); R.box(o[0] - 1.2, y + 0.01, o[1] - 0.9, o[0] + 1.2, y + 0.05, o[1] + 0.9, '#0a0a0a', 1, 0); R.box(o[0] - 0.5, y + 0.05, o[1] - 0.3, o[0] + 0.3, y + 0.06, o[1] + 0.2, '#312e81', 0.7, 0.2); }
+  for (const o of OILS) { const dx = o[0] - P.x, dz = o[1] - P.z; if (dx * dx + dz * dz > viewR * viewR) continue; const y = groundH(o[0], o[1]); R.draw(oilMesh || (oilMesh = oilPool()), M.T(o[0], y, o[1])); }
 }
 
 /* =================== MINIMAP =================== */

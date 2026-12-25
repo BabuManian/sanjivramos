@@ -15,6 +15,13 @@ const sfx = n => kit && kit.sfx(n);
 const ORDER = E.TILE_ORDER;   // grouped the way the engine lists them
 let palQ = '';
 const E3 = window.MakerEngine3D;
+/* ready-made 3D models: the catalogue (sj-gamekit/library3d.js) and the screen to choose one (library.js); null when they could not be loaded */
+const L3 = window.GL3DLibrary || null, Lib = L3 && window.MakerLibrary || null;
+let mBrush = null, mSel = null, mDrag = null, mClick = null, modelsVer = 0;   // the model the pen places · cell of the selected one · drag in progress · model under a click with the select tool · grows when pictures arrive
+const lastQ = new Map();   // model id → the settings it was last used with
+let recent = (() => { let r = null; try { r = JSON.parse(localStorage.getItem('maker.models')); } catch {} return (Array.isArray(r) && r.length ? r : ['oak', 'house', 'crate', 'lamp', 'rock', 'cloud']).filter(id => L3 && L3.items.has(id)).slice(0, 10); })();
+const pick = (o, keys) => { const r = {}; for (const k of keys) if (o && o[k]) r[k] = o[k]; return r; };
+const nameOf = q => { const it = L3 && L3.items.get(q.m || q); return it ? it.label : 'Model'; };
 
 /* ---------------- drafts (this device) ---------------- */
 const DK = 'maker.drafts';
@@ -98,6 +105,7 @@ const ed = $('ed'), eg = ed.getContext('2d', { willReadFrequently: true }), TS =
 ed.addEventListener('contextrestored', () => { try { drawEditor(); } catch {} });
 const L = () => game.levels[li];
 function renderEditor() {
+  E.tidyModels(game);   // games also come from files, remixes and the AI
   $('title').value = game.title || '';
   renderPalette(); renderLevels(); renderSettings(); drawEditor(); view3dSync();
 }
@@ -129,23 +137,46 @@ function view3dSoon() { clearTimeout(v3T); if (v3) v3T = setTimeout(() => v3 && 
 // Block icons are drawn once into an <img> (cached), so a GPU reset can't blank them and the palette builds faster.
 const iconCache = new Map();
 function tileIcon(ch) {
+  const look = (game.sprites || {})[ch]; if (look && look.lib && L3 && L3.items.has(look.lib)) return modelIcon({ m: look.lib, t: look.t, u: look.u, ry: look.ry, view: look.view || (E.SOLID.has(ch) ? 'front' : '') });
   const key = ch + '|' + JSON.stringify((game.sprites || {})[ch] || '');
   let url = iconCache.get(key);
   if (!url) { const c = document.createElement('canvas'); c.width = c.height = 32; E.drawTile(c.getContext('2d', { willReadFrequently: true }), ch, 0, 0, 32, game.sprites, 0); url = c.toDataURL(); iconCache.set(key, url); }
   const im = new Image(32, 32); im.src = url; im.alt = ''; im.draggable = false; return im;
+}
+/** a small picture of a 3D model; empty until the model is there, then every copy of it on the page fills itself */
+const NOPIC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 900 }) : f => setTimeout(f, 120);
+function modelIcon(q) {
+  const key = 'm3|' + [q.m, q.t || '', q.u || '', (q.ry || 0).toFixed(2), q.view || ''].join('|'), url = iconCache.get(key), im = new Image(32, 32);
+  im.className = 'm3'; im.alt = ''; im.draggable = false; im.dataset.k = key; im.src = url || NOPIC; if (url) return im;
+  if (!iconCache.has(key)) {
+    iconCache.set(key, '');
+    idle(() => L3.photo(q.m, { view: q.view || 'angle', ry: q.ry || 0, t: q.t, u: q.u, px: 64 }).then(p => {
+      if (!p) { iconCache.delete(key); return; }
+      const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), k = 60 / Math.max(p.c.width, p.c.height); c.width = c.height = 64; g.imageSmoothingQuality = 'high'; g.drawImage(p.c, 32 - p.c.width * k / 2, 32 - p.c.height * k / 2, p.c.width * k, p.c.height * k);
+      const got = c.toDataURL(); iconCache.set(key, got); document.querySelectorAll('img.m3').forEach(i => { if (i.dataset.k === key) i.src = got; });
+    }));
+  }
+  return im;
 }
 function renderPalette() {
   const p = $('palette'), hadFocus = document.activeElement && document.activeElement.id === 'palQ'; p.innerHTML = '';
   const q = document.createElement('input'); q.id = 'palQ'; q.type = 'search'; q.placeholder = `🔎 ${ORDER.length} blocks…`; q.value = palQ; q.autocomplete = 'off';
   q.oninput = () => { palQ = q.value; renderPalette(); }; p.appendChild(q); if (hadFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   const hide = E.NOT_IN[game.template] || E.NOT_IN.platformer, needle = palQ.trim().toLowerCase();
+  if (Lib) {
+    const h = document.createElement('h4'); h.textContent = '3D models'; p.appendChild(h);
+    const all = document.createElement('button'); all.className = 'pt m3-all'; all.dataset.m3all = '1'; all.title = 'Houses, cars, animals, people, furniture… put them anywhere in your level'; all.innerHTML = `<b>🌳</b><span>Browse all ${L3.items.size}</span>`; p.appendChild(all);
+    for (const id of needle ? L3.search(needle).slice(0, 12).map(i => i.id) : recent) {
+      const b = document.createElement('button'); b.className = 'pt' + (mBrush && mBrush.m === id ? ' on' : ''); b.dataset.m3 = id; b.title = 'Place this model in the level'; b.appendChild(modelIcon({ m: id, ...pick(lastQ.get(id), ['t', 'u']) })); const s = document.createElement('span'); s.textContent = nameOf(id); b.appendChild(s); p.appendChild(b);
+    }
+  }
   let grp = '';
   for (const ch of ORDER) {
     const [name, group, help] = E.TILES[ch];
     if (hide.has(ch)) continue;
     if (needle && !(name + ' ' + group + ' ' + help).toLowerCase().includes(needle)) continue;
     if (group !== grp) { grp = group; const h = document.createElement('h4'); h.textContent = group; p.appendChild(h); }
-    const b = document.createElement('button'); b.className = 'pt' + (brush === ch ? ' on' : ''); b.title = help; b.dataset.ch = ch;
+    const b = document.createElement('button'); b.className = 'pt' + (brush === ch && !mBrush ? ' on' : ''); b.title = help; b.dataset.ch = ch;
     b.appendChild(tileIcon(ch)); const s = document.createElement('span'); s.textContent = name; b.appendChild(s);
     const pen = document.createElement('button'); pen.className = 'ed'; pen.textContent = '🎨'; pen.title = 'Change how it looks'; pen.dataset.edit = ch; b.appendChild(pen);
     p.appendChild(b);
@@ -153,15 +184,17 @@ function renderPalette() {
 }
 $('palette').addEventListener('click', e => {
   const pe = e.target.closest('[data-edit]'); if (pe) { e.stopPropagation(); spriteEditor(pe.dataset.edit); return; }
+  if (e.target.closest('[data-m3all]')) { openStudio('library'); return; }
+  const m = e.target.closest('[data-m3]'); if (m) { modelBrush({ ...(lastQ.get(m.dataset.m3) || Lib.fresh(m.dataset.m3, game.template)) }); return; }
   const b = e.target.closest('[data-ch]'); if (!b) return;
-  brush = b.dataset.ch; if (tool === 'erase' || tool === 'pan') setTool('pen'); renderPalette();
+  brush = b.dataset.ch; mBrush = null; mSel = null; selBar(); if (tool === 'erase' || tool === 'pan') setTool('pen'); renderPalette();
 });
 function renderLevels() {
   const t = $('levelTabs');
   t.innerHTML = game.levels.map((_, i) => `<button data-l="${i}" class="${i === li ? 'on' : ''}" title="Level ${i + 1}">${i + 1}</button>`).join('') + `<button id="lvMenu" title="Level options">⋯</button>`;
 }
 $('levelTabs').onclick = e => {
-  const b = e.target.closest('[data-l]'); if (b) { li = +b.dataset.l; undo = []; redo = []; renderLevels(); drawEditor(); view3dSoon(); return; }
+  const b = e.target.closest('[data-l]'); if (b) { li = +b.dataset.l; undo = []; redo = []; mSel = null; selBar(); renderLevels(); drawEditor(); view3dSoon(); return; }
   if (e.target.id === 'lvMenu') levelMenu();
 };
 function levelMenu() {
@@ -198,8 +231,9 @@ function resize(dim, d) {
     s += inside ? lv.tiles[oy * lv.w + x] : (game.template === 'platformer' && oy >= lv.h - 2 && x >= lv.w ? lv.tiles[(Math.min(lv.h - 1, Math.max(0, oy))) * lv.w + lv.w - 1] === '#' ? '#' : '.' : '.');
   }
   const signs = {}; for (const k in lv.signs || {}) { const x = k % lv.w, y = Math.floor(k / lv.w) + dy; if (x < nw && y >= 0 && y < nh) signs[y * nw + x] = lv.signs[k]; }
+  const props = moveProps(lv, nw, nh, dy);
   if (!s.includes('P')) s = 'P' + s.slice(1);
-  game.levels[li] = { ...lv, w: nw, h: nh, tiles: s, signs };
+  game.levels[li] = { ...lv, w: nw, h: nh, tiles: s, signs, props: props || undefined }; mSel = null;
 }
 function drawEditor() {
   if (!game || $('v-create').hidden) return;
@@ -207,13 +241,14 @@ function drawEditor() {
   if (ed.width !== W0 || ed.height !== H0) { ed.width = W0; ed.height = H0; }
   eg.imageSmoothingEnabled = false;
   // the level is drawn once into a cache and redrawn only when it changes — hovering and painting just add overlays
-  const lkey = [li, zoom, game.settings.theme, game.template, sprVer, showGrid, lv.w, lv.h, JSON.stringify(lv.signs || {}), lv.tiles].join('|');
+  const lkey = [li, zoom, game.settings.theme, game.template, sprVer, showGrid, lv.w, lv.h, JSON.stringify(lv.signs || {}), JSON.stringify(lv.props || {}), modelsVer, lv.tiles].join('|');
   if (!edLayer || edLayer.key !== lkey) {
     const c = edLayer && edLayer.c.width === W0 && edLayer.c.height === H0 ? edLayer.c : Object.assign(document.createElement('canvas'), { width: W0, height: H0 }), lg = c.getContext('2d');
     lg.imageSmoothingEnabled = false; lg.clearRect(0, 0, W0, H0);
     E.drawBackground(lg, game.settings.theme, W0, H0, 0, 0);
     if (game.template === 'topdown') { lg.fillStyle = 'rgba(0,0,0,.25)'; lg.fillRect(0, 0, W0, H0); }
-    for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) { const c = lv.tiles[y * lv.w + x]; if (c !== '.') E.drawTile(lg, c, x * s, y * s, s, game.sprites, 0); if (c !== 'N' && E.TALK.has(c) && (lv.signs || {})[y * lv.w + x]) { lg.font = `${Math.round(s * .45)}px system-ui`; lg.fillText('💬', x * s + s * .55, y * s + s * .35); } }
+    E.drawLevel(lg, game, lv, s);
+    for (let y = 0; y < lv.h; y++) for (let x = 0; x < lv.w; x++) { const c = lv.tiles[y * lv.w + x]; if (c !== 'N' && E.TALK.has(c) && (lv.signs || {})[y * lv.w + x]) { lg.font = `${Math.round(s * .45)}px system-ui`; lg.fillText('💬', x * s + s * .55, y * s + s * .35); } }
     lg.strokeStyle = showGrid ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,0)'; lg.lineWidth = 1;
     lg.beginPath(); for (let x = 0; x <= lv.w; x++) { lg.moveTo(x * s + .5, 0); lg.lineTo(x * s + .5, H0); } for (let y = 0; y <= lv.h; y++) { lg.moveTo(0, y * s + .5); lg.lineTo(W0, y * s + .5); } lg.stroke();
 
@@ -222,10 +257,11 @@ function drawEditor() {
   eg.clearRect(0, 0, W0, H0); eg.drawImage(edLayer.c, 0, 0);
   if (!showGrid) { /* grid hidden: redraw tiles area without lines is handled by skipping the stroke above */ }
   if (sel) { eg.save(); eg.setLineDash([6, 4]); eg.strokeStyle = '#22d3ee'; eg.lineWidth = 2; eg.strokeRect(sel[0] * s + 1, sel[1] * s + 1, (sel[2] - sel[0] + 1) * s - 2, (sel[3] - sel[1] + 1) * s - 2); eg.fillStyle = 'rgba(34,211,238,.08)'; eg.fillRect(sel[0] * s, sel[1] * s, (sel[2] - sel[0] + 1) * s, (sel[3] - sel[1] + 1) * s); eg.restore(); }
-  if (tool === 'paste' && clip && hoverCell) { eg.globalAlpha = .55; for (let y = 0; y < clip.h; y++) for (let x = 0; x < clip.w; x++) { const c = clip.t[y * clip.w + x]; if (c !== '.' && c !== 'P') E.drawTile(eg, c, (hoverCell[0] + x) * s, (hoverCell[1] + y) * s, s, game.sprites, 0); } eg.globalAlpha = 1; eg.strokeStyle = '#22d3ee'; eg.lineWidth = 2; eg.strokeRect(hoverCell[0] * s, hoverCell[1] * s, clip.w * s, clip.h * s); }
+  if (tool === 'paste' && clip && hoverCell) { eg.globalAlpha = .55; for (let y = 0; y < clip.h; y++) for (let x = 0; x < clip.w; x++) { const c = clip.t[y * clip.w + x]; if (c !== '.' && c !== 'P') E.drawTile(eg, c, (hoverCell[0] + x) * s, (hoverCell[1] + y) * s, s, game.sprites, 0); } for (const k in clip.props || {}) E.drawProp(eg, clip.props[k], (hoverCell[0] + k % clip.w) * s, (hoverCell[1] + Math.floor(k / clip.w)) * s, s, 0, E.viewOf(game)); eg.globalAlpha = 1; eg.strokeStyle = '#22d3ee'; eg.lineWidth = 2; eg.strokeRect(hoverCell[0] * s, hoverCell[1] * s, clip.w * s, clip.h * s); }
   if (lineStart && hoverCell) { eg.fillStyle = lineErase ? 'rgba(248,113,113,.4)' : 'rgba(253,224,71,.35)'; for (const [x, y] of lineCells(lineStart, hoverCell)) eg.fillRect(x * s, y * s, s, s); }
   if (rectStart && hoverCell) { const [ax, ay] = rectStart, [bx, by] = hoverCell; eg.strokeStyle = '#fde047'; eg.lineWidth = 2; eg.strokeRect(Math.min(ax, bx) * s, Math.min(ay, by) * s, (Math.abs(bx - ax) + 1) * s, (Math.abs(by - ay) + 1) * s); }
-  else if (hoverCell && tool !== 'pan') { eg.strokeStyle = tool === 'erase' ? '#f87171' : '#fde047'; eg.lineWidth = 2; eg.strokeRect(hoverCell[0] * s + 1, hoverCell[1] * s + 1, s - 2, s - 2); }
+  drawModelTools(s);
+  if (!rectStart && hoverCell && tool !== 'pan' && !mDrag) { eg.strokeStyle = tool === 'erase' ? '#f87171' : '#fde047'; eg.lineWidth = 2; eg.strokeRect(hoverCell[0] * s + 1, hoverCell[1] * s + 1, s - 2, s - 2); }
 }
 function snapshot() { undo.push(JSON.stringify(L())); if (undo.length > 80) undo.shift(); redo = []; }
 function setCell(x, y, ch) {
@@ -246,7 +282,8 @@ ed.addEventListener('pointerdown', e => {
   try { ed.setPointerCapture(e.pointerId); } catch {}
   const cell = cellOf(e), erase = e.button === 2 || tool === 'erase';
   if (tool === 'pan' || e.button === 1 || spaceDown) { panning = { x: e.clientX, y: e.clientY, sl: $('editWrap').scrollLeft, st: $('editWrap').scrollTop }; return; }
-  if ((tool === 'pick' || e.altKey) && !erase) { const c = L().tiles[cell[1] * L().w + cell[0]]; if (c && c !== '.') { brush = c; renderPalette(); toast('Picked: ' + (E.TILES[c] ? E.TILES[c][0] : c)); } if (tool === 'pick') setTool('pen'); return; }
+  if (modelDown(e, cell, erase)) return;
+  if ((tool === 'pick' || e.altKey) && !erase) { mBrush = null; selBar(); const c = L().tiles[cell[1] * L().w + cell[0]]; if (c && c !== '.') { brush = c; renderPalette(); toast('Picked: ' + (E.TILES[c] ? E.TILES[c][0] : c)); } if (tool === 'pick') setTool('pen'); return; }
   if (tool === 'paste' && clip) { if (erase) { setTool('select'); drawEditor(); return; } snapshot(); pasteAt(cell); afterEdit(); return; }
   if (tool === 'select') { selStart = cell; sel = null; selBar(); return; }
   if (tool === 'line') { lineStart = cell; lineErase = erase; return; }
@@ -257,16 +294,21 @@ ed.addEventListener('pointerdown', e => {
 let rectErase = false;
 ed.addEventListener('pointermove', e => {
   const cell = cellOf(e);
+  if (mDrag) { modelMove(cell); return; }
   if (panning) { $('editWrap').scrollLeft = panning.sl - (e.clientX - panning.x); $('editWrap').scrollTop = panning.st - (e.clientY - panning.y); return; }
   if (!hoverCell || hoverCell[0] !== cell[0] || hoverCell[1] !== cell[1]) { hoverCell = cell; if (painting) paintAt(cell); if (selStart) sel = normRect(selStart, cell); drawEditor(); }
 });
 ed.addEventListener('pointerleave', () => { hoverCell = null; drawEditor(); });
 addEventListener('pointerup', () => {
   if (panning) { panning = null; return; }
-  if (selStart) { sel = normRect(selStart, hoverCell || selStart); selStart = null; selBar(); drawEditor(); return; }
-  if (lineStart) { const end = hoverCell || lineStart; snapshot(); const ch = lineErase ? '.' : brush; for (const [x, y] of lineCells(lineStart, end)) setCell(x, y, ch === 'P' ? '.' : ch); if (ch === 'P') setCell(end[0], end[1], 'P'); lineStart = null; afterEdit(); return; }
+  if (mDrag) { modelUp(); return; }
+  if (selStart && mClick != null && (!hoverCell || (hoverCell[0] === selStart[0] && hoverCell[1] === selStart[1]))) { mSel = mClick; mClick = null; sel = null; selStart = null; selBar(); drawEditor(); return; }
+  if (selStart) { sel = normRect(selStart, hoverCell || selStart); selStart = null; mClick = null; selBar(); drawEditor(); return; }
+  if (lineStart) { const end = hoverCell || lineStart; snapshot(); if (mBrush && !lineErase) { modelRow(lineStart, end); lineStart = null; afterEdit(); return; } if (lineErase) for (const [x, y] of lineCells(lineStart, end)) dropProp(x, y); const ch = lineErase ? '.' : brush; for (const [x, y] of lineCells(lineStart, end)) setCell(x, y, ch === 'P' ? '.' : ch); if (ch === 'P') setCell(end[0], end[1], 'P'); lineStart = null; afterEdit(); return; }
   if (rectStart && hoverCell) {
     snapshot(); const [ax, ay] = rectStart, [bx, by] = hoverCell, ch = rectErase ? '.' : brush;
+    if (mBrush && !rectErase) { modelBlock(normRect(rectStart, hoverCell)); rectStart = null; afterEdit(); return; }
+    if (rectErase) for (let y = Math.min(ay, by); y <= Math.max(ay, by); y++) for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) dropProp(x, y);
     for (let y = Math.min(ay, by); y <= Math.max(ay, by); y++) for (let x = Math.min(ax, bx); x <= Math.max(ax, bx); x++) setCell(x, y, ch === 'P' ? '.' : ch);
     if (ch === 'P') setCell(bx, by, 'P');
     rectStart = null; afterEdit(); return;
@@ -280,6 +322,7 @@ function paintAt([x, y]) {
   const pts = []; if (lastCell) { const n = Math.max(Math.abs(x - lastCell[0]), Math.abs(y - lastCell[1])); for (let i = 1; i <= n; i++) pts.push([Math.round(lastCell[0] + (x - lastCell[0]) * i / n), Math.round(lastCell[1] + (y - lastCell[1]) * i / n)]); } else pts.push([x, y]);
   lastCell = [x, y];
   for (const [a, b] of pts) {
+    if (painting === '.' && dropProp(a, b)) continue;
     const same = L().tiles[b * L().w + a] === painting;
     if ((setCell(a, b, painting) || (same && first)) && E.TALK.has(painting)) {
       const k = b * L().w + a, who = painting === 'N' ? 'this sign say' : `the ${E.TILES[painting][0].toLowerCase()} say`;
@@ -298,20 +341,21 @@ function bucket([x, y], ch) {
   lv.tiles = t.join('');
 }
 function afterEdit() { persist(); drawEditor(); }
-function setTool(t) { tool = t; if (t !== 'select' && t !== 'paste') { sel = null; selStart = null; } selBar(); document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); ed.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; }
+function setTool(t) { tool = t; mSel = null; if (!MODEL_TOOLS.has(t) && mBrush && t !== 'pan') { mBrush = null; renderPalette(); } if (t !== 'select' && t !== 'paste') { sel = null; selStart = null; } selBar(); document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); ed.style.cursor = t === 'pan' ? 'grab' : 'crosshair'; }
 document.querySelectorAll('.tool').forEach(b => b.onclick = () => setTool(b.dataset.tool));
-$('undo').onclick = () => { if (!undo.length) return; redo.push(JSON.stringify(L())); game.levels[li] = JSON.parse(undo.pop()); afterEdit(); };
-$('redo').onclick = () => { if (!redo.length) return; undo.push(JSON.stringify(L())); game.levels[li] = JSON.parse(redo.pop()); afterEdit(); };
+$('undo').onclick = () => { if (!undo.length) return; redo.push(JSON.stringify(L())); game.levels[li] = JSON.parse(undo.pop()); afterEdit(); selBar(); };
+$('redo').onclick = () => { if (!redo.length) return; undo.push(JSON.stringify(L())); game.levels[li] = JSON.parse(redo.pop()); afterEdit(); selBar(); };
 $('zoomIn').onclick = () => { zoom = Math.min(2, zoom * 1.25); drawEditor(); };
 $('zoomOut').onclick = () => { zoom = Math.max(.4, zoom / 1.25); drawEditor(); };
 $('title').oninput = () => { game.title = $('title').value; persist(); };
 let spaceDown = false;
 addEventListener('keydown', e => {
-  if ($('v-create').hidden || !$('play').hidden || !$('dlg').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if ($('v-create').hidden || !$('play').hidden || !$('dlg').hidden || !$('studio').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   if (e.code === 'Space') { spaceDown = true; e.preventDefault(); }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('undo').click(); }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'Z'))) { e.preventDefault(); $('redo').click(); }
   const mod = e.ctrlKey || e.metaKey;
+  if (!mod && modelKey(e)) return;
   if (mod && e.key === 'c' && sel) { e.preventDefault(); copySel(false); return; }
   if (mod && e.key === 'x' && sel) { e.preventDefault(); copySel(true); return; }
   if (mod && e.key === 'v' && clip) { e.preventDefault(); setTool('paste'); return; }
@@ -330,22 +374,24 @@ function lineCells(a, b) { const out = []; let [x0, y0] = a; const [x1, y1] = b,
 function copySel(cut) {
   if (!sel) return; const lv = L(), [x0, y0, x1, y1] = sel, w = x1 - x0 + 1, h = y1 - y0 + 1; let t = '';
   const signs = {}; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = y * lv.w + x; t += lv.tiles[k]; if (lv.signs && lv.signs[k]) signs[(y - y0) * w + (x - x0)] = lv.signs[k]; }
-  clip = { w, h, t, signs }; toast(`${cut ? 'Cut' : 'Copied'} ${w}×${h} — Ctrl+V or 📋 Paste, then click to place`);
+  const props = {}; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = (lv.props || {})[y * lv.w + x]; if (q) props[(y - y0) * w + (x - x0)] = { ...q }; }
+  clip = { w, h, t, signs, props }; toast(`${cut ? 'Cut' : 'Copied'} ${w}×${h} — Ctrl+V or 📋 Paste, then click to place`);
   if (cut) clearSel(); selBar();
 }
-function clearSel() { if (!sel) return; snapshot(); const [x0, y0, x1, y1] = sel; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L().tiles[y * L().w + x] !== 'P') setCell(x, y, '.'); afterEdit(); }
-function fillSel() { if (!sel) return; snapshot(); const [x0, y0, x1, y1] = sel; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L().tiles[y * L().w + x] !== 'P' && brush !== 'P') setCell(x, y, brush); afterEdit(); }
+function clearSel() { if (!sel) return; snapshot(); const [x0, y0, x1, y1] = sel; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { dropProp(x, y); if (L().tiles[y * L().w + x] !== 'P') setCell(x, y, '.'); } afterEdit(); }
+function fillSel() { if (!sel) return; snapshot(); if (mBrush) { modelBlock(sel); afterEdit(); return; } const [x0, y0, x1, y1] = sel; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L().tiles[y * L().w + x] !== 'P' && brush !== 'P') setCell(x, y, brush); afterEdit(); }
 function flipSel(horiz) {
   if (!sel) return; snapshot(); const lv = L(), [x0, y0, x1, y1] = sel, t = lv.tiles.split(''), src = t.slice();
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const fx = horiz ? x1 - (x - x0) : x, fy = horiz ? y : y1 - (y - y0); let c = src[fy * lv.w + fx]; if (horiz) c = c === '>' ? '<' : c === '<' ? '>' : c; t[y * lv.w + x] = c; }
-  lv.tiles = t.join(''); afterEdit();
+  lv.tiles = t.join(''); flipProps(horiz); afterEdit();
 }
-function pasteAt([cx, cy]) { const lv = L(); for (let y = 0; y < clip.h; y++) for (let x = 0; x < clip.w; x++) { const c = clip.t[y * clip.w + x]; if (c === 'P') continue; if (setCell(cx + x, cy + y, c) && clip.signs[y * clip.w + x] != null) { lv.signs = lv.signs || {}; lv.signs[(cy + y) * lv.w + cx + x] = clip.signs[y * clip.w + x]; } } }
+function pasteAt([cx, cy]) { const lv = L(); for (const k in clip.props || {}) putProp(cx + k % clip.w, cy + Math.floor(k / clip.w), { ...clip.props[k] }); for (let y = 0; y < clip.h; y++) for (let x = 0; x < clip.w; x++) { const c = clip.t[y * clip.w + x]; if (c === 'P') continue; if (setCell(cx + x, cy + y, c) && clip.signs[y * clip.w + x] != null) { lv.signs = lv.signs || {}; lv.signs[(cy + y) * lv.w + cx + x] = clip.signs[y * clip.w + x]; } } }
 function selBar() {
   const hb = $('hintBar'); if (!hb) return;
+  if (modelBar(hb)) return;
   if (tool === 'paste' && clip) { hb.className = 'selbar'; hb.innerHTML = `📋 Click to stamp the ${clip.w}×${clip.h} copy (as many times as you like). <button data-sb="done">Done</button>`; }
   else if (sel) { const [x0, y0, x1, y1] = sel; hb.className = 'selbar'; hb.innerHTML = `<b>${x1 - x0 + 1}×${y1 - y0 + 1} selected</b> <button data-sb="copy">⧉ Copy</button><button data-sb="cut">✂ Cut</button><button data-sb="paste" ${clip ? '' : 'disabled'}>📋 Paste</button><button data-sb="fill">🪣 Fill with block</button><button data-sb="fh">↔ Flip</button><button data-sb="fv">↕ Flip</button><button data-sb="del">🗑 Clear</button><button data-sb="none">✕</button>`; }
-  else { hb.className = ''; hb.textContent = 'Pick a block on the left, then click or drag on the grid to place it. Right-click erases. Alt+click picks a block. ⬚ selects an area to copy or move. T plays from the mouse. Press ▶ to try it.'; }
+  else { hb.className = ''; hb.textContent = 'Pick a block on the left, then click or drag on the grid to place it. Right-click erases. Alt+click picks a block. ⬚ selects an area to copy or move, or a 3D model. T plays from the mouse. Press ▶ to try it.'; }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-sb]'); if (!b) return; const k = b.dataset.sb; if (k === 'copy') copySel(false); else if (k === 'cut') copySel(true); else if (k === 'paste') setTool('paste'); else if (k === 'fill') fillSel(); else if (k === 'fh') flipSel(true); else if (k === 'fv') flipSel(false); else if (k === 'del') clearSel(); else if (k === 'none') { sel = null; selBar(); drawEditor(); } else if (k === 'done') setTool('select'); });
 $('gridBtn').onclick = () => { showGrid = !showGrid; drawEditor(); };
@@ -359,6 +405,132 @@ function playHere() {
 }
 let lastHover = null; ed.addEventListener('pointermove', () => { if (hoverCell) lastHover = hoverCell; });
 $('hereBtn').onclick = () => { if (!lastHover) { const lv = L(); lastHover = [Math.floor(($('editWrap').scrollLeft + $('editWrap').clientWidth / 2) / (TS * zoom)), Math.floor(lv.h / 2)]; } playHere(); };
+
+/* ---------------- 3D models placed in the level ----------------
+   level.props = { cell: { m: model id, ry: turn, s: size, t, u: colours, solid, a: movement, y: height (3D games), f: mirrored (2D games) } } */
+const MODEL_TOOLS = new Set(['pen', 'line', 'rect', 'erase', 'select', 'paste']), PLACING = new Set(['pen', 'line', 'rect']);
+const inLevel = (x, y) => x >= 0 && y >= 0 && x < L().w && y < L().h, propAt = (x, y) => inLevel(x, y) && (L().props || {})[y * L().w + x] || null;
+/** remembers a model and its settings for the next time and shows it in the palette */
+function remember(q) { lastQ.set(q.m, { ...q }); if (recent[0] === q.m) return; if (!recent.includes(q.m)) recent = [q.m, ...recent].slice(0, 10); try { localStorage.setItem('maker.models', JSON.stringify(recent)); } catch {} }
+function modelBrush(q) {
+  if (!Lib || !L3.items.has(q.m)) return;
+  mBrush = { ...q }; remember(q); L3.load([q.m]); if (!PLACING.has(tool)) setTool('pen'); mSel = null; renderPalette(); selBar(); drawEditor();
+}
+function putProp(x, y, q) {
+  const lv = L(); if (!inLevel(x, y)) return false; lv.props = lv.props || {};
+  if (!lv.props[y * lv.w + x] && Object.keys(lv.props).length >= E.MAX_PROPS) { toast(`${E.MAX_PROPS} models is the most one level can hold.`); return false; }
+  lv.props[y * lv.w + x] = q; return true;
+}
+function dropProp(x, y) { if (!propAt(x, y)) return false; const k = y * L().w + x; delete L().props[k]; if (mSel === k) { mSel = null; selBar(); } return true; }
+/** the models of a level after its size changed (dy: rows added on top) */
+function moveProps(lv, nw, nh, dy) { const out = {}; let n = 0; for (const k in lv.props || {}) { const x = k % lv.w, y = Math.floor(k / lv.w) + dy; if (x < nw && y >= 0 && y < nh) { out[y * nw + x] = lv.props[k]; n++; } } return n ? out : null; }
+/** a click into the ground of a side-view level means: on top of it */
+function standOn([x, y]) { if (game.template === 'platformer') for (let up = 0; up < 4 && inLevel(x, y - 1) && E.SOLID.has(L().tiles[y * L().w + x]); up++) y--; return [x, y]; }
+/** how many blocks a model takes: across, and down the level */
+function footprint(q) {
+  const n = v => Math.max(1, Math.round(v)), r = game.template === '3d' ? null : E.drawProp(null, q, 0, 0, 32, 0, E.viewOf(game)); if (r) return [n(r.w / 32), n(r.h / 32)];
+  const b = L3.box(q.m), k = (q.s || 1) / 2, w = (b.hi[0] - b.lo[0]) * k, h = (b.hi[1] - b.lo[1]) * k, d = (b.hi[2] - b.lo[2]) * k, c = Math.abs(Math.cos(q.ry || 0)), s = Math.abs(Math.sin(q.ry || 0));
+  return [n(w * c + d * s), n(game.template === 'platformer' ? h : w * s + d * c)];
+}
+/** a row or a field of the same model, side by side */
+function modelRow(a, b) { const [fw, fh] = footprint(mBrush), step = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? fw : fh; lineCells(a, b).forEach(([x, y], i) => { if (i % step === 0) putProp(x, y, { ...mBrush }); }); remember(mBrush); }
+function modelBlock([x0, y0, x1, y1]) {
+  const [fw, fh] = footprint(mBrush), mid = n => Math.floor((n - 1) / 2), up = game.template === 'platformer'; let full = false;   // side view: they stand on the lowest row
+  for (let i = 0; !full && (i === 0 || (i + 1) * fh <= y1 - y0 + 1); i++) for (let x = Math.min(x1, x0 + mid(fw)); x <= x1; x += fw) if (!putProp(x, up ? y1 - i * fh : Math.min(y1, y0 + mid(fh) + i * fh), { ...mBrush })) { full = true; break; }
+  remember(mBrush);
+}
+function flipProps(horiz) {
+  const lv = L(), [x0, y0, x1, y1] = sel, moved = []; if (!lv.props) return;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const q = lv.props[y * lv.w + x]; if (!q) continue; delete lv.props[y * lv.w + x]; if (game.template === '3d') q.ry = (horiz ? TURN - (q.ry || 0) : TURN * 1.5 - (q.ry || 0)) % TURN; else if (horiz) { if (q.f) delete q.f; else q.f = true; } moved.push([horiz ? x1 - (x - x0) : x, horiz ? y : y1 - (y - y0), q]); }
+  for (const [x, y, q] of moved) lv.props[y * lv.w + x] = q;
+}
+const TURN = Math.PI * 2;
+/** the front-most model whose picture is under the pointer */
+function modelUnder(e) {
+  const lv = L(), r = ed.getBoundingClientRect(), s = TS * zoom, px = e.clientX - r.left, py = e.clientY - r.top;
+  for (const k of Object.keys(lv.props || {}).map(Number).sort((a, b) => b - a)) {
+    const q = lv.props[k], p = E.drawProp(null, q, (k % lv.w) * s, Math.floor(k / lv.w) * s, s, 0, E.viewOf(game)); if (!p || px < p.x || py < p.y || px >= p.x + p.w || py >= p.y + p.h) continue;
+    const u = (px - p.x) / p.w, c = p.base.c; try { if (c.getContext('2d').getImageData(Math.min(c.width - 1, Math.floor((q.f ? 1 - u : u) * c.width)), Math.min(c.height - 1, Math.floor((py - p.y) / p.h * c.height)), 1, 1).data[3] > 60) return k; } catch { return k; }
+  }
+  return null;
+}
+/** a press on the level while models are concerned; true: dealt with */
+function modelDown(e, cell, erase) {
+  if (!Lib) return false; mClick = null;
+  const lv = L(), [x, y] = cell, inside = inLevel(x, y), own = propAt(x, y) ? y * lv.w + x : null, empty = inside && lv.tiles[y * lv.w + x] === '.';
+  const take = k => { mSel = k; mDrag = { k, dx: k % lv.w - x, dy: Math.floor(k / lv.w) - y }; sel = null; selBar(); drawEditor(); return true; };
+  if (erase) {   // an empty spot: rubs out the model you see there
+    if (own != null || !empty || (tool !== 'pen' && tool !== 'erase')) return false; const k = modelUnder(e); if (k == null) return false;
+    snapshot(); delete lv.props[k]; if (mSel === k) mSel = null; afterEdit(); selBar(); return true;
+  }
+  if (tool === 'pick' || e.altKey) { const k = own != null ? own : empty ? modelUnder(e) : null; if (k == null) return false; const q = lv.props[k]; if (tool === 'pick') setTool('pen'); modelBrush(q); toast('Picked: ' + nameOf(q)); return true; }
+  if (tool === 'select') {
+    const k = own != null ? own : modelUnder(e); if (k != null && (k === own || k === mSel)) return take(k);
+    if (mSel != null) mSel = null; mClick = k; return false;
+  }
+  if (tool !== 'pen' || !mBrush) return false;
+  if (!inside) return true; if (own != null) return take(own);
+  const at = standOn(cell); if (propAt(...at)) return take(at[1] * lv.w + at[0]);
+  snapshot(); if (!putProp(at[0], at[1], { ...mBrush })) { undo.pop(); return true; }
+  remember(mBrush); take(at[1] * lv.w + at[0]); mDrag.snap = true; mDrag.dx = mDrag.dy = 0; persist(); return true;
+}
+function modelMove([x, y]) {
+  const lv = L(), a = x + mDrag.dx, b = y + mDrag.dy, k = b * lv.w + a; hoverCell = [x, y]; if (!inLevel(a, b) || k === mDrag.k || lv.props[k]) return;
+  if (!mDrag.snap) { snapshot(); mDrag.snap = true; } lv.props[k] = lv.props[mDrag.k]; delete lv.props[mDrag.k]; mDrag.k = mSel = k; drawEditor();
+}
+function modelUp() { const d = mDrag; mDrag = null; if (d.snap) persist(); selBar(); drawEditor(); }
+/** what a button or key does with the selected model, or with the one about to be placed */
+function modelAct(k) {
+  const lv = L(), placed = mSel != null && (lv.props || {})[mSel] || null, q = placed || mBrush; if (!q) return;
+  if (k === 'none') { mSel = null; if (tool !== 'select') { mBrush = null; renderPalette(); } selBar(); drawEditor(); return; }
+  if (k === 'edit') { openStudio('library', placed ? { change: mSel } : { q: { ...q } }); return; }
+  if (k === 'more1') { modelBrush(q); return; }
+  if (k === 'del') { if (!placed) return; snapshot(); delete lv.props[mSel]; mSel = null; afterEdit(); selBar(); return; }
+  if (placed) snapshot();
+  for (const o of placed && mBrush && mBrush.m === q.m ? [placed, mBrush] : [q]) {
+    if (k === 'left' || k === 'right') o.ry = ((Math.round((o.ry || 0) / (TURN / 24)) + (k === 'left' ? 3 : -3) + 24) % 24) * TURN / 24;
+    else if (k === 'less' || k === 'more') { const s = Math.max(.1, Math.min(6, (o.s || 1) * (k === 'more' ? 1.15 : 1 / 1.15))); o.s = Math.abs(s - 1) < .05 ? 1 : Math.round(s * 100) / 100; }
+    else if (k === 'flip') o.f = !o.f; else if (k === 'solid') o.solid = !o.solid;
+    for (const p of ['ry', 'f', 'solid']) if (!o[p]) delete o[p]; if (o.s === 1) delete o.s;
+  }
+  lastQ.set(q.m, { ...q }); if (placed) persist(); selBar(); drawEditor();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-mb]'); if (b) modelAct(b.dataset.mb); });
+function modelKey(e) {
+  if (!Lib || (mSel == null && !mBrush)) return false; const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (step && mSel != null) { const w = L().w; mDrag = { k: mSel, dx: 0, dy: 0 }; modelMove([mSel % w + step[0], Math.floor(mSel / w) + step[1]]); modelUp(); e.preventDefault(); return true; }
+  const k = { '[': 'left', ']': 'right', '-': 'less', '=': 'more', '+': 'more', Delete: 'del', Backspace: 'del', Escape: 'none' }[e.key] || (e.key === 'm' && game.template !== '3d' ? 'flip' : '');
+  if (!k || (sel && mSel == null) || (k === 'del' && mSel == null)) return false; e.preventDefault(); modelAct(k); return true;
+}
+/** the bar above the level: the selected model, or the one the pen places; true when it is shown */
+function modelBar(hb) {
+  const placed = mSel != null && (L().props || {})[mSel] || null, q = placed || (PLACING.has(tool) ? mBrush : null); if (!placed) mSel = null; if (!q || !Lib) return false;
+  const ic = modelIcon(pick(q, ['m', 't', 'u'])); ic.width = ic.height = 26; hb.className = 'selbar'; hb.innerHTML = ''; hb.appendChild(ic);
+  hb.insertAdjacentHTML('beforeend', `<b>${esc(nameOf(q))}</b>${placed ? '' : '<small>click the level to place it</small>'}<button data-mb="left" title="Turn ( [ )" aria-label="Turn left">↺</button><button data-mb="right" title="Turn ( ] )" aria-label="Turn right">↻</button><button data-mb="less" title="Smaller ( - )" aria-label="Smaller">−</button><small>× ${Math.round((q.s || 1) * 100) / 100}</small><button data-mb="more" title="Bigger ( = )" aria-label="Bigger">＋</button>${game.template === '3d' ? '' : `<button data-mb="flip" class="${q.f ? 'on' : ''}" title="Mirror ( M )">⇋ Mirror</button>`}<button data-mb="solid" class="${q.solid ? 'on' : ''}" title="Solid: you bump into it and can stand on it">🧱 Solid</button><button data-mb="edit" title="Colours, movement and more">🎨 Change…</button>${placed ? `${mBrush && mBrush.m === q.m ? '' : '<button data-mb="more1">⧉ Place more</button>'}<button data-mb="del">🗑 Delete</button>` : ''}<button data-mb="none" title="Done" aria-label="Done">✕</button>`);
+  return true;
+}
+/** over the level: the selected model, and the one about to be placed with the blocks it will fill */
+function drawModelTools(s) {
+  if (!Lib) return; const lv = L(), view = E.viewOf(game);
+  const filled = (q, x, y) => {
+    if (!q.solid) return; eg.fillStyle = 'rgba(34,211,238,.28)';
+    if (game.template === '3d') for (const b of L3.solids(q.m, q.s || 1, q.ry || 0)) eg.fillRect((x + .5 + b[0] / 2) * s, (y + .5 + b[2] / 2) * s, (b[3] - b[0]) / 2 * s, (b[5] - b[2]) / 2 * s);
+    else for (const [dx, dy] of E.propCells(q, game.template === 'topdown') || []) eg.fillRect((x + dx) * s, (y + dy) * s, s, s);
+  };
+  const q = mSel != null && (lv.props || {})[mSel];
+  if (q) { const x = mSel % lv.w, y = Math.floor(mSel / lv.w), p = E.drawProp(null, q, x * s, y * s, s, 0, view); filled(q, x, y); eg.save(); eg.strokeStyle = '#22d3ee'; eg.lineWidth = 2; if (p) { eg.setLineDash([6, 4]); eg.strokeRect(p.x - 2, p.y - 2, p.w + 4, p.h + 4); eg.setLineDash([]); } eg.strokeRect(x * s + 1, y * s + 1, s - 2, s - 2); eg.restore(); }
+  if (mBrush && tool === 'pen' && hoverCell && !mDrag && inLevel(...hoverCell)) { const [x, y] = standOn(hoverCell); if (!propAt(x, y)) { eg.globalAlpha = .6; E.drawProp(eg, mBrush, x * s, y * s, s, 0, view); eg.globalAlpha = 1; filled(mBrush, x, y); } }
+}
+function checkProps(lv, tag, add) {
+  const props = Object.entries(lv.props || {}); if (!props.length || !Lib) return;
+  if (props.length > 200) add('warn', tag + `${props.length} models — that many can be slow on phones.`);
+  if (game.template === '3d') return; const said = new Set();
+  for (const [k, q] of props) if (q.solid) for (const [dx, dy] of E.propCells(q, game.template === 'topdown') || []) {
+    const x = k % lv.w + dx, y = Math.floor(k / lv.w) + dy, ch = x >= 0 && y >= 0 && x < lv.w && y < lv.h ? lv.tiles[y * lv.w + x] : ''; if (!ch || !'GCKH$XTP'.includes(ch) || said.has(ch + k)) continue; said.add(ch + k);
+    add(ch === 'G' ? 'bad' : 'warn', tag + `the solid ${nameOf(q).toLowerCase()} covers ${ch === 'P' ? 'the player start' : 'a ' + E.TILES[ch][0].toLowerCase()}. Move it, or turn Solid off.`);
+  }
+}
+let modelsT = 0; if (L3) L3.onready(() => { if (!modelsT) modelsT = setTimeout(() => { modelsT = 0; modelsVer++; if (game && !$('v-create').hidden && $('play').hidden) drawEditor(); }, 90); });
 
 /* ---------------- v3: check my game ---------------- */
 function checkGame() {
@@ -377,6 +549,7 @@ function checkGame() {
     const P = lv.tiles.indexOf('P'), px = P % lv.w, py = Math.floor(P / lv.w);
     if (game.template === 'platformer' && P >= 0) { let ok = false; for (let y = py + 1; y < lv.h; y++) { const c = lv.tiles[y * lv.w + px]; if (E.SOLID.has(c) || '-c_h|'.includes(c)) { ok = true; break; } if (c === 'L' || c === 'S') break; } if (!ok) add('warn', tag + 'the player starts above a pit — they’ll fall straight away.'); }
     for (const [k, v] of Object.entries(lv.signs || {})) if (!String(v).trim()) add('warn', tag + 'a sign or character has no text.');
+    checkProps(lv, tag, add);
     if (lv.w * lv.h > 4000 && game.template === '3d') add('warn', tag + 'very big for 3D — it may run slowly on phones.');
   });
   if (!game.title || game.title === 'My game') add('warn', 'Give your game a name.');
@@ -482,20 +655,24 @@ $('settings').addEventListener('change', e => {
 const EMOJI = '🙂😎🤖👽👻🐱🐶🐸🐵🦊🐼🐧🐤🦖🐙🦀🐝🐞🧙🥷🦸🧟👾💀🔥⭐🌟💎🪙🍎🍕🍩🎁🔑🗝️🚪🏁🚩❤️💖⚡💣🧱🪨🌳🌵🍄🌊☁️🌈🚀🛸⚽🏀🎈'.match(/\p{Extended_Pictographic}️?/gu);
 function spriteEditor(ch) {
   const cur = game.sprites[ch] || {};
-  let px = (cur.px || '0'.repeat(64)).split(''), col = 1, mode = cur.emoji ? 'emoji' : 'pixel', emoji = cur.emoji || '';
+  const lib = Lib && cur.lib && L3.items.has(cur.lib), pickModel = () => { closeDialog(); openStudio('library', { block: ch }); };
+  let px = (cur.px || '0'.repeat(64)).split(''), col = 1, mode = lib ? 'model' : cur.emoji ? 'emoji' : 'pixel', emoji = cur.emoji || '';
   if (!cur.px && !cur.emoji) { // start from the default look, sampled down to 8×8 with the nearest palette colour
     const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); E.drawTile(g, ch, 0, 0, 8, {}, 0);
     const d = g.getImageData(0, 0, 8, 8).data;
     px = Array.from({ length: 64 }, (_, i) => { if (d[i * 4 + 3] < 100) return '0'; let best = 1, bd = 1e9; for (let k = 1; k < 16; k++) { const h = E.PAL[k], r = parseInt(h.slice(1, 3), 16), gg = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16), dd = (r - d[i * 4]) ** 2 + (gg - d[i * 4 + 1]) ** 2 + (b - d[i * 4 + 2]) ** 2; if (dd < bd) { bd = dd; best = k; } } return best.toString(16); });
   }
-  dialog(`<h2>🎨 ${esc(E.TILES[ch][0])}</h2><p>Draw your own pixel art or pick an emoji. It changes this block everywhere in your game.</p>
-    <div class="row"><button id="mPx" class="${mode === 'pixel' ? 'on' : ''}">Pixel art</button><button id="mEm" class="${mode === 'emoji' ? 'on' : ''}">Emoji</button></div>
+  dialog(`<h2>🎨 ${esc(E.TILES[ch][0])}</h2><p>Draw your own pixel art, pick an emoji or choose a 3D model. It changes this block everywhere in your game.</p>
+    <div class="row"><button id="mPx" class="${mode === 'pixel' ? 'on' : ''}">Pixel art</button><button id="mEm" class="${mode === 'emoji' ? 'on' : ''}">Emoji</button>${Lib ? '<button id="m3D">🌳 3D model</button>' : ''}</div>
     <div id="sprBody" style="margin-top:10px"></div>
     <div class="row"><button id="sprReset">Reset to default</button><span class="sp"></span><button id="sprCancel">Cancel</button><button class="pri" id="sprOk">Use it</button></div>`);
   const body = $('sprBody');
   function render() {
-    $('mPx').classList.toggle('on', mode === 'pixel'); $('mEm').classList.toggle('on', mode === 'emoji');
-    if (mode === 'pixel') {
+    $('mPx').classList.toggle('on', mode === 'pixel'); $('mEm').classList.toggle('on', mode === 'emoji'); if ($('m3D')) $('m3D').classList.toggle('on', mode === 'model');
+    if (mode === 'model') {
+      body.innerHTML = `<div class="m3-now"><div><b>${esc(nameOf(cur.lib))}</b><button id="m3Go">Change model, colours or size…</button></div></div>`;
+      body.firstChild.prepend(modelIcon({ m: cur.lib, ...pick(cur, ['t', 'u', 'ry', 'view']) })); $('m3Go').onclick = pickModel;
+    } else if (mode === 'pixel') {
       body.innerHTML = `<div class="spr"><div class="grid8" id="g8">${px.map((v, i) => `<div data-i="${i}" style="background:${E.PAL[parseInt(v, 16)] || 'transparent'}"></div>`).join('')}</div>
         <div><div class="pal">${E.PAL.map((c, i) => `<button data-c="${i}" class="${i === col ? 'on' : ''}" style="background:${c || 'repeating-conic-gradient(#555 0 25%,#333 0 50%) 0/10px 10px'}" title="${i ? c : 'Clear'}"></button>`).join('')}</div>
         <div class="row"><button id="flipH">⇋ Flip</button><button id="clr">Clear</button></div></div></div>`;
@@ -515,11 +692,12 @@ function spriteEditor(ch) {
   }
   render();
   $('mPx').onclick = () => { mode = 'pixel'; render(); }; $('mEm').onclick = () => { mode = 'emoji'; render(); };
+  if ($('m3D')) $('m3D').onclick = () => { if (!lib) return pickModel(); mode = 'model'; render(); };
   $('sprCancel').onclick = closeDialog;
   $('sprReset').onclick = () => { delete game.sprites[ch]; closeDialog(); persist(); renderPalette(); drawEditor(); };
   $('sprOk').onclick = () => {
     if (mode === 'pixel') { if (px.every(v => v === '0')) delete game.sprites[ch]; else { game.sprites[ch] = { px: px.join('') }; kit && kit.unlock('artist'); } }
-    else if (emoji) game.sprites[ch] = { emoji: [...emoji].slice(0, 4).join('') };
+    else if (mode === 'emoji' && emoji) game.sprites[ch] = { emoji: [...emoji].slice(0, 4).join('') };
     closeDialog(); persist(); renderPalette(); drawEditor();
   };
 }
@@ -613,7 +791,7 @@ function thumbnail(data) {
   const lv = data.levels[0], c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d');
   E.drawBackground(g, data.settings.theme, 320, 180, 0, 0);
   const s = Math.max(8, Math.floor(180 / lv.h)), p = lv.tiles.indexOf('P'), px = p % lv.w, x0 = Math.max(0, Math.min(lv.w - Math.ceil(320 / s), px - 4));
-  for (let y = 0; y < lv.h; y++) for (let x = x0; x < Math.min(lv.w, x0 + Math.ceil(320 / s) + 1); x++) { const ch = lv.tiles[y * lv.w + x]; if (ch !== '.') E.drawTile(g, ch, (x - x0) * s, 180 - lv.h * s + y * s, s, data.sprites, 0); }
+  E.drawLevel(g, data, lv, s, -x0 * s, 180 - lv.h * s, 320);
   return c.toDataURL('image/jpeg', .7);
 }
 $('pubBtn').onclick = async () => {
@@ -631,6 +809,7 @@ $('pubBtn').onclick = async () => {
     game.title = $('pubTitle').value.trim() || game.title; $('title').value = game.title;
     $('pubGo').disabled = true;
     try {
+      await E.prepare(game, 8000, thumbBlock(game));   // the pictures of its 3D models, for the thumbnail
       const r = await api('publish', { method: 'POST', body: JSON.stringify({ id: d.pubId, title: game.title, desc: $('pubDesc').value, data: game, thumb: thumbnail(game), remixOf: d.remixOf }) });
       const all = loadDrafts(); all[draftId] = { ...(all[draftId] || {}), data: game, pubId: r.id, desc: $('pubDesc').value, updated: Date.now() }; saveDrafts(all);
       kit && kit.unlock('publish'); sfx('win');
@@ -651,7 +830,7 @@ async function loadGallery() {
     box.innerHTML = r.games.length ? r.games.map(card).join('') : `<div class="empty">No games yet. Make one in 🛠 Create and press 🌐 Publish!</div>`;
   } catch (e) { box.innerHTML = `<div class="empty">${esc(serverOk ? e.message : 'Sharing needs the SanjivramOS server.')}</div>`; }
 }
-const card = g => `<button class="gcard" data-gid="${g.id}"><div class="th" style="${g.thumb ? `background-image:url(${g.thumb})` : ''}">${g.thumb ? '' : '🎮'}</div><div class="meta"><b>${esc(g.title)}</b><small>by ${esc(g.author)}${g.mine ? ' (you)' : ''}</small><small>❤️ ${g.likes} · ▶ ${g.plays} · ${g.levels} level${g.levels === 1 ? '' : 's'} · ${g.template === 'topdown' ? 'Top-down' : 'Side view'}</small></div></button>`;
+const card = g => `<button class="gcard" data-gid="${g.id}"><div class="th" style="${g.thumb ? `background-image:url(${g.thumb})` : ''}">${g.thumb ? '' : '🎮'}</div><div class="meta"><b>${esc(g.title)}</b><small>by ${esc(g.author)}${g.mine ? ' (you)' : ''}</small><small>❤️ ${g.likes} · ▶ ${g.plays} · ${g.levels} level${g.levels === 1 ? '' : 's'} · ${g.template === '3d' ? '3D' : g.template === 'topdown' ? 'Top-down' : 'Side view'}</small></div></button>`;
 $('q').oninput = () => { clearTimeout(galleryT); galleryT = setTimeout(loadGallery, 300); };
 $('sort').onchange = loadGallery; $('refresh').onclick = loadGallery;
 document.addEventListener('click', e => { const c = e.target.closest('[data-gid]'); if (c) openGame(c.dataset.gid); });
@@ -676,11 +855,13 @@ async function openGame(id) {
 /* ---------------- my games ---------------- */
 async function renderMine() {
   const d = loadDrafts(), ids = Object.keys(d).sort((a, b) => (d[b].updated || 0) - (d[a].updated || 0));
-  $('drafts').innerHTML = ids.length ? ids.map(id => { const x = d[id]; return `<div class="gcard"><div class="th" style="background-image:url(${thumbCache(id, x.data)})"></div><div class="meta"><b>${esc(x.data.title || 'Untitled')}</b><small>${x.data.levels.length} level${x.data.levels.length === 1 ? '' : 's'} · ${x.pubId ? '🌐 published' : 'not published'}</small><div class="row" style="margin-top:6px"><button data-open="${id}">✏️ Edit</button><button data-dl="${id}" title="Export file">⬇</button><button data-rm="${id}" title="Delete draft">🗑</button></div></div></div>`; }).join('') : '<div class="empty">No drafts yet.</div>';
+  $('drafts').innerHTML = ids.length ? ids.map(id => { const x = d[id]; return `<div class="gcard"><div class="th" style="background-image:url(${thumbCache(id, x.data)})"></div><div class="meta"><b>${esc(x.data.title || 'Untitled')}</b><small>${x.data.levels.length} level${x.data.levels.length === 1 ? '' : 's'} · ${x.pubId ? '🌐 published' : 'not published'}</small><div class="row" style="margin-top:6px"><button data-open="${id}">✏️ Edit</button><button data-dl="${id}" title="Export file">⬇</button><button data-rm="${id}" title="Delete draft">🗑</button></div></div></div>`; }).join('') : '<div class="empty">No drafts yet.</div>'; thumbModels(d);
   try { const r = await api('list?mine=1'); $('published').innerHTML = r.games.length ? r.games.map(card).join('') : `<div class="empty">${me ? 'You have not published anything yet.' : 'Sign in to see your published games.'}</div>`; }
   catch { $('published').innerHTML = `<div class="empty">Publishing needs the SanjivramOS server.</div>`; }
 }
-const thumbs = new Map();
+const thumbs = new Map(), thumbBlock = data => Math.max(8, Math.floor(180 / data.levels[0].h));
+/** thumbnails of drafts with 3D models are drawn again when the pictures of those models are there */
+function thumbModels(d) { for (const id of Object.keys(d)) if (E.modelIds(d[id].data).length) E.prepare(d[id].data, 20000, thumbBlock(d[id].data)).then(() => { const b = document.querySelector(`#drafts [data-open="${CSS.escape(id)}"]`), th = b && b.closest('.gcard').querySelector('.th'); if (th) { thumbs.clear(); th.style.backgroundImage = `url(${thumbnail(d[id].data)})`; } }); }
 function thumbCache(id, data) { const k = id + JSON.stringify(data.levels[0]).length; if (!thumbs.has(k)) thumbs.set(k, thumbnail(data)); return thumbs.get(k); }
 $('drafts').addEventListener('click', e => {
   const o = e.target.closest('[data-open]'), dl = e.target.closest('[data-dl]'), rm = e.target.closest('[data-rm]');
@@ -978,6 +1159,7 @@ function claudeDialog(tab = 'new') {
         const cur = L(), rows = levelRows(cur), signs = Object.entries(cur.signs || {}).map(([i, tx]) => ({ x: i % cur.w, y: Math.floor(i / cur.w), text: tx }));
         const j = parseJson(await askClaude(`This is a "${game.template}" level (win: ${game.settings.win}):\n${JSON.stringify({ rows, signs })}\n\nChange it like this: ${text}\nKeep what already works unless asked. Reply in exactly this JSON shape: {"rows":["…"],"signs":[{"x":0,"y":0,"text":"…"}]}`, CLAUDE_RULES(), model));
         const lv = cleanLevel(j, game.template, game.settings.win);
+        lv.props = moveProps(cur, lv.w, lv.h, game.template === 'platformer' ? lv.h - cur.h : 0) || undefined;
         snapshot(); game.levels[li] = lv; persist(); renderLevels(); drawEditor();
         closeDialog(); toast('🤖 Level changed — press ↶ to undo if you don’t like it.'); sfx('power');
       }
@@ -1018,8 +1200,8 @@ function tilePicker(cb, only) {
   $('dlgCard').onclick = e => { const b = e.target.closest('[data-ch]'); if (b) { closeDialog(); cb(b.dataset.ch); } };
   $('tpCancel').onclick = closeDialog;
 }
-const tileIconHtml = ch => { const im = tileIcon(ch); return `<img src="${im.src}" alt="" width="20" height="20"> ${esc((E.TILES[ch] || [ch])[0])}`; };
-function openStudio(tab) {
+const tileIconHtml = ch => { const im = tileIcon(ch); im.width = im.height = 20; return `${im.outerHTML} ${esc((E.TILES[ch] || [ch])[0])}`; };
+function openStudio(tab, ctx) {
   if (!game) return;
   game.scripts = game.scripts || { mode: 'blocks', stacks: [], js: '', vars: ['score'] };
   game.models = game.models || [];
@@ -1030,7 +1212,30 @@ function openStudio(tab) {
   if (tab === 'code') {
     if (game.template === '3d') { body.innerHTML = '<div class="st-note">🧱 Code works in 2D games (platformer and top-down) for now. Your models work in 3D games too!</div>'; }
     else studioEd = window.MakerScripts.editor(body, game.scripts, { tiles: E.TILE_ORDER.map(ch => [ch, (E.TILES[ch] || [ch])[0]]), tileIcon: tileIconHtml, onChange: () => persist(), pickTile: cb => tilePicker(cb), askAI: studioAI, themes: E.THEMES.map(t => t.name) });
-  } else renderModels(body);
+  } else if (tab === 'library') renderLibrary(body, ctx || {});
+  else renderModels(body);
+}
+/** the ready-made models. ctx: { block: the block whose look is chosen } or { change: cell of a placed model } or { q: settings to start with } */
+function renderLibrary(body, ctx) {
+  if (studioEd && studioEd.destroy) studioEd.destroy(); studioEd = null; body.onclick = null;
+  if (!Lib) { body.innerHTML = '<div class="st-note">The ready-made models could not be loaded. Reload the page to try again.</div>'; return; }
+  const { block, change } = ctx, look = block && (game.sprites || {})[block], name = block && (E.TILES[block] || [block])[0];
+  const give = (ch, q) => {
+    game.sprites = game.sprites || {}; game.sprites[ch] = { lib: q.m, ...pick(q, ['t', 'u', 'ry', 's', 'view']), ...(q.a ? { anim: q.a } : {}) };
+    persist(); sprChanged(); closeStudio(); toast(`${(E.TILES[ch] || [ch])[0]} now looks like “${nameOf(q)}”`); kit && kit.unlock('artist');
+  };
+  studioEd = Lib.open(body, {
+    kind: game.template, block: block ? name : null, changing: change != null,
+    q: change != null ? { ...L().props[change] } : ctx.q || (look && look.lib ? { m: look.lib, ry: look.ry, s: look.s, t: look.t, u: look.u, a: look.anim, view: look.view } : null),
+    onPlace(q) {
+      if (block) q = { ...Lib.fresh(q.m, game.template), ...pick(q, ['t', 'u', 'a']) };   // a block's size and turn mean something else
+      closeStudio(); show('create');
+      if (change != null) { snapshot(); L().props[change] = q; mSel = change; afterEdit(); selBar(); return; }
+      modelBrush(q);
+    },
+    onUse: q => give(block, q),
+    onBlock(q) { tilePicker(ch => give(ch, pick(q, ['m', 't', 'u', 'a']))); },
+  });
 }
 function renderModels(body, openId) {
   const ms = game.models;
@@ -1043,7 +1248,7 @@ function renderModels(body, openId) {
       onChange(nm) { Object.assign(m, { name: nm.name, s: nm.s, p: nm.p.slice(), d: nm.d }); for (const sp of Object.values(game.sprites || {})) if (sp && sp.modelId === m.id) sp.vox = { s: m.s, p: m.p.slice(), d: m.d }; persist(); sprChanged(); },
       askAI: studioAI,
       usedOn: id => { const chs = Object.entries(game.sprites || {}).filter(([, sp]) => sp && sp.modelId === id).map(([ch]) => ch); return chs.length ? chs.map(tileIconHtml).join(', ') + ' (change…)' : 'Pick a block…'; },
-      useOn(id, view, done, anim) { tilePicker(ch => { game.sprites = game.sprites || {}; game.sprites[ch] = { vox: { s: m.s, p: m.p.slice(), d: m.d }, view, modelId: id, anim: anim && anim !== 'none' ? anim : undefined }; persist(); sprChanged(); toast(`${(E.TILES[ch] || [ch])[0]} now looks like “${m.name}”${game.template === '3d' && !E.SOLID.has(ch) ? ' (in 3D games models show on solid blocks)' : ''}`); done(); }); },
+      useOn(id, view, done, anim) { tilePicker(ch => { game.sprites = game.sprites || {}; game.sprites[ch] = { vox: { s: m.s, p: m.p.slice(), d: m.d }, view, modelId: id, anim: anim && anim !== 'none' ? anim : undefined }; persist(); sprChanged(); toast(`${(E.TILES[ch] || [ch])[0]} now looks like “${m.name}”${game.template === '3d' && !E.SOLID.has(ch) ? ' (in 3D games cube models show on solid blocks)' : ''}`); done(); }); },
     });
     return;
   }
@@ -1054,11 +1259,11 @@ function renderModels(body, openId) {
   $('mdNewT').onchange = e => { const t = e.target.value; if (!t) return; if (ms.length >= 40) { toast('That’s the most models for one game (40).'); return; } const base = t === 'blank' ? window.MakerModels.blank(12) : window.MakerModels.template(t, 12); const m = { id: uid(), name: (window.MakerModels.TEMPLATES.find(x => x[0] === t) || [, 'Model'])[1].replace(/^\S+\s/, ''), s: base.s, p: base.p, d: base.d }; game.models.push(m); persist(); renderModels(body, m.id); };
 }
 function sprChanged() { sprVer++; iconCache.clear(); renderPalette(); drawEditor(); }
-function closeStudio() { if (studioEd && studioEd.destroy) studioEd.destroy(); studioEd = null; $('studio').hidden = true; document.body.classList.remove('studio-open'); renderPalette(); drawEditor(); }
+function closeStudio() { $('studioBody').onclick = null; if (studioEd && studioEd.destroy) studioEd.destroy(); studioEd = null; $('studio').hidden = true; document.body.classList.remove('studio-open'); renderPalette(); drawEditor(); }
 $('codeBtn').onclick = () => openStudio('code');
-$('modelsBtn').onclick = () => openStudio('models');
+$('modelsBtn').onclick = () => openStudio(Lib ? 'library' : 'models');
 $('studioTabs').onclick = e => { const b = e.target.closest('[data-st]'); if (b) openStudio(b.dataset.st); };
 $('studioClose').onclick = closeStudio;
 $('studioPlay').onclick = () => { closeStudio(); $('testBtn').click(); };
-window.__maker = () => ({ openStudio, closeStudio, newDraft, play, stopPlay, drawEditor, get game() { return game; }, get runner() { return runner; }, TEMPLATES, checkGame, songMaker, setTool, copySel, flipSel, pasteAt, lineCells, get sel() { return sel; }, set sel(v) { sel = v; }, get clip() { return clip; }, cleanGame, cleanLevel, claudeDialog, race, get game() { return game; }, get runner() { return runner; }, setCell, newDraft, startPlay, api, refreshMe, loadDrafts, get me() { return me; }, show, openGame, get v3() { return v3; }, view3dSync });
+window.__maker = () => ({ openStudio, closeStudio, newDraft, play, stopPlay, drawEditor, get game() { return game; }, get runner() { return runner; }, TEMPLATES, checkGame, songMaker, setTool, copySel, flipSel, pasteAt, lineCells, get sel() { return sel; }, set sel(v) { sel = v; }, get clip() { return clip; }, cleanGame, cleanLevel, claudeDialog, race, modelBrush, modelAct, get mSel() { return mSel; }, get mBrush() { return mBrush; }, get studioEd() { return studioEd; }, thumbnail, get game() { return game; }, get runner() { return runner; }, setCell, newDraft, startPlay, api, refreshMe, loadDrafts, get me() { return me; }, show, openGame, get v3() { return v3; }, view3dSync });
 })();

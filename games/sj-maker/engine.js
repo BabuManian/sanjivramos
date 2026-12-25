@@ -128,6 +128,7 @@ const TALK = new Set(['N', 'n', 'z', '@', 'k', 'é', 'í', 'ó']);
 const ENTS = new Set(['C', 'K', 'H', 'E', 'F', '$', '+', 'j', 's', 'b', '0', 'e', 'Y', 'Q', 'A', 'i', 'f', '%', 'n', 'z', '@', 'k', 'd', 'M', 'V', 'é', 'í', 'ó', 'á', 'ú', 'Ñ', 'Ç', 'Ø', 'Ö', 'Ü', 'Â', 'Ê', 'Î', 'ï', 'ð', 'ý']);
 /** tiles that make no sense in some game types (hidden from the palette there) */
 const NOT_IN = { topdown: new Set(['-', 'c', 'h', 'M', 'V', 'i', '_', '|', '/', '^', 'Ñ', '5']), platformer: new Set(['O']), '3d': new Set([]) };
+const ENTS_P = new Set([...ENTS, 'P']);
 const SOLID = new Set(['#', '=', 'I', 'B', 'D', 'Z', 'r', 'w', 'm', 'a', 'q', 'u', '?', '>', '<', 'R', 'U', 'g', 'l', 'v', 'y', '7', '8', '5', '6', '9', '{', '}', '/', '[', ']', '&']);
 const THEMES = [
   { name: 'Sunny sky', sky: ['#60a5fa', '#bfdbfe'], hill: '#86efac', hill2: '#4ade80' },
@@ -159,9 +160,116 @@ function drawSprite(g, spr, x, y, s, flip) {
   if (flip) { g.translate(x + s, y); g.scale(-1, 1); g.drawImage(c, 0, 0, s, s); } else g.drawImage(c, x, y, s, s);
   g.restore();
 }
+/* ---------------- 3D models (sj-gamekit/library3d.js) in 2D games: pictures of them ----------------
+   a block's look:           game.sprites[ch] = { lib: model id, t, u: colours, ry: turn, s: size (1 = fits the block), view, anim }
+   a model placed anywhere:  level.props[cell] = { m: model id, ry, s: size (1 = natural, one block is 2 m), t, u, solid, a: animation, y: height (3D games) } */
+let zoom = 1;   // canvas pixels per unit while drawing: picks sharp pictures
+const setZoom = z => { zoom = z || 1; };
+const lib3 = () => window.GL3DLibrary, modelShots = new WeakMap(), TURN = Math.PI * 2;
+const pxFor = v => (v > 440 ? 768 : v > 220 ? 512 : v > 110 ? 256 : v > 56 ? 128 : 64);
+/** the pictures of one look: base (standing still), frame(kind, 0…1) (steps or a full turn). e: { id, t, u, ry, view } */
+function shotsOf(owner, id, view, px) {
+  let c = modelShots.get(owner); const ry = owner.ry || 0;
+  if (!c || c.id !== id || c.t !== owner.t || c.u !== owner.u || c.ry !== ry || c.view !== view || c.px < px) modelShots.set(owner, c = { id, t: owner.t, u: owner.u, ry, view, px, base: null, step: [], turn: [] });
+  if (!c.base) c.base = lib3().picture(id, { view, ry, t: c.t, u: c.u, px: c.px });
+  return c;
+}
+function shotFrame(c, kind, k) {
+  const n = kind === 'step' ? 8 : 16, i = ((Math.floor(k * n) % n) + n) % n; if (!i && kind === 'turn') return c.base; const list = c[kind];
+  return list[i] || (list[i] = lib3().picture(c.id, { view: c.view, ry: c.ry + (kind === 'turn' ? i / n * TURN : 0), t: c.t, u: c.u, px: c.px, walk: kind === 'step' ? (i + 0.5) / n * TURN : 0 })) || c.base;
+}
+const swayOf = (a, k, s, x) => a === 'bob' ? [0, Math.sin(k * 3 + x * .01) * s * .08, 1, 0] : a === 'pulse' ? [0, 0, 1 + Math.sin(k * 5) * .08, 0] : a === 'wobble' ? [0, 0, 1, Math.sin(k * 4) * .15] : null;
+function drawModelTile(g, ch, spr, x, y, s, t, opts) {
+  const L = lib3(), it = L && L.items.get(spr.lib); if (!it) return false;
+  const solid = SOLID.has(ch), size = spr.s || 1, c = shotsOf(spr, spr.lib, spr.view || (solid ? 'front' : 'angle'), pxFor(s * size * zoom)), b = c.base; if (!b) return false;
+  const k = t || performance.now() / 1000, flip = (ch === 'E' || ch === 'e') ? !opts.flip : opts.flip;   // models look to the right; these two walk to the left first
+  const p = spr.anim === 'spin' ? shotFrame(c, 'turn', k * .5) : it.walks && opts.anim && !opts.still ? shotFrame(c, 'step', opts.anim / TURN) : b;
+  let sc = s * size / Math.max(b.w, b.h), w = p.w * sc, h = p.h * sc, dx = x + (s - w) / 2, dy = y + s - h;
+  if (solid && size === 1 && p === b && b.w / b.h > .74 && b.w / b.h < 1.35) { w = h = s; dx = x; dy = y; }   // blocks join without gaps
+  else if (it.cat === 'things' && size === 1) dy = y + (s - h) / 2;   // coins and keys float in the middle
+  const sway = spr.anim && swayOf(spr.anim, k, s, x);
+  g.save(); g.imageSmoothingEnabled = true;
+  if (sway) { g.translate(x + s / 2, y + s / 2 + sway[1]); g.scale(sway[2], sway[2]); g.rotate(sway[3]); g.translate(-x - s / 2, -y - s / 2); }
+  if (flip) { g.translate(2 * x + s, 0); g.scale(-1, 1); }
+  g.drawImage(p.c, dx, dy, w, h); g.restore(); return true;
+}
+/** a model placed in the level: stands on the bottom edge of its cell (view 'map', for 3D games: on the middle of it). Returns its picture's place, or null while it loads */
+function drawProp(g, q, x, y, s, t, view) {
+  const L = lib3(), it = L && L.items.get(q.m); if (!it) return null;
+  const k = s / 2 * (q.s || 1), nat = L.box(q.m), c = shotsOf(q, q.m, view, pxFor(Math.max(nat.hi[1] - nat.lo[1], nat.hi[0] - nat.lo[0], nat.hi[2] - nat.lo[2]) * k * zoom)), b = c.base; if (!b) return null;
+  const p = q.a === 'spin' ? shotFrame(c, 'turn', t * .25) : q.a === 'walk' && it.walks ? shotFrame(c, 'step', t * 1.6) : b, w = p.w * k, h = p.h * k, dx = x + (s - w) / 2;
+  const deep = view === 'map' ? (Math.abs(Math.sin(q.ry || 0)) * (nat.hi[0] - nat.lo[0]) + Math.abs(Math.cos(q.ry || 0)) * (nat.hi[2] - nat.lo[2])) * k * .45 - s / 2 : 0, dy = y + s - h + deep, sway = q.a && swayOf(q.a, t, s, x);
+  if (g) {
+    g.save(); g.imageSmoothingEnabled = true; if (sway) { g.translate(x + s / 2, y + s + sway[1]); g.scale(sway[2], sway[2]); g.rotate(sway[3] * .5); g.translate(-x - s / 2, -y - s); }
+    if (q.f) { g.translate(2 * x + s, 0); g.scale(-1, 1); } g.drawImage(p.c, dx, dy, w, h); g.restore();
+  }
+  return { x: dx, y: dy, w, h, base: b, k };
+}
+/** cells (dx, dy) a solid model covers: the ones its picture fills for the most part; seen from above only where it stands */
+const maskCache = new WeakMap();
+function propCells(q, top) {
+  const r = drawProp(null, q, 0, 0, 32, 0, top ? 'above' : 'angle'); if (!r) return null;
+  const key = r.w.toFixed(1) + (q.f ? 'f' : '') + (top ? 't' : ''), had = maskCache.get(r.base); if (had && had.key === key) return had.cells;
+  const c = document.createElement('canvas'), x0 = Math.floor(r.x / 32), x1 = Math.ceil((r.x + r.w) / 32), y0 = Math.floor((r.y + .01) / 32), N = 8, cells = []; c.width = (x1 - x0) * N; c.height = (1 - y0) * N;
+  const g = c.getContext('2d', { willReadFrequently: true }), f = N / 32; if (q.f) { g.translate((32 - 2 * x0 * 32 + 0) * f, 0); g.scale(-1, 1); g.drawImage(r.base.c, r.x * f, (r.y - y0 * 32) * f, r.w * f, r.h * f); } else g.drawImage(r.base.c, (r.x - x0 * 32) * f, (r.y - y0 * 32) * f, r.w * f, r.h * f);
+  const d = g.getImageData(0, 0, c.width, c.height).data, nat = lib3().box(q.m), deep = top ? Math.max(1, Math.round(Math.max(nat.hi[2] - nat.lo[2], nat.hi[0] - nat.lo[0]) * (q.s || 1) * .75 / 2)) : 99;
+  for (let y = y0; y <= 0; y++) for (let x = x0; x < x1; x++) { let n = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (d[(((y - y0) * N + j) * c.width + (x - x0) * N + i) * 4 + 3] > 90) n++; if (n >= N * N * .45 && -y < deep) cells.push([x, y]); }
+  if (!cells.length && r.w > 8) cells.push([0, 0]);
+  maskCache.set(r.base, { key, cells }); return cells;
+}
+/** every 3D model a game uses */
+function modelIds(game) {
+  const L = lib3(), ids = new Set(); if (!L || !game) return [];
+  for (const spr of Object.values(game.sprites || {})) if (spr && spr.lib) ids.add(spr.lib);
+  for (const l of game.levels || []) for (const q of Object.values(l.props || {})) if (q) ids.add(q.m);
+  return [...ids].filter(id => L.items.has(id));
+}
+const MAX_PROPS = 400, MOVES = new Set(['spin', 'bob', 'pulse', 'wobble', 'walk']);
+/** games come from other people too: keeps the sizes, turns and colours of their models inside sane limits */
+function tidyModels(game) {
+  const num = (v, lo, hi) => { v = +v; return Number.isFinite(v) && v ? Math.max(lo, Math.min(hi, v)) : undefined; }, colour = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined;
+  const tidy = q => { q.s = num(q.s, .1, 6); q.ry = num(q.ry, -7, 7); q.t = colour(q.t); q.u = colour(q.u); for (const k in q) if (q[k] === undefined || q[k] === false || q[k] === '') delete q[k]; return q; };
+  for (const spr of Object.values(game.sprites || {})) if (spr && spr.lib) { tidy(spr); if (!MOVES.has(spr.anim)) delete spr.anim; }
+  for (const l of game.levels || []) if (l && l.props) {
+    const out = {}; let n = 0;
+    for (const [k, q] of Object.entries(l.props)) if (q && typeof q.m === 'string' && +k >= 0 && +k < l.w * l.h && Number.isInteger(+k) && n++ < MAX_PROPS) { tidy(q); q.y = num(q.y, -4, 30); if (q.y === undefined) delete q.y; if (!MOVES.has(q.a)) delete q.a; out[k] = q; }
+    l.props = out;
+  }
+  return game;
+}
+const viewOf = game => game.template === '3d' ? 'map' : game.template === 'topdown' ? 'above' : 'angle';
+/** a whole level standing still (editor, thumbnails): blocks, the models placed in it, then everything that moves. dx, dy: shift; vw: width of the canvas */
+function drawLevel(g, game, lv, s, dx = 0, dy = 0, vw = 1e9) {
+  zoom = 1; const x0 = Math.max(0, Math.floor(-dx / s)), x1 = Math.min(lv.w, Math.ceil((vw - dx) / s)), view = viewOf(game), L = lib3();
+  const tiles = moving => { for (let y = 0; y < lv.h; y++) for (let x = x0; x < x1; x++) { const ch = lv.tiles[y * lv.w + x]; if (ch !== '.' && ENTS_P.has(ch) === moving) drawTile(g, ch, x * s + dx, y * s + dy, s, game.sprites, 0); } };
+  tiles(false);
+  if (L) for (const k of Object.keys(lv.props || {}).map(Number).sort((a, b) => a - b)) {
+    const q = lv.props[k], x = (k % lv.w) * s + dx, y = Math.floor(k / lv.w) * s + dy; if (drawProp(g, q, x, y, s, 0, view) || !L.items.has(q.m)) continue;
+    const b = L.box(q.m), w = Math.max(b.hi[0] - b.lo[0], b.hi[2] - b.lo[2]) * s / 2 * (q.s || 1), h = (view === 'map' ? w : (b.hi[1] - b.lo[1]) * s / 2 * (q.s || 1));   // still loading: its outline
+    g.save(); g.setLineDash([5, 4]); g.strokeStyle = 'rgba(255,255,255,.55)'; g.fillStyle = 'rgba(124,92,255,.18)'; g.lineWidth = 1.5; g.beginPath(); g.rect(x + (s - w) / 2, y + s - h, w, h); g.fill(); g.stroke(); g.restore();
+  }
+  tiles(true);
+}
+/** loads the models of a game and makes the pictures a 2D game needs, so nothing pops in while you play; gives up waiting after ms. still: the pictures of drawLevel at this block size instead */
+function prepare(game, ms = 12000, still = 0) {
+  const L = lib3(), ids = modelIds(game); if (!ids.length) return Promise.resolve(true);
+  const all = L.load(ids).then(() => {
+    if (game.template === '3d' && !still) return true; const jobs = [];
+    const add = (id, o) => jobs.push(L.photo(id, o)), z = zoom; zoom = still ? still / 32 : Math.max(1, (innerHeight || 800) / 480 * Math.min(2, devicePixelRatio || 1));
+    for (const [ch, spr] of Object.entries(game.sprites || {})) if (spr && spr.lib && L.items.has(spr.lib)) {
+      const o = { view: spr.view || (SOLID.has(ch) ? 'front' : 'angle'), ry: spr.ry || 0, t: spr.t, u: spr.u, px: pxFor(32 * (spr.s || 1) * zoom) }; add(spr.lib, o); if (still) continue;
+      if (spr.anim === 'spin') for (let i = 1; i < 16; i++) add(spr.lib, { ...o, ry: o.ry + i / 16 * TURN }); else if (L.items.get(spr.lib).walks && ENTS_P.has(ch)) for (let i = 0; i < 8; i++) add(spr.lib, { ...o, walk: (i + .5) / 8 * TURN });
+    }
+    for (const l of game.levels || []) for (const q of Object.values(l.props || {})) if (q && L.items.has(q.m)) { const b = L.box(q.m); add(q.m, { view: viewOf(game), ry: q.ry || 0, t: q.t, u: q.u, px: pxFor(Math.max(b.hi[1] - b.lo[1], b.hi[0] - b.lo[0], b.hi[2] - b.lo[2]) * 16 * (q.s || 1) * zoom) }); }
+    zoom = z; return Promise.all(jobs).then(() => true);
+  });
+  return Promise.race([all.catch(() => false), new Promise(ok => setTimeout(() => ok(false), ms))]);
+}
+
 // Default look of each tile (original simple art).
 function drawTile(g, ch, x, y, s, sprites, t = 0, opts = {}) {
   const spr = sprites && sprites[ch];
+  if (spr && spr.lib && drawModelTile(g, ch, spr, x, y, s, t, opts)) return;
   if (spr && spr.vox && spr.anim && spr.anim !== 'none') { const k = t || performance.now() / 1000, cx = x + s / 2, cy = y + s / 2; g.save(); g.translate(cx, cy);
     if (spr.anim === 'bob') g.translate(0, Math.sin(k * 3 + x * .01) * s * .08); else if (spr.anim === 'spin') g.scale(Math.cos(k * 3), 1); else if (spr.anim === 'pulse') { const p = 1 + Math.sin(k * 5) * .08; g.scale(p, p); } else if (spr.anim === 'wobble') g.rotate(Math.sin(k * 4) * .15);
     drawSprite(g, spr, -s / 2, -s / 2, s, opts.flip); g.restore(); return; }
@@ -431,7 +539,7 @@ function exampleGame(template) {
 /* ---------------- runtime ---------------- */
 // MakerEngine.run(canvas, game, { onWin(stats), onLose, onLevel(i), onPos(p), ghosts:() => [{name,l,x,y,f,col}], hud(text), banner(text), sign(text) })
 function run(cv, game, o = {}) {
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d'); tidyModels(game);
   const set = { ...DEFAULT_SETTINGS, ...(game.settings || {}) }, top = game.template === 'topdown';
   const sprites = game.sprites || {};
   const TS = 32;
@@ -445,7 +553,28 @@ function run(cv, game, o = {}) {
   let GRAV = 1500 * set.gravity, SPEED = [0, 120, 170, 230][set.speed] || 170, JUMPV = ([0, 450, 560, 670][set.jump] || 560) * Math.sqrt(set.gravity), ESPD = [0, 40, 65, 100][set.enemySpeed] || 65;
   const BASE = { GRAV, SPEED, JUMPV };
   const at = (x, y) => (x < 0 || x >= L.w || y < 0 || y >= L.h) ? (top ? '#' : (y < 0 ? '.' : (x < 0 || x >= L.w ? '#' : '.'))) : grid[y * L.w + x];
-  const solidAt = (x, y) => { const c = at(x, y); if (c === 'R') return !sw; if (c === 'U') return sw; if (top && (c === '>' || c === '<')) return false; if (c === '}') return Math.floor(t / 2) % 2 === 0; return SOLID.has(c) && !(c === 'B' && crumbleGone(x, y)); };
+  const solidAt = (x, y) => { if (propSolid.size && x >= 0 && x < L.w && propSolid.has(y * L.w + x)) return true; const c = at(x, y); if (c === 'R') return !sw; if (c === 'U') return sw; if (top && (c === '>' || c === '<')) return false; if (c === '}') return Math.floor(t / 2) % 2 === 0; return SOLID.has(c) && !(c === 'B' && crumbleGone(x, y)); };
+  /* 3D models placed in the level */
+  let props = [], propSolid = new Set(), propWait = false; const LIT = { lamp: 4.5, pole_light: 5, lantern: 3, w_held8: 3.2, fireplace: 3.4, house: 3.4, pumpkin: 2.4, crystal: 2.4, festive_tree: 3, lava_rock: 2.8, power: 2, ball_orb: 2, table_set: 2.6, campfire: 3.4, fire: 3, beacon: 5.5, candle: 2, solar_lamp: 3.4, marker: 1.8, terminal: 1.8, moon_base: 3, ice_core: 2.6, flashlight: 1.6, w_held2: 1.6, coin: .9, gem: 1, star: 1.2 };
+  function loadProps(start) {
+    props = []; propSolid = new Set(); const lib = lib3(); if (!lib) return;
+    for (const k of Object.keys(L.props || {})) { const q = L.props[k]; if (q && lib.items.has(q.m)) props.push({ q, k: +k, x: (k % L.w) * TS, y: Math.floor(k / L.w) * TS }); }
+    props.sort((a, b) => a.y - b.y || a.x - b.x); props.start = start; maskProps();
+  }
+  function maskProps() {
+    propWait = false; propSolid.clear();
+    for (const { q, x, y } of props) if (q.solid) {
+      const cells = propCells(q, top); if (!cells) { propWait = true; continue; }
+      for (const [dx, dy] of cells) { const cx = x / TS + dx, cy = y / TS + dy; if (cx >= 0 && cx < L.w && cy >= 0 && cy < L.h && !(props.start && cx === props.start.x && cy === props.start.y)) propSolid.add(cy * L.w + cx); }
+    }
+  }
+  function drawProps(from, to, vw, vh) {   // the ones whose foot is between the two heights
+    for (const { q, x, y } of props) {
+      if (y < from || y >= to) continue; const r = 16 * (q.s || 1) * 14; if (x + r < cam.x || x - r > cam.x + vw || y + TS < cam.y || y - r * 1.3 > cam.y + vh) continue;
+      drawProp(g, q, x, y, TS, t, top ? 'above' : 'angle');
+    }
+  }
+  const offReady = lib3() ? lib3().onready(() => { if (propWait && L) maskProps(); }) : null;
   const crumble = new Map();
   const crumbleGone = (x, y) => { const c = crumble.get(y * L.w + x); return c && c.gone; };
   function loadLevel(i) {
@@ -485,7 +614,7 @@ function run(cv, game, o = {}) {
     totalCoins = ents.filter(e => e.k === 'C').length;
     ps = ps || { x: 1, y: 1 };
     cp = { x: ps.x * TS + 4, y: ps.y * TS + (top ? 4 : 2) };
-    spawnPlayer();
+    loadProps(ps); spawnPlayer();
     o.onLevel && o.onLevel(i);
     if (SC) { SC.emit('level', { level: i + 1 }); }
     banner(game.levels.length > 1 ? `Level ${i + 1}` : '', 1.2);
@@ -830,7 +959,7 @@ function run(cv, game, o = {}) {
     cam.x = L.w * TS <= vw ? (L.w * TS - vw) / 2 : Math.max(0, Math.min(L.w * TS - vw, cam.x));
     cam.y = L.h * TS <= vh ? (L.h * TS - vh) : Math.max(0, Math.min(L.h * TS - vh, cam.y));
     const shx = fx.shake > 0 ? (Math.random() - .5) * 14 * fx.shake : 0, shy = fx.shake > 0 ? (Math.random() - .5) * 14 * fx.shake : 0;
-    g.setTransform(dpr * sc, 0, 0, dpr * sc, (-cam.x * sc + shx) * dpr, (-cam.y * sc + shy) * dpr);
+    g.setTransform(dpr * sc, 0, 0, dpr * sc, (-cam.x * sc + shx) * dpr, (-cam.y * sc + shy) * dpr); zoom = dpr * sc;
     const x0 = Math.max(0, Math.floor(cam.x / TS)), x1 = Math.min(L.w - 1, Math.ceil((cam.x + vw) / TS)), y0 = Math.max(0, Math.floor(cam.y / TS)), y1 = Math.min(L.h - 1, Math.ceil((cam.y + vh) / TS));
     if (top) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, L.w * TS, L.h * TS); }
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -839,6 +968,7 @@ function run(cv, game, o = {}) {
       let shake = 0; if (c === 'B') { const cr = crumble.get(y * L.w + x); if (cr && cr.t > 0) shake = Math.sin(t * 60) * 2; }
       drawTile(g, c, x * TS + shake, y * TS, TS, sprites, t, { active: cp.tile === y * L.w + x, sw, used: c === '?' && used.has(y * L.w + x), on: c === '}' ? Math.floor(t / 2) % 2 === 0 : undefined });
     }
+    const mid = top ? P.y + P.h - TS + 6 : 1e9; if (props.length) drawProps(-1e9, mid, vw, vh);
     for (const e of ents) if (e.alive) {
       if (e.k === 'f') { drawTile(g, 'f', e.x, e.y, TS, sprites, t, { live: 1 }); for (let k = 1; k <= 3; k++) { const [bx, by] = fireBall(e, k); g.fillStyle = '#f97316'; g.beginPath(); g.arc(bx, by, 7, 0, 7); g.fill(); g.fillStyle = '#fde047'; g.beginPath(); g.arc(bx, by, 3.5, 0, 7); g.fill(); } }
       else if (e.k === '%') { if (!(e.inv > 0 && Math.floor(t * 16) % 2)) drawTile(g, '%', e.x, e.y, e.w, sprites, t, { flip: e.flip, hurt: e.inv > .6 }); g.fillStyle = '#0008'; g.fillRect(e.x + 4, e.y - 10, e.w - 8, 6); g.fillStyle = '#ef4444'; g.fillRect(e.x + 5, e.y - 9, (e.w - 10) * e.hp / 6, 4); }
@@ -856,7 +986,8 @@ function run(cv, game, o = {}) {
       g.font = 'bold 11px system-ui'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeText(gh.name, gh.x + 12, gh.y - 8); g.fillText(gh.name, gh.x + 12, gh.y - 8);
     }
     if (P.star > 0) { g.fillStyle = `hsla(${(t * 400) % 360},95%,60%,.45)`; g.beginPath(); g.arc(P.x + P.w / 2, P.y + P.h / 2, 24, 0, 7); g.fill(); }
-    if (!(P.inv > 0 && Math.floor(t * 14) % 2)) drawTile(g, 'P', P.x - 4, P.y - (top ? 4 : 2), TS, sprites, t, { flip: P.face < 0, anim: P.anim });
+    if (!(P.inv > 0 && Math.floor(t * 14) % 2)) drawTile(g, 'P', P.x - 4, P.y - (top ? 4 : 2), TS, sprites, t, { flip: P.face < 0, anim: P.anim, still: !P.climb && (top ? !P.vx && !P.vy : Math.abs(P.vx) < 20) });
+    if (top && props.length) drawProps(mid, 1e9, vw, vh);   // seen from above: what stands in front of you
     if (P.shield) { g.strokeStyle = `rgba(56,189,248,${.55 + Math.sin(t * 6) * .2})`; g.lineWidth = 3; g.beginPath(); g.arc(P.x + P.w / 2, P.y + P.h / 2, 22, 0, 7); g.stroke(); }
     for (const b of bullets) { g.fillStyle = b.mine ? '#fde047' : '#f87171'; g.beginPath(); g.arc(b.x, b.y, 4, 0, 7); g.fill(); }
     for (const p of parts) { g.globalAlpha = Math.max(0, p.t / .6); g.fillStyle = p.c; g.fillRect(p.x - 2, p.y - 2, 4, 4); }
@@ -882,6 +1013,7 @@ function run(cv, game, o = {}) {
       const flames = [];
       for (let y = Math.max(0, y0 - 3); y <= Math.min(L.h - 1, y1 + 3); y++) for (let x = Math.max(0, x0 - 3); x <= Math.min(L.w - 1, x1 + 3); x++) { const c = grid[y * L.w + x], r = LIGHTS[c]; if (r) { const fl = c === 'x' || c === 'ñ' || c === 'ê' ? .92 + Math.sin(t * 11 + x * 3) * .06 : 1; hole(x * TS + 16, y * TS + 14, r, fl); if (c !== 'G' && c !== 'X' && c !== '2') flames.push([x * TS + 16, y * TS + 14, r]); } }
       for (const e of ents) if (e.alive) { if (e.k === 'f') { hole(e.x + 16, e.y + 16, 3.4); flames.push([e.x + 16, e.y + 16, 3]); } else if (e.k === 'ý' || e.k === '+') hole(e.x + 16, e.y + 16, 2); else if (e.k === 'C' || e.k === '$') hole(e.x + 16, e.y + 16, .9); }
+      for (const { q, x, y } of props) { const r = LIT[q.m]; if (r) { const b = lib3().box(q.m), py = y + TS - (b.hi[1] - b.lo[1]) * .75 * 16 * (q.s || 1); hole(x + 16, py, r * Math.max(.6, Math.min(1.6, q.s || 1))); flames.push([x + 16, py, r * .8]); } }
       for (const b of bullets) hole(b.x, b.y, b.mine ? 1 : .8);
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(mc, 0, 0);
       g.globalCompositeOperation = 'lighter';
@@ -920,6 +1052,10 @@ function run(cv, game, o = {}) {
   function frame(now) {
     if (stopped) return;
     const dt = Math.min(1 / 30, (now - last) / 1000); last = now;
+    if (loading) {   // the 3D models of this game are on their way
+      draw(); const w = cv.clientWidth || 800, h = cv.clientHeight || 480, r = cv.width / w; g.save(); g.setTransform(r, 0, 0, r, 0, 0); g.fillStyle = 'rgba(2,6,23,.55)'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f8fafc'; g.font = '700 18px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('Loading 3D models…', w / 2, h / 2); g.restore(); raf = requestAnimationFrame(frame); return;
+    }
     // fixed small steps for stable collisions
     let n = Math.ceil(dt / (1 / 120)); for (let k = 0; k < n; k++) { update(dt / n); if (k < n - 1) { input.aPressed = input.aPressed && false; } }
     draw();
@@ -990,16 +1126,18 @@ function run(cv, game, o = {}) {
     SC.tick(dt);
   }
   loadLevel(li);
+  let loading = false;
+  if (modelIds(game).length) { loading = true; const t0 = performance.now(); prepare(game).then(() => { if (stopped) return; loading = false; last = performance.now(); frozen = Math.max(0, frozen - (last - t0) / 1000); maskProps(); }); }
   if (SC) SC.emit('start');
   raf = requestAnimationFrame(frame);
   return {
-    input, stop() { stopped = true; cancelAnimationFrame(raf); if (SC) { SC.stop(); removeEventListener('keydown', onKeyScript); } },
+    input, get props() { return props; }, get propSolid() { return propSolid; }, stop() { stopped = true; cancelAnimationFrame(raf); if (offReady) offReady(); if (SC) { SC.stop(); removeEventListener('keydown', onKeyScript); } },
     get scripts() { return SC; }, api,
     restartLevel() { lives = set.lives || Infinity; state = 'play'; loadLevel(li); },
-    get state() { return state; }, get level() { return li; }, get player() { return P; }, get time() { return totalT; },
+    get state() { return loading ? 'load' : state; }, get level() { return li; }, get player() { return P; }, get time() { return totalT; },
     debug: { get dark() { return dark; }, get weather() { return weather; }, get story() { return storyHold; }, get grid() { return grid; }, get frozenE() { return frozenE; }, tnt, ents: () => ents, set, step: dt => update(dt), skipLevel: () => levelDone(), get coins() { return coins; }, get gems() { return gems; }, get lives() { return lives; }, get sign() { return signTxt; }, get sw() { return sw; } },
   };
 }
 
-window.MakerEngine = { PAL, TILES, PEOPLE, LOOK_DEFAULT, drawLook, TILE_ORDER, TALK, NOT_IN, SOLID, THEMES, DEFAULT_SETTINGS, drawTile, drawSprite, drawBackground, blankLevel, exampleGame, run, spriteCanvas };
+window.MakerEngine = { PAL, TILES, PEOPLE, LOOK_DEFAULT, drawLook, TILE_ORDER, TALK, NOT_IN, SOLID, THEMES, DEFAULT_SETTINGS, drawTile, drawSprite, drawProp, propCells, modelIds, prepare, tidyModels, drawLevel, viewOf, MAX_PROPS, setZoom, drawBackground, blankLevel, exampleGame, run, spriteCanvas };
 })();

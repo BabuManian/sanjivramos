@@ -184,7 +184,7 @@ body.touch #pos{bottom:104px}body.touch #spd{bottom:104px}
 <script src="../sj-gamekit/kit.js"></script>
 <script src="../sj-gamekit/look.js"></script>
 <script src="../sj-gamekit/gl3d.js"></script>
-<script src="tracks.js"></script><script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/cars.js"></script><script src="../sj-gamekit/models/items.js"></script>
+<script src="tracks.js"></script><script src="../sj-gamekit/models3d.js"></script><script src="../sj-gamekit/people3d.js"></script><link rel="offline" href="../sj-gamekit/models/people.js"><link rel="offline" href="../sj-gamekit/models/hats.js"><link rel="offline" href="../sj-gamekit/models/wear.js"><script src="../sj-gamekit/models/nature.js"></script><script src="../sj-gamekit/models/built.js"></script><script src="../sj-gamekit/models/cars.js"></script><script src="../sj-gamekit/models/items.js"></script><script src="../sj-gamekit/models/life.js"></script>
 <script>
 (() => {
 'use strict';
@@ -211,7 +211,7 @@ const sfx = n => { try { kit && SJG.sfx(n); } catch {} };
 const STAT = ['Speed', 'Accel', 'Weight', 'Handling', 'Traction', 'Mini-turbo'];
 const CLASS = { light: [3, 7, 2, 7, 5, 6], medium: [5, 5, 5, 5, 5, 5], heavy: [7, 3, 8, 3, 5, 4] };
 const DRIVERS = [
-  { id: 'me', n: 'You', w: 'medium', e: '🙂', me: true }, { id: 'pip', n: 'Pip', w: 'light', e: '🐣', col: '#facc15' }, { id: 'zuzu', n: 'Zuzu', w: 'light', e: '🦊', col: '#fb923c' }, { id: 'mochi', n: 'Mochi', w: 'light', e: '🍡', col: '#f9a8d4' }, { id: 'kiki', n: 'Kiki', w: 'light', e: '🐰', col: '#c4b5fd' },
+  { id: 'me', n: 'You', w: 'medium', e: '🙂', me: true }, { id: 'pip', n: 'Pip', w: 'light', e: '🐣', col: '#facc15' }, { id: 'tung', n: 'Tung Tung', w: 'heavy', e: '🪵', col: '#a16207' }, { id: 'zuzu', n: 'Zuzu', w: 'light', e: '🦊', col: '#fb923c' }, { id: 'mochi', n: 'Mochi', w: 'light', e: '🍡', col: '#f9a8d4' }, { id: 'kiki', n: 'Kiki', w: 'light', e: '🐰', col: '#c4b5fd' },
   { id: 'nova', n: 'Nova', w: 'medium', e: '🌟', col: '#a78bfa' }, { id: 'rex', n: 'Rex', w: 'medium', e: '🦖', col: '#4ade80' }, { id: 'juno', n: 'Juno', w: 'medium', e: '🎧', col: '#22d3ee' }, { id: 'sol', n: 'Sol', w: 'medium', e: '☀️', col: '#fbbf24' },
   { id: 'tank', n: 'Tank', w: 'heavy', e: '🦏', col: '#94a3b8' }, { id: 'brutus', n: 'Brutus', w: 'heavy', e: '🐻', col: '#b45309' }, { id: 'grizz', n: 'Grizz', w: 'heavy', e: '🦍', col: '#ef4444' }, { id: 'onyx', n: 'Onyx', w: 'heavy', e: '🐺', col: '#475569' },
 ];
@@ -229,6 +229,7 @@ const LOOKS = {};
 function lookOf(id) {
   if (LOOKS[id]) return LOOKS[id];
   if (id === 'me') { let l = null; try { l = window.SJLook && SJLook.get(); } catch {} return l && typeof l === 'object' && !l.then ? l : null; }
+  if (/^tung2?$/.test(id)) return (LOOKS[id] = { tung: true, skin: '#b9824a', hair: '#6b4423', shirt: '#a16207', pants: '#8a5a2b', shoes: '#6b4423', hairStyle: 7 });   // the colours are for when his model is missing
   if (!window.SJLook) return null;
   const r0 = Math.random; Math.random = GL3D.rng([...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7));
   let l = null; try { l = SJLook.random(); } catch {} finally { Math.random = r0; }
@@ -239,19 +240,19 @@ function lookOf(id) {
 /* ===================== tracks ===================== */
 const THEMES = {
   sunny: { sky: { skyTop: '#1d4ed8', skyHorizon: '#bfdbfe', skyGround: '#4ade80', clouds: 0.75, sun: [0.5, 0.8, 0.3], sunCol: [0.78, 0.72, 0.6], amb: [0.5, 0.52, 0.56], fog: [180, 520] }, grass: ['#4ade80', '#16a34a'], road: '#4b5563', curb: ['#ef4444', '#f8fafc'], deco: 'trees', wall: 'tires' },
-  candy: { sky: { skyTop: '#db2777', skyHorizon: '#fbcfe8', skyGround: '#f9a8d4', clouds: 0.65, cloudCol: [1, 0.9, 0.96], sun: [-0.4, 0.7, 0.4], sunCol: [0.82, 0.66, 0.72], amb: [0.56, 0.48, 0.56], fog: [170, 480] }, grass: ['#f9a8d4', '#ec4899'], road: '#7c3aed', curb: ['#facc15', '#f8fafc'], deco: 'candy', wall: 'rail' },
-  frost: { sky: { skyTop: '#1e3a8a', skyHorizon: '#e0f2fe', skyGround: '#f8fafc', clouds: 0.85, sun: [0.4, 0.5, 0.4], sunCol: [0.75, 0.78, 0.86], amb: [0.6, 0.62, 0.7], fog: [150, 440] }, grass: ['#f8fafc', '#cbd5e1'], road: '#64748b', curb: ['#38bdf8', '#f8fafc'], deco: 'pines', snow: true, wall: 'snow' },
-  lava: { sky: { skyTop: '#1c0a05', skyHorizon: '#c2410c', skyGround: '#450a0a', clouds: 0.45, cloudCol: [0.3, 0.12, 0.1], sun: [0.2, 0.5, -0.6], sunCol: [0.85, 0.45, 0.3], amb: [0.45, 0.32, 0.3], sunGlow: [1, 0.5, 0.2], fog: [130, 400] }, grass: ['#292524', '#57534e'], road: '#44403c', curb: ['#f97316', '#1c1917'], deco: 'rocks', wall: 'rocks', lava: true },
-  neon: { sky: { skyTop: '#0b0420', skyHorizon: '#6d28d9', skyGround: '#020617', stars: 1, clouds: 0, sun: [0.3, 0.6, 0.5], sunCol: [0.5, 0.45, 0.75], amb: [0.42, 0.38, 0.55], sunGlow: [0.8, 0.5, 1], fog: [160, 460] }, grass: ['#0f172a', '#1e1b4b'], road: '#1e293b', curb: ['#ec4899', '#22d3ee'], deco: 'city', night: true, wall: 'neon' },
-  beach: { sky: { skyTop: '#0284c7', skyHorizon: '#fef3c7', skyGround: '#fde68a', clouds: 0.5, sun: [0.6, 0.7, 0.3], sunCol: [0.84, 0.76, 0.6], amb: [0.55, 0.53, 0.52], fog: [180, 540] }, grass: ['#fde68a', '#fbbf24'], road: '#78716c', curb: ['#0ea5e9', '#f8fafc'], deco: 'palms', water: '#0ea5e9', wall: 'rail' },
-  space: { sky: { skyTop: '#000000', skyHorizon: '#312e81', skyGround: '#000000', stars: 1, clouds: 0, sun: [0.3, 0.6, 0.5], sunCol: [0.6, 0.6, 0.8], amb: [0.44, 0.44, 0.58], sunGlow: [0.6, 0.7, 1], fog: [200, 560] }, grass: ['#1e1b4b', '#312e81'], road: '#334155', curb: ['#a78bfa', '#22d3ee'], deco: 'asteroids', night: true, wall: 'neon' },
+  candy: { sky: { skyTop: '#db2777', skyHorizon: '#fbcfe8', skyGround: '#f9a8d4', clouds: 0.65, cloudCol: [1, 0.9, 0.96], sun: [-0.4, 0.7, 0.4], sunCol: [0.82, 0.66, 0.72], amb: [0.56, 0.48, 0.56], fog: [170, 480] }, land: 'sand', grass: ['#f9a8d4', '#ec4899'], road: '#7c3aed', curb: ['#facc15', '#f8fafc'], deco: 'candy', wall: 'rail' },
+  frost: { sky: { skyTop: '#1e3a8a', skyHorizon: '#e0f2fe', skyGround: '#f8fafc', clouds: 0.85, sun: [0.4, 0.5, 0.4], sunCol: [0.75, 0.78, 0.86], amb: [0.6, 0.62, 0.7], fog: [150, 440] }, land: 'snow', grass: ['#bccbdf', '#9fb4cd'], road: '#64748b', curb: ['#38bdf8', '#f8fafc'], deco: 'pines', snow: true, wall: 'snow' },
+  lava: { sky: { skyTop: '#1c0a05', skyHorizon: '#c2410c', skyGround: '#450a0a', clouds: 0.45, cloudCol: [0.3, 0.12, 0.1], sun: [0.2, 0.5, -0.6], sunCol: [0.85, 0.45, 0.3], amb: [0.45, 0.32, 0.3], sunGlow: [1, 0.5, 0.2], fog: [130, 400] }, land: 'soil', grass: ['#292524', '#57534e'], road: '#44403c', curb: ['#f97316', '#1c1917'], deco: 'rocks', wall: 'rocks', lava: true },
+  neon: { sky: { skyTop: '#0b0420', skyHorizon: '#6d28d9', skyGround: '#020617', stars: 1, clouds: 0, sun: [0.3, 0.6, 0.5], sunCol: [0.5, 0.45, 0.75], amb: [0.42, 0.38, 0.55], sunGlow: [0.8, 0.5, 1], fog: [160, 460] }, land: 'slab', grass: ['#0f172a', '#1e1b4b'], road: '#1e293b', curb: ['#ec4899', '#22d3ee'], deco: 'city', night: true, wall: 'neon' },
+  beach: { sky: { skyTop: '#0284c7', skyHorizon: '#fef3c7', skyGround: '#fde68a', clouds: 0.5, sun: [0.6, 0.7, 0.3], sunCol: [0.84, 0.76, 0.6], amb: [0.55, 0.53, 0.52], fog: [180, 540] }, land: 'sand', grass: ['#fde68a', '#fbbf24'], road: '#78716c', curb: ['#0ea5e9', '#f8fafc'], deco: 'palms', water: '#0ea5e9', wall: 'rail' },
+  space: { sky: { skyTop: '#000000', skyHorizon: '#312e81', skyGround: '#000000', stars: 1, clouds: 0, sun: [0.3, 0.6, 0.5], sunCol: [0.6, 0.6, 0.8], amb: [0.44, 0.44, 0.58], sunGlow: [0.6, 0.7, 1], fog: [200, 560] }, land: 'soil', grass: ['#1e1b4b', '#312e81'], road: '#334155', curb: ['#a78bfa', '#22d3ee'], deco: 'asteroids', night: true, wall: 'neon' },
   haunt: { sky: { skyTop: '#0c0a09', skyHorizon: '#4c1d95', skyGround: '#14532d', stars: 1, clouds: 0.3, cloudCol: [0.3, 0.25, 0.4], sun: [-0.3, 0.6, 0.5], sunCol: [0.5, 0.5, 0.68], amb: [0.4, 0.38, 0.48], sunGlow: [0.7, 0.9, 0.7], fog: [100, 330] }, grass: ['#14532d', '#365314'], road: '#3f3f46', curb: ['#f97316', '#18181b'], deco: 'spooky', night: true, wall: 'fence' },
-  desert: { sky: { skyTop: '#ea580c', skyHorizon: '#fde68a', skyGround: '#fcd34d', clouds: 0.25, sun: [0.7, 0.5, 0.2], sunCol: [0.9, 0.72, 0.5], amb: [0.58, 0.5, 0.44], sunGlow: [1, 0.7, 0.4], fog: [170, 520] }, grass: ['#fcd34d', '#d97706'], road: '#a16207', curb: ['#dc2626', '#fef3c7'], deco: 'cactus', wall: 'tires' },
+  desert: { sky: { skyTop: '#ea580c', skyHorizon: '#fde68a', skyGround: '#fcd34d', clouds: 0.25, sun: [0.7, 0.5, 0.2], sunCol: [0.9, 0.72, 0.5], amb: [0.58, 0.5, 0.44], sunGlow: [1, 0.7, 0.4], fog: [170, 520] }, land: 'sand', way: 'soil', grass: ['#fcd34d', '#d97706'], road: '#a16207', curb: ['#dc2626', '#fef3c7'], deco: 'cactus', wall: 'tires' },
   jungle: { sky: { skyTop: '#065f46', skyHorizon: '#bbf7d0', skyGround: '#14532d', clouds: 0.6, sun: [0.4, 0.8, 0.3], sunCol: [0.7, 0.78, 0.6], amb: [0.45, 0.55, 0.45], fog: [110, 360] }, grass: ['#15803d', '#166534'], road: '#57534e', curb: ['#facc15', '#14532d'], deco: 'jungle', wall: 'rocks', water: '#0f766e' },
-  sky: { sky: { skyTop: '#2563eb', skyHorizon: '#e0f2fe', skyGround: '#e0f2fe', clouds: 1, sun: [0.5, 0.8, 0.3], sunCol: [0.8, 0.76, 0.66], amb: [0.6, 0.62, 0.68], fog: [220, 600] }, grass: ['#f8fafc', '#e0f2fe'], road: '#94a3b8', curb: ['#f472b6', '#f8fafc'], deco: 'clouds', wall: 'rail' },
-  castle: { sky: { skyTop: '#450a0a', skyHorizon: '#f97316', skyGround: '#1c1917', clouds: 0.4, cloudCol: [0.4, 0.2, 0.2], sun: [-0.4, 0.4, 0.5], sunCol: [0.85, 0.5, 0.35], amb: [0.42, 0.34, 0.34], sunGlow: [1, 0.4, 0.2], fog: [120, 380] }, grass: ['#44403c', '#292524'], road: '#57534e', curb: ['#dc2626', '#facc15'], deco: 'castle', wall: 'castle', lava: true, night: true },
-  ny: { sky: { skyTop: '#050919', skyHorizon: '#3b4fa0', skyGround: '#0b1330', stars: 1, clouds: 0.15, cloudCol: [0.3, 0.34, 0.55], sun: [0.3, 0.6, 0.5], sunCol: [0.72, 0.64, 0.5], amb: [0.46, 0.46, 0.6], sunGlow: [1, 0.86, 0.5], fog: [180, 500] }, grass: ['#141d42', '#1b2757'], road: '#2b3350', curb: ['#f4d58d', '#8be9fd'], deco: 'city', night: true, wall: 'neon' },
-  arena: { sky: { skyTop: '#312e81', skyHorizon: '#f0abfc', skyGround: '#1e1b4b', stars: 1, clouds: 0.3, sun: [0.4, 0.7, 0.4], sunCol: [0.75, 0.65, 0.8], amb: [0.5, 0.46, 0.58], fog: [150, 420] }, grass: ['#334155', '#475569'], road: '#475569', curb: ['#f472b6', '#22d3ee'], deco: 'trees', wall: 'neon' },
+  sky: { sky: { skyTop: '#2563eb', skyHorizon: '#e0f2fe', skyGround: '#e0f2fe', clouds: 1, sun: [0.5, 0.8, 0.3], sunCol: [0.8, 0.76, 0.66], amb: [0.6, 0.62, 0.68], fog: [220, 600] }, land: 'snow', way: 'slab', grass: ['#bfcde2', '#a9c0dc'], road: '#74839c', curb: ['#f472b6', '#f8fafc'], deco: 'clouds', wall: 'rail' },
+  castle: { sky: { skyTop: '#450a0a', skyHorizon: '#f97316', skyGround: '#1c1917', clouds: 0.4, cloudCol: [0.4, 0.2, 0.2], sun: [-0.4, 0.4, 0.5], sunCol: [0.85, 0.5, 0.35], amb: [0.42, 0.34, 0.34], sunGlow: [1, 0.4, 0.2], fog: [120, 380] }, land: 'soil', way: 'slab', grass: ['#44403c', '#292524'], road: '#57534e', curb: ['#dc2626', '#facc15'], deco: 'castle', wall: 'castle', lava: true, night: true },
+  ny: { sky: { skyTop: '#050919', skyHorizon: '#3b4fa0', skyGround: '#0b1330', stars: 1, clouds: 0.15, cloudCol: [0.3, 0.34, 0.55], sun: [0.3, 0.6, 0.5], sunCol: [0.72, 0.64, 0.5], amb: [0.46, 0.46, 0.6], sunGlow: [1, 0.86, 0.5], fog: [180, 500] }, land: 'snow', grass: ['#141d42', '#1b2757'], road: '#2b3350', curb: ['#f4d58d', '#8be9fd'], deco: 'city', night: true, wall: 'neon' },
+  arena: { sky: { skyTop: '#312e81', skyHorizon: '#f0abfc', skyGround: '#1e1b4b', stars: 1, clouds: 0.3, sun: [0.4, 0.7, 0.4], sunCol: [0.75, 0.65, 0.8], amb: [0.5, 0.46, 0.58], fog: [150, 420] }, land: 'slab', grass: ['#334155', '#475569'], road: '#475569', curb: ['#f472b6', '#22d3ee'], deco: 'trees', wall: 'neon' },
 };
 const TRACKS = KartTracks.TRACKS.map(([n, th]) => ({ n, th }));   // drawn by hand in tracks.js
 const CUPS = [
@@ -447,9 +448,6 @@ function buildSpec(spec, mirror, ti = 200) {
   NEW_CUPS.forEach(([n, e], c) => CUPS.push({ n, e, t: [12 + c * 4, 13 + c * 4, 14 + c * 4, 15 + c * 4] }));
 })();
 
-/* New Year 2027 cup, added last so every older track keeps its number (records and cups use them) */
-TRACKS.push({ n: 'Midnight Mile', th: 'ny', seed: 20270, tw: 0.5, obs: 0.8, elev: 3, hills: 8, w: 17 }, { n: 'Champagne Heights', th: 'ny', seed: 31127, tw: 0.75, obs: 1, elev: 11, hills: 22, w: 15 },
-  { n: 'Icicle Countdown', th: 'frost', seed: 12312, tw: 0.8, obs: 1.2, elev: 8, hills: 20, w: 15 }, { n: 'Twelve Strokes', th: 'ny', seed: 24127, tw: 0.95, obs: 1.5, elev: 7, hills: 14, w: 14, size: 1.15 });
 CUPS.push({ n: 'Countdown Cup 2027', e: '🎆', t: [TRACKS.length - 4, TRACKS.length - 3, TRACKS.length - 2, TRACKS.length - 1] });
 
 function buildTrack(ti, mirror) { buildSpec(builtinSpec(ti), mirror, ti); }
@@ -554,10 +552,10 @@ const MD = window.GL3DModels;   // Blender models; every call falls back to boxe
 const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm3 = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
 let trackMesh = null, R = null;
 function buildMesh(rand) {
-  const a = [], th = TK.th, { P, Nr, N, hR, hw, W } = TK, up = [0, 1, 0], rd = hex(th.road), c1 = hex(th.curb[0]), c2 = hex(th.curb[1]), g1 = hex(th.grass[0]), g2 = hex(th.grass[1]);
-  const shade = (c, k) => c.map(v => clamp(v * k, 0, 1));
+  const a = Object.assign([], { put: [] }), th = TK.th, { P, Nr, N, hR, hw, W } = TK, up = [0, 1, 0], rd = GL3D.on(th.road, th.way || 'road'), c1 = GL3D.on(th.curb[0], 'paint'), c2 = GL3D.on(th.curb[1], 'paint'), g1 = hex(th.grass[0]), g2 = hex(th.grass[1]);
+  const shade = (c, k, m = c.s) => GL3D.on(c.map(v => clamp(v * k, 0, 1)), m);
   const E = (i, lat, dy = 0) => { i = ((i % N) + N) % N; return [P[i][0] + Nr[i][0] * lat, hR[i] + laneH(i, lat) + dy, P[i][1] + Nr[i][1] * lat]; };
-  const quad = (A, B, C, D, col) => { let n = norm3(cross3(sub3(C, A), sub3(B, A))); if (n[1] < 0) n = n.map(v => -v); tri(a, A, C, B, n, col); tri(a, B, C, D, n, col); };
+  const quad = (A, B, C, D, col, to) => sheet(a, A, B, C, D, col, to);
   // rolling terrain
   let mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9; for (const p of P) { mnx = Math.min(mnx, p[0]); mxx = Math.max(mxx, p[0]); mnz = Math.min(mnz, p[1]); mxz = Math.max(mxz, p[1]); }
   if (TK.arena) { mnx = mnz = -TK.arena; mxx = mxz = TK.arena; }
@@ -568,11 +566,11 @@ function buildMesh(rand) {
     const lat = (x - P[i][0]) * Nr[i][0] + (z - P[i][1]) * Nr[i][1]; h = groundAt(x, z, i, clamp(lat, -1e9, 1e9)) - laneH(i, lat) - (Math.abs(lat) < W[i] + 3 ? 0.2 : 0);
     // land never pokes through a road that runs beside or under a higher one
     if (bd < 3600) for (let q = 0; q < N; q += 3) { const d = Math.hypot(x - P[q][0], z - P[q][1]), over = d - W[q] - 11; if (over < 0) h = Math.min(h, hR[q] - 0.2); else if (over < 14) h = Math.min(h, hR[q] - 0.2 + over * 1.1); }
-  } H.push(h); const n = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05) * Math.cos(z * 0.09); Cg.push(g1.map((v, k) => clamp(lerp(v, g2[k], n * 0.7) * (0.9 + clamp(h / 60, -0.15, 0.2)), 0, 1))); }
-  const V = (gx, gz) => [x0 + gx * step, H[gz * (nx + 1) + gx], z0 + gz * step];
-  for (let gz = 0; gz < nz; gz++) for (let gx = 0; gx < nx; gx++) quad(V(gx, gz), V(gx + 1, gz), V(gx, gz + 1), V(gx + 1, gz + 1), Cg[gz * (nx + 1) + gx]);
-  const F = 1600; quad([-F, -10, -F], [F, -10, -F], [-F, -10, F], [F, -10, F], shade(g2, 0.8));
-  if (th.water) quad([-F, -2, -F], [F, -2, -F], [-F, -2, F], [F, -2, F], hex(th.water));
+  } H.push(h); const n = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05) * Math.cos(z * 0.09); Cg.push(GL3D.on(g1.map((v, k) => clamp(lerp(v, g2[k], n * 0.7) * (0.9 + clamp(h / 60, -0.15, 0.2)), 0, 1)), th.land || 'grass')); }
+  const at = f => (x, z) => clamp(f((z - z0) / step), 0, nz) * (nx + 1) + clamp(f((x - x0) / step), 0, nx), corner = at(Math.round), cell = at(Math.floor);
+  GL3D.pushTerrain(a, x0, z0, x0 + nx * step, z0 + nz * step, step, (x, z) => H[corner(x, z)], (x, z) => Cg[cell(x, z)]);
+  const F = 1600; quad([-F, -10, -F], [F, -10, -F], [-F, -10, F], [F, -10, F], shade(g2, 0.8, th.land || 'grass'));
+  if (th.water) quad([-F, -2, -F], [F, -2, -F], [-F, -2, F], [F, -2, F], GL3D.on(th.water, 'wet'));
   if (th.lava) quad([-F, -3, -F], [F, -3, -F], [-F, -3, F], [F, -3, F], [1, 0.35, 0.05]);
   if (TK.arena) {
     const r = TK.arena, n = 64;
@@ -591,23 +589,23 @@ function buildMesh(rand) {
         quad(E(i, -sp.s * wi, 0.03), E(i, inn, 0.03), E(j, -sp.s * wj, 0.03), E(j, inn, 0.03), band ? rd : shade(rd, 1.08));
         quad(E(i, out, 0.03), E(i, sp.s * wi, 0.03), E(j, out, 0.03), E(j, sp.s * wj, 0.03), band ? shade(rd, 1.3) : shade(rd, 1.18));
         const top = Math.max(1.6, laneH(i, sp.s * 12) + 0.7), wc = Math.floor(i / 3) % 2 ? c1 : c2, A = E(i, inn), B2 = E(j, inn), C2 = E(i, out), D2 = E(j, out), up2 = (v, y) => [v[0], hR[((i % N) + N) % N] + y, v[2]];
-        const side = (a0, b0, col) => { tri(a, up2(a0, -0.3), up2(a0, top), up2(b0, top), up, col); tri(a, up2(a0, -0.3), up2(b0, top), up2(b0, -0.3), up, col); };
-        side(A, B2, shade(wc, 0.85)); side(D2, C2, shade(wc, 0.85)); quad(up2(A, top), up2(C2, top), up2(B2, top), up2(D2, top), wc);
-        if (q.u < 0.02) { const m = E(i, sp.s * sp.c); pushBox(a, m[0] - 1.3, hR[i], m[2] - 1.3, m[0] + 1.3, hR[i] + 3.4, m[2] + 1.3, [0.98, 0.8, 0.1]); pushBox(a, m[0] - 1.36, hR[i] + 1.2, m[2] - 1.36, m[0] + 1.36, hR[i] + 2.1, m[2] + 1.36, [0.08, 0.08, 0.1]); }
+        const side = (a0, b0, lat) => quad(up2(a0, -0.3), up2(a0, top), up2(b0, -0.3), up2(b0, top), shade(wc, 0.85), E(i, lat));
+        side(A, B2, -sp.s * wi); side(C2, D2, sp.s * wi); quad(up2(A, top), up2(C2, top), up2(B2, top), up2(D2, top), wc);
+        if (q.u < 0.02) { const m = E(i, sp.s * sp.c); pushBox(a, m[0] - 1.3, hR[i], m[2] - 1.3, m[0] + 1.3, hR[i] + 3.4, m[2] + 1.3, '#facc1a~paint'); pushBox(a, m[0] - 1.36, hR[i] + 1.2, m[2] - 1.36, m[0] + 1.36, hR[i] + 2.1, m[2] + 1.36, [0.08, 0.08, 0.1]); }
         if (q.u > 0.82 && q.u < 0.9) { const y0 = hR[i], a0 = E(i, out), b0 = E(i, sp.s * (wi + 1.4)); tri(a, [a0[0], y0, a0[2]], [a0[0], y0 + sp.top, a0[2]], [b0[0], y0 + sp.top, b0[2]], up, shade(rd, 0.7)); tri(a, [a0[0], y0, a0[2]], [b0[0], y0 + sp.top, b0[2]], [b0[0], y0, b0[2]], up, shade(rd, 0.7)); }
       } else quad(E(i, -wi, 0.03), E(i, wi, 0.03), E(j, -wj, 0.03), E(j, wj, 0.03), band ? rd : shade(rd, 1.08));
       const zn = TK.zi[i]; if (zn && TK.zi[j % N] === zn) {
-        const zc = { ice: [0.66, 0.88, 1], mud: [0.33, 0.2, 0.1], sand: [0.86, 0.66, 0.32], belt: [0.16, 0.17, 0.2] }[zn.t], v = 0.92 + ((i * 7919) % 13) / 80;
-        quad(E(i, zn.l0 * (wi - 0.3), 0.045), E(i, zn.l1 * (wi - 0.3), 0.045), E(j, zn.l0 * (wj - 0.3), 0.045), E(j, zn.l1 * (wj - 0.3), 0.045), shade(zc, v));
+        const zc = { ice: [0.66, 0.88, 1], mud: [0.33, 0.2, 0.1], sand: [0.86, 0.66, 0.32], belt: [0.16, 0.17, 0.2] }[zn.t], v = 0.92 + ((i * 7919) % 13) / 80, zm = { ice: 'ice', mud: 'wet', sand: 'sand', belt: 'panel' }[zn.t];
+        quad(E(i, zn.l0 * (wi - 0.3), 0.045), E(i, zn.l1 * (wi - 0.3), 0.045), E(j, zn.l0 * (wj - 0.3), 0.045), E(j, zn.l1 * (wj - 0.3), 0.045), shade(zc, v, zm));
       }
       // sides: bridges get a slab, rails and pillars; banks get a skirt down to the land
       if (bridge || TK.M[i] < 12.5 || q) for (const s of [-1, 1]) {
-        const ed = 1.42, dn = bridge ? 1.1 : 9, y0 = hR[((i % N) + N) % N], y1 = hR[j % N], A = E(i, s * (wi + ed), 0.06), B2 = E(j, s * (wj + ed), 0.06), col = shade(rd, bridge ? 0.8 : 0.62), lo = v => [v[0], v[1] - dn, v[2]];
-        const f = (p1, p2, p3) => { tri(a, p1, p2, p3, up, col); tri(a, p1, p3, p2, up, col); }; f(A, lo(A), lo(B2)); f(A, lo(B2), B2);
+        const ed = 1.42, dn = bridge ? 1.1 : 9, y0 = hR[((i % N) + N) % N], y1 = hR[j % N], A = E(i, s * (wi + ed), 0.06), B2 = E(j, s * (wj + ed), 0.06), col = shade(rd, bridge ? 1.1 : 0.9, bridge ? 'slab' : 'stone'), lo = v => [v[0], v[1] - dn, v[2]];
+        quad(A, lo(A), B2, lo(B2), col, E(i, s * (wi + 9)));
         if (bridge && i % 2 === 0) wallPiece(a, E(i, s * (wi + 1.2)), E(i + 2, s * (Wx(i + 2) + 1.2)), 'rail', c1);
-        if (bridge && i % 9 === 0) { const p = E(i, s * (wi + 0.6)); let clear = true, gy = -1; for (let q2 = 0; q2 < N; q2 += 2) { if (TK.deck[q2]) continue; const d = Math.hypot(p[0] - P[q2][0], p[2] - P[q2][1]); if (d < W[q2] + 1.8) { clear = false; break; } } if (clear) pushBox(a, p[0] - 0.8, gy - 3, p[2] - 0.8, p[0] + 0.8, p[1] - 0.9, p[2] + 0.8, [0.55, 0.54, 0.53]); }
+        if (bridge && i % 9 === 0) { const p = E(i, s * (wi + 0.6)); let clear = true, gy = -1; for (let q2 = 0; q2 < N; q2 += 2) { if (TK.deck[q2]) continue; const d = Math.hypot(p[0] - P[q2][0], p[2] - P[q2][1]); if (d < W[q2] + 1.8) { clear = false; break; } } if (clear) pushBox(a, p[0] - 0.8, gy - 3, p[2] - 0.8, p[0] + 0.8, p[1] - 0.9, p[2] + 0.8, '#8c8a87~slab'); }
       }
-      if (bridge) { const A = E(i, -wi - 1.42, -1.04), B2 = E(i, wi + 1.42, -1.04), C2 = E(j, -wj - 1.42, -1.04), D2 = E(j, wj + 1.42, -1.04), col = shade(rd, 0.5); tri(a, A, B2, C2, [0, -1, 0], col); tri(a, B2, D2, C2, [0, -1, 0], col); tri(a, A, C2, B2, [0, -1, 0], col); tri(a, B2, C2, D2, [0, -1, 0], col); }
+      if (bridge) { const A = E(i, -wi - 1.42, -1.04), B2 = E(i, wi + 1.42, -1.04), C2 = E(j, -wj - 1.42, -1.04), D2 = E(j, wj + 1.42, -1.04), below = E(i, 0, -9); quad(A, B2, C2, D2, shade(rd, 0.7, 'slab'), below); }
       const cc = Math.floor(i / 3) % 2 ? c1 : c2;
       quad(E(i, -wi - 1.4, 0.08), E(i, -wi, 0.08), E(j, -wj - 1.4, 0.08), E(j, -wj, 0.08), cc);
       quad(E(i, wi, 0.08), E(i, wi + 1.4, 0.08), E(j, wj, 0.08), E(j, wj + 1.4, 0.08), cc);
@@ -647,21 +645,17 @@ function buildMesh(rand) {
   trackMesh = R.mesh(a);
   drawMapBg();
 }
-/** a box laid along the line p to q (both ends keep their own height), so walls follow curves instead of stepping */
-function beam(a, p, q, w, y0, y1, col) {
-  const dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz) || 1, nx = -dz / l * w, nz = dx / l * w, up = [0, 1, 0];
-  const c = (e, s, y) => [e[0] + nx * s, e[1] + y, e[2] + nz * s];
-  const f = (A, B, C, D) => { const n = norm3(cross3(sub3(C, A), sub3(B, A))); tri(a, A, B, C, n, col); tri(a, B, D, C, n, col); tri(a, A, C, B, n.map(v => -v), col); tri(a, B, C, D, n.map(v => -v), col); };
-  f(c(p, -1, y1), c(p, 1, y1), c(q, -1, y1), c(q, 1, y1)); for (const s of [-1, 1]) f(c(p, s, y0), c(p, s, y1), c(q, s, y0), c(q, s, y1));
-}
+/** four corners (A beside B, C beside D) as one surface that faces up, or the point `to` */
+function sheet(a, A, B, C, D, col, to) { let n = norm3(cross3(sub3(C, A), sub3(B, A))); if ((to ? n[0] * (to[0] - A[0]) + n[1] * (to[1] - A[1]) + n[2] * (to[2] - A[2]) : n[1]) < 0) n = n.map(v => -v); tri(a, A, C, B, n, col); tri(a, B, C, D, n, col); }
+const beam = GL3D.pushBeam;
 function wallPiece(a, p, q, kind, col) {
-  if (kind === 'tires') { for (let k = 0; k < 2; k++) beam(a, p, q, 0.45, k * 0.55, k * 0.55 + 0.5, k % 2 ? [0.08, 0.08, 0.1] : col); }
-  else if (kind === 'rail') { beam(a, p, q, 0.12, 0.7, 1.05, [0.85, 0.87, 0.9]); pushBox(a, p[0] - 0.12, p[1], p[2] - 0.12, p[0] + 0.12, p[1] + 1, p[2] + 0.12, [0.5, 0.52, 0.55]); }
-  else if (kind === 'neon') { beam(a, p, q, 0.4, 0, 0.6, [0.1, 0.1, 0.18]); beam(a, p, q, 0.42, 0.6, 0.8, col); }
-  else if (kind === 'snow') beam(a, p, q, 0.6, -0.2, 1.2, [0.97, 0.98, 1]);
-  else if (kind === 'fence') { pushBox(a, p[0] - 0.1, p[1], p[2] - 0.1, p[0] + 0.1, p[1] + 1.6, p[2] + 0.1, [0.3, 0.22, 0.16]); beam(a, p, q, 0.08, 1.1, 1.28, [0.3, 0.22, 0.16]); beam(a, p, q, 0.08, 0.55, 0.7, [0.27, 0.2, 0.14]); }
-  else if (kind === 'castle') beam(a, p, q, 0.6, 0, 1.6, [0.4, 0.38, 0.38]);
-  else beam(a, p, q, 0.55, -0.3, 1.2, [0.3, 0.27, 0.25]);
+  if (kind === 'tires') { for (let k = 0; k < 2; k++) beam(a, p, q, 0.45, k * 0.55, k * 0.55 + 0.5, k % 2 ? '#17171c~plaster' : col); }
+  else if (kind === 'rail') { beam(a, p, q, 0.12, 0.7, 1.05, '#d9dee6~metal'); pushBox(a, p[0] - 0.12, p[1], p[2] - 0.12, p[0] + 0.12, p[1] + 1, p[2] + 0.12, '#80858c~metal'); }
+  else if (kind === 'neon') { beam(a, p, q, 0.4, 0, 0.6, '#1c1c30~panel'); beam(a, p, q, 0.42, 0.6, 0.8, col); }
+  else if (kind === 'snow') beam(a, p, q, 0.6, -0.2, 1.2, '#b4c4da~snow');
+  else if (kind === 'fence') { pushBox(a, p[0] - 0.1, p[1], p[2] - 0.1, p[0] + 0.1, p[1] + 1.6, p[2] + 0.1, '#5c4431~woody'); beam(a, p, q, 0.08, 1.1, 1.28, '#5c4431~wood'); beam(a, p, q, 0.08, 0.55, 0.7, '#543d2b~wood'); }
+  else if (kind === 'castle') beam(a, p, q, 0.6, 0, 1.6, '#7a7472~brick');
+  else beam(a, p, q, 0.55, -0.3, 1.2, '#5f5751~stone');
 }
 function stands(a, x, z, an, rand, y) {
   const fx = Math.cos(an), fz = Math.sin(an), w = 9, seats = MD.push(a, 'stand', x, y, z, { ry: Math.atan2(fz, -fx) });
@@ -672,9 +666,9 @@ function fan(a, x, y, z, rand) { const c = pick([[0.95, 0.3, 0.3], [0.3, 0.6, 0.
 function rampMesh(a, r) {
   const f = dirOf(r.yaw), rt = [-f[2], 0, f[0]], y0 = groundRamp(r), len = 7, h = 1.6, w = r.w / 2;
   const P = (u, v, y) => [r.x + f[0] * u + rt[0] * v, y0 + y, r.z + f[2] * u + rt[2] * v];
-  const col = [0.98, 0.75, 0.15], n = [0, 1, 0];
-  tri(a, P(-len, -w, 0.05), P(0, -w, h), P(-len, w, 0.05), n, col); tri(a, P(-len, w, 0.05), P(0, -w, h), P(0, w, h), n, col);
-  const fr = [f[0], 0, f[2]]; tri(a, P(0, -w, h), P(0, -w, 0), P(0, w, h), fr, [0.7, 0.5, 0.1]); tri(a, P(0, w, h), P(0, -w, 0), P(0, w, 0), fr, [0.7, 0.5, 0.1]);
+  const n = [0, 1, 0], side = '#b3801a~panel';
+  sheet(a, P(-len, -w, 0.05), P(-len, w, 0.05), P(0, -w, h), P(0, w, h), '#fabf26~planks'); sheet(a, P(0, -w, h), P(0, w, h), P(0, -w, 0), P(0, w, 0), side, P(9, 0, 0));
+  for (const s of [-w, w]) tri(a, P(-len, s, 0), P(0, s, h), P(0, s, 0), [rt[0] * Math.sign(s), 0, rt[2] * Math.sign(s)], side);
   for (let k = 0; k < 3; k++) { const u = -len + 1.5 + k * 2; tri(a, P(u, -0.8, 0.08 + (u + len) / len * h), P(u + 0.9, 0, 0.08 + (u + 0.9 + len) / len * h), P(u, 0.8, 0.08 + (u + len) / len * h), n, [0.15, 0.1, 0.05]); }
 }
 function groundRamp(r) { return TK.arena ? 0 : TK.hR[r.i != null ? r.i : nearestIdx(r.x, r.z)]; }
@@ -1142,7 +1136,7 @@ function updRemote(k, dt) {
 let netT = 0;
 function netTick(dt) {
   if (!online || !me) return; netT += dt; if (netT < 1 / 15) return; netT = 0;
-  netSend({ t: 's', id: me.id, s: packKart(me) });
+  netSend({ t: 's', id: me.id, s: packKart(me), d: me.d.id });
   if (online.host) { const ai = karts.filter(k => k.ai); if (ai.length) netSend({ t: 'ai', s: ai.map(k => [k.id, ...packKart(k)]) }); }
 }
 function onNet(d) {
@@ -1151,7 +1145,7 @@ function onNet(d) {
   if (!race || TK == null) return;
   if (d.t === 'res') { if (!online.host) { race.final = d.order; endRace(true); } return; }
   if (race.over) return;
-  if (d.t === 's') { const k = kartById(d.id); if (k && k.remote) unpackKart(k, d.s); }
+  if (d.t === 's') { const k = kartById(d.id); if (k && k.remote) { unpackKart(k, d.s); if (d.d !== k.drv) { k.drv = d.d; if (DRIVERS.some(x => x.id === d.d && !x.me)) k.look = lookOf(d.d); } } }   // the racer they picked; 'me' keeps their own character
   else if (d.t === 'ai') { if (!online.host) for (const s of d.s) { const k = kartById(s[0]); if (k) unpackKart(k, s.slice(1)); } }
   else if (d.t === 'item') { if (!items.some(i => i.id === d.it.id)) items.push(Object.assign(d.it, { t: 0 })); }
   else if (d.t === 'gone') { const it = items.find(i => i.id === d.id); if (it) it.life = 0; }
@@ -1324,11 +1318,11 @@ function drawObstacles(t) {
   }
 }
 function pillarMesh(a, c1, c2) {
-  for (const o of TK.obs) if (o.t === 'pillar') { const y = o.y; pushBox(a, o.x - 1.5, y - 0.5, o.z - 1.5, o.x + 1.5, y + 7, o.z + 1.5, [0.62, 0.6, 0.58]); for (let k = 0; k < 3; k++) pushBox(a, o.x - 1.58, y + 1 + k * 2, o.z - 1.58, o.x + 1.58, y + 1.6 + k * 2, o.z + 1.58, k % 2 ? c1 : c2); pushBox(a, o.x - 1.9, y + 7, o.z - 1.9, o.x + 1.9, y + 7.6, o.z + 1.9, [0.5, 0.48, 0.46]); }
+  for (const o of TK.obs) if (o.t === 'pillar') { const y = o.y; pushBox(a, o.x - 1.5, y - 0.5, o.z - 1.5, o.x + 1.5, y + 7, o.z + 1.5, '#9e9994~slab'); for (let k = 0; k < 3; k++) pushBox(a, o.x - 1.58, y + 1 + k * 2, o.z - 1.58, o.x + 1.58, y + 1.6 + k * 2, o.z + 1.58, k % 2 ? c1 : c2); pushBox(a, o.x - 1.9, y + 7, o.z - 1.9, o.x + 1.9, y + 7.6, o.z + 1.9, '#807a75~slab'); }
 }
 function trackExtras(a, E, Wx, rand) {
-  const th = TK.th, c1 = hex(th.curb[0]), c2 = hex(th.curb[1]), rd = hex(th.road), N = TK.N;
-  const wallC = th.night ? [0.16, 0.16, 0.24] : rd.map(v => clamp(v * 1.25 + 0.08, 0, 1));
+  const th = TK.th, c1 = GL3D.on(th.curb[0], 'paint'), c2 = GL3D.on(th.curb[1], 'paint'), rd = hex(th.road), N = TK.N, bare = th.deco === 'rocks' || th.deco === 'cactus' || th.deco === 'jungle' || th.deco === 'castle';
+  const wallC = GL3D.on(th.night ? [0.22, 0.22, 0.32] : rd.map(v => clamp(v * 1.35 + 0.12, 0, 1)), bare ? 'stone' : th.night ? 'panel' : 'tiles');
   pillarMesh(a, c1, c2);
   for (const ar of TK.arches) {
     const i = ar.i, w = Wx(i) + 2, l = E(i, -w), r = E(i, w), y = Math.min(l[1], r[1]);
@@ -1339,16 +1333,15 @@ function trackExtras(a, E, Wx, rand) {
   for (const tu of TK.tunnels) {
     for (let d = -tu.half; d < tu.half; d++) {
       const i = tu.i + d, j = i + 1, wi = Wx(i) + 1.6, wj = Wx(j) + 1.6, H = 7.2;
-      for (const s of [-1, 1]) { const A = E(i, s * wi), B2 = E(j, s * wj); tri(a, A, [B2[0], B2[1] + H, B2[2]], B2, [0, 1, 0], wallC); tri(a, A, [A[0], A[1] + H, A[2]], [B2[0], B2[1] + H, B2[2]], [0, 1, 0], wallC);
-        const A2 = E(i, s * (wi + 2.5)), B3 = E(j, s * (wj + 2.5)); tri(a, [A2[0], A2[1] + H, A2[2]], [B3[0], B3[1] + H, B3[2]], [A[0], A[1] + H, A[2]], [0, 1, 0], wallC); tri(a, [A[0], A[1] + H, A[2]], [B3[0], B3[1] + H, B3[2]], [B2[0], B2[1] + H, B2[2]], [0, 1, 0], wallC); }
-      const L1 = E(i, -wi), R1 = E(i, wi), L2 = E(j, -wj), R2 = E(j, wj), c = ((i % N) + N) % N % 8 < 1 ? [1, 0.9, 0.55] : shade3(wallC, 0.8);
-      tri(a, [L1[0], L1[1] + H, L1[2]], [R1[0], R1[1] + H, R1[2]], [L2[0], L2[1] + H, L2[2]], [0, -1, 0], c); tri(a, [R1[0], R1[1] + H, R1[2]], [R2[0], R2[1] + H, R2[2]], [L2[0], L2[1] + H, L2[2]], [0, -1, 0], c);
+      const hi = v => [v[0], v[1] + H, v[2]], mid = E(i, 0, H / 2);
+      for (const s of [-1, 1]) { const A = E(i, s * wi), B2 = E(j, s * wj); sheet(a, A, hi(A), B2, hi(B2), wallC, mid); sheet(a, hi(A), hi(E(i, s * (wi + 2.5))), hi(B2), hi(E(j, s * (wj + 2.5))), wallC); }
+      const L1 = E(i, -wi), R1 = E(i, wi), L2 = E(j, -wj), R2 = E(j, wj), c = ((i % N) + N) % N % 8 < 1 ? [1, 0.9, 0.55] : GL3D.on(wallC, bare ? 'stone' : 'slab', 0.8);
+      sheet(a, hi(L1), hi(R1), hi(L2), hi(R2), c, mid);
       if ((((i % N) + N) % N) % 8 === 0) for (const s of [-1, 1]) { const p = E(i, s * (wi - 0.3)); TK.lamps.push({ i: ((i % N) + N) % N, x: p[0], z: p[2], y: p[1] + 0.2, tun: 1 }); }
     }
     for (const end of [-tu.half, tu.half]) { const i = tu.i + end, w = Wx(i) + 4.1, l = E(i, -w), r = E(i, w); const n = 8; for (let k = 0; k < n; k++) { const x = lerp(l[0], r[0], (k + 0.5) / n), z = lerp(l[2], r[2], (k + 0.5) / n); pushBox(a, x - w / n, l[1] + 7.2, z - 0.8, x + w / n, l[1] + 8.4, z + 0.8, k % 2 ? c1 : c2); } }
   }
 }
-const shade3 = (c, k) => c.map(v => clamp(v * k, 0, 1));
 function drawParts() { for (const p of parts) { const a = p.life / p.max; if (p.glow) R.glow([p.x, p.y, p.z], p.sz * (0.5 + a), p.col, a); else R.cube(M.chain(M.T(p.x, p.y, p.z), M.S(p.sz * (0.6 + a * 0.6))), p.col, a * 0.8); } }
 function ghostAt(t) { const g = ghost.rec; if (!g || !g.length) return null; let lo = 0, hi = g.length - 1; if (t >= g[hi][0]) return g[hi]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (g[m][0] < t) lo = m; else hi = m; } const a = g[lo], b = g[hi], u = (t - a[0]) / Math.max(0.001, b[0] - a[0]); return [t, lerp(a[1], b[1], u), lerp(a[2], b[2], u), a[3] + angDiff(b[3], a[3]) * u, lerp(a[4] || 0, b[4] || 0, u)]; }
 /** the kart: 7 bodies, 6 wheel types (spinning, front ones steer), seat, engine, exhausts, glider, balloons */
@@ -1389,7 +1382,7 @@ function drawKart(k) {
     if (MD.draw(R, wheel === 2 ? 'wheel_off' : 'wheel_kart', M.chain(wm, M.S(ww / 0.42, wr * 2, wr * 2)), { tint: rimC, alpha })) continue;
     R.cube(M.chain(wm, M.S(ww, wr * 2, wr * 2)), [0.08, 0.08, 0.1], alpha); R.cube(M.chain(wm, M.S(ww + 0.02, wr * 1.1, wr * 0.35)), rimC, alpha); R.cube(M.chain(wm, M.S(ww + 0.02, wr * 0.35, wr * 1.1)), rimC, alpha);
   }
-  if (!k.ghost) { const seat = M.chain(base, M.T(0, body === 5 ? 0.55 : 0.3, 0.3)); R.person(k.look || null, seat[12], seat[13], seat[14], yaw, { scale: 0.62 * sc, sit: 1, steer: k.steerV || 0, shadow: false, walk: 0, speed: 0 }); }
+  if (!k.ghost && !(k.look && k.look.tung && drawTung(k, base, body))) { const seat = M.chain(base, M.T(0, body === 5 ? 0.55 : 0.3, 0.3)); R.person(k.look || null, seat[12], seat[13], seat[14], yaw, { scale: 0.62 * sc, sit: 1, steer: k.steerV || 0, shadow: false, walk: 0, speed: 0 }); }
   if (k.glide > 0) { const gc = hex(['#f8fafc', '#fde047', '#f472b6', '#fb7185', '#60a5fa'][k.glider || 0]); if (!MD.draw(R, 'glider', M.chain(base, M.T(0, 2.5, 0.1)), { tint: gc, tint2: col, alpha, emit: 0.1 })) { B(0, 2.6, 0.1, 3.6, 0.1, 1.4, gc, 0.1); B(0, 2.65, 0.1, 3.2, 0.12, 0.25, col); for (const sx of [-1, 1]) B(sx * 0.9, 1.9, 0.1, 0.05, 1.4, 0.05, [0.3, 0.3, 0.3], 0, M.RZ(sx * 0.5)); } }
   if (race && race.mode === 'battle' && !k.out) for (let b = 0; b < k.balloons; b++) { const bx = (b - (k.balloons - 1) / 2) * 0.7, by = 2.6 + Math.sin((race.t || 0) * 3 + b) * 0.1; if (!MD.draw(R, 'balloon', M.chain(base, M.T(bx, by, 0.9)), { tint: col.map(v => Math.min(1, v + 0.2)), alpha, emit: 0.15 })) B(bx, by, 0.9, 0.6, 0.75, 0.6, col.map(v => Math.min(1, v + 0.2)), 0.15); B(bx, by - 0.8, 0.9, 0.03, 0.9, 0.03, [0.9, 0.9, 0.9]); }
   if (k.held) { const c = k.item === 'puddle' ? [0.2, 0.85, 0.3] : [0.2, 0.5, 1]; if (!MD.draw(R, k.item === 'puddle' ? 'slime' : 'ball_orb', M.chain(base, M.T(0, k.item === 'puddle' ? 0.3 : 0.6, L / 2 + 0.6), M.S(k.item === 'puddle' ? 0.8 : 0.95)), { tint: c, emit: 0.35 })) B(0, 0.6, L / 2 + 0.6, 0.9, 0.9, 0.9, c, 0.4); }
@@ -1397,6 +1390,16 @@ function drawKart(k) {
   if (k.star > 0) R.glow(kartPoint(k, 0, 1, 0), 4, hslRgb((performance.now() / 300) % 1), 0.5);
   if (TK && TK.th.night && !k.ghost) for (const sx of [-0.5, 0.5]) R.glow(kartPoint(k, sx, 0.6, -L / 2 - 0.1), 1.1, [1, 0.95, 0.7], 0.8);
   if (!k.ghost && TK && !k.show) R.shadow(k.x, k.air > 0 ? groundAt(k.x, k.z, k.idx || 0, k.lat || 0) + 0.06 : k.y + 0.06, k.z, 1.5 * sc, k.air > 0 ? 0.2 : 0.4);
+}
+/** the log monster from Tung Tung Run at the wheel, his bat in the raised hand; false when his model is missing */
+function drawTung(k, base, body) {
+  const at = M.chain(base, M.T(0, body === 5 ? 0.62 : 0.42, 0.34), M.S(0.56)); if (!MD.draw(R, 'tung', at, {})) return false;
+  const t = performance.now() / 1000, st = k.steerV || 0, put = (n, ...m) => MD.draw(R, n, M.chain(at, ...m), {}), arm = [M.T(0.52, 1.92, 0), M.RZ(0.3), M.RX(2.1 + Math.sin(t * 5) * 0.2 + (k.item ? 0.3 : 0))];
+  put('tung_jaw', M.T(0, -0.04 - Math.abs(Math.sin(t * 4)) * 0.08, 0));
+  put('tung_leg~', M.T(-0.22, 0.58, 0), M.RX(1.4)); put('tung_leg', M.T(0.22, 0.58, 0), M.RX(1.4));
+  put('tung_arm~', M.T(-0.52, 1.92, 0), M.RY(-0.45), M.RX(0.8 - st * 0.2)); put('tung_arm', ...arm);
+  MD.draw(R, 'bat', M.chain(at, ...arm, M.T(0.05, -0.7, 0), M.RX(-1.45), M.S(1.2)), { tint: [0.8, 0.62, 0.38] });
+  return true;
 }
 const nyC = c => window.SJFX && SJFX.ny ? [0.55 + c[0] * 0.45, 0.6 + c[0] * 0.2, 0.95 - c[0] * 0.55] : c;   // New Year: gold and ice instead of the rainbow
 let showKart = null;
@@ -1497,7 +1500,14 @@ function endRace(fromNet) {
   setTimeout(showResults, 900);
 }
 let gp = null;
-function portrait(look, w = 80, h = 96) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; try { if (window.SJLook) SJLook.draw(c.getContext('2d'), look, w, h * 2 - 6, h * 1.8, { face: 1 }); } catch {} return c; }
+function tungFace(g, W, H) {   // the log monster as a drawing, for the picker and the podium
+  const u = W / 100, box = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x * u, y * u, w * u, h * u, r * u); g.fill(); };
+  g.save(); g.translate(0, H - 118 * u); box(74, 20, 9, 62, 4, '#cda062'); box(18, 58, 10, 34, 5, '#8a5a2b'); box(72, 58, 10, 34, 5, '#8a5a2b'); box(34, 98, 12, 18, 4, '#8a5a2b'); box(54, 98, 12, 18, 4, '#8a5a2b');
+  box(26, 8, 48, 96, 16, '#a9713a'); box(30, 8, 40, 12, 6, '#d9ab70'); for (const x of [33, 49, 65]) box(x, 78, 2, 20, 1, '#7c4f24');
+  for (const x of [38, 62]) { box(x - 9, 28, 18, 20, 9, '#fff'); box(x - 4, 34, 8, 10, 4, '#1c1008'); }
+  box(46, 46, 8, 13, 4, '#8a5a2b'); box(36, 64, 28, 9, 4, '#3b1d0c'); box(39, 64, 22, 3, 1, '#fff'); g.restore();
+}
+function portrait(look, w = 80, h = 96) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; if (look && look.tung) { tungFace(c.getContext('2d'), c.width, c.height); return c; } try { if (window.SJLook) SJLook.draw(c.getContext('2d'), look, w, h * 2 - 6, h * 1.8, { face: 1 }); } catch {} return c; }
 function showResults() {
   hideAll(); $('pResult').hidden = false; showroom = false;
   const PTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], battle = race.mode === 'battle', nm = k => k === me ? 'You' : (k.name || k.d.n);
