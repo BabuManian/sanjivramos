@@ -7375,7 +7375,7 @@ const WM = {
     if (app.direct) { app.direct(args); return null; }   // e.g. Android apps: open on the phone, no window here
     if (app.native && SanjServer.native && app.native(args)) return null;   // SanjivramOS Linux: a real window on screen instead
     const existing = app.singleton ? this.windowsOf(appId)[0] : (app.findExisting ? app.findExisting(args) : null);
-    if (existing) { this.focus(existing); existing.receive && existing.receive(args); return existing; }
+    if (existing) { this.focus(existing); if (Object.keys(args || {}).length) existing.args = args; existing.receive && existing.receive(args); return existing; }
 
     const { w: aw, h: ah } = this.area();
     const width = Math.min(app.width, aw - 16), height = Math.min(app.height, ah - 16);
@@ -7400,7 +7400,7 @@ const WM = {
     </div>`);
 
     const win = {
-      id, appId, app, el, body: el.querySelector('.win-body'), title: app.name, z: 0,
+      id, appId, app, args, el, body: el.querySelector('.win-body'), title: app.name, z: 0,
       minimized: false, maximized: false, snapped: null, prevRect: null, _subs: [], _timers: [], ws: this.ws,
       onClose: null, onKey: null, onResize: null, onFocus: null, beforeClose: null, receive: null,
       setTitle(t) { this.title = t; el.querySelector('.title-text').textContent = t; Bus.emit('wm'); },
@@ -7450,6 +7450,7 @@ const WM = {
         { label: 'Minimize', icon: 'min', action: () => this.minimize(win) },
         { label: win.onTop ? 'Don’t Keep on Top' : 'Always on Top', icon: 'pin', action: () => { win.onTop = !win.onTop; win.el.classList.toggle('on-top', win.onTop); win.el.style.zIndex = win.z + (win.onTop ? 1000000 : 0); } },
         ...(Desk.ok && PAGE_MODE !== 'popout' ? [{ label: 'Open in its own window', icon: 'external', action: () => Desk.popout(win) }] : []),
+        ...Screens.menu(win),
         { label: `Window opacity: ${Math.round((win.opacity || 1) * 100)}%`, icon: 'sun', action: () => { const steps = [1, .9, .75, .6]; win.opacity = steps[(steps.indexOf(win.opacity || 1) + 1) % steps.length]; win.el.querySelector('.win-frame').style.opacity = win.opacity === 1 ? '' : win.opacity; } },
         ...(this.wsCount() > 1 ? Array.from({ length: this.wsCount() }, (_, i) => i + 1).filter(n => n !== (win.ws || 1)).map(n => ({ label: `Move to Workspace ${n}`, icon: 'workspaces', action: () => this.moveToWs(win, n) })) : []),
         ...(this.tiled()
@@ -9052,7 +9053,9 @@ const StartMenu = {
 
 /* ===================== 10. Session: boot, lock, power ===================== */
 const Session = {
-  state: 'boot', // boot | lock | desktop | power | off
+  _state: 'boot', // boot | setup | lock | desktop | sleep | power | off
+  get state() { return this._state; },
+  set state(v) { this._state = v; if (!Screens.extra) Screens.post({ t: 'state' }); },
   init() {
     $('#boot-logo').innerHTML = LOGO;
     if (SJNewYear.active()) {   // bursts of sparks around the logo; they stop with the boot screen
@@ -9069,7 +9072,7 @@ const Session = {
     });
     $('#sleep').addEventListener('pointerdown', () => this.wake());
     // Auto-lock after inactivity (Settings → Lock & Privacy).
-    ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, () => { this.lastActive = Date.now(); }, { passive: true, capture: true }));
+    ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, () => { this.lastActive = Date.now(); Screens.active(); }, { passive: true, capture: true }));
     setInterval(() => {
       const m = +Settings.get('autoLock');
       if (m && this.state === 'desktop' && Date.now() - this.lastActive > m * 60000) this.lock();
@@ -9084,6 +9087,7 @@ const Session = {
     for (const id of ['#lock-avatar', '#sm-avatar']) { const el = $(id); if (!el) continue; if (photo) el.innerHTML = `<img src="${esc(photo)}" alt="">`; else el.textContent = initial; }
   },
   boot() {
+    if (Screens.extra) return Screens.wait();
     if (PAGE_MODE !== 'main' && !this._booted) { this._booted = true; $('#boot').classList.add('hidden'); this.state = 'lock'; Settings.data.setupDone = true; this.login(true); return; }
     this.state = 'boot';
     const boot = $('#boot'), bar = $('#boot-bar'), status = $('#boot-status');
@@ -9134,18 +9138,21 @@ const Session = {
   /** Sleep: blank the screen; any key or click wakes up to the lock screen. */
   sleep() {
     if (this.state !== 'desktop') return;
+    Screens.pass('sleep');
     StartMenu.hide(); Panel.closePops(); ContextMenu.hide(); Overview.hide();
     this.state = 'sleep';
     $('#sleep').classList.add('on');
   },
   wake() {
     if (this.state !== 'sleep') return;
+    Screens.pass('wake');
     $('#sleep').classList.remove('on');
     this.showLock();
   },
   lastActive: Date.now(),
   login(force) {
     if (this.state !== 'lock') return;
+    if (Screens.extra && !force) return Screens.knock();
     if (Account.mustSignIn()) { Account.showSignIn(); return; }   // accounts are required (even PIN / forced logins)
     // don't decide "no account" before we've asked the server whether you're signed in
     if (!force && !Social.checked && !Social.unavailable && PAGE_MODE === 'main' && location.protocol !== 'file:') { if (!this._waitAcct) { this._waitAcct = Date.now(); const tick = () => { if (Social.checked || Social.unavailable || Date.now() - this._waitAcct > 4000) { this._waitAcct = 0; this.login(); } else setTimeout(tick, 100); }; tick(); } return; }
@@ -9158,7 +9165,7 @@ const Session = {
     { const r = document.documentElement; r.classList.add('login-anim'); clearTimeout(this._lgT); this._lgT = setTimeout(() => r.classList.remove('login-anim'), 1100); }
     // Auto smooth animations: if the desktop runs under 45 fps once settled, at three sign-ins in a row, remember this device as slow (lighter effects).
     // One busy moment is not a slow device, and a window without the focus may not be drawn at all.
-    setTimeout(() => { try { if (!window.SJMotion2 || SJMotion2.get() !== 'auto' || SJMotion2.slowFps() || !document.hasFocus()) return; let n = 0; const t0 = performance.now(); const f = t => { n++; if (t - t0 < 2000) return requestAnimationFrame(f); if (!document.hasFocus()) return; const k = 'sjlocal.motion2.slow'; if (n / ((t - t0) / 1000) < 45) { localStorage.setItem(k, (+localStorage.getItem(k) || 0) + 1); SJMotion2.apply(); } else localStorage.removeItem(k); }; requestAnimationFrame(f); } catch {} }, 4000);
+    setTimeout(() => { try { if (Screens.extra || !window.SJMotion2 || SJMotion2.get() !== 'auto' || SJMotion2.slowFps() || !document.hasFocus()) return; let n = 0; const t0 = performance.now(); const f = t => { n++; if (t - t0 < 2000) return requestAnimationFrame(f); if (!document.hasFocus()) return; const k = 'sjlocal.motion2.slow'; if (n / ((t - t0) / 1000) < 45) { localStorage.setItem(k, (+localStorage.getItem(k) || 0) + 1); SJMotion2.apply(); } else localStorage.removeItem(k); }; requestAnimationFrame(f); } catch {} }, 4000);
     if (Social.me && PAGE_MODE === 'main') { Account.rememberMe(); Account.start(); Account.pull().then(r => { if (r === 'applied') Account.reloadIn(); }); }
     // one time: put Kushtube in the dock for people who set up before it was a default
     if (PAGE_MODE === 'main' && !Store.get('mig.pinTube')) { Store.set('mig.pinTube', 1); const pins = Settings.get('pinned') || []; if (!pins.includes('html-tube')) { const at = pins.indexOf('settings'); Settings.set('pinned', at >= 0 ? [...pins.slice(0, at), 'html-tube', ...pins.slice(at)] : pins.concat('html-tube')); } }
@@ -9173,7 +9180,7 @@ const Session = {
     if (Settings.get('startupSound')) Sound.ui('startup');
     setTimeout(() => SessionApps.onLogin(), 400);
   },
-  lock() { if (this.state === 'desktop') { Account.push(); this.showLock(); if (Settings.get('startupSound')) Sound.ui('lock'); } },
+  lock() { if (this.state === 'desktop') { Screens.pass('lock'); Account.push(); this.showLock(); if (Settings.get('startupSound')) Sound.ui('lock'); } },
   powerSeq(text, then) {
     this.state = 'power';
     StartMenu.hide(); ContextMenu.hide(); AltTab.cancel(); Overview.hide(); Panel.closePops();
@@ -9185,8 +9192,9 @@ const Session = {
     $('#power-caption').hidden = true;
     setTimeout(then, 2000);
   },
-  restart() { this.powerSeq('Restarting…', () => this.boot()); },
+  restart() { if (Screens.pass('restart')) return Screens.leave(); this.powerSeq('Restarting…', () => this.boot()); },
   shutdown() {
+    if (Screens.pass('shutdown')) return Screens.leave();
     this.powerSeq('Shutting down…', () => {
       this.state = 'off';
       $('#power').classList.add('off');
@@ -9411,7 +9419,7 @@ const ScreenTime = {
     setInterval(() => this.tick(), this.STEP * 1000);
   },
   tick() {
-    if (Session.state !== 'desktop' || document.hidden || Date.now() - this.lastInput > 10 * 60e3) return;
+    if (Session.state !== 'desktop' || document.hidden || (Screens.peers.size && !document.hasFocus()) || Date.now() - this.lastInput > 10 * 60e3) return;
     const w = WM.active; if (!w || w.minimized || !w.appId || !Apps.get(w.appId)) return;
     const all = this.get(), k = this.day(), d = all[k] = all[k] || {};
     d[w.appId] = (d[w.appId] || 0) + this.STEP;
@@ -13118,7 +13126,7 @@ const SrvUpdate = {
     if (!r || !r.ok) { ov.remove(); Dialog.confirm('Couldn’t restart', j.error || 'The server didn’t answer.', { okText: 'OK' }); return; }
     const t0 = Date.now(), msg = $('.srvupd-msg', ov);
     const poll = async () => {
-      try { const q = await fetch('/sjupdate/status', { cache: 'no-store' }); if (q.ok && (await q.json()).startedAt !== i.startedAt) { msg.textContent = 'Done — reloading'; setTimeout(() => location.reload(), 400); return; } } catch {}
+      try { const q = await fetch('/sjupdate/status', { cache: 'no-store' }); if (q.ok && (await q.json()).startedAt !== i.startedAt) { msg.textContent = 'Done — reloading'; setTimeout(() => Screens.reload(), 400); return; } } catch {}
       if (Date.now() - t0 > 90e3) { msg.innerHTML = 'The server hasn’t come back yet. In Termux run <code>sanjivramos log</code> to see why, or <code>sanjivramos restart</code>.'; return; }
       msg.textContent = 'Restarting the server · ' + Math.round((Date.now() - t0) / 1000) + ' s';
       setTimeout(poll, 1000);
@@ -13179,7 +13187,7 @@ const SETTINGS_INDEX = [
   { label: 'Menu roundness & transparency', keys: 'menu radius opacity glass blur', section: 'studio', icon: 'apps' },
   { label: 'Icon shape, density & animation speed', keys: 'icon shape circle square density compact comfy animation speed', section: 'studio', icon: 'grid' },
   { label: 'Wallpaper per workspace', keys: 'workspace wallpaper per different', section: 'studio', icon: 'image' },
-  { label: 'Multiple monitors', keys: 'displays monitors screens multi monitor extend span', section: 'desktopapp', icon: 'hdd' },
+  { label: 'Multiple monitors', keys: 'displays monitors screens multi monitor extend span', get section() { return Desk.ok ? 'desktopapp' : 'display'; }, icon: 'hdd' },
   { label: 'Start at login & tray', keys: 'startup login tray autostart shortcut', section: 'desktopapp', icon: 'power' },
   { label: 'Python', keys: 'python interpreter pip tkinter', section: 'desktopapp', icon: 'code' },
   { label: 'Workspaces', keys: 'workspaces virtual desktops switch move', section: 'desktop', icon: 'workspaces' },
@@ -13269,7 +13277,7 @@ const Resetter = {
       Toast.show('Dock & desktop reset', '', 'grid');
     } else if (kind === 'apps') {
       ['store.installed', 'store.removed', 'store.custom'].forEach(k => Store.remove(k));
-      location.reload();
+      Screens.reload();
     } else if (kind === 'data') {
       ['snake.best', 'ms.level', 'ms.best.easy', 'ms.best.medium', 'ms.best.hard', 'terminal.history', 'music.urls', 'music.volume', 'stickies', 'todos', 'appUsage'].forEach(k => Store.remove(k));
       NotifHistory.length = 0;
@@ -13283,7 +13291,7 @@ const Resetter = {
     } else if (kind === 'setup') {
       WM.closeAll(); Setup.show();
     } else if (kind === 'factory') {
-      Store.clearAll(); location.reload();
+      Store.clearAll(); Screens.reload();
     }
   }
 };
@@ -13466,7 +13474,7 @@ Apps.register({
           row('Password & sign-in', 'Change your password, or choose whether SanjivramOS asks for it when it starts.', `<button class="btn" data-sys="account">${svg('lock')}Open</button>`),
           row('Power', 'Power off, restart or sleep.', `<button class="btn" data-sys="power">${svg('power')}Open</button>`),
           row('About this computer', 'Processor, memory, graphics, disk and version.', `<button class="btn" data-sys="about">${svg('info')}Open</button>`))}`,
-      desktopapp: () => !Desk.ok ? `<h2>Desktop App</h2><div class="set-card"><div class="st-empty ex2-web">${tile('app-localfiles', 'linear-gradient(135deg,#bae6fd,#0369a1)')}<b>You’re using SanjivramOS in a web browser</b><span>The SanjivramOS desktop app (AppImage, .deb or Windows .exe) adds multi-monitor support, real Python with GUI windows, a system shell, your real files, Chrome extensions, a tray icon, screenshots and more.</span></div></div>` : `<h2>Desktop App</h2>
+      desktopapp: () => !Desk.ok ? `<h2>Desktop App</h2><div class="set-card"><div class="st-empty ex2-web">${tile('app-localfiles', 'linear-gradient(135deg,#bae6fd,#0369a1)')}<b>You’re using SanjivramOS in a web browser</b><span>The SanjivramOS desktop app (AppImage, .deb or Windows .exe) adds real Python with GUI windows, a system shell, your real files, Chrome extensions, a tray icon, screenshots and more.</span></div></div>` : `<h2>Desktop App</h2>
         <div class="set-card">
           ${row('Displays', 'Put SanjivramOS on any monitor, give every monitor its own desktop, or stretch across all of them.', `<span class="cust-presets"><button class="btn" data-dsp="span">${svg('fullscreen')}Span all</button><button class="btn" data-dsp="close-extended">${svg('close')}Close extra desktops</button></span>`)}
           <div class="dsp-grid"><div class="set-desc">Loading displays…</div></div>
@@ -13897,6 +13905,9 @@ Apps.register({
           row('Power saver', 'Turns off live wallpapers, blur and animations to save battery.', sw('powerSaver')),
           row('Auto power saver', 'Turns Power saver on by itself at 20% battery, and off again when you plug in.', sw('autoSaver')),
           row('Test sound', '', `<button class="btn test-sound">${svg('volume')}Play</button>`))}
+        ${Desk.ok || deviceMode() === 'mobile' ? '' : `<h3 class="cust-h">Screens</h3>
+        ${stack(row('Multiple monitors', 'Put a desktop on every screen. Settings, notes and locking stay in step on all of them. To move an app, right-click its title bar.', '<div class="dsp-btns scr-do"></div>'))}
+        <div class="scr-more"></div>`}
         <h3 class="cust-h">Sounds</h3>
         ${stack(
           row('Sound theme', '', seg('soundTheme', [['soft', 'Soft'], ['glass', 'Glass'], ['marimba', 'Marimba'], ['retro', 'Retro'], ['off', 'Silent']])),
@@ -14235,6 +14246,7 @@ ${cat}`;
       const gfi = $('.gf-in', main); if (gfi) gfi.value = Settings.get('googleFont') || '';
       $$('[data-str]', main).forEach(x => { x.value = Settings.get(x.dataset.str) || ''; });
       if (section === 'desktopapp' && Desk.ok) renderDesktopApp();
+      renderScreens();
       if (section === 'offline') Offline.renderCard(main);
       if (section === 'account') Account.renderCard(main);
       if (section === 'themes') { const pq = $('.pack-q', main); if (pq) pq.value = Themes._q || ''; Themes.filterPacks(main); }
@@ -14332,6 +14344,8 @@ ${cat}`;
           if (a === 'fs') await Desk.invoke('display:fullscreen', id);
           if (a === 'extend') { await Desk.invoke('display:extend', id); Toast.show('Extra desktop opened', 'Settings stay in sync across your monitors.', 'workspaces', 3000); }
           if (a === 'span') await Desk.invoke('display:span');
+          if (a === 'see') await Screens.see();
+          if (a === 'secure') await Social.goSecure('Your browser can show SanjivramOS which screens you have.');
           if (a === 'close-extended') await Desk.invoke('display:close-extended');
           if (a === 'fullscreen') await Desk.invoke('window:fullscreen');
           if (a === 'ontop') { const on = await Desk.invoke('window:ontop', !(await Desk.invoke('window:state')).ontop); Toast.show(on ? 'Always on top' : 'Not on top', '', 'pin', 1400); }
@@ -14341,7 +14355,7 @@ ${cat}`;
           if (a === 'devtools') Desk.invoke('devtools');
           if (a === 'relaunch' && await Dialog.confirm('Restart SanjivramOS?', 'Open windows will close.', { okText: 'Restart' })) Desk.invoke('relaunch');
         } catch (err) { Toast.show('That didn’t work', err.message, 'info'); }
-        setTimeout(() => { if (section === 'desktopapp') renderDesktopApp(); }, 500);
+        setTimeout(() => { if (section === 'desktopapp') renderDesktopApp(); renderScreens(); }, 500);
         return;
       }
       if ((el = pick('[data-sys]'))) { const p = el.dataset.sys.replace(/[^a-z]/g, ''); NativeWins.run({ id: 'sys-' + p, name: ({ display: 'Display', sound: 'Sound', wifi: 'Wi‑Fi', keyboard: 'Keyboard', datetime: 'Date & time', account: 'Password & sign-in', power: 'Power', about: 'About this computer' })[p] || 'Settings', cmd: '/usr/lib/sanjivramos/system/run ' + p, mode: 'gui', distro: '' }); return; }
@@ -14445,13 +14459,24 @@ ${cat}`;
     let syncQ = false;
     win.listen('settings', () => { if (!syncQ) { syncQ = true; queueMicrotask(() => { syncQ = false; if (win.body.isConnected) sync(); }); } });
     win.listen('widgets', () => { if (section === 'widgets') render(); });
-    win.listen('displays', () => { if (section === 'desktopapp') renderDesktopApp(); });
+    win.listen('displays', () => { if (section === 'desktopapp') renderDesktopApp(); renderScreens(); });
+    const dspCards = ds => ds.map((d, i) => `<div class="dsp${d.current ? ' cur' : ''}"><div class="dsp-pic">${i + 1}</div><b>${esc(d.label)}${d.primary ? ' <span class="st-badge">Primary</span>' : ''}</b><small>${d.bounds.width} × ${d.bounds.height} · ${d.scale}x${d.refresh ? ' · ' + Math.round(d.refresh) + ' Hz' : ''}${d.current ? ' · SanjivramOS is here' : d.taken ? ' · has a desktop' : ''}</small>
+          <div class="dsp-btns">${d.current || !Desk.ok ? '' : `<button class="btn sm" data-dsp="move" data-id="${d.id}">Move here</button>`}${d.taken ? '' : `<button class="btn sm" data-dsp="fs" data-id="${d.id}">Full screen here</button>`}${d.current || d.taken ? '' : `<button class="btn sm primary" data-dsp="extend" data-id="${d.id}">Add a desktop here</button>`}</div></div>`).join('');
+    /** Browsers: a card for every screen when we may see them, otherwise a plain extra window and how to get the cards. */
+    async function renderScreens() {
+      const access = $('.scr-do', main) && !Desk.ok && await Screens.access(), ds = access === 'granted' ? await Desk.invoke('displays').catch(() => null) : null, box = $('.scr-more', main);
+      if (!box) return;
+      $('.scr-do', main).innerHTML = (Screens.desks().length || PAGE_MODE === 'extend' ? '<button class="btn" data-dsp="close-extended">Close extra desktops</button>' : '') + (ds ? '' : '<button class="btn" data-dsp="extend">Add a desktop</button>');
+      const more = access === 'prompt' ? ['Your browser asks you once. After that, every screen gets its own buttons here.', '<button class="btn" data-dsp="see">Show my screens</button>']
+        : access === 'denied' ? ['Your browser is blocking this. Allow “Window management” for this site in the browser’s settings, then reload.', '']
+        : !Screens.extra && window.chrome && Social.secureUrl() ? ['Browsers only show your screens to secure (https) pages.', '<button class="btn" data-dsp="secure">Use the secure address</button>'] : null;
+      box.innerHTML = ds ? `<div class="dsp-grid">${dspCards(ds)}</div>` : more ? stack(row('Choose the screen', ...more)) : '';
+    }
     async function renderDesktopApp(recheck) {
       const grid = $('.dsp-grid', main); if (!grid) return;
       try {
         const ds = await Desk.invoke('displays');
-        grid.innerHTML = ds.map((d, i) => `<div class="dsp${d.current ? ' cur' : ''}"><div class="dsp-pic">${i + 1}</div><b>${esc(d.label)}${d.primary ? ' <span class="st-badge">Primary</span>' : ''}</b><small>${d.bounds.width} × ${d.bounds.height} · ${d.scale}x${d.refresh ? ' · ' + Math.round(d.refresh) + ' Hz' : ''}${d.current ? ' · SanjivramOS is here' : ''}</small>
-          <div class="dsp-btns">${d.current ? '' : `<button class="btn sm" data-dsp="move" data-id="${d.id}">Move here</button>`}<button class="btn sm" data-dsp="fs" data-id="${d.id}">Full screen here</button>${d.current ? '' : `<button class="btn sm primary" data-dsp="extend" data-id="${d.id}">Add a desktop here</button>`}</div></div>`).join('');
+        grid.innerHTML = dspCards(ds);
         const auto = $('.autostart-sw', main); if (auto) auto.classList.toggle('on', !!(await Desk.invoke('autostart')));
         const py = await Desk.invoke('py:find', !!recheck), pi = $('.py-info', main);
         if (pi) pi.textContent = py ? `${py.version} (${py.cmd})${py.tkinter ? ' · tkinter GUI ready' : ' · tkinter missing — GUI apps won’t open'}` : 'Not found — install Python from python.org (tick “Add to PATH” on Windows).';
@@ -17908,7 +17933,7 @@ const Backup = {
     if (!(await Dialog.confirm('Restore this backup?', `Everything SanjivramOS has stored now is replaced with the backup from ${new Date(j.saved).toLocaleString()}. SanjivramOS will restart.`, { okText: 'Restore', danger: true }))) return;
     Store.clearAll();
     Object.entries(j.data).forEach(([k, v]) => Store.set(k, v));
-    location.reload();
+    Screens.reload();
   }
 };
 
@@ -22638,7 +22663,7 @@ function termExtraCommands(T) {
       const r = await api('apply', { id: p.id });
       text(`Restored “${r.restored.label}”. Your previous version is saved as ${r.savedCurrentAs} (undo: "restore undo", or open /os-restore/).`, 't-ok');
       text('Reloading in 3 seconds…', 't-dim');
-      setTimeout(() => location.reload(), 3000);
+      setTimeout(() => Screens.reload(), 3000);
     };
     const doSettings = () => { text('Pick your sanjivramos-backup-….json file…', 't-dim'); return Backup.import(); };
     const sub = (a[0] || '').toLowerCase();
@@ -22667,10 +22692,161 @@ function termExtraCommands(T) {
 
 /* ===================== 12d. Desktop app integration (Electron) ===================== */
 const PAGE_MODE = new URLSearchParams(location.search).get('mode') || 'main';   // main | extend (extra monitor) | popout (one app)
+/* Several screens in a browser. Each extra window is a page of its own (a desktop for another screen, or one app), and all of them talk
+   over a BroadcastChannel. The main window decides who gets in: an extra one stays covered until that window says it is unlocked. */
+const Screens = {
+  id: Math.random().toString(36).slice(2), n: 1, at: '', ch: null, details: null,
+  peers: new Map(),   // the other windows: id -> { id, mode, n: screen number, at: which screen }
+  read: new Set(),   // messages the user saw arrive in another window
+  get extra() { return !Desk.ok && PAGE_MODE !== 'main'; },
+  init() {
+    const q = new URLSearchParams(location.search); this.n = +q.get('n') || 1;
+    try {
+      // a window opened from here starts with a copy of this sessionStorage, so it knows its group; a typed ?mode= address does not
+      const group = sessionStorage.getItem('sj.screens') || (this.extra ? '' : this.id);
+      if (group) this.join(group);
+    } catch {}   // no BroadcastChannel or no storage: this window stays on its own
+    addEventListener('pagehide', () => this.post({ t: 'bye' }));
+    this.access().then(a => a === 'granted' && this.see());
+  },
+  join(group) {
+    sessionStorage.setItem('sj.screens', group);
+    this.ch = new BroadcastChannel('sj.screens.' + group);
+    this.ch.onmessage = e => this.hear(e.data);
+    this.post({ t: 'hi' });
+  },
+  post(m) { if (this.ch) this.ch.postMessage({ id: this.id, mode: PAGE_MODE, n: this.n, at: this.at, state: Session.state, ...m }); },
+  hear(m) {
+    if (m.to && m.to !== this.id) return;
+    if (m.t === 'here' && m.mode === 'main' && !this.extra) {   // this tab is a duplicate of the main one: it starts a group of its own
+      this.post({ t: 'bye' }); this.ch.close(); this.peers.clear(); return this.join(this.id);
+    }
+    if (m.t === 'bye') this.peers.delete(m.id); else this.peers.set(m.id, { id: m.id, mode: m.mode, n: m.n, at: m.at });
+    if (['hi', 'here', 'bye'].includes(m.t)) Bus.emit('displays');
+    if (m.t === 'hi') this.post({ t: 'here', to: m.id });
+    if (m.t === 'active') { Session.lastActive = Date.now(); if (Screensaver.on) Screensaver.stop(); }
+    if (m.t === 'read') this.read.add(m.msg);
+    if (m.t === 'open' && WM.open(m.app, m.args)) this.post({ t: 'answer', to: m.id });
+    if (m.t === 'answer' && this.answer) this.answer(m.ok);
+    if (m.t === 'do' && !this.extra) ({ signOut: () => Account.signOut(true), push: async () => this.post({ t: 'answer', to: m.id, ok: await Account.push(true) }), reload: () => location.reload() }[m.what] || (() => Session[m.what]()))();
+    if (!this.extra) return;
+    if (m.t === 'close') this.close(m.desks);
+    if (m.t === 'do' && ['lock', 'sleep'].includes(m.what)) this.follow(m.what);   // straight away, even when the main window is gone
+    if (m.mode === 'main' && m.t !== 'bye') this.follow(m.state);
+    if (m.t !== 'bye' || m.mode !== 'main') return;
+    if ([...this.peers.values()].some(p => p.mode === 'main')) return this.post({ t: 'hi' });   // that was a duplicate: ask the real one
+    // the main window reloads or was closed: without one, nobody could lock this one
+    clearTimeout(this.alone); this.alone = setTimeout(() => this.follow('lock'), 8000);
+  },
+  /** Extra window: hands an action to the main one, which does it for all. False in the main window itself. */
+  pass(what) { if (this.extra) this.post({ t: 'do', what }); return this.extra; },
+  /** Asks another window for something and waits for its answer. */
+  ask(m) { return new Promise((ok, no) => { this.answer = ok; this.post(m); setTimeout(() => no(new Error('That screen didn’t answer.')), 5000); }); },
+  active() { if (this.ch && Date.now() - (this.told || 0) > 5000) { this.told = Date.now(); this.post({ t: 'active' }); } },
+  /* ----- extra windows: let in, locked and closed by the main one ----- */
+  wait() { if (Session.state === 'boot') this.alone = setTimeout(() => location.replace(location.pathname), 4000); },   // no main window: be the ordinary page, sign-in and all
+  follow(state) {
+    clearTimeout(this.alone);
+    if (state === 'power' || state === 'off') return this.leave();
+    if (state === Session.state) return;
+    $('#boot').classList.add('hidden');
+    if (state === 'sleep' && Session.state === 'desktop') return Session.sleep();
+    $('#sleep').classList.remove('on');
+    if (state === 'desktop') { Session.lastActive = Date.now(); Session.state = 'lock'; Session.login(true); }
+    else if (Session.state !== 'lock') Session.showLock();
+  },
+  /** Clicked while locked: ask the main window again. It is gone? Open one, which lets this window back in with its apps. */
+  knock() {
+    this.post({ t: 'hi' }); clearTimeout(this.alone);
+    this.alone = setTimeout(() => { if (WM.wins.size) window.open(location.pathname); else location.replace(location.pathname); }, 1000);
+  },
+  async begin() {
+    if (this.begun) return; this.begun = true;   // later unlocks find everything still open
+    if (PAGE_MODE !== 'popout') {
+      // some desktops (Wayland) open the window on another screen than the one it was meant for
+      const at = new URLSearchParams(location.search).get('at'), d = at && await this.see().catch(() => null), i = d ? d.screens.findIndex(s => this.sid(s) === at) : -1;
+      const where = i < 0 ? 'Drag this window to the screen you want, then choose Full screen.' : at === this.at ? `This desktop is for screen ${i + 1}.` : `Drag this window to screen ${i + 1}${d.screens[i].label && ` (${d.screens[i].label})`}, then choose Full screen.`;
+      Dialog.confirm('Fill this screen?', `${where} Press Esc to make it a window again.`, { okText: 'Full screen', cancelText: 'Keep as a window' })
+        .then(ok => ok && this.fill()).catch(e => Toast.show('Couldn’t fill the screen', e.message, 'info'));
+      return;
+    }
+    let app = []; try { app = JSON.parse(sessionStorage.getItem('sj.app')) || []; } catch {}
+    const w = app[0] && WM.open(app[0], app[1]); if (!w) return this.leave();
+    WM.maximize(w, false); document.title = w.title;
+    Bus.on('wm', () => { if (!WM.wins.size) this.leave(); else if (WM.active) document.title = WM.active.title; });
+  },
+  async close(desks) {   // desks: only extra desktops, and an app with unsaved work may keep one open
+    if (desks) { if (PAGE_MODE === 'popout') return; for (const w of [...WM.wins.values()]) if (!(await WM.close(w))) return; }
+    this.leave();
+  },
+  leave() { window.close(); setTimeout(() => location.replace(location.pathname), 500); },   // a restored window may not close itself
+  /** What is stored was replaced (reset, backup): the main window starts again; extra ones still hold the old settings, so they close. */
+  reload() { this.post({ t: 'close' }); if (this.pass('reload')) this.leave(); else location.reload(); },
+  /* ----- opening windows ----- */
+  open(query, size) {
+    if (!window.open(`${location.pathname}?nocloak=1&${query}`, '_blank', 'popup,' + size)) throw new Error('Your browser blocked the new window. Allow pop-ups for this address, then try again.');
+    // the new window may end full screen here; the next click brings it back
+    if (document.fullscreenElement) setTimeout(() => { if (!document.fullscreenElement) AutoFullscreen.done = false; }, 1000);
+  },
+  /** Title bar menu: where else this app can go. */
+  menu(win) {
+    if (Desk.ok || !this.ch || PAGE_MODE === 'popout' || deviceMode() === 'mobile') return [];
+    return [{ label: 'Open in its own window', icon: 'external', action: () => this.move(win, args => {
+      sessionStorage.setItem('sj.app', JSON.stringify([win.appId, args]));
+      try { this.open('mode=popout', `width=${win.el.offsetWidth},height=${win.el.offsetHeight}`); } finally { sessionStorage.removeItem('sj.app'); }
+    }) }, ...[...this.peers.values()].filter(p => p.mode !== 'popout').sort((a, b) => a.n - b.n).map(p => ({
+      label: p.mode === 'main' ? 'Open on the main screen' : `Open on screen ${p.n}`, icon: 'workspaces', action: () => this.move(win, args => this.ask({ t: 'open', to: p.id, app: win.appId, args })) }))];
+  },
+  /** The app starts again over there with what it was opened with. Here it closes last, so nothing is lost when that fails. */
+  async move(win, open) {
+    const plain = v => typeof v !== 'function' && (!v || typeof v !== 'object' || ([Object.prototype, Array.prototype].includes(Object.getPrototypeOf(v)) && Object.values(v).every(plain)));
+    if (!plain(win.args)) return Toast.show('This window has to stay here', 'It belongs to another app that is open on this screen.', 'info');
+    if (win.beforeClose && !(await win.beforeClose())) return;
+    try { await open(win.args || {}); } catch (e) { return Toast.show('Couldn’t open it there', e.message, 'info'); }
+    WM.close(win, true);
+  },
+  /* ----- the screens themselves (Chromium on secure pages, once the user allows it) ----- */
+  sid: s => s.left + ',' + s.top,
+  /** 'granted' | 'prompt' | 'denied', or '' where the browser never tells. */
+  async access() { return 'getScreenDetails' in window ? navigator.permissions.query({ name: 'window-management' }).then(p => p.state, () => 'prompt') : ''; },
+  async see() {
+    if (this.details) return this.details;
+    const d = await getScreenDetails(); if (this.details) return d;   // asked twice at once
+    const here = () => { this.at = this.sid(d.currentScreen); this.n = d.screens.indexOf(d.currentScreen) + 1; this.post({ t: 'here' }); Bus.emit('displays'); };
+    this.details = d; d.addEventListener('screenschange', here); d.addEventListener('currentscreenchange', here); here();
+    return d;
+  },
+  /** Fills the screen this window is on, or another one. */
+  async fill(id) {
+    const s = id && id !== this.at && (await this.see()).screens.find(x => this.sid(x) === id);
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide', ...(s ? { screen: s } : {}) });
+    if (!s) return;
+    // on Wayland a browser fills the screen it is on, whatever it was asked for
+    await new Promise(r => setTimeout(r, 700)); if (this.sid(this.details.currentScreen) === id) return;
+    await document.exitFullscreen().catch(() => {});
+    throw new Error('Your desktop doesn’t let the browser change screens. Drag this window to that screen, then press Full screen here.');
+  },
+  desks() { return [...this.peers.values()].filter(p => p.mode === 'extend'); },
+  /** The desktop app's screen commands, as far as a browser can do them. */
+  async invoke(ch, id) {
+    if (ch === 'displays') {
+      const d = await this.see();
+      return d.screens.map((s, i) => ({ id: this.sid(s), label: s.label || `Screen ${i + 1}`, primary: s.isPrimary, current: s === d.currentScreen, bounds: s, scale: s.devicePixelRatio, taken: [...this.peers.values()].some(p => p.mode !== 'popout' && p.at === this.sid(s)) }));
+    }
+    if (ch === 'display:fullscreen') return this.fill(id);
+    if (ch === 'display:close-extended') { this.post({ t: 'close', desks: true }); if (this.extra) this.close(true); return; }
+    if (ch === 'display:extend') {
+      const all = id ? this.details.screens : [], s = all.find(x => this.sid(x) === id); let n = s ? all.indexOf(s) + 1 : 2;
+      if (!s) while ([this, ...this.peers.values()].some(p => p.n === n)) n++;
+      return this.open(`mode=extend&n=${n}&at=${s ? id : ''}`, s ? `left=${s.availLeft},top=${s.availTop},width=${s.availWidth},height=${s.availHeight}` : 'width=1200,height=750');
+    }
+    throw new Error('This needs the SanjivramOS desktop app');
+  }
+};
 const Desk = {
   ok: !!(window.sanjivram && window.sanjivram.isElectron),
   invoke(ch, ...a) {
-    if (!this.ok) return Promise.reject(new Error('This needs the SanjivramOS desktop app'));
+    if (!this.ok) return Screens.invoke(ch, ...a);
     return window.sanjivram.invoke(ch, ...a).catch(e => { throw new Error(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); });
   },
   on(ch, fn) { return this.ok ? window.sanjivram.on(ch, fn) : () => {}; },
@@ -22684,7 +22860,7 @@ const Desk = {
       if (key === 'widgets' && typeof Widgets !== 'undefined') Widgets.render();
     });
     if (PAGE_MODE !== 'main') document.documentElement.classList.add(PAGE_MODE + '-mode');
-    if (!this.ok) return;
+    if (!this.ok) return Screens.init();
     document.documentElement.classList.add('is-desktop-app');
     this.on('open-url', ({ url }) => { if (Settings.get('externalLinks')) this.invoke('open-external', url); else WM.open('browser', { url }); });
     this.on('webview-open', ({ url, from, background }) => {
@@ -22726,6 +22902,7 @@ const Desk = {
   },
   /** Called after sign-in. Extra-monitor and pop-out windows skip the lock screen and session restore. */
   afterLogin() {
+    if (Screens.extra) return Screens.begin();
     if (PAGE_MODE !== 'popout') return;
     const p = new URLSearchParams(location.search), id = p.get('app'); let args = {};
     try { args = JSON.parse(p.get('args') || '{}'); } catch {}
@@ -24661,14 +24838,14 @@ Apps.register({
 const AutoFullscreen = {
   done: false,
   go() {
-    if (this.done || !Settings.get('autoFullscreen') || document.fullscreenElement || document.webkitFullscreenElement) return;
+    if (this.done || Screens.extra || !Settings.get('autoFullscreen') || document.fullscreenElement || document.webkitFullscreenElement) return;
     const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!req) return;
     this.done = true;
     try { const p = req.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => { this.done = false; }); } catch { this.done = false; }
   },
   init() {
-    const go = () => this.go();
+    const go = e => { if (!(e.target.closest && e.target.closest('[data-dsp]'))) this.go(); };   // browsers allow one thing per click, and there it is a new window
     ['pointerup', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, go, { capture: true, passive: true }));
     Bus.on('settings', ({ key }) => { if (key === 'autoFullscreen' && Settings.get('autoFullscreen')) this.done = false; });
   }
@@ -26718,7 +26895,7 @@ const Social = {
       if (c) {
         c.last = d.msg.thread ? c.last : d.msg;
         const mine = this.me && d.msg.uid === this.me.id;
-        if (!mine && !d.msg.thread && d.msg.kind !== 'system') { if (this.viewing(c.id)) { this.fire('read', { cid: c.id, id: d.msg.id }); } else c.unread++; }
+        if (!mine && !d.msg.thread && d.msg.kind !== 'system') { if (this.viewing(c.id)) { this.fire('read', { cid: c.id, id: d.msg.id }); Screens.post({ t: 'read', msg: d.msg.id }); } else c.unread++; }
         // re-sort: newest first
         const arr = [...this.convos.values()]; this.convos.clear(); this.convos.set(c.id, c); for (const x of arr) if (x !== c) this.convos.set(x.id, x);
         if (!mine && d.msg.uid && !c.muted && !this.viewing(c.id)) this.notify(c, d.msg);
@@ -26738,17 +26915,21 @@ const Social = {
     if (d.t === 'presence') { for (const c of this.convos.values()) { const m = c.members.find(x => x.id === d.user.id); if (m) Object.assign(m, d.user); } const f = this.friends.find(f => f.user.id === d.user.id); if (f) Object.assign(f.user, d.user); }
     if (d.t === 'friends') {
       this.friends = d.friends;
-      if (d.note && d.note.kind === 'request') Toast.show('Friend request', `${d.note.from.display} (@${d.note.from.username}) wants to be friends`, 'user', 8000, { actions: [{ label: 'Accept', primary: true, fn: () => this.req('friend.accept', { id: d.note.from.id }) }, { label: 'View', fn: () => WM.open('messages', { tab: 'friends' }) }] });
-      if (d.note && d.note.kind === 'accepted') Toast.show('Friend request accepted', `You and ${d.note.from.display} are now friends`, 'user', 5000, { actions: [{ label: 'Message', primary: true, fn: () => WM.open('messages', { user: d.note.from.id }) }] });
+      const note = !Screens.extra && d.note;   // announced once, by the main window
+      if (note && note.kind === 'request') Toast.show('Friend request', `${d.note.from.display} (@${d.note.from.username}) wants to be friends`, 'user', 8000, { actions: [{ label: 'Accept', primary: true, fn: () => this.req('friend.accept', { id: d.note.from.id }) }, { label: 'View', fn: () => WM.open('messages', { tab: 'friends' }) }] });
+      if (note && note.kind === 'accepted') Toast.show('Friend request accepted', `You and ${d.note.from.display} are now friends`, 'user', 5000, { actions: [{ label: 'Message', primary: true, fn: () => WM.open('messages', { user: d.note.from.id }) }] });
     }
     if (d.t === 'call.ring') { this.calls.set(d.call.id, d.call); if (d.convo) this.convos.set(d.convo.id, d.convo); this.ring(d); }
     if (d.t === 'call.state') { this.calls.set(d.call.id, d.call); if (this.ringing && this.ringing.call.id === d.call.id && !d.call.ringing.includes(this.me.id)) this.stopRing(); }
     if (d.t === 'call.end') { this.calls.delete(d.call.id); if (this.ringing && this.ringing.call.id === d.call.id) { this.stopRing(); Toast.show('Missed call', `${this.name(d.call.by)} called you`, 'phone', 8000, { actions: [{ label: 'Call back', primary: true, fn: () => this.startCall(d.call.cid, d.call.video) }] }); } }
     if (d.t === 'me' && d.me) this.me = d.me;   // an admin changed our role or permissions
-    if (d.t === 'mod.report' && this.me && ['admin', 'owner'].includes(this.me.role)) Toast.show('New report', 'Someone reported a message or user. Open Messages → Settings → Moderation.', 'bell', 6000);
+    if (d.t === 'mod.report' && !Screens.extra && this.me && ['admin', 'owner'].includes(this.me.role)) Toast.show('New report', 'Someone reported a message or user. Open Messages → Settings → Moderation.', 'bell', 6000);
     Bus.emit('social', d);
   },
-  notify(c, m) {
+  notify(c, m, sure) {
+    if (Screens.extra) return;
+    // the chat may be open and in use on another screen, which then says so
+    if (!sure && Screens.peers.size) return setTimeout(() => { if (!Screens.read.has(m.id)) return this.notify(c, m, true); c.unread = 0; this.badge(); }, 400);
     const sender = c.members.find(x => x.id === m.uid) || {}, title = c.kind === 'group' ? `${sender.display || 'Someone'} · ${this.convoTitle(c)}` : (sender.display || 'Message');
     const img = sender.avatar ? Object.assign(new Image(), { src: sender.avatar, alt: '' }) : null;
     if (m.kind === 'invite') {
@@ -26769,6 +26950,7 @@ const Social = {
   /** short UI sounds without loading anything */
   blip(f, d, type = 'sine', vol = .06) { try { const ac = this.ac = this.ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + d); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d + .02); } catch {} },
   ring(d) {
+    if (Screens.extra) return;
     this.stopRing();
     const el = h(`<div class="sj-ring" role="alertdialog" aria-label="Incoming call"><div class="sj-ring-av">${d.from.avatar ? `<img src="${esc(d.from.avatar)}" alt="">` : esc(d.from.display.charAt(0).toUpperCase())}</div>
       <div class="sj-ring-t"><b>${esc(d.from.display)}</b><span>${d.call.video ? 'Incoming video call' : 'Incoming voice call'}${d.convo && d.convo.kind === 'group' ? ' · ' + esc(this.convoTitle(d.convo)) : ''}</span></div>
@@ -26799,7 +26981,7 @@ const Social = {
   /** Offer to reopen SanjivramOS on the https address, carrying this browser's desktop (localStorage) over. */
   async goSecure(why, extra = '') {
     const url = this.secureUrl(); if (!url) return false;
-    const ok = await Dialog.confirm('Switch to the secure address?', `${why} Browsers only allow the camera and microphone on secure (https) pages. SanjivramOS will reopen at ${url.replace(/\/$/, '')} with your desktop, settings and sign-in. The first time, the browser warns about the certificate — it’s this phone’s own, so tap “Advanced” → “Continue”.`, { okText: 'Switch now', cancelText: 'Not now' });
+    const ok = await Dialog.confirm('Switch to the secure address?', `${why} Browsers only allow this on secure (https) pages. SanjivramOS will reopen at ${url.replace(/\/$/, '')} with your desktop, settings and sign-in. The first time, the browser warns about the certificate — it’s this phone’s own, so tap “Advanced” → “Continue”.`, { okText: 'Switch now', cancelText: 'Not now' });
     if (!ok) return false;
     try {
       const data = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); data[k] = localStorage.getItem(k); }
@@ -28067,6 +28249,7 @@ const Account = {
   },
   base: null, pushing: false,
   async push(force) {
+    if (Screens.extra) return !!force && Screens.ask({ t: 'do', what: 'push' }).catch(() => false);   // the main window saves for all
     // leaving: the page is reloading to load the account's desktop. Firefox still delivers a save sent while the page
     // unloads, which made the server copy look newer than this one and reloaded again, forever.
     if (!Social.me || Settings.get('acctSync') === false || this.pushing || this.leaving) return false;
@@ -28106,7 +28289,8 @@ const Account = {
     this.setMeta({ user: Social.me.id, updated: j.updated });
     return 'applied';
   },
-  reloadIn() { this.leaving = true; try { sessionStorage.setItem('sj.autologin', '1'); } catch {} Store.gen = (Store.gen || 0) + 1; location.reload(); },
+  // (an extra window is let in by the main one; there the mark would stay behind and undo the next lock)
+  reloadIn() { this.leaving = true; try { if (!Screens.extra) sessionStorage.setItem('sj.autologin', '1'); } catch {} Store.gen = (Store.gen || 0) + 1; location.reload(); },
   /** after a successful sign-in anywhere (lock screen, setup): load the saved desktop or save this one */
   async afterSignIn() {
     Settings.set('localOnly', false);
@@ -28125,6 +28309,8 @@ const Account = {
   async signOut(asked) {   // asked: the caller already confirmed (e.g. "Remove from this browser")
     const ok = asked || await Dialog.confirm('Sign out of this device?', 'Your desktop is saved to your account. This device goes back to a fresh desktop, and signing in again brings everything back.', { okText: 'Sign out', cancelText: 'Cancel' });
     if (!ok) return;
+    Screens.post({ t: 'close' });
+    if (Screens.pass('signOut')) return Screens.leave();
     await this.push(true);
     await Social.logout();
     for (const k of Object.keys(localStorage)) if (this.synced(k)) localStorage.removeItem(k);
@@ -28200,7 +28386,7 @@ const Account = {
     $('#la-mode').textContent = this.creating ? 'I already have an account' : 'Create an account';
     $('#la-msg').textContent = this.creating ? 'Same account as Messages: 3–24 letters/numbers, a password of 6+ characters.' : '';
   },
-  prepareLock() { Session.syncUser(); const m = this.mode(); $('.lock-hint').textContent = m === 'signin' ? 'Click to sign in to your account' : m === 'account' || m === 'linux' ? 'Click or press Enter, then type your password' : 'Click anywhere or press Enter to sign in'; },
+  prepareLock() { Session.syncUser(); const m = this.mode(); $('.lock-hint').textContent = Screens.extra ? 'Unlock SanjivramOS in its main window, or click here if you closed that one' : m === 'signin' ? 'Click to sign in to your account' : m === 'account' || m === 'linux' ? 'Click or press Enter, then type your password' : 'Click anywhere or press Enter to sign in'; },
   async showSignIn() {
     $('#lock-btn').hidden = true; $('#lock-pass').hidden = true; $('#lock-acct').hidden = false; $('#lock-pin').hidden = true;
     $('#la-local').hidden = !Social.unavailable;
@@ -29290,7 +29476,7 @@ const OsdHint = {
   FX.init();
   Island.init();
   Gemini.init();
-  AutoSaver.init();
+  if (!Screens.extra) AutoSaver.init();
   Achievements.init();
   SnapLayouts.init();
   EmojiPicker.init();
@@ -29312,8 +29498,7 @@ const OsdHint = {
   Keyboard.init();
   Spotlight.init();
   Screensaver.init();
-  CalendarStore.watch();
-  Theme.startSlideshow();
+  if (!Screens.extra) { CalendarStore.watch(); Theme.startSlideshow(); }
   HistoryGuard.init();
   Session.boot();
 })();
