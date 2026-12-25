@@ -428,6 +428,9 @@ export async function handleSocial(req, res, url) {
       if (limited(attempts, 'os' + me.id, 60, 60e3)) return send(res, 429, { error: 'Saving too often — slow down.' });
       let b; try { b = JSON.parse((await body(req, 4 * 1024 * 1024)).toString() || '{}'); } catch { return send(res, 413, { error: 'Your desktop is too big to save (4 MB max).' }); }
       if (!b.data || typeof b.data !== 'object' || Array.isArray(b.data)) return send(res, 400, { error: 'Nothing to save.' });
+      // `seen`: the copy that page last loaded or saved. If another device saved since, it gets the newer one back to merge instead of replacing it.
+      const row = b.seen === undefined ? null : q1('SELECT data, updated FROM os_profiles WHERE user_id=?', me.id);
+      if (row && row.updated !== b.seen) return send(res, 409, { data: JSON.parse(row.data), updated: row.updated });
       const data = {}; for (const [k, v] of Object.entries(b.data)) if (typeof k === 'string' && k.length < 200 && typeof v === 'string') data[k] = v;
       const json = JSON.stringify(data), updated = Date.now();
       run('INSERT INTO os_profiles(user_id, data, updated, bytes) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated=excluded.updated, bytes=excluded.bytes', me.id, json, updated, json.length);

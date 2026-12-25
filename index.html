@@ -20,8 +20,8 @@
   };
   // Smooth animations (Motion v2): auto | on | off, per device. Auto = off on slower devices (few CPU cores / little memory / data saver).
   const M2 = { get() { try { return localStorage.getItem('sjlocal.motion2') || 'auto'; } catch { return 'auto'; } },
-    // slow: ≤4 cores, ≤4 GB memory (e.g. a 4 GB MediaTek laptop), data saver, or the desktop measured under 45 fps once
-    slowFps() { try { return localStorage.getItem('sjlocal.motion2.slow') === '1'; } catch { return false; } },
+    // slow: ≤4 cores, ≤4 GB memory (e.g. a 4 GB MediaTek laptop), data saver, or the desktop measured under 45 fps at three sign-ins in a row
+    slowFps() { try { return +localStorage.getItem('sjlocal.motion2.slow') >= 3; } catch { return false; } },
     apply() { const v = this.get(), slow = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!(navigator.connection && navigator.connection.saveData) || this.slowFps();
       document.documentElement.dataset.motion2 = v === 'off' || (v === 'auto' && slow) ? 'off' : 'on'; } };
   window.SJMotion2 = M2; M2.apply();
@@ -9156,8 +9156,9 @@ const Session = {
     this.state = 'desktop';
     $('#lock').classList.add('hidden');
     { const r = document.documentElement; r.classList.add('login-anim'); clearTimeout(this._lgT); this._lgT = setTimeout(() => r.classList.remove('login-anim'), 1100); }
-    // Auto smooth animations: if the desktop runs under 45 fps once settled, remember this device as slow (lighter effects)
-    setTimeout(() => { try { if (!window.SJMotion2 || SJMotion2.get() !== 'auto' || SJMotion2.slowFps() || document.hidden) return; let n = 0; const t0 = performance.now(); const f = t => { n++; if (t - t0 < 2000) return requestAnimationFrame(f); if (!document.hidden && n / ((t - t0) / 1000) < 45) { localStorage.setItem('sjlocal.motion2.slow', '1'); SJMotion2.apply(); } }; requestAnimationFrame(f); } catch {} }, 4000);
+    // Auto smooth animations: if the desktop runs under 45 fps once settled, at three sign-ins in a row, remember this device as slow (lighter effects).
+    // One busy moment is not a slow device, and a window without the focus may not be drawn at all.
+    setTimeout(() => { try { if (!window.SJMotion2 || SJMotion2.get() !== 'auto' || SJMotion2.slowFps() || !document.hasFocus()) return; let n = 0; const t0 = performance.now(); const f = t => { n++; if (t - t0 < 2000) return requestAnimationFrame(f); if (!document.hasFocus()) return; const k = 'sjlocal.motion2.slow'; if (n / ((t - t0) / 1000) < 45) { localStorage.setItem(k, (+localStorage.getItem(k) || 0) + 1); SJMotion2.apply(); } else localStorage.removeItem(k); }; requestAnimationFrame(f); } catch {} }, 4000);
     if (Social.me && PAGE_MODE === 'main') { Account.rememberMe(); Account.start(); Account.pull().then(r => { if (r === 'applied') Account.reloadIn(); }); }
     // one time: put Kushtube in the dock for people who set up before it was a default
     if (PAGE_MODE === 'main' && !Store.get('mig.pinTube')) { Store.set('mig.pinTube', 1); const pins = Settings.get('pinned') || []; if (!pins.includes('html-tube')) { const at = pins.indexOf('settings'); Settings.set('pinned', at >= 0 ? [...pins.slice(0, at), 'html-tube', ...pins.slice(at)] : pins.concat('html-tube')); } }
@@ -14308,11 +14309,13 @@ ${cat}`;
       if (pick('.clear-notifs')) { NotifHistory.length = 0; sync(); Toast.show('Notifications cleared', '', 'trash', 1500); return; }
       if (pick('.open-shortcuts')) { WM.open('shortcuts'); return; }
       if (pick('.srvupd-go')) { SrvUpdate.apply(); return; }
-      if ((el = pick('[data-fx-play]'))) { FX.demo(el.dataset.fxPlay, el); return; }
-      if ((el = pick('[data-fx-fix]'))) { FX.allow(el.dataset.fxFix); render(); return; }
+      if ((el = pick('[data-fx-play]'))) { if (FX.why()) Toast.show('Effects are paused', 'The note at the top of this page says why.', 'info', 4000); else FX.demo(el.dataset.fxPlay, el); return; }
+      if (pick('[data-fx-fix]')) { FX.allow(); render(); return; }
       if ((el = pick('[data-fx-preset]')) || (el = pick('.fx-reset'))) {
-        const id = el.dataset.fxPreset, undo = FX.use(id); sync(); FX.demo('winAnim', el);
-        if (FX.note) FX.note._kill(); FX.note = Toast.show(id ? FX_PRESETS[id][0] : 'Effects reset', 'Every effect on this page is set.', 'sparkle', 6000, { actions: [{ label: 'Undo', fn: () => { undo(); sync(); } }] }); return;
+        // picking a preset is asking to see effects, so a device where they are paused switches them on
+        const id = el.dataset.fxPreset, was = FX.why(), undo = FX.use(id), pause = id && FX.why() ? FX.allow() : null, now = FX.why(); if (was) render(); else sync(); FX.demo('winAnim', el);
+        const text = now === 'system' ? 'Saved, but this device asks for less movement, so nothing moves.' : !was || now ? 'Every effect on this page is set.' : was === 'low' ? 'Low-End Mode was holding effects back on this device. It is off now, for games too.' : 'Effects were paused on this device. They are on now.';
+        if (FX.note) FX.note._kill(); FX.note = Toast.show(id ? FX_PRESETS[id][0] : 'Effects reset', text, 'sparkle', 6000, { actions: [{ label: 'Undo', fn: () => { undo(); if (pause) pause(); if (was) render(); else sync(); } }] }); return;
       }
       if ((el = pick('[data-sec-go]'))) { section = el.dataset.secGo; render(); return; }
       if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; wpQuery = ''; render(); return; }
@@ -21897,12 +21900,16 @@ const FX = {
     for (const k in now) old[k] = Settings.get(k);
     put(now); return () => put(old);
   },
-  /** What the "Turn on" button does for each reason in why(). */
-  allow(why) {
-    if (why === 'off') Settings.set('fxOn', true);
-    if (why === 'reduce') { Settings.set('reduceMotion', false); Settings.set('powerSaver', false); }
-    if (why === 'low') SJPerf.set('high');
-    if (why === 'smooth') { try { localStorage.setItem('sjlocal.motion2', 'on'); } catch {} SJMotion2.apply(); }
+  /** Turns effects on here, whatever paused them (there can be several reasons at once), and returns a function that pauses them again.
+      Only the device's own "less movement" setting stays in charge. */
+  allow() {
+    const old = ['reduceMotion', 'powerSaver'].map(k => [k, Settings.get(k)]), perf = SJPerf.get(), smooth = SJMotion2.get();
+    const setSmooth = v => { try { localStorage.setItem('sjlocal.motion2', v); } catch {} SJMotion2.apply(); };
+    if (this.why() === 'off') Settings.set('fxOn', true);
+    if (this.why() === 'reduce') old.forEach(([k]) => Settings.set(k, false));
+    if (this.why() === 'low') SJPerf.set('high');
+    if (this.why() === 'smooth') setSmooth('on');
+    return () => { old.forEach(([k, v]) => Settings.set(k, v)); SJPerf.set(perf); setSmooth(smooth); };
   },
   /** Plays one effect, on a small sample window where it needs one. A new preview ends the one before it. */
   async demo(key, at) {
@@ -28043,19 +28050,40 @@ const Account = {
     if (n > 3e6 && o['webos.settings']) { try { const st = JSON.parse(o['webos.settings']); if (isDataUri(st.customWallpaper)) { st.customWallpaper = ''; o['webos.settings'] = JSON.stringify(st); } } catch {} }
     return o;
   },
-  hash(o) { let h = 0; const str = JSON.stringify(o); for (let i = 0; i < str.length; i += 7) h = (h * 31 + str.charCodeAt(i)) | 0; return h + ':' + str.length; },
-  last: '', pushing: false,
+  /** Lays what changed on this device since it last loaded or saved (base) over the newer copy another device saved. */
+  merge(theirs, mine, base = this.base) {
+    const out = { ...theirs };
+    for (const k of Object.keys({ ...base, ...mine })) {
+      if (mine[k] === base[k]) continue;
+      if (!(k in mine)) delete out[k];
+      else if (k !== 'webos.settings' || !theirs[k] || !base[k]) out[k] = mine[k];
+      else { // one key holds every setting, so they are compared one by one
+        const t = JSON.parse(theirs[k]), m = JSON.parse(mine[k]), b = JSON.parse(base[k]);
+        for (const n in m) if (JSON.stringify(m[n]) !== JSON.stringify(b[n])) t[n] = m[n];
+        out[k] = JSON.stringify(t);
+      }
+    }
+    return out;
+  },
+  base: null, pushing: false,
   async push(force) {
     // leaving: the page is reloading to load the account's desktop. Firefox still delivers a save sent while the page
     // unloads, which made the server copy look newer than this one and reloaded again, forever.
     if (!Social.me || Settings.get('acctSync') === false || this.pushing || this.leaving) return false;
-    const snap = this.snapshot(), h = this.hash(snap);
-    if (!force && h === this.last) return true;
+    const mine = this.snapshot(), base = this.base;
+    if (!force && base && Object.keys({ ...base, ...mine }).every(k => mine[k] === base[k])) return true;
     this.pushing = true;
     try {
-      const r = await fetch('social/api/os', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: snap }) });
-      const j = await r.json().catch(() => ({}));
-      if (r.ok) { this.last = h; this.setMeta({ user: Social.me.id, updated: j.updated }); this.syncedAt = Date.now(); return true; }
+      // A device left open is behind once another one saves. The server then refuses its old desktop and returns the newer one, so only this
+      // device's own changes go on top. It stays marked as behind, which makes the next sign-in here load the result.
+      let data = mine, seen = base ? this.meta().updated : undefined, behind = false, r, j;
+      for (;;) {
+        r = await fetch('social/api/os', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data, seen }) });
+        j = await r.json().catch(() => ({}));
+        if (r.status !== 409) break;
+        behind = true; seen = j.updated; data = this.merge(j.data, mine);
+      }
+      if (r.ok) { this.base = mine; if (!behind) this.setMeta({ user: Social.me.id, updated: j.updated }); this.syncedAt = Date.now(); return true; }
       this.err = j.error || 'Couldn’t save'; return false;
     } catch (e) { this.err = 'Offline'; return false; } finally { this.pushing = false; }
   },
@@ -28065,12 +28093,13 @@ const Account = {
     let j; try { const r = await fetch('social/api/os', { credentials: 'same-origin', cache: 'no-store' }); if (!r.ok) return 'none'; j = await r.json(); } catch { return 'none'; }
     const m = this.meta();
     if (!j.data) { await this.push(true); return 'empty'; }
-    if (m.user === Social.me.id && (m.updated || 0) >= j.updated) return 'same';
+    if (m.user === Social.me.id && (m.updated || 0) >= j.updated) { this.base = j.data; return 'same'; }
     // already have exactly this desktop (only the timestamp moved): nothing to load
     const same = Object.entries(j.data).every(([k, v]) => !this.synced(k) || localStorage.getItem(k) === v) && Object.keys(localStorage).every(k => !this.synced(k) || k in j.data);
     // never reload in a loop: loading the account's desktop twice in a minute means something keeps changing it
     let recent = 0; try { recent = +sessionStorage.getItem('sj.pulled') || 0; } catch {}
-    if (same || (m.user === Social.me.id && Date.now() - recent < 60000)) { this.setMeta({ user: Social.me.id, updated: j.updated }); return 'same'; }
+    if (same) this.setMeta({ user: Social.me.id, updated: j.updated });
+    if (same || (m.user === Social.me.id && Date.now() - recent < 60000)) { this.base = this.snapshot(); return 'same'; }
     try { sessionStorage.setItem('sj.pulled', String(Date.now())); } catch {}
     for (const k of Object.keys(localStorage)) if (this.synced(k)) localStorage.removeItem(k);
     for (const [k, v] of Object.entries(j.data)) try { localStorage.setItem(k, v); } catch {}
