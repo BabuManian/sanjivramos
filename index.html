@@ -6073,7 +6073,7 @@ const isTextFile = f => /^text\/(?!html)/.test(f.type) || /\.(txt|md|markdown|js
 /** Pick files with the native file dialog. */
 function pickFiles(accept = '', multiple = false) {
   return new Promise(res => {
-    const inp = document.createElement('input');
+    const inp = Screens.front().win.document.createElement('input');
     inp.type = 'file'; inp.accept = accept; inp.multiple = multiple;
     inp.onchange = () => res([...inp.files]);
     inp.click();
@@ -7401,13 +7401,18 @@ const WM = {
 
     const win = {
       id, appId, app, args, el, body: el.querySelector('.win-body'), title: app.name, z: 0,
-      minimized: false, maximized: false, snapped: null, prevRect: null, _subs: [], _timers: [], ws: this.ws,
+      minimized: false, maximized: false, snapped: null, prevRect: null, _subs: [], _on: [], ws: this.ws,
+      home: sjDesk, desk: sjDesk,   // the page whose code runs it, and the page it is shown in: they differ once it was dragged to another desktop
       onClose: null, onKey: null, onResize: null, onFocus: null, beforeClose: null, receive: null,
-      setTitle(t) { this.title = t; el.querySelector('.title-text').textContent = t; Bus.emit('wm'); },
+      get active() { return this.desk.WM.active === this; },
+      get doc() { return el.ownerDocument; },
+      setTitle(t) { this.title = t; el.querySelector('.title-text').textContent = t; this.desk.Bus.emit('wm'); },
       /** Subscribe to a bus event; automatically removed when the window closes. */
-      listen(name, fn) { Bus.on(name, fn); this._subs.push([name, fn]); },
+      listen(name, fn) { Bus.on(name, fn); this._subs.push(() => Bus.off(name, fn)); },
+      /** Listen on the page the window is shown in; removed on close. */
+      on(type, fn) { this._on.push([type, fn]); this.desk.win.addEventListener(type, fn); },
       /** setInterval that is cleared automatically on close. */
-      every(fn, ms) { const t = setInterval(fn, ms); this._timers.push(t); return t; },
+      every(fn, ms) { const t = setInterval(fn, ms); this._subs.push(() => clearInterval(t)); return t; },
       close(force) { return WM.close(this, force); }
     };
     this.wins.set(id, win);
@@ -7441,31 +7446,34 @@ const WM = {
       const a = Settings.get('winDblClick');
       if (a === 'min') this.minimize(win); else if (a !== 'none') this.toggleMax(win);
     });
-    el.addEventListener('pointerenter', () => { if (Settings.get('focusHover') && this.active !== win && !win.minimized && !document.body.classList.contains('wm-busy')) this.focus(win); });
+    el.addEventListener('pointerenter', () => { if (Settings.get('focusHover') && !win.active && !win.minimized && !win.doc.body.classList.contains('wm-busy')) this.focus(win); });
     tb.addEventListener('pointerdown', e => this.startDrag(win, e));
-    tb.addEventListener('contextmenu', e => {
-      e.preventDefault();
-      ContextMenu.show(e.clientX, e.clientY, [
-        { label: win.maximized ? 'Restore' : 'Maximize', icon: win.maximized ? 'restore' : 'max', action: () => this.toggleMax(win) },
-        { label: 'Minimize', icon: 'min', action: () => this.minimize(win) },
-        { label: win.onTop ? 'Don’t Keep on Top' : 'Always on Top', icon: 'pin', action: () => { win.onTop = !win.onTop; win.el.classList.toggle('on-top', win.onTop); win.el.style.zIndex = win.z + (win.onTop ? 1000000 : 0); } },
-        ...(Desk.ok && PAGE_MODE !== 'popout' ? [{ label: 'Open in its own window', icon: 'external', action: () => Desk.popout(win) }] : []),
-        ...Screens.menu(win),
-        { label: `Window opacity: ${Math.round((win.opacity || 1) * 100)}%`, icon: 'sun', action: () => { const steps = [1, .9, .75, .6]; win.opacity = steps[(steps.indexOf(win.opacity || 1) + 1) % steps.length]; win.el.querySelector('.win-frame').style.opacity = win.opacity === 1 ? '' : win.opacity; } },
-        ...(this.wsCount() > 1 ? Array.from({ length: this.wsCount() }, (_, i) => i + 1).filter(n => n !== (win.ws || 1)).map(n => ({ label: `Move to Workspace ${n}`, icon: 'workspaces', action: () => this.moveToWs(win, n) })) : []),
-        ...(this.tiled()
-          ? [{ label: win.floating ? 'Tile this window' : 'Float this window', icon: 'tiles', action: () => { win.floating = !win.floating; if (win.floating) { win.el.classList.remove('tiled'); if (win.floatRect) { this.animate(win); this.applyRect(win.el, this.clampRect(win.floatRect)); } } this.retile(); } }]
-          : [{ label: 'Snap left', icon: 'back', action: () => this.snapTo(win, 'left') },
-             { label: 'Snap right', icon: 'forward', action: () => this.snapTo(win, 'right') }]),
-        '-',
-        { label: 'Close', icon: 'close', hint: 'Alt+F4', danger: true, action: () => this.close(win) }
-      ]);
-    });
+    tb.addEventListener('contextmenu', e => this.titleMenu(win, e));
     el.querySelectorAll('.rh').forEach(r => r.addEventListener('pointerdown', e => this.startResize(win, e, r.dataset.dir)));
-    if ('ResizeObserver' in window) {
-      win.ro = new ResizeObserver(() => { try { win.onResize && win.onResize(); } catch (e) { console.error(e); } });
-      win.ro.observe(win.body);
-    }
+    this.watch(win);
+  },
+  watch(win) {
+    if (!('ResizeObserver' in window)) return;
+    win.ro = new ResizeObserver(() => { try { win.onResize && win.onResize(); } catch (e) { console.error(e); } });
+    win.ro.observe(win.body);
+  },
+  titleMenu(win, e) {
+    e.preventDefault();
+    ContextMenu.show(e.clientX, e.clientY, [
+      { label: win.maximized ? 'Restore' : 'Maximize', icon: win.maximized ? 'restore' : 'max', action: () => this.toggleMax(win) },
+      { label: 'Minimize', icon: 'min', action: () => this.minimize(win) },
+      { label: win.onTop ? 'Don’t Keep on Top' : 'Always on Top', icon: 'pin', action: () => { win.onTop = !win.onTop; win.el.classList.toggle('on-top', win.onTop); win.el.style.zIndex = win.z + (win.onTop ? 1000000 : 0); } },
+      ...(Desk.ok && PAGE_MODE !== 'popout' ? [{ label: 'Open in its own window', icon: 'external', action: () => Desk.popout(win) }] : []),
+      ...Screens.menu(win),
+      { label: `Window opacity: ${Math.round((win.opacity || 1) * 100)}%`, icon: 'sun', action: () => { const steps = [1, .9, .75, .6]; win.opacity = steps[(steps.indexOf(win.opacity || 1) + 1) % steps.length]; win.el.querySelector('.win-frame').style.opacity = win.opacity === 1 ? '' : win.opacity; } },
+      ...(this.wsCount() > 1 ? Array.from({ length: this.wsCount() }, (_, i) => i + 1).filter(n => n !== (win.ws || 1)).map(n => ({ label: `Move to Workspace ${n}`, icon: 'workspaces', action: () => this.moveToWs(win, n) })) : []),
+      ...(this.tiled()
+        ? [{ label: win.floating ? 'Tile this window' : 'Float this window', icon: 'tiles', action: () => { win.floating = !win.floating; if (win.floating) { win.el.classList.remove('tiled'); if (win.floatRect) { this.animate(win); this.applyRect(win.el, this.clampRect(win.floatRect)); } } this.retile(); } }]
+        : [{ label: 'Snap left', icon: 'back', action: () => this.snapTo(win, 'left') },
+           { label: 'Snap right', icon: 'forward', action: () => this.snapTo(win, 'right') }]),
+      '-',
+      { label: 'Close', icon: 'close', hint: 'Alt+F4', danger: true, action: () => this.close(win) }
+    ]);
   },
 
   /** While dragging/resizing, iframes must not swallow pointer events. */
@@ -7478,12 +7486,13 @@ const WM = {
     if (e.button !== 0 || e.target.closest('.wc')) return;
     const el = win.el, sx = e.clientX, sy = e.clientY;
     const lr = this.layer.getBoundingClientRect();
-    let startLeft = el.offsetLeft, startTop = el.offsetTop, moved = false, snap = null, px = sx, py = sy;
+    let startLeft = el.offsetLeft, startTop = el.offsetTop, moved = false, snap = null, px = sx, py = sy, trip = null;
     const tiledDrag = this.tiled() && !win.floating;
     try { e.target.setPointerCapture(e.pointerId); } catch {}
     // Smooth drag: the window moves with a GPU transform, at most once per frame, and left/top are only written when
     // you let go. Writing left/top on every pointer event forced a layout + repaint of everything under the window.
     let area = null, baseL = 0, baseT = 0, curL = 0, curT = 0, raf = 0;
+    const keep = () => { curL = clamp(curL, -area.ow + 90, area.w - 90); curT = clamp(curT, 0, area.h - 40); };
     const paint = () => { raf = 0; if (!FX.drag(win, curL, curT)) el.style.transform = `translate3d(${curL - baseL}px, ${curT - baseT}px, 0)`; };
 
     const onMove = ev => {
@@ -7508,28 +7517,31 @@ const WM = {
         area = this.area(); area.ow = el.offsetWidth;
         baseL = startLeft; baseT = startTop; el.style.left = baseL + 'px'; el.style.top = baseT + 'px';
         FX.grab(win, sx, sy, old);
+        trip = Screens.lift(win);
       }
-      const { w: aw, h: ah } = area;
-      const nl = clamp(startLeft + dx, -area.ow + 90, aw - 90);
-      const nt = clamp(startTop + dy, 0, ah - 40);
-      curL = nl; curT = nt; if (!raf) raf = requestAnimationFrame(paint);
+      const out = trip && trip.move(ev);   // over another desktop: nothing holds it back at the edge
+      curL = startLeft + dx; curT = startTop + dy; if (!out) keep(); if (!raf) raf = requestAnimationFrame(paint);
       const x = ev.clientX - lr.left, y = ev.clientY - lr.top;
       px = ev.clientX; py = ev.clientY;
       if (tiledDrag) { this.showSwap(win, x, y); return; }
-      snap = x <= 6 ? 'left' : x >= aw - 6 ? 'right' : y <= 3 ? 'top' : null;
+      snap = out ? null : this.edge(x, y);
       this.showSnap(snap);
     };
-    const onUp = () => {
+    const onUp = async ev => {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
       document.removeEventListener('pointercancel', onUp);
       if (!moved) return;
+      const to = trip && await trip.land(ev);   // where on another desktop it was let go
+      if (win.closing) { this.setIframesBlocked(false); return; }
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (to) { curL = baseL; curT = baseT; } else keep();
       el.style.transform = ''; el.style.left = curL + 'px'; el.style.top = curT + 'px';
       el.classList.remove('dragging');
       FX.drop(win);
       this.setIframesBlocked(false);
       this.showSnap(null);
+      if (to) return Screens.send(win, to.desk, { x: to.x - (sx - lr.left - startLeft), y: to.y - (sy - lr.top - startTop), side: to.side });
       if (tiledDrag) {
         // Auto-tiling: dropping a window onto another swaps their places.
         const target = this.tileTargetAt(win, px - lr.left, py - lr.top);
@@ -7591,6 +7603,19 @@ const WM = {
     if (side === 'left') return { left: 0, top: 0, width: half, height: hh };
     if (side === 'right') return { left: half, top: 0, width: w - half, height: hh };
     return { left: 0, top: 0, width: w, height: hh };
+  },
+  /** The side a window dragged to this spot of the desktop snaps to. */
+  edge(x, y) { return x <= 6 ? 'left' : x >= this.area().w - 6 ? 'right' : y <= 3 ? 'top' : null; },
+  /** Lays a window that comes from another desktop: at = { x, y, side } in this page, or nothing to keep it as it was. */
+  put(win, at) {
+    const el = win.el, r = this.rectOf(el), o = this.layer.getBoundingClientRect();
+    if (at) this.applyRect(el, { ...r, left: at.x - o.left, top: at.y - o.top });
+    if (at && at.side === 'top') return this.maximize(win);
+    if (at && at.side) return this.snapTo(win, at.side);
+    if (win.maximized) return;
+    if (win.snapped) return this.applyRect(el, this.snapRect(win.snapped));
+    const to = this.clampRect(this.rectOf(el));   // read first: once it animates, this gives where it is, not where it goes
+    this.animate(win); this.applyRect(el, to);
   },
   showSnap(side) {
     if (!side) { this.snapEl.classList.remove('show'); return; }
@@ -7721,8 +7746,8 @@ const WM = {
     else if (!win.app.hidden) this.closed = (this.closed || []).filter(x => x.app !== win.appId).concat({ app: win.appId, max: true, ws: win.ws || 1, name: win.app.name }).slice(-10);
     Sound.ui('close');
     try { win.onClose && win.onClose(); } catch (e) { console.error(e); }
-    win._subs.forEach(([n, f]) => Bus.off(n, f));
-    win._timers.forEach(clearInterval);
+    win._subs.forEach(f => f());
+    win._on.forEach(l => removeEventListener(...l));
     if (win.ro) win.ro.disconnect();
     this.wins.delete(win.id);
     this.tileOrder = this.tileOrder.filter(id => id !== win.id);
@@ -7732,7 +7757,7 @@ const WM = {
     Bus.emit('wm');
     return true;
   },
-  closeAll() { [...this.wins.values()].forEach(w => this.close(w, true)); },
+  closeAll() { [...this.wins.values(), ...Screens.lent()].forEach(w => this.close(w, true)); },
   /** Alt/Super+Shift+T: bring back the last closed window, where it was */
   reopen() {
     const x = (this.closed || []).pop();
@@ -9990,7 +10015,7 @@ Apps.register({
       if (err) add({ role: 'error', text: err });
       if (cur) { cur.closed = true; if (!cur.m.text) { chat.msgs = chat.msgs.filter(x => x !== cur.m); cur.el.remove(); } else paintBot(); }
       cur = null; tools.clear(); setBusy(false); status(''); persist(); renderList();
-      if (WM.active !== win) Toast.show('Claude replied', chat.title, 'claude', 3000);
+      if (!win.active) Toast.show('Claude replied', chat.title, 'claude', 3000);
       if (queue.length) { const nx = queue.shift(); send(nx.text, nx.files); }
     };
     // ---------- attachments ----------
@@ -11484,9 +11509,9 @@ Apps.register({
       $$('[data-steps]', win.body).forEach(b => b.classList.toggle('on', +b.dataset.steps === P.steps));
       $$('[data-tab]', win.body).forEach(b => b.classList.toggle('on', b.dataset.tab === bottom));
       q('.slx-metro').classList.toggle('on', metronome);
-      if (document.activeElement !== q('.slx-bpm')) q('.slx-bpm').value = P.bpm;
+      if (win.doc.activeElement !== q('.slx-bpm')) q('.slx-bpm').value = P.bpm;
       q('.slx-sw').value = P.swing; q('.slx-mv').value = Math.round(P.master * 100);
-      if (document.activeElement !== q('.slx-name')) q('.slx-name').value = P.name;
+      if (win.doc.activeElement !== q('.slx-name')) q('.slx-name').value = P.name;
       q('.slx-pat').innerHTML = P.patterns.map((p, i) => `<option value="${i}"${i === P.cur ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
       q('.slx-patname').textContent = pat().name;
     };
@@ -11580,7 +11605,7 @@ Apps.register({
     });
     rack.addEventListener('pointerover', e => { if (paintMode === null || !(e.buttons & 1)) return; const st = e.target.closest('.slx-step'); if (!st) return; cell(pat(), st.dataset.ch).steps[+st.dataset.s] = paintMode; st.classList.toggle('on', paintMode); save(); });
     const endPaint = () => { paintMode = null; };
-    document.addEventListener('pointerup', endPaint);
+    win.on('pointerup', endPaint);
     rack.addEventListener('dblclick', e => { const k = e.target.closest('.slx-knob'); if (!k) return; const c = P.channels.find(x => x.id === k.dataset.ch); c[k.dataset.param] = { vol: .8, pan: 0, pitch: 0 }[k.dataset.param]; save(); renderRack(); });
     rack.addEventListener('click', e => {
       const m = e.target.closest('[data-mute]'); if (m) { const c = P.channels.find(x => x.id === m.dataset.mute); c.mute = !c.mute; save(); renderRack(); return; }
@@ -11673,7 +11698,7 @@ Apps.register({
       if (e.key === ' ') { e.preventDefault(); playing ? stop() : play(); return; }
       const i = SLX_KEYS.indexOf(e.key); if (i >= 0 && P.channels[i] && !e.repeat) { e.preventDefault(); preview(P.channels[i]); }
     };
-    win.onClose = () => { document.removeEventListener('pointerup', endPaint); stop(); try { ctx && ctx.close(); } catch {} Store.set('slander.project', P); };
+    win.onClose = () => { stop(); try { ctx && ctx.close(); } catch {} Store.set('slander.project', P); };
     renderAll();
     if (SanjServer.slander) api('slander-status').then(j => { server = { sounds: j.sounds || {}, ytdlp: j.ytdlp }; q('.slx-bmsg').innerHTML = j.ytdlp ? '' : `yt-dlp isn’t installed. <button class="slx-btn sm" data-x="install">Install</button>`; renderRack(); renderBrowser(); }).catch(() => {});
     else q('.slx-bmsg').textContent = 'Meme sounds need the phone shell (sanjivramos shell on). The drum kit works anywhere.';
@@ -11846,7 +11871,7 @@ Apps.register({
     const find = new FindBar(q('.np-findhost'), {
       getText: () => bigText !== null ? bigText : ta.value, getSel: () => bigText !== null ? bigSel : [ta.selectionStart, ta.selectionEnd],
       setSel: (s, e) => { if (bigText !== null) { bigSel = [s, e]; const ln = bigLineOf(s); bigHit = { line: ln, a: s - bigOffs[ln], b: e - bigOffs[ln] }; big.scrollTop = Math.max(0, ln * bigLH() - big.clientHeight / 3); drawBig(); find.q.focus(); return; } ta.focus({ preventScroll: true }); ta.setSelectionRange(s, e); const line = (ta.value.slice(0, s).match(/\n/g) || []).length, lh = parseFloat(getComputedStyle(ta).lineHeight) || prefs.size * 1.5; if (!prefs.wrap) { const y = line * lh; if (y < ta.scrollTop || y > ta.scrollTop + ta.clientHeight - lh * 2) ta.scrollTop = Math.max(0, y - ta.clientHeight / 3); } else { ta.blur(); ta.focus({ preventScroll: false }); } pos(); find.q.focus(); },
-      replace: (s, e, t) => { if (bigText !== null) return Toast.show('Read-only view', 'Tap “Edit anyway” to change a large file.', 'info', 2200); ta.focus(); ta.setSelectionRange(s, e); if (!document.execCommand('insertText', false, t)) { ta.setRangeText(t, s, e, 'end'); ta.dispatchEvent(new Event('input')); } },
+      replace: (s, e, t) => { if (bigText !== null) return Toast.show('Read-only view', 'Tap “Edit anyway” to change a large file.', 'info', 2200); ta.focus(); ta.setSelectionRange(s, e); if (!win.doc.execCommand('insertText', false, t)) { ta.setRangeText(t, s, e, 'end'); ta.dispatchEvent(new Event('input')); } },
       focus: () => ta.focus()
     });
     const actions = {
@@ -11904,7 +11929,7 @@ Apps.register({
     ['keyup', 'click', 'select'].forEach(ev => ta.addEventListener(ev, pos));
     ta.addEventListener('keydown', e => {
       const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
-      if (e.key === 'Tab' && !c && !e.altKey) { e.preventDefault(); if (!document.execCommand('insertText', false, '\t')) ta.setRangeText('\t', ta.selectionStart, ta.selectionEnd, 'end'); }
+      if (e.key === 'Tab' && !c && !e.altKey) { e.preventDefault(); if (!win.doc.execCommand('insertText', false, '\t')) ta.setRangeText('\t', ta.selectionStart, ta.selectionEnd, 'end'); }
       if (e.altKey && k === 'z') { e.preventDefault(); actions.wrap(); }
     });
     win.onKey = e => {
@@ -11925,7 +11950,7 @@ Apps.register({
     });
     win.beforeClose = async () => !dirty() || Dialog.confirm(`Close “${label()}” without saving?`, 'Your changes will be lost.', { okText: 'Close without saving', danger: true });
     win.receive = async a => { if (a.path && a.path !== doc.path && await confirmDiscard()) openLinux(a.path); else if (a.file && await confirmDiscard()) openNote(a.file); };
-    win.onFocus = () => setTimeout(() => { if (!win.body.contains(document.activeElement)) ta.focus(); }, 0);
+    win.onFocus = () => setTimeout(() => { if (!win.body.contains(win.doc.activeElement)) ta.focus(); }, 0);
     if (args.path) openLinux(args.path);
     else if (args.file) openNote(args.file);
     else { setText(args.text || '', { kind: null }); if (args.text) saved = ''; status(linuxOn() ? 'New document — Ctrl+O opens files on your phone' : 'New document'); ta.focus(); }
@@ -12056,7 +12081,7 @@ function launchVnc(win, { path, title, bare }) {
     win.onFocus = () => setTimeout(() => { try { f.contentWindow.focus(); } catch {} }, 0);
   };
   function pause() {
-    if (!WM.wins.has(win.id)) return;
+    if (win.closing) return;
     win.onFocus = null;
     win.body.innerHTML = `<div class="lx-start selk-paused">${tile('workspaces', 'linear-gradient(135deg,#60a5fa,#1d4ed8)')}<b>Showing in another window</b><small>This Linux display is open in another SanjivramOS window. Only one window can show it at a time.</small><span class="cust-presets"><button class="btn primary" data-selk="here">${svg('workspaces')}Show it here</button></span></div>`;
   }
@@ -12072,7 +12097,7 @@ function launchVnc(win, { path, title, bare }) {
   };
   const api = (p, o) => fetch(new URL('selkies/' + p, SanjServer.base), { cache: 'no-store', ...o }).then(r => r.json());
   const poll = async () => {
-    if (!WM.wins.has(win.id)) return;
+    if (win.closing) return;
     let st; try { st = await api('status'); } catch { st = {}; }
     if (st.installed) { SanjServer.selkies = true; return show(); }
     const i = st.install;
@@ -12099,14 +12124,14 @@ function phoneShape(win) {
   let ratio = 0, busy = false, t;
   const tb = () => win.el.offsetHeight - win.body.offsetHeight;
   const fit = (fromWidth) => {
-    if (!ratio || win.maximized || document.fullscreenElement === win.body || document.body.classList.contains('wm-busy')) return;
-    const { w: aw, h: ah } = WM.area(), r = WM.rectOf(win.el);
+    if (!ratio || win.maximized || win.doc.fullscreenElement === win.body || win.doc.body.classList.contains('wm-busy')) return;
+    const { w: aw, h: ah } = win.desk.WM.area(), r = WM.rectOf(win.el);
     let bw = fromWidth ? r.width : Math.min(r.width, 400), bh = Math.round(bw * ratio);
     if (bh + tb() > ah - 16) { bh = ah - 16 - tb(); bw = Math.round(bh / ratio); }
     const width = Math.max(200, bw), height = bh + tb();
     if (Math.abs(width - r.width) < 2 && Math.abs(height - r.height) < 2) return;
     busy = true;
-    WM.applyRect(win.el, WM.clampRect({ left: r.left, top: r.top, width, height }));
+    WM.applyRect(win.el, win.desk.WM.clampRect({ left: r.left, top: r.top, width, height }));
     setTimeout(() => { busy = false; }, 100);
   };
   win.onResize = () => { if (busy) return; clearTimeout(t); t = setTimeout(() => fit(true), 350); };
@@ -12116,7 +12141,7 @@ function phoneShape(win) {
       const r = await fetch(new URL('phone-size', SanjServer.base), { cache: 'no-store' });
       if (r.ok) { const s = await r.json(); ratio = Math.max(s.width, s.height) / Math.min(s.width, s.height); fit(false); return; }
     } catch {}
-    if (tries > 0 && WM.wins.has(win.id)) setTimeout(() => ask(tries - 1), 3000);
+    if (tries > 0 && !win.closing) setTimeout(() => ask(tries - 1), 3000);
   };
   ask();
 }
@@ -12407,7 +12432,7 @@ async function serverShell(win, opts = {}) {
     ws.onmessage = SudoAsk.wrap(term, () => ws);
     ws.onclose = e => {
       // The app finished and the user pressed Enter (or it was set not to wait): close its window.
-      if (app && e.code === 4000) { if (WM.wins.has(win.id)) WM.close(win, true); return; }
+      if (app && e.code === 4000) { if (!win.closing) WM.close(win, true); return; }
       term.write(`\r\n\x1b[2m[${app ? 'stopped' : 'disconnected'} — press Enter to ${app ? 'run it again' : 'reconnect'}]\x1b[0m\r\n`);
     };
   };
@@ -12752,10 +12777,10 @@ Apps.register({
       else if (e.key === 'ArrowDown') { e.preventDefault(); if (hIdx < hist.length - 1) { hIdx++; input.value = hist[hIdx]; } else { hIdx = hist.length; input.value = ''; } }
       else if (e.key === 'Tab') { e.preventDefault(); complete(); }
       else if (e.ctrlKey && e.key.toLowerCase() === 'l') { e.preventDefault(); out.innerHTML = ''; }
-      else if (e.ctrlKey && e.key.toLowerCase() === 'c' && !window.getSelection().toString()) { e.preventDefault(); cancelFlag = true; if (attached && attached.onInterrupt) attached.onInterrupt(); if (!busy && !attached) print(`<span class="term-prompt">${promptEl.innerHTML}</span> ${esc(input.value)}^C`); input.value = ''; }
+      else if (e.ctrlKey && e.key.toLowerCase() === 'c' && !win.doc.getSelection().toString()) { e.preventDefault(); cancelFlag = true; if (attached && attached.onInterrupt) attached.onInterrupt(); if (!busy && !attached) print(`<span class="term-prompt">${promptEl.innerHTML}</span> ${esc(input.value)}^C`); input.value = ''; }
       else if (e.ctrlKey && e.key.toLowerCase() === 'd' && attached && !input.value) { e.preventDefault(); input.value = ''; run('exit()'); }
     });
-    term.addEventListener('mouseup', () => { if (!window.getSelection().toString()) input.focus(); });
+    term.addEventListener('mouseup', () => { if (!win.doc.getSelection().toString()) input.focus(); });
     win.onFocus = () => setTimeout(() => input.focus(), 0);
     win.onClose = () => { cancelFlag = true; if (attached && attached.onInterrupt) attached.onInterrupt(); };
     win.listen('settings', ({ key }) => { if (key === 'username') setPrompt(); });
@@ -13906,7 +13931,7 @@ Apps.register({
           row('Auto power saver', 'Turns Power saver on by itself at 20% battery, and off again when you plug in.', sw('autoSaver')),
           row('Test sound', '', `<button class="btn test-sound">${svg('volume')}Play</button>`))}
         ${Desk.ok || deviceMode() === 'mobile' ? '' : `<h3 class="cust-h">Screens</h3>
-        ${stack(row('Multiple monitors', 'Put a desktop on every screen. Settings, notes and locking stay in step on all of them. To move an app, right-click its title bar.', '<div class="dsp-btns scr-do"></div>'))}
+        ${stack(row('Multiple monitors', 'Put a desktop on every screen. Settings, notes and locking stay in step on all of them. Drag an app’s title bar to another screen to move it there, or right-click it.', '<div class="dsp-btns scr-do"></div>'))}
         <div class="scr-more"></div>`}
         <h3 class="cust-h">Sounds</h3>
         ${stack(
@@ -14561,7 +14586,7 @@ Apps.register({
       if (e.target.closest('.todo-del')) { todos = todos.filter(x => x !== t); save(); render(); return; }
       if (e.target.closest('.todo-check, .todo-text')) { t.done = !t.done; save(); render(); }
     });
-    win.onFocus = () => setTimeout(() => { if (!win.body.contains(document.activeElement)) input.focus(); }, 0);
+    win.onFocus = () => setTimeout(() => { if (!win.body.contains(win.doc.activeElement)) input.focus(); }, 0);
     render();
   }
 });
@@ -14579,7 +14604,7 @@ Apps.register({
     video.classList.add('mirror');
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then(st => {
-        if (!WM.wins.has(win.id)) { st.getTracks().forEach(t => t.stop()); return; }
+        if (win.closing) { st.getTracks().forEach(t => t.stop()); return; }
         stream = st; video.srcObject = st; msg.hidden = true;
       }).catch(err => { msg.textContent = 'Camera unavailable — ' + (err.name === 'NotAllowedError' ? 'permission was denied.' : err.message || err.name); });
     } else msg.textContent = 'This browser does not support cameras here.';
@@ -15375,7 +15400,7 @@ Apps.register({
     const frame = now => {
       raf = 0;
       if (state === 'run') {
-        if (WM.active !== win || document.hidden) { pause(); return; }   // auto-pause when you switch away
+        if (!win.active || win.doc.hidden) { pause(); return; }   // auto-pause when you switch away
         const dt = Math.min(250, now - last); last = now; acc += dt;
         if (opt.mode === 'timed') { timeLeft -= dt / 1000; tmEl.textContent = Math.max(0, Math.ceil(timeLeft)); if (timeLeft <= 0) { end('Time’s up!'); } }
         if (bonus && now > bonus.until) bonus = null;
@@ -16076,7 +16101,7 @@ const CodeStudioFile = {
       }
     });
     win.beforeClose = async () => !dirty() || Dialog.confirm(`Close “${name}” without saving?`, 'Your changes since the last save will be lost.', { okText: 'Close without saving', danger: true });
-    win.onFocus = () => setTimeout(() => { if (!win.body.contains(document.activeElement)) ed.focus(); }, 0);
+    win.onFocus = () => setTimeout(() => { if (!win.body.contains(win.doc.activeElement)) ed.focus(); }, 0);
     applyLayout();
     try {
       const r = await LinuxFS.op({ op: 'read', path });
@@ -16324,7 +16349,7 @@ const CodeStudioIDE = {
     const quick = async () => {
       if (!S.root) return Toast.show('Open a folder first', 'Quick open searches the files in your project folder.', 'info', 2500);
       const bd = h(`<div class="dialog-backdrop ide-qbd"><div class="dialog ide-q"><input class="input ide-qin" placeholder="Search files in ${esc(LinuxFS.baseOf(S.root))}… (type :42 to go to a line)" spellcheck="false"><div class="ide-qlist"><div class="lp-empty">Indexing…</div></div></div></div>`);
-      document.body.appendChild(bd);
+      win.doc.body.appendChild(bd);
       const inp = bd.querySelector('input'), lst = bd.querySelector('.ide-qlist'); inp.focus();
       let files = [], hits = [], i = 0;
       const close = () => { bd.remove(); cur && cur.ed.focus(); };
@@ -16421,7 +16446,7 @@ const CodeStudioIDE = {
     win.onClose = () => { if (termObj) { termObj.ro.disconnect(); if (termObj.ws) { termObj.ws.onclose = null; try { termObj.ws.close(); } catch {} } termObj.term.dispose(); } };
     win.receive = a => { if (a && a.path) openPath(a.path); };
     win.csPath = args.path || null;
-    win.onFocus = () => setTimeout(() => { if (cur && !win.body.contains(document.activeElement)) cur.ed.focus(); }, 0);
+    win.onFocus = () => setTimeout(() => { if (cur && !win.body.contains(win.doc.activeElement)) cur.ed.focus(); }, 0);
     // ---------- start ----------
     if (!LinuxFS.ok()) { q('.ide-welcome').innerHTML = `<div class="ide-wel"><h2>Code Studio</h2><p>${esc(LinuxFS.offline().join(' — '))}</p><button class="btn primary" data-i="pg">Open the HTML playground</button></div>`; q('.ide-welcome').addEventListener('click', e => { if (e.target.closest('[data-i="pg"]')) { WM.open('codestudio', { playground: true, newWindow: true }); } }); layout(); return; }
     welcome(); layout(); refreshTree();
@@ -16468,7 +16493,7 @@ Apps.register({
       if (b.dataset.act === 'dl') downloadBlob(new Blob([page()], { type: 'text/html' }), 'index.html');
       if (b.dataset.act === 'reset' && await Dialog.confirm('Reset the code?', 'Your HTML, CSS and JavaScript go back to the sample.', { okText: 'Reset', danger: true })) { Object.assign(doc, CODE_SAMPLE); Store.remove('codestudio'); showTab(); run(); }
     });
-    win.onFocus = () => setTimeout(() => { if (!win.body.contains(document.activeElement)) ed.focus(); }, 0);
+    win.onFocus = () => setTimeout(() => { if (!win.body.contains(win.doc.activeElement)) ed.focus(); }, 0);
     showTab(); run();
   }
 });
@@ -16784,7 +16809,7 @@ Apps.register({
       v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(Math.max(v.g.gain.value, 0.0001), t); v.g.gain.exponentialRampToValueAtTime(0.0001, t + rel); v.o.stop(t + rel + 0.05);
       const k = $(`[data-i="${i}"]`, keysEl); if (k) k.classList.remove('on');
     };
-    keysEl.addEventListener('pointerdown', e => { const k = e.target.closest('.pk'); if (!k) return; e.preventDefault(); on(+k.dataset.i); const up = () => { off(+k.dataset.i); document.removeEventListener('pointerup', up); }; document.addEventListener('pointerup', up); });
+    keysEl.addEventListener('pointerdown', e => { const k = e.target.closest('.pk'); if (!k) return; e.preventDefault(); on(+k.dataset.i); const d = win.doc, up = () => { off(+k.dataset.i); d.removeEventListener('pointerup', up); }; d.addEventListener('pointerup', up); });
     win.body.addEventListener('click', e => {
       const w = e.target.closest('[data-wave]'); if (w) { wave = w.dataset.wave; render(); return; }
       const b = e.target.closest('[data-act]'); if (!b) return;
@@ -16801,8 +16826,8 @@ Apps.register({
       const i = KEYS.indexOf(k); if (i >= 0) { e.preventDefault(); on(i); }
     };
     const keyup = e => { const i = KEYS.indexOf(e.key.toLowerCase()); if (i >= 0) off(i); };
-    document.addEventListener('keyup', keyup);
-    win.onClose = () => { document.removeEventListener('keyup', keyup); [...held.keys()].forEach(off); };
+    win.on('keyup', keyup);
+    win.onClose = () => { [...held.keys()].forEach(off); };
     render();
   }
 });
@@ -16920,7 +16945,7 @@ Apps.register({
     };
     const step = () => {
       raf = requestAnimationFrame(step);
-      if (win.minimized || WM.active !== win) { if (s.state === 'play') say('Paused — click to continue'); return; }
+      if (win.minimized || !win.active) { if (s.state === 'play') say('Paused — click to continue'); return; }
       if (s.state === 'play' && msg.textContent.startsWith('Paused')) say('');
       if (keys.ArrowLeft) s.px -= 8; if (keys.ArrowRight) s.px += 8;
       s.px = clamp(s.px, s.pw / 2, W - s.pw / 2);
@@ -16960,8 +16985,8 @@ Apps.register({
     msg.addEventListener('click', launch);
     win.onKey = e => { if (e.key === ' ') { e.preventDefault(); launch(); } if (e.key.startsWith('Arrow')) { e.preventDefault(); keys[e.key] = true; } };
     const up = e => { keys[e.key] = false; };
-    document.addEventListener('keyup', up);
-    win.onClose = () => { cancelAnimationFrame(raf); document.removeEventListener('keyup', up); };
+    win.on('keyup', up);
+    win.onClose = () => { cancelAnimationFrame(raf); };
     if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
     newGame(); step();
   }
@@ -17001,7 +17026,7 @@ function arcadeWin(win, { W, H, hud, pad = [], keys = {}, onPress = () => {}, on
   win.onKey = e => { const a = act(e); if (!a || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); press(a); };
   const up = e => { const a = act(e); if (a) release(a); };
   const blur = () => [...held].forEach(release);
-  document.addEventListener('keyup', up); window.addEventListener('blur', blur);
+  win.on('keyup', up); win.on('blur', blur);
   $$('.ag-pad button', root).forEach(b => {
     const a = b.dataset.a, off = () => { b.classList.remove('on'); release(a); };
     b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} b.classList.add('on'); press(a); });
@@ -17013,7 +17038,7 @@ function arcadeWin(win, { W, H, hud, pad = [], keys = {}, onPress = () => {}, on
     set(k, v) { const b = $(`[data-h="${k}"]`, root); if (b && b.textContent !== String(v)) b.textContent = v; },
     say(html) { msg.innerHTML = html || ''; msg.hidden = !html; },
     /** The window is minimised or another window has the keyboard: games pause. */
-    away: () => win.minimized || WM.active !== win,
+    away: () => win.minimized || !win.active,
     loop(fn) { let last = 0; const tick = t => { raf = requestAnimationFrame(tick); const dt = last ? Math.min(.05, (t - last) / 1000) : 0; last = t; fn(dt, t / 1000); }; raf = requestAnimationFrame(tick); },
     /** Swipes on the game: onDir('L'|'R'|'U'|'D') every `step` px dragged, onUp({ dx, dy, ms, moved }) when the finger lifts. */
     swipe(onDir, onUp, step = 24) {
@@ -17031,7 +17056,7 @@ function arcadeWin(win, { W, H, hud, pad = [], keys = {}, onPress = () => {}, on
       stage.addEventListener('pointercancel', () => { sx = null; });
     }
   };
-  win.onClose = () => { cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keyup', up); window.removeEventListener('blur', blur); if (g.cleanup) g.cleanup(); };
+  win.onClose = () => { cancelAnimationFrame(raf); ro.disconnect(); if (g.cleanup) g.cleanup(); };
   if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
   return g;
 }
@@ -19277,7 +19302,7 @@ Apps.register({
     const serve = dir => { const a = (Math.random() - .5) * .8; s.ball = { x: W / 2, y: H / 2, dx: Math.cos(a) * 5 * dir, dy: Math.sin(a) * 5 }; msg.hidden = true; };
     const step = () => {
       raf = requestAnimationFrame(step);
-      if (win.minimized || WM.active !== win) return;
+      if (win.minimized || !win.active) return;
       if (keys.w || keys.ArrowUp) s.py -= 7; if (keys.s || keys.ArrowDown) s.py += 7;
       s.py = clamp(s.py, 40, H - 40);
       const b = s.ball;
@@ -19305,8 +19330,8 @@ Apps.register({
     win.body.addEventListener('click', e => { const l = e.target.closest('[data-lv]'); if (l) { lv = +l.dataset.lv; Store.set('pong.level', lv); hud(); } });
     win.onKey = e => { if (e.key === ' ') { e.preventDefault(); go(); } keys[e.key] = true; };
     const up = e => { keys[e.key] = false; };
-    document.addEventListener('keyup', up);
-    win.onClose = () => { cancelAnimationFrame(raf); document.removeEventListener('keyup', up); };
+    win.on('keyup', up);
+    win.onClose = () => { cancelAnimationFrame(raf); };
     reset(); step();
   }
 });
@@ -19540,7 +19565,7 @@ Apps.register({
     const render = () => {
       const e = data[day] || {}, [y, m, d] = day.split('-').map(Number);
       $('.jr-date', win.body).textContent = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-      if (document.activeElement !== ta) ta.value = e.text || '';
+      if (win.doc.activeElement !== ta) ta.value = e.text || '';
       $$('[data-mood]', win.body).forEach(b => b.classList.toggle('on', b.dataset.mood === e.mood));
       $('.jr-wc', win.body).textContent = `${((e.text || '').match(/\S+/g) || []).length} words`;
       $('.jr-list', win.body).innerHTML = Object.keys(data).sort().reverse().filter(k => !q || (data[k].text || '').toLowerCase().includes(q)).map(k => `<button data-day="${k}" class="${k === day ? 'on' : ''}"><b>${data[k].mood || '📝'} ${k}</b><small>${esc((data[k].text || '').slice(0, 60))}</small></button>`).join('') || '<div class="st-empty">No entries yet.</div>';
@@ -20421,7 +20446,7 @@ const Island = {
         if (!(el.currentSrc || el.src) || el.ended) continue;
         let hasMeta = false; try { hasMeta = !!(ms && ms.metadata); } catch {}
         if (el.tagName !== 'VIDEO' && isFinite(el.duration) && el.duration < 20 && !hasMeta) continue;   // UI sounds, not music
-        const ow = win || (el.__isWin && WM.wins.has(el.__isWin.id) ? el.__isWin : null);
+        const ow = win || (el.__isWin && !el.__isWin.closing ? el.__isWin : null);
         const playing = !el.paused;
         if (!playing && !(this.media && this.media.el === el)) continue;   // keep showing a paused one we already show
         let title = '', artist = '', art = '';
@@ -22702,18 +22727,20 @@ const Screens = {
   get extra() { return !Desk.ok && PAGE_MODE !== 'main'; },
   init() {
     const q = new URLSearchParams(location.search); this.n = +q.get('n') || 1;
+    if (this.extra) WM.seq = 1e3 * Math.ceil(Math.random() * 9e5);   // windows can move between desktops, so no two may share an id
     try {
       // a window opened from here starts with a copy of this sessionStorage, so it knows its group; a typed ?mode= address does not
       const group = sessionStorage.getItem('sj.screens') || (this.extra ? '' : this.id);
       if (group) this.join(group);
     } catch {}   // no BroadcastChannel or no storage: this window stays on its own
-    addEventListener('pagehide', () => this.post({ t: 'bye' }));
+    addEventListener('pagehide', () => { this.part(); this.post({ t: 'bye' }); });
     this.access().then(a => a === 'granted' && this.see());
   },
   join(group) {
     sessionStorage.setItem('sj.screens', group);
     this.ch = new BroadcastChannel('sj.screens.' + group);
     this.ch.onmessage = e => this.hear(e.data);
+    this.meet();
     this.post({ t: 'hi' });
   },
   post(m) { if (this.ch) this.ch.postMessage({ id: this.id, mode: PAGE_MODE, n: this.n, at: this.at, state: Session.state, ...m }); },
@@ -22724,6 +22751,7 @@ const Screens = {
     }
     if (m.t === 'bye') this.peers.delete(m.id); else this.peers.set(m.id, { id: m.id, mode: m.mode, n: m.n, at: m.at });
     if (['hi', 'here', 'bye'].includes(m.t)) Bus.emit('displays');
+    if (m.t === 'hi' || m.t === 'here') this.meet();
     if (m.t === 'hi') this.post({ t: 'here', to: m.id });
     if (m.t === 'active') { Session.lastActive = Date.now(); if (Screensaver.on) Screensaver.stop(); }
     if (m.t === 'read') this.read.add(m.msg);
@@ -22777,7 +22805,7 @@ const Screens = {
     Bus.on('wm', () => { if (!WM.wins.size) this.leave(); else if (WM.active) document.title = WM.active.title; });
   },
   async close(desks) {   // desks: only extra desktops, and an app with unsaved work may keep one open
-    if (desks) { if (PAGE_MODE === 'popout') return; for (const w of [...WM.wins.values()]) if (!(await WM.close(w))) return; }
+    if (desks) { if (PAGE_MODE === 'popout') return; for (const w of [...WM.wins.values()]) if (w.home === sjDesk && !(await WM.close(w))) return; for (const w of this.lent()) if (w.beforeClose && !(await w.beforeClose())) return; }
     this.leave();
   },
   leave() { window.close(); setTimeout(() => location.replace(location.pathname), 500); },   // a restored window may not close itself
@@ -22792,19 +22820,185 @@ const Screens = {
   /** Title bar menu: where else this app can go. */
   menu(win) {
     if (Desk.ok || !this.ch || PAGE_MODE === 'popout' || deviceMode() === 'mobile') return [];
-    return [{ label: 'Open in its own window', icon: 'external', action: () => this.move(win, args => {
+    return [{ label: 'Open in its own window', icon: 'external', action: () => win.home.Screens.move(win, args => {
       sessionStorage.setItem('sj.app', JSON.stringify([win.appId, args]));
       try { this.open('mode=popout', `width=${win.el.offsetWidth},height=${win.el.offsetHeight}`); } finally { sessionStorage.removeItem('sj.app'); }
     }) }, ...[...this.peers.values()].filter(p => p.mode !== 'popout').sort((a, b) => a.n - b.n).map(p => ({
-      label: p.mode === 'main' ? 'Open on the main screen' : `Open on screen ${p.n}`, icon: 'workspaces', action: () => this.move(win, args => this.ask({ t: 'open', to: p.id, app: win.appId, args })) }))];
+      label: p.mode === 'main' ? 'Move to the main screen' : `Move to screen ${p.n}`, icon: 'workspaces', action: () => { const d = this.pages().find(d => d.id === p.id); return d ? this.send(win, d) : win.home.Screens.move(win, args => this.ask({ t: 'open', to: p.id, app: win.appId, args })); } }))];
   },
   /** The app starts again over there with what it was opened with. Here it closes last, so nothing is lost when that fails. */
   async move(win, open) {
-    const plain = v => typeof v !== 'function' && (!v || typeof v !== 'object' || ([Object.prototype, Array.prototype].includes(Object.getPrototypeOf(v)) && Object.values(v).every(plain)));
-    if (!plain(win.args)) return Toast.show('This window has to stay here', 'It belongs to another app that is open on this screen.', 'info');
+    if (!this.plain(win.args)) return Toast.show('This window has to stay here', 'It belongs to another app that is open on this screen.', 'info');
     if (win.beforeClose && !(await win.beforeClose())) return;
     try { await open(win.args || {}); } catch (e) { return Toast.show('Couldn’t open it there', e.message, 'info'); }
     WM.close(win, true);
+  },
+  plain(v) { return typeof v !== 'function' && (!v || typeof v !== 'object' || ([Object.prototype, Array.prototype].includes(Object.getPrototypeOf(v)) && Object.values(v).every(x => this.plain(x)))); },
+  /* ----- windows dragged from one desktop to another. The window itself moves, and its code keeps running in the page that opened it,
+     so nothing in it is lost. That page is win.home; win.desk is the page showing it (both are the sjDesk of a page). ----- */
+  known: new Set([window]),   // every SanjivramOS window this one can reach
+  away: null,   // the desktop where the user last used a window of this page: its dialogs, menus and file choosers belong there
+  meet() {
+    if (opener) this.known.add(opener);
+    for (const w of [...this.known]) try { const k = w.sjDesk.Screens.known; k.add(window); k.forEach(x => this.known.add(x)); } catch { this.known.delete(w); }   // closed, or not ours
+  },
+  others() { return [...this.known].flatMap(w => { try { return w !== window && !w.closed && w.sjDesk && w.sjDesk.mode !== 'popout' ? [w.sjDesk] : []; } catch { return []; } }); },
+  /** The other desktops a window can be dragged to right now. */
+  pages() { return PAGE_MODE === 'popout' || !this.peers.size ? [] : this.others().filter(d => this.peers.has(d.id) && d.Session.state === 'desktop'); },
+  /** Windows of this page that are on another desktop. */
+  lent() { return this.linked ? this.others().flatMap(d => [...d.WM.wins.values()].filter(w => w.home === sjDesk)) : []; },
+  front() { const d = this.away; return d && !d.win.closed && d.win.sjDesk === d ? d : sjDesk; },
+  /** Once windows are exchanged: what is done to a window happens in the page showing it, and what its app opens appears there too. */
+  link() {
+    if (this.linked) return; this.linked = true;
+    for (const m of ['focus', 'close', 'minimize', 'maximize', 'unmaximize', 'toggleMax', 'fullscreen', 'snapTo', 'animate', 'updateMaxBtn', 'startDrag', 'startResize', 'moveToWs', 'titleMenu']) {
+      const own = WM[m];
+      WM[m] = function (win, ...a) {
+        if (win && win.desk && win.desk !== sjDesk) return win.desk.WM[m](win, ...a);
+        if (m === 'focus' && win && win.home !== sjDesk) win.home.Screens.away = sjDesk;
+        return own.call(this, win, ...a);
+      };
+    }
+    const there = (o, m, on) => {
+      const own = o && o[m]; if (!own) return;
+      o[m] = (...a) => {
+        const d = this.front(); if (d === sjDesk) return own.apply(o, a);
+        if (o === WM && this.plain(a[1])) a[1] = d.win.structuredClone(a[1]);   // so that page sees plain objects of its own
+        const was = d.Screens.away; d.Screens.away = null;   // it opens there, not wherever that page was last used from
+        try { return on(d)[m](...a); } finally { d.Screens.away = was; }
+      };
+    };
+    there(WM, 'open', d => d.WM); there(Dialog, 'open', d => d.Dialog); there(ContextMenu, 'show', d => d.ContextMenu); there(Toast, 'show', d => d.Toast);
+    there(EmojiPicker, 'show', d => d.EmojiPicker); there(LinuxPicker, 'open', d => d.LinuxPicker); there(window, 'open', d => d.win);
+    for (const m of ['read', 'readText', 'write', 'writeText']) there(navigator.clipboard, m, d => d.win.navigator.clipboard);   // only the page in use may touch the clipboard
+    const used = e => { this.away = null; const w = WM.active; if (e.type === 'keydown' && w && w.home !== sjDesk) w.home.Screens.away = sjDesk; };
+    addEventListener('pointerdown', used, true); addEventListener('keydown', used, true);
+    addEventListener('beforeunload', e => { if (this.lent().some(w => w.beforeClose)) e.preventDefault(); });
+  },
+  /** This page's top-left corner in screen coordinates, and how many of those one of its pixels is. */
+  spot() {
+    const s = this.details ? this.details.currentScreen : screen, x = s.left ?? s.availLeft ?? 0, y = s.top ?? s.availTop ?? 0;
+    const z = this.details ? devicePixelRatio / s.devicePixelRatio : 1, w = innerWidth * z, h = innerHeight * z;
+    if (w >= s.width - 2 && h >= s.height - 2) return { x, y, z };   // full screen
+    // Wayland tells no window where it is (always 0,0): then the corner of its screen is the best guess
+    const known = screenX > x - 20 && screenX < x + s.width && screenY > y - 20 && screenY < y + s.height, edge = Math.max(0, (outerWidth - w) / 2);
+    return { x: (known ? screenX : x) + edge, y: (known ? screenY : y) + Math.max(0, outerHeight - h - edge), z };
+  },
+  /** The desktop under the pointer when it is outside this page, by where the windows are on the screens. */
+  over(e) {
+    if (e.clientX >= 0 && e.clientY >= 0 && e.clientX < innerWidth && e.clientY < innerHeight) return null;
+    const a = this.spot();
+    for (const desk of this.pages()) {
+      const b = desk.Screens.spot(), x = (a.x + e.clientX * a.z - b.x) / b.z, y = (a.y + e.clientY * a.z - b.y) / b.z;
+      if (x >= 0 && y >= 0 && x < desk.win.innerWidth && y < desk.win.innerHeight) return { desk, x, y };
+    }
+    return null;
+  },
+  /** A look-alike of a window for another desktop: no scripts, videos or websites start in it. */
+  picture(el, doc) {
+    const pic = document.implementation.createHTMLDocument('').importNode(el, true), a = el.querySelectorAll('*'), b = [...pic.querySelectorAll('*')], scrolled = [];
+    a.forEach((n, i) => {
+      if (n.scrollTop || n.scrollLeft) scrolled.push([b[i], n.scrollTop, n.scrollLeft]);
+      if (!n.matches('canvas, video, audio, iframe, webview')) return;
+      const c = doc.createElement('canvas'); c.className = n.className; c.style.cssText = n.style.cssText;
+      c.width = n.videoWidth || n.width || 1; c.height = n.videoHeight || n.height || 1;
+      if (!n.matches('canvas')) { c.style.width = n.offsetWidth + 'px'; c.style.height = n.offsetHeight + 'px'; }
+      try { c.getContext('2d').drawImage(n, 0, 0); } catch {}   // a website or a protected picture stays empty
+      b[i].replaceWith(c);
+    });
+    return { pic, scrolled };
+  },
+  /** A window starts being dragged. Null when there is no other desktop. */
+  lift(win) {
+    const desks = this.pages(), el = win.el, pics = new Map(); if (!desks.length) return null;
+    let at = null, out = false, raf = 0;
+    const snapAt = () => { if (!at || WM.tiled()) return null; const o = at.desk.WM.layer.getBoundingClientRect(); return at.desk.WM.edge(at.x - o.left, at.y - o.top); };
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      const r = el.getBoundingClientRect(), o = WM.layer.getBoundingClientRect(), a = this.spot();
+      const outside = out || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight, side = snapAt();
+      for (const d of desks) {
+        let p = pics.get(d); if (!p && !outside) continue;
+        if (!p) {
+          p = this.picture(el, d.win.document); pics.set(d, p);
+          p.box = d.win.document.createElement('div'); p.box.inert = true; p.box.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2000000;pointer-events:none;transform-origin:0 0';
+          p.box.append(p.pic); d.WM.layer.append(p.box); p.scrolled.forEach(([n, y, x]) => { n.scrollTop = y; n.scrollLeft = x; });
+        }
+        const b = d.Screens.spot(), l = d.WM.layer.getBoundingClientRect();
+        p.box.style.transform = `translate(${(a.x + o.left * a.z - b.x) / b.z - l.left}px, ${(a.y + o.top * a.z - b.y) / b.z - l.top}px) scale(${a.z / b.z})`;
+        p.pic.className = el.className; p.pic.style.cssText = el.style.cssText;
+        p.pic.querySelector('.win-frame').style.clipPath = el.querySelector('.win-frame').style.clipPath;
+        const line = el.querySelector(':scope > .fx-line'), old = p.pic.querySelector(':scope > .fx-line');
+        if (old) old.remove(); if (line) p.pic.append(line.cloneNode(true));
+        d.WM.showSnap(at && at.desk === d ? side : null);
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return {
+      /** True while the pointer is outside this page. */
+      move: e => { at = this.over(e); return out = e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight; },
+      /** Let go: where on another desktop, or null. */
+      land: async e => {
+        if (out && e.type === 'pointerup') {
+          // the page under the pointer knows best: it feels the pointer arrive. Without that, where the windows are has to do.
+          const stop = new AbortController();
+          at = await Promise.race([
+            ...desks.map(desk => new Promise(ok => ['pointermove', 'pointerover'].forEach(t => desk.win.addEventListener(t, m => ok({ desk, x: m.clientX, y: m.clientY }), { capture: true, signal: stop.signal })))),
+            new Promise(ok => setTimeout(ok, 250, this.over(e)))]);
+          stop.abort();
+        } else at = null;
+        cancelAnimationFrame(raf);
+        const to = at && { ...at, side: snapAt() };
+        pics.forEach(p => p.box.remove()); desks.forEach(d => d.WM.showSnap(null));
+        return to;
+      }
+    };
+  },
+  /** Puts a window on another desktop. Websites and games live in frames, which always start again when they move. */
+  async send(win, desk, at) {
+    if (!win.el.querySelector('iframe, webview')) { desk.Screens.take(win, at); desk.win.focus(); return; }
+    if (!(await desk.Dialog.confirm(`Move ${win.title}?`, 'This app starts again on the other screen. Anything it hasn’t saved is lost.', { okText: 'Move' }))) return;
+    await win.home.Screens.move(win, args => {
+      const w = desk.WM.open(win.appId, desk.win.structuredClone(args));
+      if (w && at) desk.WM.put(w, at);
+    });
+  },
+  /** This page takes a window over from the page showing it now. */
+  take(win, at) {
+    const from = win.desk, el = win.el, field = win.doc.activeElement, had = el.contains(field) && field;
+    // moving an element resets these
+    const kept = [...el.querySelectorAll('*')].filter(n => n.scrollTop || n.scrollLeft || (n.currentTime && isFinite(n.duration))).map(n => [n, n.scrollTop, n.scrollLeft, n.currentTime]);
+    this.link(); win.home.Screens.link();
+    from.FX.halt(win); from.win.clearTimeout(win._animT);
+    if (win.ro) win.ro.disconnect();
+    from.WM.wins.delete(win.id); from.WM.tileOrder = from.WM.tileOrder.filter(id => id !== win.id);
+    if (from.WM.active === win) { from.WM.active = null; from.WM.focusTop(); }
+    from.WM.retile();
+    // styles that apps add when they first open
+    for (const n of win.home.win.document.querySelectorAll('link[data-xterm], #sjm-css, #gh-style')) if (![...document.querySelectorAll(n.localName)].some(x => x.isEqualNode(n))) document.head.append(document.importNode(n, true));
+    el.classList.remove('opening', 'restoring', 'ws-in', 'ws-out', 'dragging', 'anim', 'active');
+    WM.layer.append(el);
+    win.desk = sjDesk; win.ws = WM.ws; win.z = 0;
+    WM.wins.set(win.id, win); WM.tileOrder.push(win.id);
+    win._on.forEach(l => { from.win.removeEventListener(...l); addEventListener(...l); });
+    WM.watch(win);
+    WM.put(win, at); WM.retile();
+    const scroll = () => kept.forEach(([n, y, x]) => { n.scrollTop = y; n.scrollLeft = x; });
+    scroll(); kept.forEach(([n, , , t]) => { if (t) n.currentTime = t; });
+    WM.focus(win); if (had) had.focus({ preventScroll: true });
+    setTimeout(scroll);   // apps focus their text field a moment later, which scrolls to the cursor
+    from.Bus.emit('wm');
+  },
+  /** This page closes or reloads: windows of other pages go home, and its own ones elsewhere start again where they are. */
+  part() {
+    if (!this.linked) return;
+    for (const w of [...WM.wins.values()]) if (w.home !== sjDesk && !w.home.win.closed) try { w.home.Screens.take(w); } catch (e) { console.error(e); }
+    for (const w of this.lent()) try { w.desk.Screens.again(w); } catch (e) { console.error(e); }
+  },
+  again(win) {
+    const r = WM.rectOf(win.el), max = win.maximized, id = win.appId, args = win.home.Screens.plain(win.args) && structuredClone(win.args || {});
+    WM.close(win, true);
+    if (args) setTimeout(() => { const w = WM.open(id, args); if (w && max) WM.maximize(w, false); else if (w && !WM.tiled()) WM.applyRect(w.el, r); });
   },
   /* ----- the screens themselves (Chromium on secure pages, once the user allows it) ----- */
   sid: s => s.left + ',' + s.top,
@@ -22852,6 +23046,7 @@ const Desk = {
   },
   on(ch, fn) { return this.ok ? window.sanjivram.on(ch, fn) : () => {}; },
   init() {
+    window.sjDesk = { id: Screens.id, mode: PAGE_MODE, win: window, WM, Bus, FX, Dialog, ContextMenu, Toast, EmojiPicker, LinuxPicker, Screens, Session };   // what other desktops of this browser use, see Screens
     // Several SanjivramOS windows (extra monitors, pop-outs) share settings and notes live.
     window.addEventListener('storage', e => {
       if (!e.key || !e.key.startsWith(Store.prefix)) return;
@@ -23761,13 +23956,13 @@ async function launchLinuxGui(win, a) {
   win.body.innerHTML = `<div class="lx-start">${tile(a.icon, a.color)}<b>Starting ${esc(a.name)}…</b><small>${a.setup ? 'The first start may install it, which can take a few minutes.' : 'Starting the apps screen (Fluxbox) if it isn’t running yet.'}</small><div class="st-progress lx-spin"><div></div></div></div>`;
   try {
     await LinuxApps.server('run', LinuxApps.spec(a));
-    if (!WM.wins.has(win.id)) return;
+    if (win.closing) return;
     launchVnc(win, { path: 'apps', title: a.name, bare: !!a.bare });   // the light Fluxbox apps display, not the XFCE desktop
     if (Settings.get('lxMaxGui') && !win.maximized) WM.maximize(win);
     // A launcher that exits right away with no error is normal: Firefox, Thunar (exo-open) and other single-instance
     // apps hand the request to the copy that's already running and quit, and the window still opens.
   } catch (err) {
-    if (!WM.wins.has(win.id)) return;
+    if (win.closing) return;
     win.body.innerHTML = `<div class="lx-start">${tile(a.icon, a.color)}<b>${esc(a.name)} didn’t start</b><small>${esc(err.message)}</small>${err.output ? `<pre class="lx-out">${esc(err.output)}</pre>` : ''}<span class="cust-presets"><button class="btn primary" data-lx-retry>${svg('reload')}Try again</button><button class="btn" data-lx-desk>${svg('workspaces')}Open the desktop</button></span></div>`;
     $('[data-lx-retry]', win.body).addEventListener('click', () => launchLinuxGui(win, a));
     $('[data-lx-desk]', win.body).addEventListener('click', () => launchVnc(win, { path: 'apps', title: a.name }));
@@ -24806,7 +25001,7 @@ Apps.register({
       if (paused || document.hidden) return;
       let s;
       try { s = await LinuxApps.server('sysinfo', {}); } catch (err) { cards.innerHTML = `<div class="st-empty">${esc(err.message)}</div>`; return; }
-      if (!WM.wins.has(win.id)) return;
+      if (win.closing) return;
       const m = s.mem, used = m.total - m.available, swapUsed = m.swapTotal - m.swapFree;
       cards.innerHTML = card('Memory', `${lxBytes(used)}`, `of ${lxBytes(m.total)} · ${lxBytes(m.available)} free`, bar(used, m.total))
         + (m.swapTotal ? card('Swap', lxBytes(swapUsed), `of ${lxBytes(m.swapTotal)}`, bar(swapUsed, m.swapTotal)) : '')
@@ -26694,7 +26889,7 @@ Apps.register({
       if (a === 'sgdb') sgdbPane(); if (a === 'art' && list[sel]) artPane(list[sel]); if (a === 'ovclose') closeOv();
       if (a === 'theme') { root.classList.toggle('dark'); Store.set('retro.dark', root.classList.contains('dark')); }
       if (a === 'sound') { Store.set('retro.sound', !sound()); b.innerHTML = svg(sound() ? 'volume' : 'mute'); }
-      if (a === 'full') document.fullscreenElement ? document.exitFullscreen() : (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      if (a === 'full') win.doc.fullscreenElement ? win.doc.exitFullscreen() : (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
       if (a === 'add') { const s = RetroStation.sys(sysId); const fi = q('.rs-file'); fi.accept = s[6]; fi.onchange = async () => { const fs = [...fi.files]; fi.value = ''; for (const f of fs) { try { await RetroStation.addRom(f, s[0]); } catch (err) { Toast.show('Couldn’t add it', err.message, 'info'); } } all = await RetroStation.games(); drawList(); if (fs.length) Toast.show('Added', `${fs.length} ${s[1]} game${fs.length > 1 ? 's' : ''}, saved on this device`, 'gamepad', 2500); }; fi.click(); }
       if (a === 'delrom') { const g = list[sel]; if (g && g.rom && confirm(`Remove ${g.name} from this device?`)) { await RetroStation.delRom(g.rom.id); all = await RetroStation.games(); drawList(); } }
     });
@@ -26756,7 +26951,7 @@ Apps.register({
       find(g.name);
     };
     // gamepad: D-pad / stick to move, A play, B back, X random, Y star
-    const poll = () => { pad = requestAnimationFrame(poll); if (WM.active !== win || root.querySelector('.rs2-ov')) return; const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); if (!gp) return;
+    const poll = () => { pad = requestAnimationFrame(poll); if (!win.active || root.querySelector('.rs2-ov')) return; const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean); if (!gp) return;
       const now = { up: gp.buttons[12]?.pressed || gp.axes[1] < -.6, down: gp.buttons[13]?.pressed || gp.axes[1] > .6, left: gp.buttons[14]?.pressed || gp.axes[0] < -.6, right: gp.buttons[15]?.pressed || gp.axes[0] > .6, A: gp.buttons[0]?.pressed, B: gp.buttons[1]?.pressed, X: gp.buttons[2]?.pressed, Y: gp.buttons[3]?.pressed };
       const map = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', A: 'A', B: 'B', X: 'X', Y: 'Y' };
       for (const k in now) { if (now[k] && (!padPrev[k] || performance.now() - padPrev[k] > 220)) { key(map[k]); padPrev[k] = performance.now(); } if (!now[k]) padPrev[k] = 0; } };
