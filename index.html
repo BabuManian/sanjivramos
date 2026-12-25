@@ -1527,6 +1527,7 @@ body.file-drag .drop-hint { display: grid; }
 .wp-thumb.on { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .3); }
 .wp-thumb span { position: absolute; left: 7px; bottom: 5px; font-size: 11px; color: #fff; text-shadow: 0 1px 3px #000; }
 .wp-thumb[data-lazywp] { background: var(--surface-3); }
+.wp-thumb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wp-thumb .wp-live { position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font: 700 9px/1.5 system-ui, sans-serif; font-style: normal; letter-spacing: .06em; }
 .wp-thumb .wp-live::before { content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 4px; border-radius: 50%; background: #ef4444; vertical-align: 1px; animation: wpLiveDot 1.4s ease-in-out infinite; }
 @keyframes wpLiveDot { 50% { opacity: .25; } }
@@ -4901,14 +4902,11 @@ body { letter-spacing: var(--tw-letter, normal); }
 @keyframes lqDrop { from { opacity: 0; transform: scale(.82, .7); filter: blur(5px); border-radius: 40px; } 55% { filter: blur(0); } }
 :root[data-liquid] .toast { animation: lqToast .65s var(--goo-soft); }
 @keyframes lqToast { from { opacity: 0; transform: translateY(-34px) scale(.6, .4); border-radius: 40px; filter: blur(6px); } 50% { opacity: 1; filter: blur(0); transform: translateY(3px) scale(1.04, .96); } 75% { transform: translateY(-1px) scale(.99, 1.02); } }
-/* windows: open like a blob of jelly, close by squishing down; wobble while dragged */
-:root[data-liquid] .window.opening { animation: lqWinOpen .62s var(--goo-soft); }
+/* windows: open like a blob of jelly, close by squishing down; */
+:root[data-liquid]:not([data-win-anim]) .window.opening { animation: lqWinOpen .62s var(--goo-soft); }
 @keyframes lqWinOpen { 0% { opacity: 0; transform: scale(.72, .6) translateY(30px); filter: blur(10px); } 45% { opacity: 1; filter: blur(0); transform: scale(1.03, .98); } 70% { transform: scale(.99, 1.015); } 100% { transform: none; } }
-:root[data-liquid] .window.closing { animation: lqWinClose .26s cubic-bezier(.5, 0, .75, .2) forwards; }
+:root[data-liquid]:not([data-win-anim]) .window.closing { animation: lqWinClose .26s cubic-bezier(.5, 0, .75, .2) forwards; }
 @keyframes lqWinClose { 40% { transform: scale(1.03, .96); } to { opacity: 0; transform: scale(.8, .55) translateY(26px); filter: blur(6px); } }
-:root[data-liquid] .win-frame.lq-wob { transform: skewX(var(--wob, 0deg)); transform-origin: 50% 0; transition: box-shadow .2s, transform .7s var(--goo); }
-:root[data-liquid] .window.dragging .win-frame.lq-wob { transition: box-shadow .2s, transform .12s linear; }
-:root[data-liquid] .window.maximized .win-frame { transform: none; }
 :root[data-liquid] .window.active:not(.maximized) .win-frame { box-shadow: 0 0 0 1px var(--win-edge), 0 0 0 1.5px rgba(255,255,255,.07), var(--shadow); }
 /* dock: liquid glass — refracted backdrop, glossy rim, and a light that follows the cursor */
 :root[data-liquid] #dock-inner { position: relative; isolation: isolate; }
@@ -5010,7 +5008,7 @@ body { letter-spacing: var(--tw-letter, normal); }
 
 /* ---- v29 (2026-12-08): faster OS motion — same spring curves, about a third shorter ---- */
 .window.opening { animation: winOpen .3s var(--spring-soft); }
-:root[data-liquid] .window.opening { animation: lqWinOpen .4s var(--goo-soft); }
+:root[data-liquid]:not([data-win-anim]) .window.opening { animation: lqWinOpen .4s var(--goo-soft); }
 .window.closing, :root[data-liquid] .window.closing { animation-duration: .16s; }
 .window.anim { transition: left .24s var(--spring-soft), top .24s var(--spring-soft), width .24s var(--spring-soft), height .24s var(--spring-soft), transform .24s var(--spring-soft), opacity .16s ease; }
 .window.minimized { transition: transform .28s cubic-bezier(.55, 0, .75, .06), opacity .24s ease .03s, visibility 0s linear .28s; }
@@ -5034,7 +5032,6 @@ body { letter-spacing: var(--tw-letter, normal); }
 .window.dragging { transition: none !important; will-change: transform; }
 .window.dragging .win-frame { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 :root[data-icons^="liquid"] .window.dragging .win-frame { background-color: color-mix(in srgb, var(--lc-s, var(--surface)) 94%, transparent) !important; }
-.window.dragging .win-frame.lq-wob { will-change: transform; }
 .window.dragging iframe, .window.dragging canvas { pointer-events: none; }
 /* app menu: grids off screen aren't laid out or painted until you scroll to them; only the first tiles animate in */
 #sm-apps .sm-grid { content-visibility: auto; contain-intrinsic-size: auto 220px; }
@@ -5629,6 +5626,130 @@ body { letter-spacing: var(--tw-letter, normal); }
 .set-grp:first-of-type { margin-top: 2px; }
 .settings.simple .set-nav .set-grp[data-adv] { display: none !important; }
 .srch-hit.sel { background: var(--active); box-shadow: inset 3px 0 0 var(--accent); }
+/* ---- desktop effects (see FX) ---- */
+.fx, .fx-still { animation: none !important; transition: none !important; }
+.fx { will-change: transform; }
+.fx-bend { transform-origin: 0 0 !important; }
+.fx-bend > .win-frame > * { will-change: transform; } /* keeps the content on its own layer, so only the cut-out is redrawn each frame */
+.fx-top { z-index: 1500000 !important; }
+.fx-out { pointer-events: none !important; }
+:root .window.fx.fx.minimized { transform: none; opacity: 1; visibility: visible; }
+.fx-shade { position: absolute; inset: 0; z-index: -1; border-radius: var(--radius); box-shadow: var(--shadow); pointer-events: none; }
+.fx-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.fx-line path { fill: none; stroke: var(--win-edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
+:root[data-active-hint="on"] .window.active:not(.maximized) > .fx-line path { stroke: var(--accent); stroke-width: 3; }
+#fx-cv { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9000; pointer-events: none; }
+/* workspaces turning */
+#fx-walls { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: radial-gradient(120% 90% at 50% 30%, color-mix(in srgb, var(--accent) 26%, #0b0d14), #05060a 72%); }
+.fx-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; will-change: transform; }
+.fx-face * { animation: none !important; }
+.fx-face[hidden] { display: none; }
+.fx-lid { position: absolute; left: 50%; top: 50%; width: 400px; height: 400px; margin: -200px; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, #10131c), #10131c 75%); will-change: transform; }
+:root[data-fx-turn="walls"] #desktop > :is(#icons, #desk-clock), :root[data-fx-turn="walls"] #wallpaper { visibility: hidden; }
+:root[data-fx-turn="walls"] .fx-face :is(#icons, #desk-clock, #wallpaper) { visibility: visible; }
+:root[data-fx-turn="walls"] #desktop > :is(#widgets, #desk-snow, #desk-pet) { opacity: 0; }
+#widgets, #desk-snow { transition: opacity .2s; }
+/* real windows in the overview and Alt + Tab */
+.fx-live { animation: none !important; will-change: transform; transform-origin: 50% 50% !important; transition: transform calc(.42s * var(--fxt, 1)) cubic-bezier(.2, .9, .25, 1), opacity calc(.3s * var(--fxt, 1)) !important; }
+:root .window.fx-live.fx-live.minimized { visibility: visible; }
+#fx-dim { position: fixed; inset: 0; z-index: 0; background: rgba(8, 9, 14, .5); backdrop-filter: blur(18px) saturate(1.2); opacity: 0; transition: opacity calc(.3s * var(--fxt, 1)); }
+#fx-dim.on { opacity: 1; }
+#overview.live { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; justify-content: flex-start; padding-top: 14px; }
+.ov-slot { position: absolute; display: block; padding: 0; border: 0; background: none; box-shadow: none; text-align: left; border-radius: var(--radius); cursor: pointer; transition: box-shadow .15s; animation: fxSlot .3s .12s both; }
+.ov-slot:hover, .ov-slot:focus-visible { transform: none; box-shadow: 0 0 0 3px var(--accent), 0 0 40px rgba(var(--accent-rgb), .35); outline: none; }
+.ov-slot .ov-name { position: absolute; left: 50%; top: 100%; translate: -50% 9px; display: flex; align-items: center; gap: 7px; max-width: 100%; font-size: 13px; font-weight: 500; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+.ov-slot .ov-name b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.ov-slot .ov-name .app-tile { width: 20px; height: 20px; border-radius: 6px; flex: none; }
+.ov-slot .ov-name .app-tile svg { width: 12px; height: 12px; }
+.ov-slot .ov-close { top: -10px; right: -10px; width: 28px; height: 28px; background: rgba(30, 32, 40, .95); }
+.ov-slot:hover .ov-close, .ov-close:focus-visible { opacity: 1; }
+@keyframes fxSlot { from { opacity: 0; } }
+.ov-minis { display: flex; gap: 14px; }
+.ov-mini { position: relative; width: 132px; aspect-ratio: 16 / 9; padding: 0; border: 2px solid rgba(255, 255, 255, .22); border-radius: 10px; overflow: hidden; background: var(--wp); background-size: cover !important; background-position: center !important; cursor: pointer; transition: transform .2s var(--spring-soft), border-color .2s; }
+.ov-mini:hover { transform: translateY(2px) scale(1.05); }
+.ov-mini.on { border-color: var(--accent); }
+.ov-mini i { position: absolute; display: grid; place-items: center; border-radius: 3px; background: rgba(28, 30, 38, .88); box-shadow: 0 0 0 1px rgba(255, 255, 255, .16); overflow: hidden; }
+.ov-mini i .app-tile { width: 14px; height: 14px; border-radius: 4px; }
+.ov-mini i .app-tile svg { width: 9px; height: 9px; }
+.ov-mini span { position: absolute; left: 6px; bottom: 4px; font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px #000; }
+.at-name { position: fixed; left: 50%; bottom: calc(var(--dock-h) + 26px); translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 11px; border-radius: 999px; background: rgba(20, 22, 30, .82); color: #fff; font-weight: 600; box-shadow: var(--shadow); max-width: 80vw; white-space: nowrap; }
+.at-name .app-tile { width: 28px; height: 28px; border-radius: 8px; flex: none; }
+.at-name span { overflow: hidden; text-overflow: ellipsis; }
+/* menus, dialogs and notifications get their styles from FX.apply() */
+.fx-over .dialog-backdrop, .fx-over #toasts { perspective: 1200px; }
+@property --fxr { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --fxa { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.wp-fade[data-fx] { opacity: 1; transition: opacity calc(.9s * var(--fxt, 1)), transform calc(.9s * var(--fxt, 1)) cubic-bezier(.6, 0, .2, 1), filter calc(.9s * var(--fxt, 1)), --fxr calc(1.05s * var(--fxt, 1)) cubic-bezier(.5, 0, .3, 1); }
+.wp-fade.out[data-fx] { --fxr: 100%; }
+.wp-fade.out:is([data-fx="circle"], [data-fx="wipe"], [data-fx="curtain"], [data-fx="blinds"], [data-fx="clock"], [data-fx="push"], [data-fx="fall"]) { opacity: 1; }
+.wp-fade[data-fx="circle"] { mask: radial-gradient(circle at var(--x, 50%) var(--y, 50%), #0000 var(--fxr), #000 calc(var(--fxr) + 2%)); }
+.wp-fade[data-fx="wipe"] { mask: linear-gradient(115deg, #0000 calc(var(--fxr) * 1.25 - 25%), #000 calc(var(--fxr) * 1.25)); }
+.wp-fade[data-fx="curtain"] { mask: linear-gradient(90deg, #000 calc(50% - var(--fxr) / 2), #0000 0 calc(50% + var(--fxr) / 2), #000 0); }
+.wp-fade[data-fx="blinds"] { mask: repeating-linear-gradient(90deg, #0000 0 calc(var(--fxr) * .0834), #000 0 8.34%); }
+.wp-fade[data-fx="clock"] { mask: conic-gradient(#0000 var(--fxr), #000 0); }
+.wp-fade.out[data-fx="push"] { transform: translateX(-100%); }
+.wp-fade.out[data-fx="zoom"] { transform: scale(1.9); }
+.wp-fade.out[data-fx="blur"] { filter: blur(38px); }
+.wp-fade[data-fx="fall"] { transform-origin: 0 0; } .wp-fade.out[data-fx="fall"] { transform: translateY(115%) rotate(16deg); }
+#fx-find { position: fixed; left: 0; top: 0; z-index: 2000000; pointer-events: none; } #fx-find svg { display: block; transform-origin: 10% 6%; transform: scale(.15); transition: transform .22s cubic-bezier(.2, 1.3, .4, 1); filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .5)); } #fx-find.on svg { transform: none; }
+.fx-finding, .fx-finding * { cursor: none !important; }
+#fx-launch { position: fixed; z-index: 1900000; pointer-events: none; animation: fxHop calc(.3s * var(--fxt, 1)) cubic-bezier(.2, .7, .5, 1) 3 alternate, fxSlot calc(.2s * var(--fxt, 1)) calc(.72s * var(--fxt, 1)) reverse forwards; } #fx-launch .app-tile { width: 30px; height: 30px; border-radius: 9px; }
+@keyframes fxHop { from { translate: 0 0; scale: 1.12 .86; } to { translate: 0 -20px; scale: .95 1.08; } }
+:root[data-fx-back]:not([data-phone]) .window .win-frame { transition: scale .3s cubic-bezier(.2, .9, .25, 1); } :root[data-fx-back]:not([data-phone]) .window .win-body { transition: filter .3s; }
+:root:is([data-fx-back="sink"], [data-fx-back="both"]):not([data-phone]) .window:not(.active, .fx-live, .maximized, .fx-bend) .win-frame { scale: .965; }
+:root:is([data-fx-back="blur"], [data-fx-back="both"]):not([data-phone]) .window:not(.active, .fx-live) .win-body { filter: blur(2.5px); }
+:root[data-fx-edge] .window.active:not(.maximized, .fx-bend, .fullscreen)::before { content: ''; position: absolute; inset: -3px; z-index: -1; padding: 3px; border-radius: calc(var(--radius) + 3px); pointer-events: none; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+:root[data-fx-edge="comet"] .window.active::before { background: conic-gradient(from var(--fxa), #0000 0 55%, var(--accent) 92%, #fff 98%, #0000); animation: fxTurn calc(3.2s * var(--fxt, 1)) linear infinite; }
+:root[data-fx-edge="rainbow"] .window.active::before { background: conic-gradient(from var(--fxa), #ff5c8a, #ffd166, #4cd4b0, #5b8cff, #b06bff, #ff5c8a); animation: fxTurn calc(5s * var(--fxt, 1)) linear infinite; }
+:root[data-fx-edge="pulse"] .window.active::before { background: var(--accent); box-shadow: 0 0 22px 2px var(--accent); animation: fxBreathe calc(2.4s * var(--fxt, 1)) ease-in-out infinite alternate; }
+@keyframes fxTurn { to { --fxa: 360deg; } } @keyframes fxBreathe { from { opacity: .25; } to { opacity: 1; } }
+/* more ways to arrange the desktop */
+:root[data-dock="xs"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) { --dock-h: 56px; } :root[data-dock="xl"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) { --dock-h: 108px; }
+/* floating docks only: the bars of the other layouts have a fixed height */
+:root[data-dock="xs"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn { width: 32px; height: 32px; border-radius: 10px; } :root[data-dock="xs"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn .app-tile { width: 26px; height: 26px; border-radius: 8px; }
+:root[data-dock="s"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn { width: 43px; height: 43px; border-radius: 13px; } :root[data-dock="s"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn .app-tile { width: 34px; height: 34px; border-radius: 10px; }
+:root[data-dock="l"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn { width: 66px; height: 66px; border-radius: 19px; } :root[data-dock="l"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn .app-tile { width: 54px; height: 54px; border-radius: 16px; }
+:root[data-dock="xl"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn { width: 82px; height: 82px; border-radius: 23px; } :root[data-dock="xl"]:is([data-layout="pop"], [data-layout="mac"], [data-layout="gnome"], [data-layout="elementary"], [data-layout="budgie"], [data-layout="cosmic"], [data-layout="xfce"], [data-layout="mate"], [data-layout="zen"], [data-layout="hyprland"], [data-layout="custom"]):not([data-device="mobile"], [data-c-dockstyle="merged"]) #dock .tb-btn .app-tile { width: 68px; height: 68px; border-radius: 19px; }
+:root[data-dock-magnify] #dock-inner { transition: padding .16s ease-out, margin .16s ease-out; } :root[data-dock-magnify] #dock :is(.tb-btn, #start-btn, #ws-btn, .dock-sep) { transition: translate .16s ease-out, background .15s; } :root[data-dock-magnify] #dock .app-tile { transition: transform .16s ease-out; }
+#dock-tip { margin-top: calc(var(--mag, 0px) * -1); }
+:root[data-dock-radius] #dock-inner { border-radius: var(--dock-radius) !important; }
+:root[data-title-tint] .window:not([data-app="x"]) .titlebar { background: linear-gradient(color-mix(in srgb, color-mix(in srgb, var(--app, var(--headerbar)), var(--title-mix, #000 32%)) var(--title-tint), transparent) 0 0), var(--headerbar); }
+:root[data-theme="light"] { --title-mix: #fff 45%; }
+:root[data-wc-fs="off"] .wc.fs, :root[data-wc-min="off"] .wc.min, :root[data-wc-max="off"] .wc.max { display: none; }
+:root[data-panel-float]:not([data-device="mobile"], [data-console]) #panel { margin: 3px 9px 0; height: calc(var(--panel-h) - 3px); border-radius: 13px; box-shadow: 0 5px 18px rgba(0, 0, 0, .32); }
+/* the desktop clock: place and look */
+#desk-clock { transform-origin: 100% 0; }
+#desk-clock[data-pos$="l"] { right: auto; left: 34px; text-align: left; transform-origin: 0 0; } #desk-clock[data-pos$="c"] { right: auto; left: 50%; translate: -50% 0; text-align: center; transform-origin: 50% 0; }
+#desk-clock[data-pos^="m"] { top: 50%; translate: 0 -50%; transform-origin: 100% 50%; } #desk-clock[data-pos="ml"] { transform-origin: 0 50%; } #desk-clock[data-pos="mc"] { translate: -50% -50%; transform-origin: 50% 50%; }
+#desk-clock[data-pos^="b"] { top: auto; bottom: 28px; transform-origin: 100% 100%; } #desk-clock[data-pos="bl"] { transform-origin: 0 100%; } #desk-clock[data-pos="bc"] { transform-origin: 50% 100%; }
+#desk-clock[data-look="bold"] .dc-time { font-weight: 800; letter-spacing: -4px; }
+#desk-clock[data-look="outline"] .dc-time { font-weight: 700; color: transparent; -webkit-text-stroke: 2px #fff; }
+#desk-clock[data-look="neon"] .dc-time { font-weight: 500; text-shadow: 0 0 6px var(--accent), 0 0 22px var(--accent), 0 0 48px var(--accent); }
+#desk-clock[data-look="mono"] .dc-time { font-family: "Fira Mono", ui-monospace, monospace; font-weight: 500; letter-spacing: -3px; }
+#desk-clock[data-look="serif"] .dc-time { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
+#desk-clock[data-look="accent"] .dc-time { font-weight: 700; color: var(--accent); }
+#desk-clock[data-look="fade"] .dc-time { font-weight: 800; letter-spacing: -4px; background: linear-gradient(#fff, rgba(255, 255, 255, .12)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; }
+/* Settings > Effects & Motion */
+.fx-pick { display: inline-flex; gap: 6px; align-items: center; } .fx-play { width: 34px; height: 34px; padding: 0 !important; justify-content: center; flex: none; }
+.set-row:has(.fx-pick + .switch) { flex-wrap: wrap; } .set-row > .fx-pick + .switch { margin-left: 4px; }
+.fx-note { border-color: var(--accent); }
+.fx-grid { grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)) !important; }
+.fx-pv { display: block; position: relative; height: 74px; border-radius: 9px; overflow: hidden; perspective: 240px; background: linear-gradient(150deg, #1c2a4a, #4b3677 55%, #b0567c); }
+.fx-pv i { position: absolute; left: calc(50% - 27px); top: 16px; width: 54px; height: 40px; border-radius: 5px; background: linear-gradient(#fff 0 8px, #ccd3ea 8px); box-shadow: 0 5px 12px rgba(0, 0, 0, .4); } .fx-pv i:nth-child(n+2) { display: none; }
+.fx-pv:is([data-pv="std"], [data-pv="gnome"], [data-pv="windows"], [data-pv="subtle"], [data-pv="chaos"]) i { display: block; }
+.fx-pv[data-pv="std"] i { top: 8px; height: 56px; width: 50px; border-radius: 0; box-shadow: none; } .fx-pv[data-pv="std"] i:nth-child(1) { left: calc(50% - 50px); transform-origin: 100% 50%; transform: rotateY(-46deg); background: #7d8dff; } .fx-pv[data-pv="std"] i:nth-child(2) { left: 50%; transform-origin: 0 50%; transform: rotateY(46deg); background: #ffb454; } .fx-pv[data-pv="std"] i:nth-child(3) { display: none; }
+.fx-pv[data-pv="plasma"] i { height: 54px; top: 10px; clip-path: polygon(0 0, 100% 0, 96% 34%, 66% 70%, 58% 100%, 44% 100%, 38% 70%, 6% 34%); }
+.fx-pv[data-pv="compiz"] i { height: 48px; background: linear-gradient(#fff 0 8px, #ccd3ea 8px 40%, #ffd36b 58%, #ff7a1a 74%, #ff3d1f 86%, #0000); clip-path: polygon(0 0, 100% 0, 100% 76%, 88% 96%, 78% 74%, 66% 100%, 55% 78%, 43% 98%, 32% 72%, 20% 96%, 10% 78%, 0 90%); }
+.fx-pv[data-pv="mac"] i { border-radius: 8px; background: radial-gradient(circle at 8px 5px, #ff5f57 2px, #0000 2.5px), radial-gradient(circle at 14px 5px, #febc2e 2px, #0000 2.5px), radial-gradient(circle at 20px 5px, #28c840 2px, #0000 2.5px), #eef0f8; }
+.fx-pv[data-pv="gnome"] i { width: 34px; height: 26px; top: 24px; } .fx-pv[data-pv="gnome"] i:nth-child(1) { left: calc(50% - 59px); } .fx-pv[data-pv="gnome"] i:nth-child(2) { left: calc(50% - 17px); } .fx-pv[data-pv="gnome"] i:nth-child(3) { left: calc(50% + 25px); }
+.fx-pv[data-pv="windows"] i { border-radius: 2px; width: 30px; height: 46px; top: 14px; } .fx-pv[data-pv="windows"] i:nth-child(1) { left: calc(50% - 32px); } .fx-pv[data-pv="windows"] i:nth-child(n+2) { left: 50%; height: 22px; } .fx-pv[data-pv="windows"] i:nth-child(3) { top: 38px; }
+.fx-pv[data-pv="subtle"] i { opacity: .75; } .fx-pv[data-pv="subtle"] i:nth-child(2) { translate: 9px 7px; opacity: .4; } .fx-pv[data-pv="subtle"] i:nth-child(3) { translate: 18px 14px; opacity: .18; }
+.fx-pv[data-pv="bouncy"] i { border-radius: 42% 58% 38% 62% / 62% 40% 60% 38%; transform: rotate(-7deg) scale(1.08, .96); }
+.fx-pv[data-pv="scifi"] i { width: 50px; left: calc(50% - 25px); height: 56px; top: 9px; border-radius: 0; background: linear-gradient(#7df9ff, #3b5bff); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.fx-pv[data-pv="retro"] { background: repeating-linear-gradient(#0b0d12 0 2px, #171b24 2px 4px); } .fx-pv[data-pv="retro"] i { height: 3px; top: 36px; width: 84px; left: calc(50% - 42px); background: #fff; box-shadow: 0 0 14px 4px #9fd0ff; }
+.fx-pv[data-pv="chaos"] i:nth-child(1) { transform: rotate(-19deg) translateX(-24px); background: #ff5c8a; } .fx-pv[data-pv="chaos"] i:nth-child(2) { transform: rotate(13deg) translate(22px, -5px); background: #4cd4b0; } .fx-pv[data-pv="chaos"] i:nth-child(3) { transform: rotate(-3deg) translateY(9px); background: #ffd166; }
+.fx-demo { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 16px; color: var(--text); } .fx-demo b { font-size: 18px; } .fx-demo span { font-size: 13px; color: var(--text-2); } .fx-demo p { display: flex; gap: 8px; margin: 6px 0 0; }
+.fx-demo i { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); } .fx-demo i:nth-child(2) { background: #4cd4b0; border-radius: 50%; } .fx-demo i:nth-child(3) { background: #b06bff; rotate: 45deg; scale: .8; }
 </style>
 </head>
 <body>
@@ -6424,6 +6545,27 @@ const WALLPAPERS = [
   { id: 'ocean', name: 'Ocean Depth', css: 'radial-gradient(ellipse at 50% -20%, #67e8f9 0, transparent 50%), linear-gradient(180deg, #0e7490 0%, #083344 60%, #020617 100%)' },
   { id: 'cottoncandy', name: 'Cotton Candy', css: 'linear-gradient(135deg, #fbcfe8 0%, #c4b5fd 50%, #a5f3fc 100%)' }
 ];
+/* Photo wallpapers, one line per category, as file:Name. The pictures are in wallpapers/ and their small versions in wallpapers/t/. */
+const PHOTO_WALLPAPERS = {
+  Abstract: 'black-fabric:Black Fabric|black-silk:Black Silk|blue-bloom:Blue Bloom|blue-orb:Blue Orb|blue-palette:Blue Palette|chrome-star:Chrome Star|dark-spiral:Dark Spiral|liquid-chrome:Liquid Chrome|paper-waves:Paper Waves|purple-swoosh:Purple Swoosh|purple-topography:Purple Contour Map|red-ribbons:Red Ribbons|red-shards:Red Shards|shattered-cubes:Shattered Cubes|1353qg:Open Book Glow|213dex:Blue Shards|5yk8m9:Violet to Red|6kyo56:Neon Contours|9mld5d:Colour Explosion|d8wxw3:Bronze Rain|dp77vg:Paint Knot|gw2r2e:Glass Prism|jekjr5:Cockpit at Night|l8rjvr:Black Rock|qrpx17:Leaf Edge|w5m6yr:Blue Crystals|xe72dz:Magenta Smoke|z8l6ko:Floating Data Cube|red-ribbons-black:Red Ribbons on Black',
+  Anime: 'anime-city-night:Hillside City at Night|anime-starry-sky:Shooting Star Picnic|1q223g:Girl in Dry Grass|1q3p63:Lone Boat in Fog|1qdz21:Traffic Light Sky|3q7o6y:Red and Black Parasol|5y57x8:Ink Eclipse|6lml66:Cloaked Figure, Pink Moon|7j3y7y:Autumn Noodle Shop|8gj3ky:Goldfish Pond|9o2mwd:Heart Cloud Bus Stop|9oolmx:Railway Crossing Sky|9or96k:Torii on the Hill|d83pkl:Neon Cat Splash|e8e9y8:Crimson Blade Knight|gw5ypd:Meadow Lookout|gwde5e:Dancer at Dusk|gwdvxq:Cherry Blossom Canal|gwdyl7:Rooftop and Clouds|je8d2w:Jungle Camp|ly21ly:Yellow City Duo|ml1d68:Crane over the City|mloe19:Black Moon Swordsman|mlqd7k:Maid at the Desk|mlygyy:Garage Mechanics|mlz139:Snowy Power Lines|o35p7p:Flower Hairpin|og23ep:Figure on the Grass Hill|ogjwvl:Blossom River Reflection|oxlo85:Stairway in the Clouds|po72je:Cherry Blossom Cafe|po7m99:Autumn Moon Dance|pow2wp:Green Valley Travellers|pow9e3:Swordsman at Rest|qr359d:Pink Hair and Fireworks|qrz9wl:Mount Fuji Road Trip|qz93rr:Midnight Library|qzp8dr:Pink Flower Hill|vpejo3:Sunny Neighbourhood|vpz2kp:Giant Tree Village|w55m8x:Starry Dusk Girl|w58vyq:Palm Tree Sunset|w5dv7q:Plane in the Storm Clouds|w5m1y7:Cottage on the Green Hill|w5x2yq:Giant Mascot in the Sky|xejx2l:White Hair Swordswoman|xekg7z:Swordsman in Flames|yqe81l:Manga City|yxgmll:Island House Reflection|wanderer-field:Wanderer in the Field',
+  Cars: '21dqmm:Silver Racer at Speed|3qw1pd:Red Racer on the Bend|5y59x1:Red Racer on the Kerb|6djeeq:Red Supercar in the Village|6l5kdw:Black Racer in the Studio|6l5q8q:Black and White Racer|76zzp9:Blue Supercar Flames|833mwk:Red Supercar at Sunset|8odx31:Red Supercar in the Garage|96vgvk:Yellow Supercar on the Runway|9o2opd:Classic Coupe by the Sea|e79kmw:White Supercar in Shadow|g729dd:Silver Supercar in the Rain Hall|gwq3jq:Red Racer Side View|je168w:Grey Racer Side View|lydd6r:Rainy Sports Car|lyzly2:Classic Coupe in Tokyo|ml1d3y:Green Racer from Above|ml1p79:Racer Rear Wing|mlgrvy:Cyberpunk Car at Sunset|pow2e9:Racer in the Desert|rqp9jw:Sports Car and Cherry Blossoms|vpo6k8:Teal Racer on Track|yq587d:Neon Drift',
+  Cities: 'city-night:City Lights at Night|future-street:Overgrown Future Street|harbor-city:Harbour City|light-trail-road:Light Trail Road|moon-bay-city:Moon Bay City|5y3xe7:Golden Ginkgo Avenue|6d1v5q:Red Tower Cyberpunk|831z11:Watching the Neon City|9ok8q8:Red Alley|e831kr:Bergen Harbour|gw91rd:Sunset over Seattle|kxxmd7:Neon Street Supercar|lykljp:New York in the Mist|lywevp:Manhattan from Above|oxlprl:Neon Night Market|oxwj1l:Rainy Orange Street|qrgl87:Retro Piccadilly|vp279p:Golden Light over New York|vpzeg3:City of Bridges|w533px:Neon Rain Block|w5d8jr:Fuji Station',
+  Illustration: 'ascii-creation:Hands in ASCII|aurora-fantasy-city:Aurora Fantasy City|autumn-pavilion:Autumn Pavilion|cyber-workshop:Cyber Workshop|ink-world:Ink World|mountain-village-art:Mountain Village|pixel-sky-house:Pixel Sky House|pixel-tower:Pixel Tower|retro-rocket:Retro Rocket|starry-night-lines:Starry Night Lines|3lrw69:Tropical Pirate Island|3q797y:Castle in the Storm|3qqvk9:Storybook Manor|3z72w9:Purple Fire Lookout|5gqmg7:Tree of Day and Night|5yk6k9:Purple Thunderhead|73rmme:Moonlit Tree|7jgyre:Purple Galaxy Dreamer|7jpr13:Gothic City and Aqueduct|8ge2x1:Purple Snow Mountain|8gejoo:Ruined Snow Fortress|9mq26d:Peach Mountain Lake|9my3o8:Hooded Sorceress|9ok5qw:Desert Spaceport|e7821r:Samurai and Red Sun|e89l7k:Red Moon Samurai|gw55p3:Red Cloth Warrior|jev965:Lucky Cat on the Road|jewzeq:Red Maple in the Snow|k727yd:Green Moonlit Castle|k8d851:Red Train in the Snow|kwm1r6:Portal in the Forest|l3y1xq:Star Trail Forest|l8m9xp:City above the Clouds|md5z28:Warriors over the Valley|ml1p1m:Forest Archers|mly2vm:Eclipse behind the Tower|o375wp:Cathedral and Birds|ogy2m7:Map from the Sky|ox6zrl:Edge of Orbit|p9mx23:Two at Sunset|qrg83r:Adventurers over the Village|qroy2d:Red Blinds|qzdqvr:Glowing Shark|qzwxgq:Long Green Field|r29gz1:Synthwave Drive|rdjdmw:Golden Swirl Bay|rqyjgw:Dark Overgrown City|vgexwm:Crimson Alien Coast|w5lygx:Wheat Field Painting|w5x65p:Purple Meadow|wed2qq:Red Forest Mountain|xlmlmo:Straw Hat Ninja|ym1m8l:Neon Mountain Lake|ym8lo7:Enchanted Red Forest|yqgq2g:Airship over the Forest|zpqzzv:Overgrown City at Sunset|zpz11v:Campfire in the Ruins|zy552w:Blue Flame Mage',
+  Minimal: 'power-lines:Power Lines|torii-mist:Torii in the Mist|vintage-abstract-black-white-wave-background-free-video:Black and White Waves|3lyrvy:Astronaut Sketch|5dqkq9:Orange Peaks Hiker|gwmxp3:Red Square Portrait|jeyqxm:Red Dragon Ring|k81oj1:Rainy Skylight|lyyp9y:Little White Planet|m3dm1k:Balcony at Night|qrggkd:Tiny Cloud|qrow67:Engraved Katana|w55gjr:Purple Portrait|w5xdzx:Winged Beast|yqkrv7:Dark Red Samurai|zm9zlv:Red Sun on Teal|white-dunes:White Dunes',
+  Nature: 'alpine-village:Alpine Village|aurora-fjord:Aurora Fjord|aurora-hiker:Aurora Hiker|aurora-lake:Aurora Lake|cloud-bank:Cloud Bank|dark-valley:Dark Valley|fuji-dusk:Fuji at Dusk|fuji-night:Fuji at Night|ice-peak:Ice Peak|lone-mountain:Lone Mountain|milky-way-valley:Milky Way Valley|misty-lake:Misty Lake|mono-clouds:Black and White Clouds|moonlit-forest:Moonlit Forest|mountain-mirror:Mountain Mirror|sunlit-field:Sunlit Field|1pv19v:Patagonia Lakes|21dw6m:Mountain in Autumn Light|3q6kjv:Cherry Blossom Branch|3q6qw9:Dark Green Leaves|3qr8z6:Forest Road|57o619:Canoe on the Lake|5ymyz7:Fuji and Blossoms|6l2rgq:Bright Cloud|6lpkl7:Foggy Black Forest|8grpp1:Autumn Highway|9o9oz1:Green Dolomites|d8ojdm:Mount Hood|e82xxr:Pink Mountain Dusk|e8wejo:Green Island Peaks|g8q88q:Red Sky Farm|gp7mq3:Summer Field|je1qxp:Hidden Waterfall|kx98xd:Faroe Cliffs|l82kpr:Pink Sky Lake|ml2wj8:Waterfall Boardwalk|mlg59k:Plane in the Trees|mlz28k:Lake Town at Dusk|oggp1m:Frozen Forest|ogj1gl:Ivy Wall|ogy6zm:Sunset in the Swamp|pol2om:Maple Lake Fuji|powyde:Autumn Farm|qrg817:Red Maples and Fuji|rqjk91:Green Swiss Valley|vp22dm:Jagged Peaks|vpyr7p:Bridge in the Woods|vpywv3:Cabin in the Pines|xllg2z:Last Light on the Peaks|yqgg6k:Hummingbird|zpvdzv:White Cloud Tower',
+  Space: 'ascii-planet:ASCII Planet|ascii-saturn:ASCII Saturn|black-hole-clouds:Black Hole over the Clouds|black-hole:Black Hole|moon-crescent:Earth from the Moon|neon-planet-canyon:Neon Planet Canyon|planet-glow:Planet Glow|violet-nebula:Violet Nebula|13lzov:Blue Star Cloud|216mjm:Grey Crescent|21oyv6:Ringed World|5yp7j8:Pink Planet Rise|8gdlx1:Moon Base|8gdz8o:Hyperspace Astronaut|96yqy1:Blue Star Swirl|gw2gyq:Black Hole and Milky Way|j5ymwp:Starfall Umbrella|je1w15:Edge of the Black Hole|jew7yp:Astronaut and Blue Giant|k7838q:Neon Ring Portal|k88m2m:Pink Nebula|k8kr2d:Red Dark Vortex|m9rk19:Edge-On Galaxy|mloml9:Alien Canyon City|p85ye9:Galaxy Collision|po7x6p:Red Black Hole|pow77j:Moon Lander|vp5qg8:Milky Way Road|weowzp:Blue Nebula'
+};
+/** A phone held upright gets a sharper cut of the middle of the photo. */
+const tallScreen = () => { const o = screen.orientation, a = Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height); return a > 1.5 && (o ? /^portrait/.test(o.type) : innerHeight > innerWidth); };
+for (const [cat, list] of Object.entries(PHOTO_WALLPAPERS)) for (const one of list.split('|')) {
+  const [file, name] = one.split(':'), at = 'center / cover no-repeat';
+  WALLPAPERS.push({
+    id: `photo-${file}`, name, cat, thumb: `wallpapers/t/${file}.webp`,
+    // the small version shows until the big one is in
+    get css() { return `url("wallpapers/${tallScreen() ? 'p/' : ''}${file}.avif") ${at}, url("${this.thumb}") ${at}, #111`; }
+  });
+}
 /** Pop!_OS accent palette: orange, teal, green, blue, purple, pink, red, yellow, sand, grey. */
 const ACCENTS = ['#faa41a', '#48b9c7', '#73c48f', '#6aa7f8', '#a38ed1', '#e392b5', '#f06e6e', '#f9d65c', '#d9b38c', '#9a9996',
   '#ff3d81', '#22d3ee', '#22c55e', '#2563eb', '#7c3aed', '#ec4899', '#ef4444', '#eab308', '#f97316', '#14b8a6', '#84cc16', '#ffffff'];
@@ -6460,6 +6602,14 @@ const LX_DEFAULTS = {
   lxGuiWindow: 'each', lxBare: false, lxMaxGui: false, lxHold: true, lxDefaultDistro: '', lxAutoScan: true, lxSpotlight: true, lxView: 'grid'
 };
 /** v23 Rules & Extras defaults (Settings → Rules & Extras). */
+/* Effects & Motion (see FX), and more ways to arrange the desktop (applied by More) */
+const FX_DEFAULTS = {
+  fxOn: true, fxSpeed: 100, fxClose: 'same', fxMin: 'lamp', fxMorph: 'spring', fxWobble: 40, fxSee: 100, fxFocus: 'none', fxBack: 'none', fxEdge: 'none',
+  fxWs: 'cube', fxWrap: false, fxWheel: false, fxOverview: 'live', fxTab: 'cover', fxDesk: 'fly',
+  fxMenu: 'std', fxStart: 'std', fxDialog: 'std', fxToast: 'std', fxWp: 'fade', fxClick: 'ripple', fxTrail: 'dots', fxFind: false, fxLaunch: false,
+  dockMag: 160, dockRadius: -1, titleTint: 0, wcFs: true, wcMin: true, wcMax: true, winPlace: 'cascade', deskGap: 100, deskOneClick: false, panelFloat: false,
+  deskClockSize: 100, deskClockPos: 'tr', deskClockLook: 'classic'
+};
 const MORE_DEFAULTS = {
   winRules: {}, accentAuto: false, wpTimeOn: false, wpMorning: '', wpDay: '', wpEvening: '', wpNight: '',
   quietOn: false, quietFrom: '22:00', quietTo: '07:00',
@@ -6481,7 +6631,7 @@ const DEFAULT_SETTINGS = {
   deskSnow: true,   // snow you can play with on the desktop (snowballs, snowmen)
   festive: 'off',   // 'xmas' = Christmas decorations (lights, snow caps) — set by the Christmas theme pack
   ...LX_DEFAULTS,
-  ...MORE_DEFAULTS,
+  ...MORE_DEFAULTS, ...FX_DEFAULTS,
   externalLinks: false, minimizeToTray: false, globalShortcut: true, nativeNotifs: true, systemClipboard: true, uiZoom: 1,
   workspaces: 4, snapLayouts: true, powerSaver: false, autoSaver: true, colorFilter: 'none', startupApps: [], restoreSession: false, dynamicWallpaper: false,
   deviceMode: 'desktop', mobileNav: true, appOpacityAll: 100, appOpacity: {}, desktopPet: 'none', petTalk: true, petSmart: false, petColor: '', petSize: 38, customPets: [], pnWeather: false, clipHistory: true,
@@ -6832,7 +6982,7 @@ const Theme = {
     SCHEME_VARS.forEach(k => root.style.removeProperty(k));
     Object.entries(schemeVars(scheme)).forEach(([k, v]) => root.style.setProperty(k, v));
     { const ic = ICON_STYLES.some(x => x.id === Settings.get('iconStyle')) ? Settings.get('iconStyle') : 'pop'; if (root.dataset.icons !== ic) { root.dataset.icons = ic; if (typeof Bus !== 'undefined') queueMicrotask(() => Bus.emit('termprefs')); } }
-    root.dataset.dock = ['s', 'm', 'l'].includes(Settings.get('dockSize')) ? Settings.get('dockSize') : 'm';
+    root.dataset.dock = ['xs', 's', 'm', 'l', 'xl'].includes(Settings.get('dockSize')) ? Settings.get('dockSize') : 'm';
     const layout = LAYOUTS.some(l => l.id === Settings.get('layout')) ? Settings.get('layout') : 'pop';
     const layoutChanged = root.dataset.layout !== layout;
     root.dataset.layout = layout;
@@ -6895,7 +7045,7 @@ const Theme = {
     let dockStyle = c.dockStyle;
     if (dockStyle === 'merged' && !(c.panel === 'bottom' && c.dock === 'bottom')) dockStyle = 'full';
     const ps = clamp(+c.panelSize || 32, 24, 56);
-    const [hRes, vRes] = { s: [64, 56], m: [76, 68], l: [90, 82] }[root.dataset.dock || 'm'];
+    const [hRes, vRes] = { xs: [56, 48], s: [64, 56], m: [76, 68], l: [90, 82], xl: [108, 100] }[root.dataset.dock || 'm'];
     const panelTop = c.panel === 'top' ? ps : 0, panelBottom = c.panel === 'bottom' ? ps : 0;
     let dockH = 0, dockW = 0, dockWr = 0;
     if (!c.dockAutohide && dockStyle !== 'merged') {
@@ -7091,7 +7241,7 @@ const ContextMenu = {
     });
     el.addEventListener('contextmenu', e => e.preventDefault());
     document.body.appendChild(el);
-    const r = el.getBoundingClientRect();
+    const r = { width: el.offsetWidth, height: el.offsetHeight };   // the menu may still be growing: its real size
     el.style.left = clamp(x, 4, window.innerWidth - r.width - 4) + 'px';
     el.style.top = (y + r.height > window.innerHeight - 4 ? Math.max(4, y - r.height) : y) + 'px';
     this.el = el;
@@ -7201,6 +7351,21 @@ const WM = {
   rectOf(el) { return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight }; },
   applyRect(el, r) { Object.assign(el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); },
 
+  /** Where a new window goes (setting winPlace). */
+  place(w, hh, aw, ah) {
+    const X = Math.max(0, aw - w), Y = Math.max(0, ah - hh), how = Settings.get('winPlace'), step = (this.cascade++ % 7) * 26;
+    let x = (aw - w) / 2 - 78 + step, y = (ah - hh) / 2 - 60 + step;
+    if (how === 'center') { x = X / 2; y = Y / 2; }
+    else if (how === 'pointer' && FX.at) { const o = this.layer.getBoundingClientRect(); x = FX.at.x - o.left - w / 2; y = FX.at.y - o.top - 22; }
+    else if (how === 'smart') {   // the spot that covers the least of the other windows, as near the middle as possible
+      const others = this.list().filter(v => !v.minimized && this.onWs(v)).map(v => this.rectOf(v.el)); let best = Infinity;
+      for (let j = 0; j <= 8; j++) for (let i = 0; i <= 12; i++) {
+        const a = X * i / 12, b = Y * j / 8, cost = others.reduce((s, r) => s + Math.max(0, Math.min(a + w, r.left + r.width) - Math.max(a, r.left)) * Math.max(0, Math.min(b + hh, r.top + r.height) - Math.max(b, r.top)), 0) + Math.hypot(a - X / 2, b - Y / 2);
+        if (cost < best) { best = cost; x = a; y = b; }
+      }
+    }
+    return { left: clamp(Math.round(x), 0, X), top: clamp(Math.round(y), 0, Y) };
+  },
   /** Open an app (or focus it if it is a singleton / already showing the requested item). */
   open(appId, args = {}) {
     if (appId === 'vip') appId = 'browser';
@@ -7215,9 +7380,7 @@ const WM = {
 
     const { w: aw, h: ah } = this.area();
     const width = Math.min(app.width, aw - 16), height = Math.min(app.height, ah - 16);
-    const step = (this.cascade++ % 7) * 26;
-    const left = clamp(Math.round((aw - width) / 2 - 78 + step), 0, Math.max(0, aw - width));
-    const top = clamp(Math.round((ah - height) / 2 - 60 + step), 0, Math.max(0, ah - height));
+    const { left, top } = this.place(width, height, aw, ah);
     const id = 'w' + (++this.seq);
 
     const el = h(`<div class="window opening" data-id="${id}" data-app="${esc(appId)}" style="left:${left}px;top:${top}px;width:${width}px;height:${height}px">
@@ -7250,9 +7413,10 @@ const WM = {
     };
     this.wins.set(id, win);
     this.tileOrder.push(id);
+    const tint = /#[0-9a-f]{3,8}\b/i.exec(app.color); if (tint) el.style.setProperty('--app', tint[0]);   // app colours are mostly gradients: the first colour
     this.layer.appendChild(el);
     this.bind(win);
-    setTimeout(() => el.classList.remove('opening'), 320);
+    queueMicrotask(() => FX.open(win));
 
     try { app.launch(win, args || {}); }
     catch (err) { console.error(err); win.body.innerHTML = `<div class="app-error">This app crashed while starting: ${esc(err.message)}</div>`; }
@@ -7320,13 +7484,14 @@ const WM = {
     // Smooth drag: the window moves with a GPU transform, at most once per frame, and left/top are only written when
     // you let go. Writing left/top on every pointer event forced a layout + repaint of everything under the window.
     let area = null, baseL = 0, baseT = 0, curL = 0, curT = 0, raf = 0;
-    const paint = () => { raf = 0; el.style.transform = `translate3d(${curL - baseL}px, ${curT - baseT}px, 0)`; el._lqx = curL; };
+    const paint = () => { raf = 0; if (!FX.drag(win, curL, curT)) el.style.transform = `translate3d(${curL - baseL}px, ${curT - baseT}px, 0)`; };
 
     const onMove = ev => {
       const dx = ev.clientX - sx, dy = ev.clientY - sy;
       if (!moved) {
         if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
         moved = true;
+        const old = this.rectOf(el);
         this.setIframesBlocked(true);
         el.classList.add('dragging');
         if (win.maximized || win.snapped) {
@@ -7342,6 +7507,7 @@ const WM = {
         }
         area = this.area(); area.ow = el.offsetWidth;
         baseL = startLeft; baseT = startTop; el.style.left = baseL + 'px'; el.style.top = baseT + 'px';
+        FX.grab(win, sx, sy, old);
       }
       const { w: aw, h: ah } = area;
       const nl = clamp(startLeft + dx, -area.ow + 90, aw - 90);
@@ -7359,8 +7525,9 @@ const WM = {
       document.removeEventListener('pointercancel', onUp);
       if (!moved) return;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
-      el.style.transform = ''; el.style.left = curL + 'px'; el.style.top = curT + 'px'; el._lqx = null;
+      el.style.transform = ''; el.style.left = curL + 'px'; el.style.top = curT + 'px';
       el.classList.remove('dragging');
+      FX.drop(win);
       this.setIframesBlocked(false);
       this.showSnap(null);
       if (tiledDrag) {
@@ -7401,9 +7568,12 @@ const WM = {
         height = Math.max(minH, r.height - dy); top = r.top + r.height - height;
         if (top < 0) { height += top; top = 0; }
       }
+      const old = this.rectOf(el);
       this.applyRect(el, { left, top, width, height });
+      FX.resize(win, old);
     };
     const onUp = () => {
+      FX.drop(win);
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
       document.removeEventListener('pointercancel', onUp);
@@ -7436,7 +7606,7 @@ const WM = {
     this.applyRect(win.el, this.snapRect(side));
   },
   animate(win, on = true) {
-    if (!on) return;
+    if (!on || FX.morph(win)) return;
     win.el.classList.add('anim');
     clearTimeout(win._animT);
     win._animT = setTimeout(() => win.el.classList.remove('anim'), 300);
@@ -7508,8 +7678,9 @@ const WM = {
     win.el.style.setProperty('--mx', mx + 'px');
     win.el.style.setProperty('--my', my + 'px');
     win.minimized = true;
-    win.el.classList.add('minimized');
     win.el.classList.remove('active');
+    win.el.classList.add('minimized');
+    FX.tuck(win, true);
     if (this.active === win) { this.active = null; this.focusTop(); }
     this.retile();
     Bus.emit('wm');
@@ -7522,11 +7693,11 @@ const WM = {
     if (!this.wins.has(win.id)) return;
     if (!this.onWs(win)) this.switchWs(win.ws, { keepFocus: true });
     let changed = false;
-    if (win.minimized) { win.minimized = false; win.el.classList.remove('minimized'); win.el.classList.add('restoring'); setTimeout(() => win.el.classList.remove('restoring'), 520); changed = true; this.retile(); }
+    if (win.minimized) { win.minimized = false; win.el.classList.remove('minimized'); if (!FX.tuck(win, false)) { win.el.classList.add('restoring'); setTimeout(() => win.el.classList.remove('restoring'), 520); } changed = true; this.retile(); }
     if (win.z !== this.z) { win.z = ++this.z; win.el.style.zIndex = win.z + (win.onTop ? 1000000 : 0); changed = true; }
     if (this.active !== win) {
       this.wins.forEach(w => w.el.classList.toggle('active', w === win));
-      this.active = win; changed = true;
+      this.active = win; changed = true; FX.look(win);
       try { win.onFocus && win.onFocus(); } catch (e) { console.error(e); }
     }
     if (changed) Bus.emit('wm');
@@ -7556,8 +7727,7 @@ const WM = {
     this.wins.delete(win.id);
     this.tileOrder = this.tileOrder.filter(id => id !== win.id);
     this.retile();
-    win.el.classList.add('closing');
-    setTimeout(() => win.el.remove(), 210);
+    if (!FX.close(win)) { win.el.classList.add('closing'); setTimeout(() => win.el.remove(), 210); }
     if (this.active === win) { this.active = null; this.focusTop(); }
     Bus.emit('wm');
     return true;
@@ -7581,7 +7751,7 @@ const WM = {
     if (n === this.ws) return;
     const old = this.ws, dir = n > old ? 1 : -1, slide = document.documentElement.dataset.motion !== 'reduce';
     this.ws = n;
-    this.wins.forEach(w => {
+    if (!FX.ws(old, n)) this.wins.forEach(w => {
       const show = this.onWs(w), el = w.el, wasShown = !el.classList.contains('ws-off');
       clearTimeout(w._wsT); el.classList.remove('ws-in', 'ws-out');
       if (!slide || w.minimized) { el.classList.toggle('ws-off', !show); return; }
@@ -7595,6 +7765,8 @@ const WM = {
     Bus.emit('wm'); Bus.emit('ws');
     WsOsd.show(n);
   },
+  /** One workspace on or back; round to the other end when that is switched on. */
+  stepWs(d) { const c = this.wsCount(), n = this.ws + d; this.switchWs(Settings.get('fxWrap') ? (n + c - 1) % c + 1 : n); },
   moveToWs(win, n) {
     win.ws = clamp(n, 1, this.wsCount());
     win.el.classList.toggle('ws-off', !this.onWs(win));
@@ -7665,17 +7837,18 @@ const WM = {
   /** "Show desktop": minimize everything, or restore what was minimized by the last call. */
   toggleDesktop() {
     const visible = this.list().filter(w => !w.minimized);
-    if (visible.length) { this._shown = visible.map(w => w.id); visible.forEach(w => this.minimize(w)); }
+    if (visible.length) { this._shown = visible.map(w => w.id); FX.away = true; visible.forEach(w => this.minimize(w)); FX.away = false; }
     else if (this._shown) {
+      FX.away = true;
       this._shown.map(id => this.wins.get(id)).filter(Boolean).reverse().forEach(w => this.focus(w));
-      this._shown = null;
+      this._shown = null; FX.away = false;
     }
   }
 };
 
 /* ===================== 7. Desktop ===================== */
 const Desktop = {
-  get G() { return DESK_GRID[Settings.get('deskIconSize')] || DESK_GRID.m; },   // icon grid cell size and origin
+  get G() { const g = DESK_GRID[Settings.get('deskIconSize')] || DESK_GRID.m, k = this.gap || 1; return { ...g, w: Math.round(g.w * k), h: Math.round(g.h * k) }; },   // icon grid cell size and origin
   positions: {},                         // key -> {c, r}
   selected: new Set(),
   nodes: new Map(),                      // key -> {node, item}
@@ -7755,6 +7928,8 @@ const Desktop = {
   },
   render() {
     this._dc = null;
+    // the chosen spacing, or less when the icons would no longer all fit
+    for (this.gap = clamp(Settings.get('deskGap') / 100 || 1, 1, 2); this.gap > 1; this.gap = Math.max(1, this.gap - .1)) { const d = this.dims(); if (d.cols * d.rows >= this.keys().length) break; }
     const items = this.items(), occ = new Set(), { cols, rows } = this._dc = this.dims(), placed = [], pending = [], frag = document.createDocumentFragment();
     this.el.querySelectorAll('.d-icon').forEach(n => n.remove());
     this.nodes.clear();
@@ -7792,7 +7967,7 @@ const Desktop = {
   makeIcon(it) {
     const n = h(`<div class="d-icon" data-key="${esc(it.key)}" title="${esc(it.name)}">${it.tile}<span>${esc(it.name)}</span></div>`);
     n.addEventListener('pointerdown', e => this.onIconDown(e, it, n));
-    n.addEventListener('dblclick', () => it.open());
+    n.addEventListener('dblclick', () => { if (!Settings.get('deskOneClick')) it.open(); });
     n.addEventListener('contextmenu', e => {
       e.preventDefault(); e.stopPropagation();
       if (!this.selected.has(it.key)) this.select([it.key]);
@@ -7830,7 +8005,7 @@ const Desktop = {
       node.removeEventListener('pointerup', onUp);
       node.removeEventListener('pointercancel', onUp);
       if (moved) this.drop(group);
-      else if (e.pointerType === 'touch') it.open(); // single tap opens on touch screens
+      else if (e.pointerType === 'touch' || Settings.get('deskOneClick')) it.open(); // single tap opens on touch screens
     };
     node.addEventListener('pointermove', onMove);
     node.addEventListener('pointerup', onUp);
@@ -8590,7 +8765,9 @@ const Overview = {
   },
   render() {
     if (deviceMode() === 'mobile') return this.renderPhone();
-    const wins = WM.list().filter(w => WM.onWs(w)), n = WM.wsCount();
+    const wins = WM.list().filter(w => WM.onWs(w)), n = WM.wsCount(), live = FX.live && Settings.get('fxOverview') !== 'cards';
+    this.el.classList.toggle('live', live);
+    if (live) return this.renderLive(wins, n);
     const strip = n > 1 ? `<div class="ov-ws">${Array.from({ length: n }, (_, i) => { const k = i + 1, c = WM.list().filter(w => (w.ws || 1) === k).length; return `<button data-ws="${k}" class="${k === WM.ws ? 'on' : ''}">Workspace ${k}<small>${c} window${c === 1 ? '' : 's'}</small></button>`; }).join('')}</div>` : '';
     this.el.innerHTML = strip + (wins.length
       ? `<div class="ov-title">Workspace ${WM.ws} · ${wins.length} window${wins.length > 1 ? 's' : ''}</div>
@@ -8599,6 +8776,17 @@ const Overview = {
            ${tile(w.app.icon, w.app.color)}<b>${esc(w.title)}</b><small>${esc(w.app.name)}${w.minimized ? ' · minimized' : ''}</small></div>`).join('')}</div>
          <div class="ov-hint">Click a window to switch to it · Esc to close</div>`
       : `<div class="ov-empty">No open windows${n > 1 ? ' on this workspace' : ''} — open something from the dock or Applications.</div>`);
+  },
+  /** The windows themselves, side by side, under a strip of small workspaces. */
+  renderLive(wins, n) {
+    const top = this.el.getBoundingClientRect().top, each = Settings.get('wsWallpaperOn'), dock = $('#dock-inner').getBoundingClientRect(), low = dock.width > dock.height && dock.top > innerHeight / 2 ? innerHeight - dock.top : 0;
+    const area = { x: 60, y: top + (n > 1 ? 112 : 40), w: innerWidth - 120, h: innerHeight - top - (n > 1 ? 112 : 40) - low - 26 }, pc = v => (v * 100).toFixed(1) + '%', W = WM.layer.clientWidth, H = WM.layer.clientHeight;
+    const strip = n > 1 ? `<div class="ov-minis">${Array.from({ length: n }, (_, i) => i + 1).map(k => `<button class="ov-mini${k === WM.ws ? ' on' : ''}" data-ws="${k}" aria-label="Workspace ${k}"${each ? ` style="background:${esc(Theme.wallpaperCss((Settings.get('wsWallpapers') || {})[k] || undefined))}"` : ''}>${
+      WM.list().filter(w => (w.ws || 1) === k && !w.minimized).reverse().map(w => { const r = WM.rectOf(w.el); return `<i style="left:${pc(r.left / W)};top:${pc(r.top / H)};width:${pc(r.width / W)};height:${pc(r.height / H)}">${tile(w.app.icon, w.app.color)}</i>`; }).join('')}<span>${k}</span></button>`).join('')}</div>` : '';
+    const slots = FX.overview(wins, area);
+    this.el.innerHTML = strip + (wins.length ? [...slots].map(([w, r]) => `<div class="ov-card ov-slot" tabindex="0" role="button" data-id="${w.id}" aria-label="${esc(w.title)}" style="left:${r.x}px;top:${r.y - top}px;width:${r.w}px;height:${r.h}px">
+      <button class="ov-close" data-id="${w.id}" title="Close" aria-label="Close ${esc(w.title)}">${svg('close')}</button><span class="ov-name">${tile(w.app.icon, w.app.color)}<b>${esc(w.title)}</b></span></div>`).join('')
+      : `<div class="ov-empty" style="margin:auto">No open windows${n > 1 ? ' on this workspace' : ''}. Open something from the dock or Applications.</div>`);
   },
   show() {
     if (Session.state !== 'desktop') return;
@@ -8611,7 +8799,7 @@ const Overview = {
   hide() {
     if (!this.open) return;
     this.open = false;
-    this.el.classList.remove('open');
+    this.el.classList.remove('open'); FX.unpose();
     $('#pn-workspaces').classList.remove('on'); $('#ws-btn').classList.remove('on');
   },
   toggle() { if (this.open) this.hide(); else this.show(); }
@@ -9023,7 +9211,8 @@ const AltTab = {
     this.render();
   },
   render() {
-    const box = $('#alttab');
+    const box = $('#alttab'), w = this.items[this.idx];
+    if (FX.tabs(this.items, this.idx)) { box.innerHTML = `<div class="at-name">${tile(w.app.icon, w.app.color)}<span>${esc(w.title)}</span></div>`; box.classList.add('open'); return; }
     box.innerHTML = `<div class="at-panel">${this.items.map((w, i) => `<div class="at-card${i === this.idx ? ' sel' : ''}${w.minimized ? ' min' : ''}" data-i="${i}">${tile(w.app.icon, w.app.color)}<span>${esc(w.title)}</span></div>`).join('')}</div>`;
     box.classList.add('open');
     $$('.at-card', box).forEach(c => c.addEventListener('click', () => { this.idx = +c.dataset.i; this.commit(); }));
@@ -9034,7 +9223,7 @@ const AltTab = {
     this.cancel();
     if (w && WM.wins.has(w.id)) WM.focus(w);
   },
-  cancel() { this.open = false; $('#alttab').classList.remove('open'); }
+  cancel() { if (this.open && !Overview.open) FX.unpose(); this.open = false; $('#alttab').classList.remove('open'); }
 };
 
 const Keyboard = {
@@ -9112,7 +9301,7 @@ const Keyboard = {
     if (e.ctrlKey && e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) {
       e.preventDefault();
       const n = WM.ws + (k === 'ArrowRight' ? 1 : -1);
-      if (e.shiftKey && WM.active) { const w = WM.active; WM.moveToWs(w, n); WM.switchWs(clamp(n, 1, WM.wsCount())); WM.focus(w); } else WM.switchWs(n);
+      if (e.shiftKey && WM.active) { const w = WM.active; WM.moveToWs(w, n); WM.switchWs(clamp(n, 1, WM.wsCount())); WM.focus(w); } else WM.stepWs(k === 'ArrowRight' ? 1 : -1);
       return;
     }
     if (e.ctrlKey && e.altKey && k === 'v') { e.preventDefault(); WM.open('clipboard'); return; }
@@ -9422,6 +9611,12 @@ Apps.register({
   id: 'explorer', name: 'File Explorer', icon: 'app-files', color: 'linear-gradient(135deg,#ffd45e,#f59e0b)', hidden: true,
   width: 1040, height: 660, minWidth: 360, keywords: 'files drive explorer', aliases: ['explorer', 'noxuiadrive'],
   launch(win, args) { setTimeout(() => { WM.close(win, true); WM.open('linuxfiles', args); }, 0); }
+});
+
+/* The window Settings > Effects & Motion plays with */
+Apps.register({
+  id: 'fxdemo', name: 'Sample window', icon: 'sparkle', color: 'linear-gradient(135deg,#7c5cff,#22c1c3)', hidden: true, width: 380, height: 250, minWidth: 260,
+  launch(win) { win.body.innerHTML = '<div class="fx-demo"><b>Sample window</b><span>It opens, moves and closes with the effects you picked.</span><p><i></i><i></i><i></i></p></div>'; }
 });
 
 /* ---------------- App: Claude (Claude Code on this phone) ---------------- */
@@ -12940,14 +13135,14 @@ const SrvUpdate = {
 setTimeout(() => { SrvUpdate.nudge(); setInterval(() => SrvUpdate.nudge(), 5 * 60e3); }, 15000);
 const SETTINGS_SECTIONS = [
   ['home', 'Quick Settings', 'sparkle'], ['appearance', 'Appearance', 'palette'], ['themes', 'Themes', 'sparkle'], ['layout', 'Desktop Layout', 'workspaces'], ['startmenu', 'Start Menu', 'apps'],
-  ['windows', 'Windows', 'restore'], ['transparency', 'Transparency', 'droplet'], ['wallpaper', 'Wallpaper', 'image'], ['desktop', 'Desktop & Dock', 'grid'], ['widgets', 'Widgets', 'tiles'],
+  ['windows', 'Windows', 'restore'], ['effects', 'Effects & Motion', 'sparkle'], ['transparency', 'Transparency', 'droplet'], ['wallpaper', 'Wallpaper', 'image'], ['desktop', 'Desktop & Dock', 'grid'], ['widgets', 'Widgets', 'tiles'],
   ['panel', 'Clock & Panel', 'clock'], ['display', 'Display & Sound', 'sun'], ['computer', 'This Computer', 'hdd'], ['device', 'Mobile & Tablet', 'menu'], ['browser', 'Web Browser', 'globe'], ['files', 'Files', 'folder'], ['notifications', 'Notifications', 'bell'], ['accessibility', 'Accessibility', 'pointer'],
   ['tuning', 'Fine Tuning', 'sliders'], ['extras', 'Rules & Extras', 'sparkle'], ['linux', 'Linux', 'penguin'], ['studio', 'UI Studio', 'edit'], ['shortcuts', 'Shortcuts', 'keyboard'], ['appicons', 'App Icons', 'star'], ['desktopapp', 'Desktop App', 'hdd'], ['offline', 'Offline Install', 'download'], ['boot', 'Boot & Lock Screen', 'power'], ['privacy', 'Lock & Privacy', 'lock'],
   ['account', 'Account', 'user'], ['reset', 'Reset & Recovery', 'reload'], ['about', 'About', 'info']
 ];
 /** Settings that the App Library search can jump straight to. */
 /** macOS-style coloured icon tiles for each Settings section, and where the sidebar groups break. */
-const SETTINGS_COLORS = { home: '#ff9500', browser: '#0a84ff', files: '#f5b83d', appearance: '#5856d6', themes: '#af52de', layout: '#007aff', startmenu: '#5ac8fa', windows: '#0a84ff', transparency: '#30b0c7', wallpaper: '#34aadc', desktop: '#5e5ce6', widgets: '#ff9f0a',
+const SETTINGS_COLORS = { home: '#ff9500', effects: '#ff375f', browser: '#0a84ff', files: '#f5b83d', appearance: '#5856d6', themes: '#af52de', layout: '#007aff', startmenu: '#5ac8fa', windows: '#0a84ff', transparency: '#30b0c7', wallpaper: '#34aadc', desktop: '#5e5ce6', widgets: '#ff9f0a',
   panel: '#8e8e93', display: '#ff9500', device: '#34c759', notifications: '#ff3b30', accessibility: '#0071e3', tuning: '#636366', extras: '#bf5af2', linux: '#e95420', studio: '#ff2d55', shortcuts: '#8e8e93',
   appicons: '#ffcc00', desktopapp: '#64d2ff', offline: '#34c759', boot: '#ff453a', privacy: '#0a84ff', account: '#30d158', reset: '#ff9f0a', about: '#8e8e93' };
 const SETTINGS_GROUP_BREAKS = ['windows', 'panel', 'tuning', 'boot', 'account'];
@@ -12988,6 +13183,13 @@ const SETTINGS_INDEX = [
   { label: 'Start at login & tray', keys: 'startup login tray autostart shortcut', section: 'desktopapp', icon: 'power' },
   { label: 'Python', keys: 'python interpreter pip tkinter', section: 'desktopapp', icon: 'code' },
   { label: 'Workspaces', keys: 'workspaces virtual desktops switch move', section: 'desktop', icon: 'workspaces' },
+  { label: 'Desktop effects', keys: 'effects animations motion kde plasma compiz cube wobbly wobble magic lamp genie burn fire presets speed', section: 'effects', icon: 'sparkle' },
+  { label: 'Opening windows', keys: 'window open close minimize maximize animation effect style', section: 'effects', icon: 'restore' },
+  { label: 'Switching workspaces', keys: 'workspace desktop cube slide flip wheel scroll overview alt tab switcher', section: 'effects', icon: 'workspaces' },
+  { label: 'Pointer trail', keys: 'cursor mouse trail click sparks confetti hearts shake find pointer', section: 'effects', icon: 'pointer' },
+  { label: 'Where new windows open', keys: 'placement position centre center pointer smart cascade', section: 'windows', icon: 'restore' },
+  { label: 'Clock look', keys: 'desktop clock neon outline bold size place position', section: 'desktop', icon: 'clock' },
+  { label: 'Floating panel', keys: 'panel float rounded top bar', section: 'panel', icon: 'clock' },
   { label: 'Snap layouts', keys: 'snap layouts halves thirds quarters', section: 'windows', icon: 'restore' },
   { label: 'Desktop pet', keys: 'pet cat dog duck penguin fun', section: 'desktop', icon: 'sparkle' },
   { label: 'Dynamic & random wallpapers', keys: 'dynamic time of day random photo picsum wallpaper', section: 'wallpaper', icon: 'image' },
@@ -13076,7 +13278,7 @@ const Resetter = {
       Store.remove('notes'); FS.load(); Bus.emit('fs');
       Toast.show('Notes deleted', 'A fresh Welcome note was created.', 'trash');
     } else if (kind === 'personal') {
-      Object.entries(Object.assign({}, PERSONAL_DEFAULTS, STUDIO_DEFAULTS, TWEAK_DEFAULTS)).forEach(([k, v]) => { if (JSON.stringify(Settings.get(k)) !== JSON.stringify(v)) Settings.set(k, v); });
+      Object.entries(Object.assign({}, PERSONAL_DEFAULTS, STUDIO_DEFAULTS, TWEAK_DEFAULTS, FX_DEFAULTS)).forEach(([k, v]) => { if (JSON.stringify(Settings.get(k)) !== JSON.stringify(v)) Settings.set(k, v); });
       Toast.show('Personalization reset', '', 'restore');
     } else if (kind === 'setup') {
       WM.closeAll(); Setup.show();
@@ -13094,7 +13296,7 @@ Apps.register({
     // Wallpaper search: filters every built-in wallpaper by name/category (all categories), and can look for photos online.
     let wpQuery = '', wpWebT = 0, wpWebSeq = 0;
     const wpList = () => { const t = wpQuery.trim().toLowerCase(); if (!t) return WALLPAPERS.filter(w => wpCat === 'All' || w.cat === wpCat); const words = t.split(/\s+/); return WALLPAPERS.filter(w => { const hay = `${w.name || ''} ${w.cat || ''} ${w.id || ''}${w.live ? ' live animated' : ''}`.toLowerCase(); return words.every(x => hay.includes(x)); }); };
-    const wpGrid = () => { const l = wpList(); return `<div class="wp-grid">${l.map(w => `<div class="wp-thumb" data-wp="${w.id}"${w.id === Settings.get('wallpaper') && !w.gen ? ` style="background:${esc(w.css)}"` : ' data-lazywp'}>${w.live ? '<i class="wp-live">LIVE</i>' : ''}<span>${esc(w.name)}</span></div>`).join('')}
+    const wpGrid = () => { const l = wpList(); return `<div class="wp-grid">${l.map(w => `<div class="wp-thumb" data-wp="${w.id}"${w.id === Settings.get('wallpaper') && !w.gen && !w.thumb ? ` style="background:${esc(w.css)}"` : w.thumb ? '' : ' data-lazywp'}>${w.thumb ? `<img src="${w.thumb}" loading="lazy" alt="">` : ''}${w.live ? '<i class="wp-live">LIVE</i>' : ''}<span>${esc(w.name)}</span></div>`).join('')}
             ${wpQuery.trim() ? '' : '<div class="wp-thumb custom-thumb" data-wp="custom" title="Custom image"><span>Custom image</span></div>'}</div>
           ${wpQuery.trim() ? `<div class="wp-sres">${l.length ? `${l.length} built-in match${l.length === 1 ? '' : 'es'}` : 'No built-in wallpapers match'} — photos from the web for “${esc(wpQuery.trim())}”:</div><div class="wp-grid wp-web"><div class="wp-sres">Searching…</div></div>` : ''}`; };
     const wpWebSearch = () => {
@@ -13450,6 +13652,56 @@ Apps.register({
           ${row('Your themes', 'Save the way your desktop looks right now and switch back any time.', `<span class="cust-presets"><button class="btn primary theme-save">${svg('save')}Save current look</button><button class="btn theme-import">${svg('download')}Import</button></span>`)}
           <div class="saved-list">${Themes.saved().map(t => `<div class="saved-row"><b>${esc(t.name)}</b><small>${new Date(t.saved).toLocaleDateString()}</small><button class="btn sm" data-theme-apply="${t.id}">Apply</button><button class="btn sm" data-theme-export="${t.id}">${svg('download')}</button><button class="btn sm" data-theme-del="${t.id}">${svg('trash')}</button></div>`).join('') || '<div class="set-desc">No saved themes yet.</div>'}</div>
         </div>`,
+      effects: () => {
+        const names = t => Object.entries(t).map(([id, v]) => [id, typeof v === 'string' ? v : v.n || v[0]]), none = ['none', 'No animation'], rnd = ['random', 'Surprise me'];
+        const play = key => `<button class="btn sm fx-play" data-fx-play="${key}" title="Play it" aria-label="Play it">${svg('play')}</button>`;
+        const pick = (key, ...opts) => `<span class="fx-pick">${sels(key, opts)}${play(key)}</span>`;
+        const [why, note, fix] = { off: ['Effects are turned off', 'Windows and menus only do their simple old animations.', 'Turn on'], reduce: ['Effects are paused', '“Reduce animations” or “Power saver” is on.', 'Turn both off'],
+          low: ['Effects are paused on this device', 'Low-End Mode is on here, which keeps slower computers quick.', 'Use full quality here'], smooth: ['Effects are paused on this device', '“Smooth animations” is off here, because this device is slow or you chose it.', 'Turn on here'],
+          system: ['Effects are paused by this computer', 'Its own settings ask websites for less movement.', ''] }[FX.why()] || [];
+        return `<h2>Effects & Motion</h2>
+        ${why ? `<div class="set-card fx-note">${row(why, note + ' You can still pick what you like below.', fix ? `<button class="btn primary" data-fx-fix="${FX.why()}">${fix}</button>` : '')}</div>` : ''}
+        <div class="set-card">
+          <div class="set-label">Presets</div><div class="set-desc">One click sets every effect on this page. Change anything afterwards.</div>
+          <div class="layout-grid fx-grid">${Object.entries(FX_PRESETS).map(([id, p]) => `<button class="layout-card" data-fx-preset="${id}"><span class="fx-pv" data-pv="${id}"><i></i><i></i><i></i></span><b>${p[0]}</b><small>${p[1]}</small></button>`).join('')}</div>
+        </div>
+        ${stack(
+          row('Desktop effects', 'Turns everything on this page on or off.', sw('fxOn')),
+          row('Effect speed', '100% is normal. Higher is quicker.', rng('fxSpeed', 25, 300, '%')))}
+        <h3 class="cust-h">Windows</h3>
+        ${stack(
+          row('Opening windows', 'Press play to see it on a sample window.', pick('winAnim', ...names(FX_STYLES), rnd, none)),
+          row('Closing windows', '', pick('fxClose', ['same', 'Same as opening'], ...names(FX_STYLES), rnd, none)),
+          row('Minimizing windows', '', pick('fxMin', ['lamp', 'Magic lamp'], ['icon', 'Shrink to the icon'], ['fall', 'Fall off the screen'], ['fade', 'Fade'], ['close', 'Same as closing'], none)),
+          row('Maximizing and snapping', '', pick('fxMorph', ['spring', 'Springy'], ['glide', 'Smooth glide'], ['none', 'Jump there'])),
+          row('Wobbly windows', 'Drag any window by its title bar to feel it. 0% keeps windows stiff.', rng('fxWobble', 0, 100, '%')),
+          row('See-through while moving', 'How solid a window stays while you drag it.', rng('fxSee', 40, 100, '%')),
+          row('Window you switch to', 'A small nudge when another window comes to the front.', pick('fxFocus', ...names(FX_FOCUS))),
+          row('Windows in the background', '', pick('fxBack', ...names(FX_BACKS))),
+          row('Moving edge', 'Runs around the window you are using.', sels('fxEdge', names(FX_EDGES))))}
+        <h3 class="cust-h">Workspaces and switching</h3>
+        ${stack(
+          row('Switching workspaces', 'Ctrl+Alt+← / →. Hold Ctrl+Alt and drag with the mouse to turn it by hand.', pick('fxWs', ...names(FX_WS), ['classic', 'Old slide'], rnd)),
+          row('Go round', 'After the last workspace comes the first.', sw('fxWrap')),
+          row('Scroll to switch', 'The mouse wheel over the empty desktop changes the workspace.', sw('fxWheel')),
+          row('Overview', '', pick('fxOverview', ['live', 'Live windows'], ['cards', 'Icon cards'])),
+          row('Alt + Tab', '', pick('fxTab', ...names(FX_TABS), ['cards', 'Icon cards'])),
+          row('Show desktop', '', pick('fxDesk', ['fly', 'Windows fly off the edges'], ['min', 'Windows minimize'])))}
+        <h3 class="cust-h">Menus and messages</h3>
+        ${stack(
+          row('Menus', 'Right-click menus and the ones in the panel.', pick('fxMenu', ...names(FX_POPS))),
+          row('App menu', '', pick('fxStart', ...names(FX_POPS))),
+          row('Dialogs', '', pick('fxDialog', ...names(FX_POPS))),
+          row('Notifications', '', pick('fxToast', ...names(FX_POPS))))}
+        <h3 class="cust-h">Desktop and pointer</h3>
+        ${stack(
+          row('Wallpaper change', '', pick('fxWp', ...names(FX_PAPERS))),
+          row('Click effect', '', `${pick('fxClick', ...names(FX_CLICKS))}${sw('clickRipple')}`),
+          row('Pointer trail', '', `${pick('fxTrail', ...names(FX_TRAILS))}${sw('cursorTrail')}`),
+          row('Shake to find the pointer', 'Shake the mouse and the pointer grows for a moment.', sw('fxFind')),
+          row('Bouncing icon', 'The app’s icon hops beside the pointer while it opens.', sw('fxLaunch')))}
+        <div class="set-card">${row('Start over', 'Puts every effect back to how it came.', `<button class="btn fx-reset">${svg('reload')}Reset effects</button>`)}</div>`;
+      },
       windows: () => `<h2>Windows</h2>
         ${stack(
           row('Button style', 'Overrides the layout’s own window buttons.', seg('winBtnStyle', [['auto', 'Layout'], ['circle', 'Circles'], ['mac', 'Traffic lights'], ['win', 'Windows']])),
@@ -13457,18 +13709,21 @@ Apps.register({
           row('Title alignment', '', seg('winTitleAlign', [['auto', 'Layout'], ['left', 'Left'], ['center', 'Center']])),
           row('App icon in title bar', '', seg('winTitleIcon', [['auto', 'Layout'], ['show', 'Show'], ['hide', 'Hide']])),
           row('Title bar style', '', seg('winTitlebar', [['default', 'Default'], ['surface', 'Flat'], ['tint', 'Tint'], ['accent', 'Accent'], ['glass', 'Glass']])),
+          row('App colour on title bars', 'Tints each title bar with its app’s own colour. 0% is off.', rng('titleTint', 0, 90, '%')),
           row('Title bar height', '', sel('winTitleH', [[0, 'Layout default'], [30, 'Compact'], [36, 'Small'], [44, 'Normal'], [52, 'Tall']])),
           row('Corner roundness', '', sel('winRadius', [[-1, 'Layout default'], [0, 'Square'], [4, 'Slight'], [8, 'Small'], [12, 'Medium'], [16, 'Large'], [22, 'Extra large']])),
+          row('Full screen button', '', sw('wcFs')), row('Minimize button', '', sw('wcMin')), row('Maximize button', '', sw('wcMax')),
           row('Snap layouts', 'Hover a window’s maximize button to pick a layout (halves, thirds, quarters…).', sw('snapLayouts')))}
         <h3 class="cust-h">Look & motion</h3>
         ${stack(
           row('Shadow', '', seg('winShadow', [['none', 'None'], ['soft', 'Soft'], ['normal', 'Normal'], ['strong', 'Strong']])),
           row('Inactive window opacity', 'Fade the windows you’re not using.', rng('winInactiveOpacity', 40, 100, '%')),
-          row('Open & close animation', '', seg('winAnim', [['zoom', 'Zoom'], ['fade', 'Fade'], ['slide', 'Slide'], ['pop', 'Pop'], ['none', 'None']])),
+          row('Open & close animation', 'And wobble, magic lamp, cube and much more.', `<button class="btn" data-sec-go="effects">${svg('sparkle')}Effects & Motion</button>`),
           row('Active hint', 'Accent border around the focused window.', sw('activeHint')))}
         <h3 class="cust-h">Behaviour</h3>
         ${stack(
           row('Double-click title bar', '', seg('winDblClick', [['max', 'Maximize'], ['min', 'Minimize'], ['none', 'Nothing']])),
+          row('Where new windows open', '', sels('winPlace', [['cascade', 'Stepped, near the middle'], ['center', 'In the middle'], ['pointer', 'At the pointer'], ['smart', 'Where there is most room']])),
           row('Focus follows mouse', 'Windows come to the front when you point at them.', sw('focusHover')),
           row('Auto-tile windows', 'Pop Shell style tiling (Ctrl+Alt+Y).', sw('tiling')),
           row('Tiling gap', 'Space between tiled windows.', rng('tileGap', 0, 32, 'px')))}`,
@@ -13553,7 +13808,7 @@ Apps.register({
       wallpaper: () => `<h2>Wallpaper</h2>
         <div class="set-card">
           <div class="wp-searchrow">${svg('search')}<input class="input wp-search" type="search" placeholder="Search ${WALLPAPERS.length} wallpapers and photos online — try “beach”, “space”, “mountains”…" value="${esc(wpQuery)}" spellcheck="false" autocomplete="off"></div>
-          <div class="wp-cats">${[...(typeof WALLPAPER_CATS !== 'undefined' ? WALLPAPER_CATS : ['All', 'SanjivramOS', 'Nature', 'Space', 'Abstract', 'Minimal', 'Retro', 'Scenes', 'Gradients', 'Patterns', 'Solid']), 'GitHub'].filter((c, i, a) => a.indexOf(c) === i).map(c => `<button class="btn sm${c === wpCat ? ' primary' : ''}" data-wpcat="${c}">${c} <small>${c === 'All' ? WALLPAPERS.length : WALLPAPERS.filter(w => w.cat === c).length}</small></button>`).join('')}<span class="tb-spacer"></span><button class="btn sm wp-random">${svg('sparkle')}Random photo</button></div>
+          <div class="wp-cats">${[...(typeof WALLPAPER_CATS !== 'undefined' ? WALLPAPER_CATS : ['All', 'SanjivramOS', 'Nature', 'Space', 'Abstract', 'Minimal', 'Retro', 'Scenes', 'Gradients', 'Patterns', 'Solid']), ...Object.keys(PHOTO_WALLPAPERS), 'GitHub'].filter((c, i, a) => a.indexOf(c) === i).map(c => `<button class="btn sm${c === wpCat ? ' primary' : ''}" data-wpcat="${c}">${c} <small>${c === 'All' ? WALLPAPERS.length : WALLPAPERS.filter(w => w.cat === c).length}</small></button>`).join('')}<span class="tb-spacer"></span><button class="btn sm wp-random">${svg('sparkle')}Random photo</button></div>
           <div class="wp-gridbox">${wpGrid()}</div>
           <div class="set-row" style="margin-top:12px;flex-wrap:nowrap">
             <input class="input wp-url" style="flex:1" placeholder="Image URL — https://…, data:image/… or blob:…" spellcheck="false">
@@ -13580,8 +13835,10 @@ Apps.register({
       desktop: () => `<h2>Desktop & Dock</h2>
         <h3 class="cust-h">Dock</h3>
         ${stack(
-          row('Dock icon size', 'How big the app icons in the dock are.', `<div class="seg"><button data-set-dock="s">Small</button><button data-set-dock="m">Medium</button><button data-set-dock="l">Large</button></div>`),
+          row('Dock icon size', 'How big the app icons in the dock are.', `<div class="seg">${[['xs', 'Tiny'], ['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Huge']].map(([v, l]) => `<button data-set-dock="${v}">${l}</button>`).join('')}</div>`),
           row('Magnification', 'Icons grow as your pointer passes over them, like macOS.', sw('dockMagnify')),
+          row('Magnification size', '', rng('dockMag', 110, 240, '%')),
+          row('Dock corners', '', sel('dockRadius', [[-1, 'Layout default'], [0, 'Square'], [8, 'Slight'], [16, 'Medium'], [26, 'Round'], [48, 'Pill']])),
           row('Running indicator', '', seg('dockIndicator', [['auto', 'Layout'], ['dot', 'Dots'], ['line', 'Lines'], ['none', 'None']])),
           row('Bounce on launch', '', sw('dockBounce')),
           row('Dock colour', 'Auto follows the colour scheme.', color('dockColor')),
@@ -13590,8 +13847,13 @@ Apps.register({
         ${stack(
           row('Show desktop icons', '', sw('deskIcons')),
           row('Icon size', '', seg('deskIconSize', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Huge']])),
+          row('Icon spacing', '', rng('deskGap', 100, 200, '%')),
+          row('Open icons with one click', 'Instead of a double-click.', sw('deskOneClick')),
           row('Label style', '', seg('deskLabel', [['shadow', 'Shadow'], ['pill', 'Pill'], ['dark', 'Dark text'], ['none', 'Hidden']])),
           row('Desktop clock', 'Show a large clock and date on the desktop.', sw('deskClock')),
+          row('Clock look', '', sels('deskClockLook', [['classic', 'Light'], ['bold', 'Bold'], ['outline', 'Outline'], ['neon', 'Neon'], ['mono', 'Monospace'], ['serif', 'Serif'], ['accent', 'Accent colour'], ['fade', 'Fading']])),
+          row('Clock place', '', sels('deskClockPos', [['tl', 'Top left'], ['tc', 'Top middle'], ['tr', 'Top right'], ['ml', 'Left'], ['mc', 'Centre'], ['mr', 'Right'], ['bl', 'Bottom left'], ['bc', 'Bottom middle'], ['br', 'Bottom right']])),
+          row('Clock size', '', rng('deskClockSize', 40, 260, '%')),
           row('Widgets', 'Clocks, notes, weather and more on your desktop.', `<button class="btn" data-sec-go="widgets">${svg('tiles')}Manage</button>`))}
         <h3 class="cust-h">Workspaces</h3>
         ${stack(
@@ -13617,6 +13879,7 @@ Apps.register({
           row('Date format', '', sels('clockFormat', [['auto', 'Short (Sun, Oct 18)'], ['long', 'Long (Sunday, October 18)'], ['weekday', 'Weekday only'], ['numeric', 'Numbers (10/18/2026)']])))}
         <h3 class="cust-h">Panel look</h3>
         ${stack(
+          row('Floating panel', 'Rounds the top panel and lifts it off the edges of the screen.', sw('panelFloat')),
           row('Panel colour', 'Auto follows the colour scheme. Light colours switch the text to dark.', color('panelColor')),
           row('Panel opacity', '', sel('panelAlpha', [[-1, 'Auto'], [100, 'Solid'], [90, '90%'], [75, '75%'], [50, '50%'], [30, '30%'], [0, 'Transparent']])))}
         <h3 class="cust-h">Panel items</h3>
@@ -13930,6 +14193,7 @@ ${cat}`;
       $$('[data-pick-icons]', main).forEach(b => on(b, b.dataset.pickIcons === document.documentElement.dataset.icons));
       $$('[data-pick-layout]', main).forEach(b => on(b, b.dataset.pickLayout === document.documentElement.dataset.layout));
       $$('[data-pick-menu]', main).forEach(b => on(b, b.dataset.pickMenu === (Settings.get('menuStyle') || 'auto')));
+      $$('[data-fx-preset]', main).forEach(b => on(b, FX.isPreset(b.dataset.fxPreset)));
       $$('[data-set-str]', main).forEach(b => on(b, String(Settings.get(b.dataset.setStr)) === b.dataset.v));
       $$('[data-set-select-str]', main).forEach(r => { r.value = Settings.get(r.dataset.setSelectStr); });
       $$('[data-set-color]', main).forEach(r => { const v = Settings.get(r.dataset.setColor); r.value = isHex(v) ? v : '#808080'; r.parentElement.classList.toggle('auto', !isHex(v)); });
@@ -13979,7 +14243,7 @@ ${cat}`;
       if (wu) { const cw = Settings.get('customWallpaper'); wu.value = isDataUri(cw) ? '' : cw; if (isDataUri(cw)) wu.placeholder = `Current: uploaded image (${shortUrl(cw)}) — paste a new URL to replace`; }
       sync();
     };
-    Bus.on('settings', ({ key }) => { if (['wallpaperPack', 'wallpaperCatalog'].includes(key)) { if (section === 'wallpaper') render(); else sync(); } });
+    Bus.on('settings', ({ key }) => { if (section === 'effects' && ['fxOn', 'reduceMotion', 'powerSaver', 'perf'].includes(key)) { render(); return; } if (['wallpaperPack', 'wallpaperCatalog'].includes(key)) { if (section === 'wallpaper') render(); else sync(); } });
 
     win.body.addEventListener('click', async e => {
       // Only match elements inside this window: <html> itself carries data-* attributes
@@ -14045,6 +14309,12 @@ ${cat}`;
       if (pick('.clear-notifs')) { NotifHistory.length = 0; sync(); Toast.show('Notifications cleared', '', 'trash', 1500); return; }
       if (pick('.open-shortcuts')) { WM.open('shortcuts'); return; }
       if (pick('.srvupd-go')) { SrvUpdate.apply(); return; }
+      if ((el = pick('[data-fx-play]'))) { FX.demo(el.dataset.fxPlay, el); return; }
+      if ((el = pick('[data-fx-fix]'))) { FX.allow(el.dataset.fxFix); render(); return; }
+      if ((el = pick('[data-fx-preset]')) || (el = pick('.fx-reset'))) {
+        const id = el.dataset.fxPreset, undo = FX.use(id); sync(); FX.demo('winAnim', el);
+        if (FX.note) FX.note._kill(); FX.note = Toast.show(id ? FX_PRESETS[id][0] : 'Effects reset', 'Every effect on this page is set.', 'sparkle', 6000, { actions: [{ label: 'Undo', fn: () => { undo(); sync(); } }] }); return;
+      }
       if ((el = pick('[data-sec-go]'))) { section = el.dataset.secGo; render(); return; }
       if ((el = pick('[data-wpcat]'))) { wpCat = el.dataset.wpcat; wpQuery = ''; render(); return; }
       if ((el = pick('[data-snip]'))) { const sn = CSS_SNIPPETS[+el.dataset.snip]; Settings.set('customCSS', ((Settings.get('customCSS') || '').trim() + `\n/* ${sn[0]} */\n${sn[1]}\n`).trim()); $('.css-ed', main).value = Settings.get('customCSS'); return; }
@@ -14139,7 +14409,7 @@ ${cat}`;
     win.body.addEventListener('change', e => {
       if (e.target.dataset.setSelect) Settings.set(e.target.dataset.setSelect, +e.target.value);
       if (e.target.classList.contains('gf-in')) Settings.set('googleFont', e.target.value.trim());
-      if (e.target.dataset.setSelectStr) Settings.set(e.target.dataset.setSelectStr, e.target.value);
+      if (e.target.dataset.setSelectStr) { Settings.set(e.target.dataset.setSelectStr, e.target.value); if (section === 'effects') FX.demo(e.target.dataset.setSelectStr, e.target); }
       const t = e.target;
       if (t.dataset.setTime && /^\d{2}:\d{2}$/.test(t.value)) Settings.set(t.dataset.setTime, t.value);
       if (t.dataset.ruleF) { More.ruleField(t); return; }
@@ -17475,7 +17745,7 @@ const Spotlight = {
     ['Back up settings', 'download', () => Backup.export()], ['Sleep', 'sleep', () => Session.sleep && Session.sleep()],
     ['Toggle focus mode', 'focus', () => FocusMode.toggle()], ['Toggle power saver', 'leafBolt', () => Settings.set('powerSaver', !Settings.get('powerSaver'))],
     ['Emoji picker', 'smile', () => EmojiPicker.show()], ['Clipboard history', 'clipboard', () => WM.open('clipboard')],
-    ['Next workspace', 'workspaces', () => WM.switchWs(WM.ws + 1)], ['Previous workspace', 'workspaces', () => WM.switchWs(WM.ws - 1)],
+    ['Next workspace', 'workspaces', () => WM.stepWs(1)], ['Previous workspace', 'workspaces', () => WM.stepWs(-1)],
     ['Random photo wallpaper', 'image', () => randomPhotoWallpaper()]
   ],
   show() {
@@ -17899,12 +18169,13 @@ const WpFade = {
     const root = document.documentElement, old = root.style.getPropertyValue('--wp'), wp = document.getElementById('wallpaper');
     if (old === css) return;
     root.style.setProperty('--wp', css);
-    if (!old || !wp || root.dataset.wpPolish === 'off' || root.dataset.motion === 'reduce' || Session.state === 'boot') return;
+    if (FX._ws || !old || !wp || root.dataset.wpPolish === 'off' || root.dataset.motion === 'reduce' || Session.state === 'boot') return;
     const f = document.createElement('div'); f.className = 'wp-fade';
     f.style.background = old; f.style.backgroundSize = 'cover'; f.style.backgroundPosition = 'center';
+    const leave = FX.leave(); if (leave) f.dataset.fx = leave;
     wp.appendChild(f);
     requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add('out')));
-    setTimeout(() => f.remove(), 1100);
+    setTimeout(() => f.remove(), leave ? FX.ms(1100) : 1100);
   }
 };
 window.addEventListener('resize', () => LiveWallpaper.resize());
@@ -18652,7 +18923,7 @@ function runAction(a) {
 const Effects = {
   init() {
     document.addEventListener('pointerdown', e => {
-      if (Settings.get('clickRipple')) {
+      if (Settings.get('clickRipple') && !FX.click(e)) {
         const r = h(`<div class="ripple" style="left:${e.clientX}px;top:${e.clientY}px"></div>`);
         document.body.appendChild(r); setTimeout(() => r.remove(), 600);
       }
@@ -18660,11 +18931,11 @@ const Effects = {
     }, true);
     const pts = [];
     document.addEventListener('pointermove', e => {
-      if (!Settings.get('cursorTrail')) return;
+      if (!Settings.get('cursorTrail') || FX.trail(e)) return;
       if (!this.cv) {
         this.cv = h('<canvas id="cursor-trail"></canvas>'); document.body.appendChild(this.cv);
         const draw = () => {
-          if (!Settings.get('cursorTrail')) { this.cv.remove(); this.cv = null; pts.length = 0; return; }
+          if (!Settings.get('cursorTrail') || !pts.length) { this.cv.remove(); this.cv = null; pts.length = 0; return; }
           requestAnimationFrame(draw);
           const c = this.cv.getContext('2d'); if (this.cv.width !== innerWidth) { this.cv.width = innerWidth; this.cv.height = innerHeight; }
           c.clearRect(0, 0, this.cv.width, this.cv.height);
@@ -18678,17 +18949,34 @@ const Effects = {
       pts.push({ x: e.clientX, y: e.clientY, t: performance.now() });
     }, { passive: true });
     // Dock magnification (macOS style)
-    const dock = $('#dock');
+    const dock = $('#dock'), bar = $('#dock-inner'), along = (n, k) => n && n !== dock ? n[k] + along(n.offsetParent, k) : 0;
+    let pad = null, rest = 0;
     dock.addEventListener('pointermove', e => {
       if (!Settings.get('dockMagnify')) return;
-      const vert = ['left', 'right'].includes(document.documentElement.dataset.cDock), max = 1.6;
-      $$('.tb-btn .app-tile, #start-btn .app-tile, #ws-btn .app-tile', dock).forEach(t => {
-        const r = t.parentElement.getBoundingClientRect(), d = vert ? Math.abs(e.clientY - (r.top + r.height / 2)) : Math.abs(e.clientX - (r.left + r.width / 2));
-        const s = 1 + (max - 1) * Math.max(0, 1 - d / 140);
-        t.style.transform = vert ? `scale(${s})` : `translateY(${-(s - 1) * 22}px) scale(${s})`;
-      });
+      const vert = dock.offsetHeight > dock.offsetWidth, max = clamp(+Settings.get('dockMag') || 160, 110, 240) / 100, apps = $('#tb-apps'), box = dock.getBoundingClientRect(), [A, B] = vert ? ['Top', 'Bottom'] : ['Left', 'Right'];
+      clearTimeout(rest);
+      if (!pad) { const cs = getComputedStyle(bar); pad = [parseFloat(cs['padding' + A]), parseFloat(cs['padding' + B]), !FX.phone && apps.scrollWidth <= apps.clientWidth && apps.scrollHeight <= apps.clientHeight && Math.max(box.width, box.height) + (max - 1) * 170 < (vert ? innerHeight : innerWidth)]; if (pad[2]) apps.style.overflow = 'visible'; }
+      const icons = $$('.tb-btn, #start-btn, #ws-btn, .dock-sep', dock).map(b => {
+        const t = b.querySelector('.app-tile'), size = t ? t.offsetWidth : 1, own = apps.contains(b);
+        const d = vert ? e.clientY - box.top - along(b, 'offsetTop') + (own ? apps.scrollTop : 0) - b.offsetHeight / 2 : e.clientX - box.left - along(b, 'offsetLeft') + (own ? apps.scrollLeft : 0) - b.offsetWidth / 2;
+        return { b, t, d, size, grow: t ? (max - 1) * Math.max(0, 1 - Math.abs(d) / 140) * size : 0 };
+      }).sort((a, b) => b.d - a.d);
+      // Every icon pushes its neighbours aside by what it grew, the spot under the pointer stays put and the bar grows with them.
+      let sum = 0, still = 0;
+      for (const i of icons) { i.x = sum + i.grow / 2; sum += i.grow; still += i.grow * clamp(i.d / i.size + .5, 0, 1); }
+      const from = vert ? (box.left < innerWidth / 2 ? '0 50%' : '100% 50%') : box.top < innerHeight / 2 ? '50% 0' : '50% 100%';
+      for (const i of icons) {
+        i.b.style.translate = pad[2] ? (vert ? `0 ${i.x - still}px` : `${i.x - still}px 0`) : '';
+        if (i.t) { i.t.style.transformOrigin = from; i.t.style.transform = `scale(${1 + i.grow / i.size})`; }
+      }
+      if (pad[2]) { bar.style['padding' + A] = pad[0] + still + 'px'; bar.style['margin' + A] = -still + 'px'; bar.style['padding' + B] = pad[1] + sum - still + 'px'; bar.style['margin' + B] = still - sum + 'px'; }
+      document.documentElement.style.setProperty('--mag', Math.max(...icons.map(i => i.grow)) + 'px');
     });
-    dock.addEventListener('pointerleave', () => $$('.app-tile', dock).forEach(t => { t.style.transform = ''; }));
+    dock.addEventListener('pointerleave', () => {
+      $$('.tb-btn, #start-btn, #ws-btn, .dock-sep', dock).forEach(b => { b.style.translate = ''; }); $$('.app-tile', dock).forEach(t => { t.style.transform = ''; });
+      bar.style.padding = bar.style.margin = ''; document.documentElement.style.removeProperty('--mag');
+      clearTimeout(rest); rest = setTimeout(() => { pad = null; $('#tb-apps').style.overflow = ''; }, 260);   // after the icons have shrunk back
+    });
   }
 };
 
@@ -18789,7 +19077,7 @@ Bus.on('settings', ({ key }) => {
   if (key === 'customScheme') syncCustomScheme();
   if (PERSONAL_KEYS.includes(key) || ['clickRipple', 'cursorTrail'].includes(key)) Theme.apply();
   if (key === 'tileGap') WM.retile();
-  if (['deskIconSize'].includes(key)) Desktop.render();
+  if (['deskIconSize', 'deskGap'].includes(key)) Desktop.render();
   if (['pnBatPct', 'clockFormat'].includes(key)) { Panel.syncStatus(); }
 });
 
@@ -20670,6 +20958,1006 @@ const Gemini = {
   },
 };
 
+/* Ways to switch workspaces. at(d, s, up) places a workspace d steps from the middle of the view: t = transform, o = opacity,
+   dim = brightness; nothing when it is out of sight. up = how far a window floats above its wallpaper, s.lift = how far the view is zoomed out (0 to 1). */
+const fxSide = (d, s, up, roll) => {
+  const a = d * 360 / s.sides, c = Math.cos(a * Math.PI / 180), z = s.r + s.lift * innerWidth * .5;
+  return c > s.r / (innerWidth * 1.6 + z) && { t: `${FX_WS.cube.view(s)} rotate${roll ? `X(${-a}` : `Y(${a}`}deg) translateZ(${s.r + up}px)`, dim: 1 - (1 - c) * .75 };
+};
+const FX_WS = {
+  cube: { n: 'Cube', walls: true, loop: true, lid: true, at: (d, s, up) => fxSide(d, s, up),
+    view: s => `perspective(${innerWidth * 1.6}px) translateZ(${-s.r - s.lift * innerWidth * .5}px) ${s.S.roll ? `rotateY(${s.lift * -15 - s.tip}deg)` : `rotateX(${s.lift * -15 - s.tip}deg)`}` },
+  roll: { n: 'Roll', walls: true, loop: true, roll: true, at: (d, s, up) => fxSide(d, s, up, true) },
+  inside: { n: 'Inside the cube', walls: true, loop: true,
+    at: (d, s, up) => Math.abs(d) < 1.05 && { t: `perspective(${s.r * 1.12}px) translateZ(${s.r}px) rotateX(${s.tip * .4}deg) rotateY(${-d * 360 / s.sides}deg) translateZ(${up - s.r}px)`, dim: 1 - Math.min(1, Math.abs(d)) * .45 } },
+  flip: { n: 'Flip', walls: true, loop: true,
+    at: (d, s, up) => Math.abs(d) < .5 && { t: `perspective(${innerWidth * 1.4}px) translateZ(${-s.lift * innerWidth * .4}px) rotateX(${-s.tip}deg) rotateY(${d * 180}deg) translateZ(${up}px)`, dim: 1 - Math.abs(d) } },
+  flow: { n: 'Cover flow', walls: true, loop: true,
+    at: (d, s, up) => Math.abs(d) < 1.6 && { t: `perspective(${innerWidth}px) translateZ(${-s.lift * innerWidth * .7}px) rotateX(${-s.tip}deg) translateX(${d * innerWidth * 1.04}px) rotateY(${clamp(-d * 55, -55, 55)}deg) translateZ(${up}px)`, dim: 1 - Math.min(1, Math.abs(d)) * .4 } },
+  wall: { n: 'Wall', walls: true,
+    at: (d, s) => Math.abs(d) < 1.7 && { t: `scale(${1 - s.lift * .45}) translateX(${d * innerWidth * 1.05}px)`, dim: 1 } },
+  slide: { n: 'Slide everything', walls: true, at: d => Math.abs(d) < 1 && { t: `translateX(${d * (innerWidth + 40)}px)`, dim: 1 } },
+  windows: { n: 'Slide the windows', at: d => Math.abs(d) < 1 && { t: `translateX(${d * innerWidth}px)`, dim: 1 } },
+  zoom: { n: 'Fly through', at: d => Math.abs(d) < .7 && { t: `scale(${d < 0 ? 1 - d * 1.1 : 1 / (1 + d)})`, o: clamp(1 - Math.abs(d) * 1.5, 0, 1), dim: 1 } },
+  fade: { n: 'Fade', at: d => Math.abs(d) < .6 && { t: 'none', o: clamp(1 - Math.abs(d) * 1.7, 0, 1), dim: 1 } }
+};
+/* Alt + Tab looks: at(d) places the window d steps after the chosen one. */
+const FX_TABS = {
+  cover: { n: 'Cover flow', at: d => { const s = Math.sign(d), k = Math.abs(d); return { t: `translate3d(${s * (innerWidth * .27 + k * innerWidth * .075)}px, 0px, ${k ? -160 - k * 60 : 0}px) rotateY(${-s * 58}deg)`, z: 9e5 - k, o: k > 5 ? 0 : 1 }; } },
+  flip: { n: 'Flip stack', at: d => ({ t: `translate3d(${70 - d * 95}px, ${30 - d * 46}px, ${-d * 190}px) rotateY(${22}deg)`, z: 9e5 - d, o: d > 7 ? 0 : 1 }) },
+  grid: { n: 'All windows', at: () => ({}) }
+};
+/* ---------------------------------------------------------------- Desktop effects ----------------------------------------------------------------
+   Windows hold live pages, so no effect copies a window or moves it in the document. An effect bends the real window with a
+   transform, cuts its outline with a clip path, and paints fire, glass or sparks on one canvas above the desktop.
+   Everything stops when animations are reduced, in Low-End Mode and with Smooth animations off: see FX.why(). */
+const FX_SPRING = window.CSS && CSS.supports('transition-timing-function', 'linear(0, 1)')
+  ? 'linear(0, .11 4%, .38 9.6%, .73 17%, .95 24%, 1.045 31%, 1.062 37%, 1.04 45%, 1.005 56%, .992 66%, .998 80%, 1)' : 'cubic-bezier(.2, 1.35, .35, 1)';
+const FX_OUT = 'cubic-bezier(.16, 1, .3, 1)', FX_IN = 'cubic-bezier(.5, 0, .85, .4)', FX_3D = 'perspective(1400px) ';
+const fxEase = t => 1 - Math.pow(1 - t, 3), fxInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2, fxStep = t => t * t * (3 - 2 * t), fxMix = (a, b, t) => a + (b - a) * t;
+
+/** Open and close styles. `kf` moves the window and `clip` cuts it, both written from hidden to shown; `js` styles draw each frame. */
+const FX_STYLES = {
+  zoom: { n: 'Standard', ms: 420, ease: FX_SPRING, kf: { transform: [FX_3D + 'translateY(34px) rotateX(-18deg) scale(.84)', FX_3D + 'translateY(0px) rotateX(0deg) scale(1)'], opacity: [0, 1, 1] } },
+  glide: { n: 'Glide', ms: 480, kf: { transform: [FX_3D + 'translateY(-70px) rotateX(44deg) scale(.8)', FX_3D + 'translateY(0px) rotateX(0deg) scale(1)'], opacity: [0, 1, 1] } },
+  icon: { n: 'Grow from icon', ms: 440, make: c => FX.grow(c, c.from) },
+  fade: { n: 'Fade', ms: 260, kf: { opacity: [0, 1] } },
+  slide: { n: 'Slide up', ms: 440, kf: { transform: ['translateY(60vh)', 'translateY(0px)'], opacity: [0, 1, 1] } },
+  pop: { n: 'Pop', ms: 520, ease: FX_SPRING, kf: { transform: ['scale(.4)', 'scale(1)'], opacity: [0, 1, 1, 1] } },
+  sheet: { n: 'Sheet', ms: 480, origin: '50% 0', kf: { transform: [FX_3D + 'rotateX(-88deg)', FX_3D + 'rotateX(0deg)'], opacity: [0, 1, 1] } },
+  flip: { n: 'Flip', ms: 560, kf: { transform: [FX_3D + 'rotateY(-100deg) scale(.8)', FX_3D + 'rotateY(0deg) scale(1)'], opacity: [0, 1, 1] } },
+  drop: { n: 'Drop and bounce', ms: 780, out: 420, origin: '50% 100%', kf: [
+    { transform: 'translateY(-105vh) scale(.94, 1.08)', easing: 'cubic-bezier(.5, 0, .9, .6)' }, { offset: .42, transform: 'translateY(0) scale(1.05, .9)', easing: 'ease-out' },
+    { offset: .6, transform: 'translateY(-34px) scale(.99, 1.02)', easing: 'ease-in' }, { offset: .78, transform: 'translateY(0) scale(1.02, .97)', easing: 'ease-out' }, { transform: 'translateY(0) scale(1)' }] },
+  swirl: { n: 'Swirl', ms: 640, kf: { transform: ['rotate(-400deg) scale(.04)', 'rotate(0deg) scale(1)'], opacity: [0, 1, 1] } },
+  jelly: { n: 'Jelly', ms: 900, out: 300, kf: [
+    { transform: 'scale(.2)', opacity: 0, easing: 'ease-out' }, { offset: .2, transform: 'scale(1.2, .76)', opacity: 1, easing: 'ease-in-out' }, { offset: .38, transform: 'scale(.86, 1.15)', easing: 'ease-in-out' },
+    { offset: .56, transform: 'scale(1.08, .94)', easing: 'ease-in-out' }, { offset: .74, transform: 'scale(.97, 1.03)', easing: 'ease-in-out' }, { transform: 'scale(1)', opacity: 1 }] },
+  unfold: { n: 'Unfold', ms: 600, kf: [{ transform: 'scale(.01, .008)', easing: FX_OUT }, { offset: .42, transform: 'scale(1, .008)', easing: FX_OUT }, { transform: 'scale(1, 1)' }] },
+  tv: { n: 'Old TV', ms: 480, kf: [
+    { transform: 'scale(0, .004)', filter: 'brightness(9)', easing: 'ease-out' }, { offset: .3, transform: 'scale(1, .004)', filter: 'brightness(9)', easing: 'ease-out' },
+    { offset: .72, transform: 'scale(1, 1.02)', filter: 'brightness(2.4)' }, { transform: 'scale(1, 1)', filter: 'brightness(1)' }] },
+  focus: { n: 'Come into focus', ms: 460, kf: { filter: ['blur(26px)', 'blur(0px)'], transform: ['scale(1.14)', 'scale(1)'], opacity: [0, 1, 1] } },
+  glitch: { n: 'Glitch', ms: 520, make: () => FX.glitch() },
+  doors: { n: 'Doors', ms: 500, clip: ['inset(0% 50% 0% 50%)', 'inset(0% 0% 0% 0%)'] },
+  iris: { n: 'Iris', ms: 560, clip: ['circle(0% at 50% 50%)', 'circle(72% at 50% 50%)'] },
+  blinds: { n: 'Blinds', ms: 520, js: (c, p) => { let d = ''; const n = 12, s = c.h / n; for (let i = 0; i < n; i++) d += `M0,${i * s}h${c.w}v${s * clamp(p * 1.6 - i / n * .6, 0, 1) + .5}h${-c.w}z`; return d; } },
+  melt: { n: 'Melt', ms: 900, js: (c, p) => {
+    if (!c.a) { let y = 0; c.a = Array.from({ length: Math.ceil(c.w / 22) }, () => y = clamp(y + (Math.random() - .5) * .22, 0, .42)); }
+    c.el.style.transform = `translateY(${(1 - p) * c.h * .22}px)`;
+    return c.a.map((o, i) => { const y = c.h * clamp((1 - p) * 1.42 - o, 0, 1); return `M${i * 22},${y}h22.6V${c.h}h-22.6z`; }).join('');
+  } },
+  pixels: { n: 'Pixels', ms: 620, js: (c, p) => FX.cells(c, p, 0) },
+  hex: { n: 'Hexagons', ms: 760, js: (c, p, dt, g) => FX.cells(c, p, 1, g) },
+  portal: { n: 'Portal', ms: 820, js: (c, p, dt, g) => FX.portal(c, p, g) },
+  fire: { n: 'Fire', ms: 950, js: (c, p, dt, g) => FX.fire(c, p, dt, g) },
+  glass: { n: 'Broken glass', ms: 900, out: 950, js: (c, p, dt, g) => FX.glass(c, p, g) },
+  dust: { n: 'Turn to dust', ms: 1100, js: (c, p, dt, g) => FX.dust(c, p, g) },
+  beam: { n: 'Beam up', ms: 950, js: (c, p, dt, g) => FX.beam(c, p, g) },
+  matrix: { n: 'Code rain', ms: 1000, js: (c, p, dt, g) => FX.matrix(c, p, g) }
+};
+const FX_RANDOM = Object.keys(FX_STYLES).filter(k => !['zoom', 'fade', 'slide'].includes(k));
+/* How menus, the app menu, dialogs and notifications arrive: name, ms, easing, origin, what they start from, and the clip they end with. */
+const FX_POPS = {
+  std: ['Standard'],
+  fade: ['Fade', 190, 'ease', '50% 50%', ''],
+  grow: ['Grow', 420, FX_SPRING, '50% 0', 'scale:.4'],
+  fly: ['Fly in', 330, FX_OUT, '50% 50%', 'scale:1.45'],
+  rise: ['Rise', 420, FX_OUT, '50% 100%', 'translate:0 70px'],
+  drop: ['Drop and bounce', 620, FX_SPRING, '50% 0', 'translate:0 -110px'],
+  fold: ['Unfold', 420, FX_OUT, '50% 0', 'rotate:x -92deg'],
+  flip: ['Flip', 480, FX_OUT, '50% 50%', 'rotate:y 95deg'],
+  swing: ['Swing', 760, FX_SPRING, '0 0', 'rotate:-24deg'],
+  stretch: ['Stretch', 560, FX_SPRING, '50% 0', 'scale:1.3 .06'],
+  spin: ['Spin', 560, FX_SPRING, '50% 50%', 'scale:.1;rotate:-200deg'],
+  wipe: ['Wipe', 420, 'cubic-bezier(.45, .05, .25, 1)', '50% 50%', 'clip-path:inset(-80px -80px 100% -80px)', 'clip-path:inset(-80px)'],
+  iris: ['Iris', 480, 'cubic-bezier(.45, .05, .25, 1)', '50% 50%', 'clip-path:circle(0% at 50% 50%)', 'clip-path:circle(120% at 50% 50%)'],
+  none: ['No animation', 0, 'linear', '50% 50%', '']
+};
+/* Which elements each of those settings moves: `open` slides with a class, `into` is added to the page, `out` is on its way off it. */
+const FX_PARTS = {
+  fxMenu: { open: '.popover', into: '.ctx' },
+  fxStart: { open: '#start-menu' },
+  fxDialog: { into: '.dialog', out: '.dialog-backdrop.out .dialog', ms: 150 },
+  fxToast: { into: '.toast', out: '.toast.out', ms: 250 }
+};
+const FX_PAPERS = { fade: 'Cross-fade', circle: 'Growing circle', wipe: 'Soft wipe', curtain: 'Curtain', blinds: 'Blinds', clock: 'Clock', push: 'Push away', zoom: 'Fly through', blur: 'Blur', fall: 'Fall off', random: 'Surprise me' };
+const FX_HEAT = ['#fff3b0', '#ffc247', '#ff7a1a', '#ff3d1f'], FX_PARTY = ['#ff5c8a', '#ffd166', '#4cd4b0', '#5b8cff', '#b06bff'];
+/* Shapes one unit across, for clicks and pointer trails. */
+const FX_SHAPES = {
+  dot: new Path2D('M1 0A1 1 0 1 1-1 0 1 1 0 1 1 1 0Z'), bit: new Path2D('M-1-.55H1V.55H-1Z'),
+  star: new Path2D('M0-1 .26-.34 .97-.31 .42.14 .6.82 0 .43-.6.82-.42.14-.97-.31-.26-.34Z'),
+  heart: new Path2D('M0 .9C-1.5-.2-.9-1.1-.4-.9-.15-.8 0-.55 0-.4 0-.55 .15-.8 .4-.9 .9-1.1 1.5-.2 0 .9Z'),
+  spark: new Path2D('M0-1 .16-.16 1 0 .16.16 0 1-.16.16-1 0-.16-.16Z')
+};
+/* What a click throws: n shapes of a kind, at a speed (px a second), for a time, pulled by g. `ring` draws circles instead. */
+const FX_CLICKS = {
+  ripple: { n: 'Ring' },
+  rings: { n: 'Three rings', ring: 3 },
+  target: { n: 'Target', ring: -1 },
+  burst: { n: 'Sparks', c: 16, kind: 'spark', v: 330, ms: 480, size: 6 },
+  stars: { n: 'Stars', c: 9, kind: 'star', v: 250, ms: 680, size: 8, spin: 6, col: ['#ffe27a', '#ffd166', '#fff6d0'] },
+  hearts: { n: 'Hearts', c: 7, kind: 'heart', v: 190, ms: 900, size: 8, g: -220, col: ['#ff5c8a', '#ff8fb1', '#ff3d6e'] },
+  confetti: { n: 'Confetti', c: 24, kind: 'bit', v: 420, ms: 1000, size: 5, spin: 14, g: 900, col: FX_PARTY },
+  bubbles: { n: 'Bubbles', c: 9, kind: 'dot', line: true, v: 130, ms: 950, size: 8, g: -260 },
+  embers: { n: 'Embers', c: 16, kind: 'dot', v: 230, ms: 720, size: 3, g: -300, col: FX_HEAT }
+};
+/* What follows the pointer: one shape every `gap` px, or a line through where it has been. */
+const FX_TRAILS = {
+  dots: { n: 'Dots' },
+  ribbon: { n: 'Ribbon', ink: true },
+  rainbow: { n: 'Rainbow', ink: 'rainbow' },
+  sparkle: { n: 'Sparkles', gap: 14, kind: 'spark', v: 34, ms: 620, size: 6, spin: 3, col: ['#fff', '#ffe27a', '#cfe4ff'] },
+  stars: { n: 'Stars', gap: 26, kind: 'star', v: 40, ms: 800, size: 6, spin: 4, g: 160, col: ['#ffe27a', '#ffd166'] },
+  fire: { n: 'Fire', gap: 7, kind: 'dot', v: 34, ms: 480, size: 6, g: -420, col: FX_HEAT, glow: true },
+  bubbles: { n: 'Bubbles', gap: 24, kind: 'dot', line: true, v: 30, ms: 900, size: 6, g: -160 },
+  snow: { n: 'Snow', gap: 18, kind: 'dot', v: 26, ms: 1300, size: 2.6, g: 90, col: ['#fff', '#e8f2ff'] },
+  hearts: { n: 'Hearts', gap: 30, kind: 'heart', v: 26, ms: 900, size: 6, g: -120, col: ['#ff5c8a', '#ff8fb1'] }
+};
+/* Extra looks of the window in use and of the ones behind it (done in CSS). */
+const FX_FOCUS = { none: 'Nothing', pulse: 'Pulse', hop: 'Hop', flash: 'Flash' };
+const FX_BACKS = { none: 'Nothing', sink: 'Step back', blur: 'Blur', both: 'Step back and blur' };
+const FX_EDGES = { none: 'Nothing', comet: 'Accent comet', rainbow: 'Turning rainbow', pulse: 'Breathing glow' };
+/* One click sets every effect: name, what it is like, and what differs from the defaults. */
+const FX_PRESETS = {
+  std: ['SanjivramOS', 'The defaults: cube, magic lamp, a light wobble', {}],
+  plasma: ['Plasma', 'Cube, magic lamp and soft wobbly windows', { winAnim: 'glide', fxWrap: true, fxWheel: true, fxFind: true, fxLaunch: true, fxSee: 88, fxWp: 'circle', fxMenu: 'fade' }],
+  compiz: ['Compiz', 'Burning windows, wild wobble, the classic show-off', { winAnim: 'doors', fxClose: 'fire', fxWobble: 85, fxSee: 78, fxTab: 'flip', fxWrap: true, fxWheel: true, fxMenu: 'fold', fxDialog: 'swing', fxToast: 'flip', fxClick: 'burst', clickRipple: true }],
+  mac: ['Mac', 'Genie minimise, everything else calm', { winAnim: 'zoom', fxClose: 'fade', fxWobble: 0, fxMorph: 'glide', fxWs: 'slide', fxTab: 'cards', fxMenu: 'fade', fxDialog: 'grow', fxToast: 'rise' }],
+  gnome: ['GNOME', 'Smooth slides and a live overview', { winAnim: 'zoom', fxMin: 'icon', fxWobble: 0, fxMorph: 'glide', fxWs: 'slide', fxTab: 'cards', fxMenu: 'grow', fxToast: 'drop' }],
+  windows: ['Windows', 'Quick pops that stay out of the way', { winAnim: 'pop', fxClose: 'pop', fxMin: 'icon', fxWobble: 0, fxMorph: 'glide', fxWs: 'windows', fxTab: 'grid', fxDesk: 'min', fxMenu: 'rise', fxStart: 'rise', fxToast: 'rise', fxSpeed: 130 }],
+  subtle: ['Subtle', 'Short fades only', { winAnim: 'fade', fxMin: 'fade', fxWobble: 0, fxMorph: 'glide', fxWs: 'fade', fxOverview: 'live', fxTab: 'cards', fxDesk: 'min', fxMenu: 'fade', fxStart: 'fade', fxDialog: 'fade', fxToast: 'fade', fxSpeed: 140 }],
+  bouncy: ['Bouncy', 'Jelly windows and springy menus', { winAnim: 'jelly', fxWobble: 100, fxMin: 'fall', fxWs: 'wall', fxFocus: 'hop', fxMenu: 'stretch', fxStart: 'grow', fxDialog: 'drop', fxToast: 'drop', fxClick: 'confetti', clickRipple: true, fxTrail: 'bubbles' }],
+  scifi: ['Sci-fi', 'Portals, beams and a glowing edge', { winAnim: 'hex', fxClose: 'beam', fxMin: 'icon', fxWobble: 15, fxWs: 'inside', fxTab: 'flip', fxEdge: 'comet', fxFocus: 'flash', fxMenu: 'wipe', fxStart: 'iris', fxDialog: 'wipe', fxToast: 'wipe', fxClick: 'target', clickRipple: true, fxTrail: 'ribbon', cursorTrail: true, fxWp: 'clock' }],
+  retro: ['Old TV', 'Switches on and off like a tube television', { winAnim: 'tv', fxClose: 'tv', fxMin: 'close', fxWobble: 0, fxWs: 'flip', fxTab: 'flip', fxMenu: 'stretch', fxStart: 'stretch', fxDialog: 'stretch', fxToast: 'fold', fxWp: 'blinds' }],
+  chaos: ['Surprise me', 'Something different every time', { winAnim: 'random', fxClose: 'random', fxWobble: 70, fxWs: 'random', fxWp: 'random', fxTab: 'cover', fxFocus: 'hop', fxMenu: 'swing', fxStart: 'spin', fxDialog: 'spin', fxToast: 'swing', fxClick: 'stars', clickRipple: true, fxTrail: 'sparkle', cursorTrail: true, fxEdge: 'rainbow' }]
+};
+const FX = {
+  jobs: new Set(), raf: 0, last: 0, cv: null, g: null, inked: false, from: null,
+
+  /** Why effects are paused: '' when they run. */
+  why() {
+    const d = document.documentElement.dataset;
+    return Settings.get('fxOn') === false ? 'off' : d.motion === 'reduce' ? 'reduce' : d.perf === 'low' ? 'low' : d.motion2 === 'off' ? 'smooth'
+      : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'system' : '';
+  },
+  get on() { return !document.hidden && !this.why(); },
+  get phone() { return innerWidth < 700 || deviceMode() !== 'desktop'; },
+  rate() { return clamp(+Settings.get('fxSpeed') || 100, 20, 400) / 100 * ({ fast: 1.6, slow: .55 }[Settings.get('animSpeed')] || 1); },
+  ms(n) { return n / this.rate(); },
+
+  /** One frame loop for every effect. A job returns false when it is finished; job.end tidies up if it breaks. */
+  tick(job) { this.jobs.add(job); if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(t => this.step(t)); } },
+  step(t) {
+    const dt = clamp(t - this.last, 0, 50); this.last = t;
+    if (this.inked) { this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.cv.width, this.cv.height); this.inked = false; }
+    this.jobs.forEach(job => {
+      try { if (job(dt, t) !== false) return; } catch (e) { console.error(e); if (job.end) job.end(); }
+      this.jobs.delete(job);
+    });
+    if (this.cv && (!this.inked || !this.jobs.size)) { this.cv.remove(); this.cv = null; this.inked = false; }
+    this.raf = this.jobs.size ? requestAnimationFrame(n => this.step(n)) : 0;
+  },
+  /** The canvas above the windows, moved so that 0,0 is the given screen point. It only exists while something is painted. */
+  paper(x = 0, y = 0) {
+    const d = Math.min(1.5, window.devicePixelRatio || 1), w = Math.round(innerWidth * d), hh = Math.round(innerHeight * d);
+    if (!this.cv) { this.cv = h('<canvas id="fx-cv" aria-hidden="true"></canvas>'); this.g = this.cv.getContext('2d'); document.body.append(this.cv); }
+    if (this.cv.width !== w || this.cv.height !== hh) { this.cv.width = w; this.cv.height = hh; }
+    this.inked = true; this.g.setTransform(d, 0, 0, d, x * d, y * d);
+    return this.g;
+  },
+
+  /* ---- bending ---- */
+  dress(win, bend) {
+    const el = win.el; el.classList.add('fx');
+    if (bend) el.classList.add('fx-bend');
+    if (win._shade) return;
+    el.prepend(win._shade = h('<i class="fx-shade"></i>'));
+    if (bend) { const o = h('<svg class="fx-line" aria-hidden="true"><path/></svg>'); el.append(o); win._line = o.firstChild; }
+  },
+  undress(win) {
+    const el = win.el, f = el.querySelector('.win-frame');
+    el.querySelectorAll(':scope > .fx-shade, :scope > .fx-line').forEach(n => n.remove()); win._shade = win._line = null;
+    el.style.transform = el.style.transformOrigin = el.style.opacity = ''; if (f) f.style.clipPath = f.style.opacity = '';
+    el.classList.add('fx-still'); el.classList.remove('fx', 'fx-bend', 'fx-top', 'fx-out');
+    void el.offsetWidth; // settle on the plain look before CSS transitions are allowed again
+    el.classList.remove('fx-still');
+  },
+  /** Bends a window so that its outline follows F(x, y), with x and y from 0 to 1 across the window and the result in layer pixels.
+      `hold` gives the four corners the picture is stretched to when they should differ from the corners of the outline. */
+  warp(win, F, r, n = 8, hold) {
+    const el = win.el, w = el.offsetWidth, hh = el.offsetHeight, L = el.offsetLeft, T = el.offsetTop;
+    const E = [u => F(u, 0), u => F(1, u), u => F(1 - u, 1), u => F(0, 1 - u)], k = E.map(e => e(0)), c = hold || k, lines = [];
+    // The picture is mapped onto a four-sided shape just large enough to hold the curved outline, then cut to that outline.
+    const pts = E.map((e, i) => {
+      const A = c[i], B = c[(i + 1) % 4], dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy) || 1, nx = dy / len, ny = -dx / len, cut = Math.min(.45, r / len), list = [];
+      let out = 0;
+      for (let j = 0; j <= n; j++) { const q = e(cut + (1 - 2 * cut) * j / n); list.push(q); out = Math.max(out, (q[0] - A[0]) * nx + (q[1] - A[1]) * ny); }
+      lines.push([A[0] + nx * out, A[1] + ny * out, dx, dy]);
+      return list;
+    });
+    const q = lines.map((b, i) => {
+      const a = lines[(i + 3) % 4], den = a[2] * b[3] - a[3] * b[2];
+      if (Math.abs(den) < 1e-6) return [c[i][0] - L, c[i][1] - T];
+      const t = ((b[0] - a[0]) * b[3] - (b[1] - a[1]) * b[2]) / den;
+      return [a[0] + a[2] * t - L, a[1] + a[3] * t - T];
+    });
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, den = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(den) < 1e-3) return;
+    const G = (sx * dy2 - dx2 * sy) / den, H = (dx1 * sy - sx * dy1) / den, a = x1 - x0 + G * x1, b = x3 - x0 + H * x3, d = y1 - y0 + G * y1, e = y3 - y0 + H * y3;
+    const A = e - y0 * H, B = x0 * H - b, C = b * y0 - x0 * e, D = y0 * G - d, Q = a - x0 * G, R = x0 * d - a * y0, U = d * H - e * G, V = b * G - a * H, W = a * e - b * d;
+    const put = p => { const x = p[0] - L, y = p[1] - T, z = U * x + V * y + W; return ((A * x + B * y + C) / z * w).toFixed(1) + ',' + ((D * x + Q * y + R) / z * hh).toFixed(1); };
+    let s = '';
+    pts.forEach((list, i) => { s += i ? `Q${put(k[i])} ${put(list[0])}` : `M${put(list[0])}`; for (let j = 1; j <= n; j++) s += 'L' + put(list[j]); });
+    s += `Q${put(k[0])} ${put(pts[0][0])}Z`;
+    el.style.transform = `matrix3d(${a / w},${d / w},0,${G / w},${b / hh},${e / hh},0,${H / hh},0,0,1,0,${x0},${y0},0,1)`;
+    el.querySelector('.win-frame').style.clipPath = `path("${s}")`;
+    if (win._line) win._line.setAttribute('d', s);
+  },
+  radius(win) { return win.maximized ? 0 : parseFloat(getComputedStyle(win.el.querySelector('.win-frame')).borderTopLeftRadius) || 0; },
+
+  /* ---- wobble: a 4 by 4 grid of weights joined by springs ---- */
+  body(win, rect) {
+    let b = win._soft;
+    if (b) return b;
+    this.halt(win); this.dress(win, true);
+    b = win._soft = { win, p: new Float64Array(32), v: new Float64Array(32), r: this.radius(win), x: rect.left, y: rect.top, held: false, grab: -1, corners: false };
+    for (let j = 0; j < 16; j++) { b.p[j * 2] = rect.left + rect.width * (j & 3) / 3; b.p[j * 2 + 1] = rect.top + rect.height * (j >> 2) / 3; }
+    const job = dt => win._soft === b && this.wobble(b, dt); job.end = () => this.halt(win);
+    this.tick(job);
+    return b;
+  },
+  wobble(b, dt) {
+    const { win, p, v } = b, el = win.el;
+    if (!el.isConnected || win.minimized) { this.halt(win); return false; }
+    const w = el.offsetWidth, hh = el.offsetHeight, L = b.held ? b.x : el.offsetLeft, T = b.held ? b.y : el.offsetTop, gx = w / 3, gy = hh / 3;
+    const s = +Settings.get('fxWobble') || 30, k = (17 - s * .13) / 30, fr = (5.4 - s * .034) / 15, home = b.held || b.grab >= 0 || b.corners ? 0 : k * .9;
+    const fixed = j => j === b.grab || (b.corners && (j === 0 || j === 3 || j === 12 || j === 15)), total = dt * this.rate() / 15, n = Math.max(1, Math.ceil(total * 3)), q = total / n;
+    for (let a = 0; a < n; a++) {
+      for (let j = 0; j < 16; j++) {
+        const i = j & 3, y = j >> 2, m = j * 2, px = p[m], py = p[m + 1]; let fx = 0, fy = 0;
+        if (i) { fx += p[m - 2] + gx - px; fy += p[m - 1] - py; }
+        if (i < 3) { fx += p[m + 2] - gx - px; fy += p[m + 3] - py; }
+        if (y) { fx += p[m - 8] - px; fy += p[m - 7] + gy - py; }
+        if (y < 3) { fx += p[m + 8] - px; fy += p[m + 9] - gy - py; }
+        const own = home * ((i === 0 || i === 3) && (y === 0 || y === 3) ? 1 : .12);
+        v[m] += (k * fx + own * (L + gx * i - px) - fr * v[m]) * q; v[m + 1] += (k * fy + own * (T + gy * y - py) - fr * v[m + 1]) * q;
+      }
+      for (let j = 0; j < 16; j++) {
+        const m = j * 2;
+        if (fixed(j)) { p[m] = L + gx * (j & 3); p[m + 1] = T + gy * (j >> 2); v[m] = v[m + 1] = 0; }
+        else { p[m] += v[m] * q; p[m + 1] += v[m + 1] * q; }
+      }
+    }
+    let far = 0, fast = 0;
+    for (let j = 0; j < 16; j++) { const m = j * 2; far = Math.max(far, Math.abs(p[m] - L - gx * (j & 3)), Math.abs(p[m + 1] - T - gy * (j >> 2))); fast = Math.max(fast, Math.abs(v[m]), Math.abs(v[m + 1])); }
+    if (!b.held && far < .6 && fast < .08) { this.halt(win); return false; }
+    // A violent pull could fold the window over itself: ease it back until the outline is a clean four-sided shape again.
+    const turn = (a, c, d) => (p[c] - p[a]) * (p[d + 1] - p[c + 1]) - (p[c + 1] - p[a + 1]) * (p[d] - p[c]), least = w * hh * .12;
+    for (let t = 0; t < 8 && Math.min(turn(0, 6, 30), turn(6, 30, 24), turn(30, 24, 0), turn(24, 0, 6)) < least; t++)
+      for (let j = 0; j < 16; j++) { const m = j * 2; p[m] = fxMix(p[m], L + gx * (j & 3), .3); p[m + 1] = fxMix(p[m + 1], T + gy * (j >> 2), .3); }
+    const curve = (a, c, d, e, u) => { const z = 1 - u, A = z * z * z, B = 3 * z * z * u, C = 3 * z * u * u, D = u * u * u; return [A * p[a] + B * p[c] + C * p[d] + D * p[e], A * p[a + 1] + B * p[c + 1] + C * p[d + 1] + D * p[e + 1]]; };
+    this.warp(win, (x, y) => y === 0 ? curve(0, 2, 4, 6, x) : y === 1 ? curve(24, 26, 28, 30, x) : x === 1 ? curve(6, 14, 22, 30, y) : curve(0, 8, 16, 24, y), b.r);
+    return true;
+  },
+  /** A drag starts: `old` is where the window was before it left a snapped or maximised place. */
+  grab(win, x, y, old) {
+    this.see(win, true);
+    if (this._ws || this._posed) this.halt(win);
+    if (!this.on || !(+Settings.get('fxWobble') > 0)) return;
+    const R = WM.rectOf(win.el), o = WM.layer.getBoundingClientRect(), b = this.body(win, old), at = (v, n) => Math.round(clamp(v / n, 0, 1) * 3);
+    Object.assign(b, { held: true, corners: false, x: R.left, y: R.top, r: this.radius(win), grab: at(x - o.left - R.left, R.width) + 4 * at(y - o.top - R.top, R.height) });
+  },
+  drag(win, x, y) { const b = win._soft; if (!b || !b.held) return false; b.x = x; b.y = y; return true; },
+  drop(win) {
+    this.see(win, false);
+    const b = win._soft; if (!b) return;
+    b.held = b.corners = false; this.wobble(b, 0);
+  },
+  /** Called on every resize step, after the new size is set. */
+  resize(win, old) {
+    if (!win._see) this.see(win, true);
+    if (!this.on || !(+Settings.get('fxWobble') > 0)) return;
+    const b = this.body(win, old); b.corners = true; b.grab = -1;
+  },
+  /** Windows turn see-through while they are moved. */
+  see(win, on) {
+    const v = +Settings.get('fxSee') || 100, f = win.el.querySelector('.win-frame');
+    if (on && v < 100 && this.on && !win._see) win._see = f.animate({ opacity: v / 100 }, { duration: this.ms(170), fill: 'forwards' });
+    else if (!on && win._see) { const a = win._see; win._see = null; a.onfinish = () => a.cancel(); a.reverse(); }
+  },
+  /** Snapping, maximising and tiling. Called before the new place is set; false leaves the plain transition to CSS. */
+  morph(win) {
+    const style = Settings.get('fxMorph') || 'spring', el = win.el;
+    if (!this.on || this.phone) return false;
+    if (style === 'none' || win.minimized || win._fx || el.classList.contains('ws-off') || el.classList.contains('opening')) return true;
+    const old = WM.rectOf(el);
+    queueMicrotask(() => {
+      const R = WM.rectOf(el), same = ['left', 'top', 'width', 'height'].every(k => Math.abs(old[k] - R[k]) < 1);
+      if (!el.isConnected || win.minimized || win._fx || (same && !win._soft)) return;
+      if (style === 'spring') { const b = this.body(win, old); b.grab = -1; b.held = b.corners = false; b.r = this.radius(win); this.wobble(b, 0); return; }
+      this.play(win, { origin: '0 0', kf: { transform: [`translate(${old.left - R.left}px, ${old.top - R.top}px) scale(${old.width / R.width}, ${old.height / R.height})`, 'translate(0px, 0px) scale(1, 1)'] } }, true, this.ms(300), FX_OUT);
+    });
+    return true;
+  },
+
+  /* ---- playing a style ---- */
+  halt(win) {
+    if (this._ws) this.wsEnd();
+    this.drop1(win);
+    const fx = win._fx; win._fx = win._soft = win._lamp = null;
+    if (fx) { fx.dead = true; clearTimeout(fx.late); fx.anims.forEach(a => { a.onfinish = null; a.cancel(); }); }
+    if (win._shade || win.el.classList.contains('fx')) this.undress(win);
+  },
+  /** Plays keyframes on a window: forwards when it is shown, backwards when it is hidden. */
+  play(win, S, open, ms, ease, done) {
+    this.halt(win); this.dress(win, false);
+    const el = win.el, f = el.querySelector('.win-frame'), fx = win._fx = { anims: [] }, opt = { duration: ms, fill: 'both', easing: ease };
+    const way = kf => open ? kf : Array.isArray(kf) ? kf.slice().reverse().map((k, i, all) => { const o = Object.assign({}, k); if (!/steps/.test(o.easing)) delete o.easing; delete o.offset; const at = k.offset; if (at != null) o.offset = 1 - at; return o; })
+      : Object.fromEntries(Object.entries(kf).map(([k, v]) => [k, v.slice().reverse()]));
+    el.style.transformOrigin = S.origin || '';
+    if (S.kf) fx.anims.push(el.animate(way(S.kf), opt));
+    if (S.clip) { fx.anims.push(f.animate(way({ clipPath: S.clip }), opt)); win._shade.animate(way({ opacity: [0, 0, 1] }), opt); }
+    else { win._shade.remove(); win._shade = null; }
+    this.finish(win, fx, ms, done);
+  },
+  /** Ends an effect once: from the animation itself, or from a timer if the browser never reports it. */
+  finish(win, fx, ms, done) {
+    const end = () => { if (win._fx !== fx || fx.dead) return; this.halt(win); if (done) done(); };
+    if (fx.anims[0]) fx.anims[0].onfinish = end;
+    fx.end = end; fx.late = setTimeout(end, ms + 1500);
+  },
+  run(win, name, open, done) {
+    const S = FX_STYLES[name] || FX_STYLES.zoom, ms = this.ms(open ? S.ms : S.out || S.ms * .72), c = this.scene(win, open);
+    if (!S.js) { const k = S.make ? S.make(c) : S; this.play(win, k, open, ms, open ? S.ease || (Array.isArray(k.kf) ? 'linear' : FX_OUT) : FX_IN, done); return; }
+    this.halt(win); this.dress(win, false);
+    const fx = win._fx = { anims: [] }, f = win.el.querySelector('.win-frame'), shade = win._shade;
+    let t = 0, over = false;
+    const job = dt => {
+      if (fx.dead && !over) return false;
+      t = Math.min(1, t + dt / ms);
+      const p = open ? t : 1 - t, own = dt * this.rate(); c.t += own; c.live = 0;
+      const d = S.js(c, p, own, S.js.length > 3 ? this.paper(c.x, c.y) : null);
+      if (this.g && this.inked) { this.g.globalAlpha = 1; this.g.globalCompositeOperation = 'source-over'; }
+      if (!over) { f.style.clipPath = d ? `path("${d}")` : d === '' ? 'inset(50%)' : ''; shade.style.opacity = clamp(p * 2 - 1, 0, 1); }
+      if (t >= 1 && !over) { over = true; fx.end(); }
+      return !over || c.live > 0;
+    };
+    job.end = () => fx.end();
+    this.finish(win, fx, ms, done);
+    this.tick(job); job(0);
+  },
+  /** What a style may use: the window, its place on screen, and where the click that opened it happened. */
+  scene(win, open) {
+    const el = win.el, o = el.offsetParent.getBoundingClientRect(), a = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#5b8cff';
+    return { win, el, open, x: o.left + el.offsetLeft, y: o.top + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, t: 0, live: 0, accent: a, from: (open && this.source()) || this.homeOf(win) };
+  },
+  source() { const f = this.from; return f && performance.now() - f.at < 1500 && f.r.width ? f.r : null; },
+  /** Where a window goes when it is hidden: its dock button, its icon on the phone home screen, or the bottom of the screen. */
+  homeOf(win) {
+    const id = win.appId && CSS.escape(win.appId), seen = n => n && n.getBoundingClientRect().width ? n : null;
+    const n = id && (seen(document.querySelector(`#tb-apps .tb-btn[data-app="${id}"]`)) || seen(document.querySelector(`[data-papp="${id}"]`)));
+    if (!n) return new DOMRect(innerWidth / 2 - 24, innerHeight - 10, 48, 48);
+    const r = (n.firstElementChild || n).getBoundingClientRect(), b = r.width ? r : n.getBoundingClientRect();
+    return new DOMRect(clamp(b.x, 0, innerWidth - b.width), clamp(b.y, 0, innerHeight - 6), b.width, b.height); // a hidden dock: aim at the screen edge it hides behind
+  },
+  grow(c, r) {
+    const m = Math.min(c.w, c.h), k = r.width / m, ix = (c.w - m) / 2, e = this.radius(c.win);
+    return { origin: '0 0', kf: { transform: [`translate(${r.left - c.x - ix * k}px, ${r.top - c.y}px) scale(${k})`, 'translate(0px, 0px) scale(1)'], opacity: [0, 1, 1, 1] },
+      clip: [`inset(0px ${ix}px ${c.h - m}px ${ix}px round ${m * .24}px)`, `inset(0px 0px 0px 0px round ${e}px)`] };
+  },
+  glitch() {
+    const r = n => (Math.random() - .5) * n, kf = [], clip = [];
+    for (let i = 0; i < 11; i++) {
+      const calm = i > 7 && i % 2, a = Math.random() * 70, o = i / 11;
+      kf.push({ offset: o, easing: 'steps(1)', opacity: i ? 1 : .2, transform: calm ? 'none' : `translate(${r(70)}px, ${r(16)}px) skewX(${r(26)}deg) scaleX(${1 + r(.25)})`, filter: calm ? 'none' : `hue-rotate(${r(300)}deg) saturate(3) drop-shadow(${r(20)}px 0 #f0f) drop-shadow(${r(20)}px 0 #0ff)` });
+      clip.push(calm ? 'inset(0% 0% 0% 0%)' : `inset(${a}% 0% ${Math.max(0, 70 - a) * Math.random()}% 0%)`);
+    }
+    kf.push({ offset: 1, opacity: 1, transform: 'none', filter: 'none' }); clip.push('inset(0% 0% 0% 0%)');
+    return { kf, clip };
+  },
+
+  /* ---- hooks for the window manager ---- */
+  pick(name) { return name === 'random' ? FX_RANDOM[Math.floor(Math.random() * FX_RANDOM.length)] : name; },
+  open(win) {
+    const el = win.el, name = this.pick(Settings.get('winAnim') || 'zoom'), plain = () => setTimeout(() => el.classList.remove('opening'), 320);
+    this.launch(win);
+    if (!this.on || !el.offsetWidth || win.minimized || this._posed || this.mute) { plain(); return; }
+    const icon = name === 'zoom' && this.phone;
+    if (icon && !this.source()) { plain(); return; }
+    el.classList.remove('opening');
+    if (name !== 'none') this.run(win, icon ? 'icon' : name, true);
+  },
+  close(win) {
+    const el = win.el, same = Settings.get('fxClose') || 'same'; let name = this.pick(same === 'same' ? Settings.get('winAnim') || 'zoom' : same);
+    if (this._posed && this._posed.has(win)) { this._posed.delete(win); el.style.transform += ' scale(.8)'; el.style.opacity = 0; setTimeout(() => el.remove(), this.ms(260)); return true; }
+    if (this.mute) { this.halt(win); el.remove(); return true; }
+    if (!this.on || win.minimized || el.classList.contains('ws-off')) return false;
+    if (name === 'none') { this.halt(win); el.remove(); return true; }
+    if (name === 'zoom' && this.phone) name = 'icon';
+    if (this.jobs.size > 6) name = 'fade'; // many windows closing at once
+    this.run(win, name, false, () => el.remove());
+    el.classList.add('fx-top', 'fx-out');
+    return true;
+  },
+  /** Minimise (`hide`) and restore. */
+  tuck(win, hide) {
+    const style = Settings.get('fxMin') || 'lamp', el = win.el;
+    if (this._posed && this._posed.has(win)) { this.rest(win); return true; }
+    if (!this.on || el.classList.contains('ws-off')) return false;
+    if (this.away && !this.phone && Settings.get('fxDesk') !== 'min') {   // Show desktop: every window leaves by the nearest edge
+      const c = this.scene(win, false), x = c.x + c.w / 2 - innerWidth / 2, y = c.y + c.h / 2 - innerHeight / 2 || 1, k = Math.min((innerWidth + c.w) / 2 / Math.abs(x || 1e-3), (innerHeight + c.h) / 2 / Math.abs(y)) * 1.06 - 1;
+      this.play(win, { kf: { transform: [`translate(${x * k}px, ${y * k}px) scale(.94)`, 'translate(0px, 0px) scale(1)'] } }, !hide, this.ms(hide ? 420 : 480), hide ? 'cubic-bezier(.5, 0, .3, 1)' : FX_OUT);
+      return true;
+    }
+    if (this.phone || style === 'icon') { this.play(win, this.grow(this.scene(win, false), this.homeOf(win)), !hide, this.ms(hide ? 340 : 400), hide ? 'cubic-bezier(.4, 0, .2, 1)' : FX_OUT); el.classList.add('fx-top'); return true; }
+    if (style === 'lamp') { this.lamp(win, hide); return true; }
+    if (style === 'none') { this.halt(win); el.classList.add('fx'); void el.offsetWidth; requestAnimationFrame(() => { if (!win._fx) el.classList.remove('fx'); }); return true; }
+    if (style === 'fall') { const k = { origin: '50% 100%', kf: { transform: [FX_3D + 'translateY(80vh) rotateX(-70deg) rotateZ(9deg)', FX_3D + 'translateY(0px) rotateX(0deg) rotateZ(0deg)'], opacity: [0, 1, 1] } }; this.play(win, k, !hide, this.ms(hide ? 420 : 460), hide ? FX_IN : FX_OUT); }
+    else this.run(win, style === 'close' ? this.pick(Settings.get('fxClose') === 'same' ? Settings.get('winAnim') : Settings.get('fxClose')) : 'fade', !hide);
+    el.classList.add('fx-top');
+    return true;
+  },
+  /** The magic lamp: the window is poured through a curved funnel into its dock button. */
+  lamp(win, hide) {
+    if (win._lamp) { win._lamp.dir = hide ? 1 : -1; return; }
+    this.halt(win);
+    const el = win.el, R = WM.rectOf(el), o = WM.layer.getBoundingClientRect(), i = this.homeOf(win), dock = document.querySelector('#dock-inner').getBoundingClientRect(), flat = dock.width >= dock.height;
+    const side = flat ? (i.top + i.height / 2 > innerHeight / 2 ? 'b' : 't') : i.left + i.width / 2 > innerWidth / 2 ? 'r' : 'l', I = { x: i.left - o.left, y: i.top - o.top };
+    // `a` runs from the far edge of the window towards the dock, `c` runs across.
+    const [far, near, icon] = side === 'b' ? [R.top, R.top + R.height, I.y] : side === 't' ? [-R.top - R.height, -R.top, -I.y - i.height] : side === 'r' ? [R.left, R.left + R.width, I.x] : [-R.left - R.width, -R.left, -I.x - i.width];
+    const [c0, c1, d0, d1] = flat ? [R.left, R.left + R.width, I.x, I.x + i.width] : [R.top, R.top + R.height, I.y, I.y + i.height], end = Math.max(icon, near + 2), r = this.radius(win);
+    const b = win._lamp = { t: hide ? 0 : 1, dir: hide ? 1 : -1 };
+    this.dress(win, true); el.classList.add('fx-top');
+    const job = dt => {
+      if (win._lamp !== b) return false;
+      b.t += b.dir * dt / this.ms(480);
+      if (b.dir > 0 ? b.t >= 1 : b.t <= 0) { this.halt(win); return false; }
+      win._shade.style.opacity = Math.max(0, 1 - b.t * 6);   // a straight shadow would not follow the curve
+      const thin = fxInOut(Math.min(1, b.t / .56)), t = clamp((b.t - .2) / .8, 0, 1), a0 = fxMix(far, end - 2, t * t * (1.6 - .6 * t)), a1 = Math.max(a0 + 2, fxMix(near, end, thin));
+      const edge = (from, to, a) => fxMix(from, fxMix(from, to, fxStep(clamp((a - far) / (end - far), 0, 1))), thin);
+      const F = (x, y) => {
+        const v = side === 'b' ? y : side === 't' ? 1 - y : side === 'r' ? x : 1 - x, a = fxMix(a0, a1, v), c = fxMix(edge(c0, d0, a), edge(c1, d1, a), flat ? x : y);
+        return side === 'b' ? [c, a] : side === 't' ? [c, -a] : side === 'r' ? [a, c] : [-a, c];
+      };
+      // The picture narrows less than the funnel does, or the far end would swallow all of it.
+      const q = [F(0, 0), F(1, 0), F(1, 1), F(0, 1)], m = flat ? 0 : 1, [i, j] = side === 'b' ? [3, 2] : side === 't' ? [0, 1] : side === 'r' ? [1, 2] : [0, 3];
+      const wide = Math.abs(side === 'b' ? q[1][m] - q[0][m] : side === 't' ? q[2][m] - q[3][m] : side === 'r' ? q[3][m] - q[0][m] : q[2][m] - q[1][m]) * .45, more = Math.max(0, wide - Math.abs(q[j][m] - q[i][m])) / 2;
+      q[i][m] -= more; q[j][m] += more;
+      this.warp(win, F, r * (1 - b.t), 14, q);
+      el.style.opacity = b.t > .88 ? (1 - b.t) / .12 : '';
+      return true;
+    };
+    job.end = () => this.halt(win);
+    this.tick(job); job(0);
+  },
+
+  /* ---- painted styles: p is how much of the window is there, 1 for all of it. Each returns the outline to cut, null for the whole window or '' for none ---- */
+  glow(col) {
+    const all = this._glow || (this._glow = {}); if (all[col]) return all[col];
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(1, 'transparent');
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, 64, 64);
+    return all[col] = cv;
+  },
+  cells(c, p, hex, g) {
+    if (!c.a) {
+      const s = c.s = Math.max(24, Math.sqrt(c.w * c.h / (hex ? 700 : 420))), dx = hex ? s * 1.732 : s, dy = hex ? s * 1.5 : s, far = Math.hypot(c.w, c.h) / 2; c.a = [];
+      for (let y = hex ? 0 : s / 2, row = 0; y < c.h + dy; y += dy, row++) for (let x = hex && row % 2 ? 0 : dx / 2; x < c.w + dx; x += dx)
+        c.a.push([x, y, hex ? Math.hypot(x - c.w / 2, y - c.h / 2) / far * .62 + Math.random() * .1 : Math.random() * .78]);
+    }
+    const n = v => v.toFixed(1); let all = '', live = '';
+    for (const [x, y, at] of c.a) {
+      const k = clamp((p - at) / (hex ? .28 : .22), 0, 1), r = c.s * k * 1.03; if (!k) continue;
+      const d = hex ? `M${n(x)},${n(y - r)}L${n(x + r * .866)},${n(y - r / 2)}V${n(y + r / 2)}L${n(x)},${n(y + r)}L${n(x - r * .866)},${n(y + r / 2)}V${n(y - r / 2)}z` : `M${n(x - r / 2)},${n(y - r / 2)}h${n(r)}v${n(r)}h${n(-r)}z`;
+      all += d; if (hex && k < 1) live += d;
+    }
+    if (live) { const o = new Path2D(live); g.strokeStyle = g.fillStyle = c.accent; g.globalAlpha = .28; g.fill(o); g.globalAlpha = .95; g.lineWidth = 2; g.stroke(o); }
+    return all;
+  },
+  portal(c, p, g) {
+    const x = c.w / 2, y = c.h / 2, R = Math.max(1, fxEase(p) * Math.hypot(x, y) * 1.02), cols = [c.accent, '#ffffff', '#b06bff', c.accent];
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 48; i++) {
+      const a = i / 48 * 6.283 + c.t * .007 * (1 + i % 3 * .35), r = Math.max(1, R * (.98 + .09 * Math.sin(i * 7 + c.t * .012)) + i % 5 * 2);
+      g.strokeStyle = cols[i % 4]; g.lineWidth = 2 + i % 4 * 1.5; g.globalAlpha = .7 * Math.min(1, (1 - p) * 5); g.beginPath(); g.arc(x, y, r, a, a + .55); g.stroke();
+    }
+    return `M${x - R},${y}a${R},${R} 0 1 0 ${2 * R},0a${R},${R} 0 1 0 ${-2 * R},0z`;
+  },
+  fire(c, p, dt, g) {
+    if (!c.a) { c.a = []; c.k = [Math.random() * 9, Math.random() * 9, Math.random() * 9]; }
+    const A = 22, [i, j, k] = c.k, edge = x => (c.h + 2 * A) * p - A + A * (Math.sin(x * .021 + i + c.t * .003) * .5 + Math.sin(x * .061 + j - c.t * .006) * .3 + Math.sin(x * .15 + k + c.t * .01) * .2);
+    let line = ''; for (let x = c.w; x > -12; x -= 12) line += `L${Math.max(0, x)},${edge(Math.max(0, x)).toFixed(1)}`;
+    if (p > 0 && p < 1) {
+      for (let n = c.w * dt / 620 + Math.random(); n >= 1; n--) { const x = Math.random() * c.w, spark = Math.random() < .08; c.a.push({ x, y: edge(x) + 4, vx: (Math.random() - .5) * .07, vy: -(spark ? .22 + Math.random() * .2 : .06 + Math.random() * .16), age: 0, life: spark ? 900 : 260 + Math.random() * 300, s: spark ? 6 : 30 + Math.random() * 42 }); }
+      const o = new Path2D('M' + line.slice(1)); g.lineJoin = 'round';
+      for (const [w, col, al] of [[14, '#ff4d0a', .25], [6, '#ff9a2e', .7], [2, '#fff0b8', .95]]) { g.lineWidth = w; g.strokeStyle = col; g.globalAlpha = al; g.stroke(o); }
+    }
+    g.globalCompositeOperation = 'lighter';
+    c.a = c.a.filter(q => {
+      const f = (q.age += dt) / q.life; if (f >= 1) return false;
+      q.x += q.vx * dt; q.y += q.vy * dt; const s = q.s * (1 - f * .55);
+      g.globalAlpha = (1 - f) * .62; g.drawImage(this.glow(f < .12 ? '#ffd36b' : f < .42 ? '#ff8a1e' : f < .72 ? '#f2460f' : '#8f1f08'), q.x - s / 2, q.y - s, s, s * 1.7);
+      return true;
+    });
+    c.live = c.a.length;
+    return `M0,0H${c.w}${line}Z`;
+  },
+  glass(c, p, g) {
+    if (!c.a) {
+      const diag = Math.hypot(c.w, c.h), n = 11, f = c.from, ix = clamp(f.left + f.width / 2 - c.x, c.w * .25, c.w * .75), iy = clamp(f.top + f.height / 2 - c.y, c.h * .25, c.h * .7);
+      const at = [0, .08, .2, .38, .66, 1.2].map((r, j) => Array.from({ length: n }, (_, i) => { const a = (i + (Math.random() - .5) * .55) / n * 6.283, q = r * diag * (.86 + Math.random() * .28); return [ix + Math.cos(a) * q, iy + Math.sin(a) * q]; }));
+      c.img = this.shot(c.win); c.a = [];
+      for (let j = 0; j < 5; j++) for (let i = 0; i < n; i++) {
+        const q = [at[j][i], at[j][(i + 1) % n], at[j + 1][(i + 1) % n], at[j + 1][i]], xs = q.map(v => v[0]), ys = q.map(v => v[1]);
+        const x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), x1 = Math.min(c.w, Math.max(...xs)), y1 = Math.min(c.h, Math.max(...ys));
+        if (x1 - x0 < 1 || y1 - y0 < 1) continue;
+        const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
+        c.a.push({ q, x0, y0, w: x1 - x0, h: y1 - y0, x, y, vx: (x - ix) * (.35 + Math.random() * .6), vy: (y - iy) * .35 - c.h * Math.random() * .3, spin: (Math.random() - .5) * 5, turn: (Math.random() - .5) * 7 });
+      }
+    }
+    const e = 1 - p, t = clamp((e - .14) / .86, 0, 1), trace = s => { g.beginPath(); s.q.forEach((v, i) => g[i ? 'lineTo' : 'moveTo'](v[0] - s.x, v[1] - s.y)); g.closePath(); };
+    g.strokeStyle = '#fff'; g.lineWidth = 1;
+    if (!t) {
+      g.save(); g.beginPath(); g.rect(0, 0, c.w, c.h); g.clip(); g.globalAlpha = e / .14 * .8;
+      c.a.forEach(s => { g.save(); g.translate(s.x, s.y); trace(s); g.stroke(); g.restore(); }); g.restore();
+      return null;
+    }
+    c.a.forEach(s => {
+      g.save(); g.globalAlpha = 1 - clamp((t - .55) / .45, 0, 1);
+      g.translate(s.x + s.vx * t, s.y + s.vy * t + c.h * 1.15 * t * t); g.rotate(s.spin * t); g.scale(Math.cos(s.turn * t), 1);
+      trace(s); g.save(); g.clip(); g.drawImage(c.img, s.x0, s.y0, s.w, s.h, s.x0 - s.x, s.y0 - s.y, s.w, s.h); g.fillStyle = '#fff'; g.globalAlpha *= Math.abs(Math.sin(s.turn * t + s.x)) * .16; g.fillRect(s.x0 - s.x, s.y0 - s.y, s.w, s.h); g.restore();
+      g.globalAlpha *= .4; g.stroke(); g.restore();
+    });
+    return '';
+  },
+  dust(c, p, g) {
+    if (!c.a) {
+      const s = c.s = Math.max(5, Math.sqrt(c.w * c.h / 3200)), nx = c.nx = Math.ceil(c.w / s), ny = c.ny = Math.ceil(c.h / s), k = Math.random() * 9;
+      c.row = Array.from({ length: ny }, (_, y) => .08 + .05 * Math.sin(y * .31 + k) + .03 * Math.random()); c.a = [];
+      let px = null;
+      try { const small = document.createElement('canvas'); small.width = nx; small.height = ny; const q = small.getContext('2d', { willReadFrequently: true }); q.drawImage(this.shot(c.win), 0, 0, nx, ny); px = q.getImageData(0, 0, nx, ny).data; } catch {}
+      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = (y * nx + x) * 4; c.a.push([x * s, y * s, x / nx * .5 + c.row[y], px ? `rgb(${px[i]},${px[i + 1]},${px[i + 2]})` : c.accent, .4 + Math.random(), Math.random() * 6.3]); }
+    }
+    const e = 1 - p, s = c.s;
+    for (const [x, y, at, col, k, w] of c.a) {
+      const a = (e - at) / .34; if (a <= 0 || a >= 1) continue;
+      g.globalAlpha = 1 - a; g.fillStyle = col; g.fillRect(x + a * 26 + a * a * k * 170, y - a * a * k * 90 + Math.sin(a * 5 + w) * 9 * a, s * (1 - a * .6), s * (1 - a * .6));
+    }
+    return c.row.map((r, y) => { const x = clamp((e - r) / .5, 0, 1) * c.w; return x < c.w ? `M${x.toFixed(1)},${(y * s).toFixed(1)}H${c.w}v${(s + .5).toFixed(1)}H${x.toFixed(1)}z` : ''; }).join('');
+  },
+  beam(c, p, g) {
+    if (!c.a) c.a = Array.from({ length: Math.round(c.w / 7) }, () => [Math.random() * c.w, Math.random(), .5 + Math.random(), 2 + Math.random() * 8]);
+    const k = Math.sin(Math.PI * p), len = c.h * .4; c.el.style.opacity = clamp((p - .35) / .5, 0, 1);
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = k * .22; g.fillStyle = c.accent; g.fillRect(0, 0, c.w, c.h);
+    c.a.forEach(([x, q, v, w], i) => {
+      const y = ((q + c.t * .0011 * v) % 1.4 - .2) * c.h; g.globalAlpha = k * (.4 + q * .6);
+      g.drawImage(this.glow(i % 3 ? c.accent : '#ffffff'), x - w, (c.open ? y : c.h - y) - len / 2, w * 2, len);
+      if (i % 2) { const s = 5 + 9 * Math.abs(Math.sin(c.t * .012 + i)); g.drawImage(this.glow('#ffffff'), (x * 7.3) % c.w - s / 2, ((q * 9.1 + c.t * .0004 * v) % 1) * c.h - s / 2, s, s); }
+    });
+    return null;
+  },
+  matrix(c, p, g) {
+    const s = 14, r = 17;
+    if (!c.a) {
+      c.a = Array.from({ length: Math.ceil(c.w / s) }, () => Math.random() * .4);
+      c.img = document.createElement('canvas'); c.img.width = 32 * s; c.img.height = r * 2; const q = c.img.getContext('2d'); q.font = 'bold 14px monospace'; q.textBaseline = 'top';
+      for (let i = 0; i < 32; i++) { const t = String.fromCharCode(0x30a2 + i * 2); q.fillStyle = '#2bff6a'; q.fillText(t, i * s, 1); q.fillStyle = '#eafff0'; q.fillText(t, i * s, r + 1); }
+    }
+    let d = '';
+    c.a.forEach((o, i) => {
+      const q = clamp(((c.open ? p : 1 - p) - o) / .6, 0, 1), y = q * (c.h + r * 12), cut = Math.min(y, c.h).toFixed(1), x = i * s;
+      if (c.open ? y > 0 : y < c.h) d += c.open ? `M${x},0h${s + .5}V${cut}h${-s - .5}z` : `M${x},${cut}h${s + .5}V${c.h}h${-s - .5}z`;
+      if (q > 0 && q < 1) for (let n = 0; n < 12; n++) {
+        const at = (Math.floor(y / r) - n) * r; if (at < 0 || at > c.h - r) continue;
+        g.globalAlpha = 1 - n / 12; g.drawImage(c.img, ((i * 7 + n * 5 + Math.floor(c.t / 70)) % 32) * s, n ? 0 : r, s, r, x, at, s, r);
+      }
+    });
+    return d;
+  },
+  /** A rough picture of a window for glass and dust: boxes, text, pictures and canvases, each at its real place. */
+  shot(win) {
+    const f = win.el.querySelector('.win-frame'), w = win.el.offsetWidth, hh = win.el.offsetHeight, cv = document.createElement('canvas'), g = cv.getContext('2d'), o = f.getBoundingClientRect(); cv.width = w; cv.height = hh;
+    let left = 600;
+    const draw = (root, ox, oy) => {
+      const view = root.ownerDocument.defaultView, walk = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      for (let el = root; el && left > 0; el = walk.nextNode()) {
+        const b = el.getBoundingClientRect(), x = b.left + ox, y = b.top + oy; if (b.width < 1 || b.height < 1 || x > w || y > hh || x + b.width < 0 || y + b.height < 0) continue;
+        const s = view.getComputedStyle(el); if (s.visibility === 'hidden' || s.opacity === '0') continue;
+        left--;
+        if (!/, 0\)$|transparent/.test(s.backgroundColor)) { g.fillStyle = s.backgroundColor; g.beginPath(); g.roundRect ? g.roundRect(x, y, b.width, b.height, parseFloat(s.borderTopLeftRadius) || 0) : g.rect(x, y, b.width, b.height); g.fill(); }
+        if (/^(CANVAS|IMG|VIDEO)$/.test(el.tagName)) { try { g.drawImage(el, x, y, b.width, b.height); } catch {} }
+        else if (el.tagName === 'IFRAME') { try { draw(el.contentDocument.body, x, y); } catch {} }
+        else for (const n of el.childNodes) if (n.nodeType === 3 && n.data.trim()) { g.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; g.fillStyle = s.color; g.textBaseline = 'middle'; g.fillText(n.data.trim().slice(0, 90), x + parseFloat(s.paddingLeft), y + b.height / 2, b.width); }
+      }
+    };
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface') || '#334'; g.fillRect(0, 0, w, hh);
+    try { draw(f, -o.left, -o.top); } catch (e) { console.warn('window picture', e); }
+    return cv;
+  },
+  /* ---- switching workspaces ---- */
+  /** Takes over a workspace switch; false when the plain slide should run instead. It is a spring, so it can be sent elsewhere at any moment. */
+  ws(old, n) {
+    if (this._ws && this._ws.aim) return true;
+    const S = FX_WS[this.any(FX_WS, Settings.get('fxWs'))];
+    if (!S || !this.on || this.phone || Overview.open || Session.state !== 'desktop') { this.wsEnd(); return false; }
+    const s = this._ws || this.wsStart(S, old);
+    let d = n - old;
+    if (s.loop && Math.abs(d) > s.n / 2) d -= Math.sign(d) * s.n;
+    s.to += d;
+    return true;
+  },
+  wsStart(S, at) {
+    WM.wins.forEach(w => this.halt(w));
+    const n = WM.wsCount(), s = this._ws = { S, p: at, to: at, v: 0, lift: 0, tip: 0, n, sides: Math.max(4, n), loop: S.loop && n > 3, faces: [] };
+    s.edge = S.roll ? innerHeight : innerWidth;
+    s.r = s.edge / 2 / Math.tan(Math.PI / s.sides);
+    if (S.walls) {
+      $('#desktop').after(s.box = h('<div id="fx-walls" aria-hidden="true"></div>'));
+      if (S.lid && !S.roll) {
+        const big = s.edge / 2 / Math.sin(Math.PI / s.sides), at = i => `${50 + 50 * Math.sin((i + .5) / s.sides * 2 * Math.PI)}% ${50 + 50 * Math.cos((i + .5) / s.sides * 2 * Math.PI)}%`;
+        s.box.append(s.lid = h(`<i class="fx-lid" style="clip-path:polygon(${Array.from({ length: s.sides }, (_, i) => at(i)).join()})"></i>`)); s.big = big / 200;
+      }
+    }
+    document.documentElement.dataset.fxTurn = S.walls ? 'walls' : 'windows';
+    const job = dt => {
+      if (this._ws !== s) return false;
+      const t = dt / 1000 * this.rate(), m = Math.max(1, Math.ceil(t * 120)), q = t / m;
+      for (let i = 0; i < m && !s.hand; i++) { s.v += (100 * (s.to - s.p) - 20 * s.v) * q; s.p += s.v * q; }
+      const far = Math.abs(s.to - s.p), ease = 1 - Math.exp(-t * 11);
+      s.lift += ((s.hand ? 1 : Math.min(1, far * 2.2)) - s.lift) * ease;
+      s.tip += ((s.hand ? s.lean : 0) - s.tip) * ease;
+      if (!s.hand && far < .001 && Math.abs(s.v) < .02 && s.lift < .004) { this.wsEnd(); return false; }
+      this.wsDraw(s);
+    };
+    job.end = () => this.wsEnd();
+    this.tick(job);
+    return s;
+  },
+  /** One side of the cube: that workspace's wallpaper with the desktop icons and clock on it. */
+  wsFace(s, k) {
+    if (s.faces[k]) return s.faces[k];
+    const f = s.faces[k] = h('<div class="fx-face"></div>'), wall = $('#wallpaper'), w = wall.cloneNode(false), d = $('#desktop').cloneNode(false);
+    const each = Settings.get('wsWallpaperOn'), own = each && (Settings.get('wsWallpapers') || {})[k], cs = getComputedStyle(wall);
+    w.style.animation = w.style.transition = 'none'; w.style.transform = cs.transform; w.style.translate = cs.translate;
+    if (each) w.style.setProperty('--wp', Theme.wallpaperCss(own || undefined));
+    for (const live of wall.querySelectorAll('canvas, video')) {
+      const c = document.createElement('canvas'), W = live.videoWidth || live.width, H = live.videoHeight || live.height;
+      c.id = live.id; c.className = live.className; c.style.cssText = live.style.cssText + ';position:absolute;inset:0;width:100%;height:100%';
+      c.width = innerWidth; c.height = innerHeight;
+      const z = Math.max(c.width / W, c.height / H);
+      try { c.getContext('2d').drawImage(live, (c.width - W * z) / 2, (c.height - H * z) / 2, W * z, H * z); } catch { continue; } // nothing drawn yet: the still picture shows
+      w.append(c);
+    }
+    for (const id of ['#icons', '#desk-clock']) { const n = $(id); if (n) d.append(n.cloneNode(true)); }
+    f.append(w, d); s.box.append(f);
+    return f;
+  },
+  wsDraw(s) {
+    const S = s.S, gap = k => { const x = k - s.p; return s.loop ? x - Math.round(x / s.n) * s.n : x; };
+    const wins = WM.list().reverse().filter(w => !w.minimized), up = {}, o = WM.layer.getBoundingClientRect(), cx = innerWidth / 2 - o.left, cy = innerHeight / 2 - o.top;
+    const mid = wins.map(w => `${cx - w.el.offsetLeft}px ${cy - w.el.offsetTop}px`);
+    if (s.box) for (let k = 1; k <= s.n; k++) {
+      const a = S.at(gap(k), s, 0);
+      if (!a) { if (s.faces[k]) s.faces[k].hidden = true; continue; }
+      const f = this.wsFace(s, k); f.hidden = false;
+      f.style.transform = a.t; f.style.filter = a.dim < .995 ? `brightness(${a.dim.toFixed(3)})` : '';
+    }
+    if (s.lid) s.lid.style.transform = `${S.view(s)} rotateY(${-s.p / s.sides * 360}deg) translateY(${-innerHeight / 2}px) rotateX(90deg) scale(${s.big})`;
+    wins.forEach((w, i) => {
+      const k = w.ws || 1, d = gap(k), el = w.el; up[k] = (up[k] || 0) + 1;
+      const a = S.at(d, s, s.lift * (10 + 18 * up[k]));
+      el.classList.toggle('ws-off', !a);
+      if (!a) return;
+      el.classList.add('fx');
+      el.style.transformOrigin = mid[i]; el.style.transform = a.t; el.style.opacity = a.o === undefined ? '' : a.o;
+      el.style.filter = a.dim < .995 ? `brightness(${a.dim.toFixed(3)})` : '';
+      el.style.zIndex = w.z + (w.onTop ? 1e6 : 0) + (Math.abs(d) < .5 ? 2e6 : 0); // the nearer side covers the other one
+    });
+  },
+  wsEnd() {
+    const s = this._ws; if (!s) return;
+    this._ws = null;
+    if (s.box) s.box.remove();
+    delete document.documentElement.dataset.fxTurn;
+    WM.wins.forEach(w => {
+      const el = w.el;
+      el.classList.toggle('ws-off', !WM.onWs(w));
+      if (!el.classList.contains('fx')) return;
+      el.style.filter = ''; el.style.zIndex = w.z + (w.onTop ? 1e6 : 0); this.undress(w);
+    });
+  },
+  /** Ctrl + Alt + drag: turn the workspaces by hand. */
+  wsHand(e) {
+    if (!(e.ctrlKey && e.altKey && e.button === 0) || !this.on || this.phone || Overview.open || Session.state !== 'desktop' || WM.wsCount() < 2) return false;
+    const s = this._ws || this.wsStart(FX_WS[Settings.get('fxWs')] || FX_WS.cube, WM.ws), x = e.clientX, y = e.clientY, p = s.p;
+    let was = performance.now();
+    s.hand = true; s.v = 0; s.lean = 0; WM.setIframesBlocked(true);
+    const move = m => {
+      const to = p - (s.S.roll ? (m.clientY - y) / innerHeight : (m.clientX - x) / innerWidth) * 1.5, now = performance.now();
+      s.v = fxMix(s.v, (to - s.p) / Math.max(8, now - was) * 1000, .4); was = now;
+      s.p = s.loop ? to : clamp(to, .7, s.n + .3); s.lean = clamp((s.S.roll ? x - m.clientX : m.clientY - y) / innerHeight * 90, -12, 32);
+    };
+    const up = () => {
+      removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
+      WM.setIframesBlocked(false); s.hand = false;
+      if (this._ws !== s) return;
+      s.to = Math.round(s.p + clamp(s.v, -4, 4) * .15); if (!s.loop) s.to = clamp(s.to, 1, s.n);
+      s.aim = true; WM.switchWs(((s.to - 1) % s.n + s.n) % s.n + 1); s.aim = false;
+    };
+    addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+    return true;
+  },
+
+  /* ---- real windows in the overview and in Alt + Tab ---- */
+  /** Sends windows to places: a Map of window to { t, o, z }. Call it again to send them on from wherever they are. */
+  pose(places) {
+    if (!this._posed) {
+      WM.wins.forEach(w => this.halt(w)); this.wsEnd(); this._posed = new Set();
+      WM.layer.prepend(this._dim = h('<div id="fx-dim"></div>')); void this._dim.offsetWidth;
+    }
+    clearTimeout(this._poseT); this._dim.classList.add('on');
+    places.forEach((a, w) => {
+      const el = w.el;
+      if (!this._posed.has(w)) {
+        this.halt(w); el.classList.remove('opening', 'ws-off', 'ws-in', 'ws-out'); el.classList.add('fx');
+        if (w.minimized) this.rest(w); else if (this._posed.late) { el.style.transform = a.t + ' scale(.85)'; el.style.opacity = 0; }
+        void el.offsetWidth; el.classList.add('fx-live'); el.classList.remove('fx'); this._posed.add(w);
+      }
+      el.style.transform = a.t; el.style.opacity = a.o === undefined ? 1 : a.o; el.style.zIndex = (a.z || w.z) + (w.onTop ? 1e6 : 0);
+    });
+    this._posed.late = true;
+  },
+  /** Where a window belongs when nothing is posed: its own place, or the dock when it is minimised. */
+  rest(w) {
+    const el = w.el, R = w.minimized && this.homeOf(w), o = R && WM.layer.getBoundingClientRect();
+    el.style.transform = R ? `translate(${R.x + R.width / 2 - o.left - el.offsetLeft - el.offsetWidth / 2}px, ${R.y + R.height / 2 - o.top - el.offsetTop - el.offsetHeight / 2}px) scale(${R.width / el.offsetWidth})` : '';
+    el.style.opacity = R ? 0 : ''; el.style.zIndex = w.z + (w.onTop ? 1e6 : 0);
+  },
+  /** One window out of the picture at once (its workspace was left, or it is about to close). */
+  drop1(w) {
+    if (!this._posed || !this._posed.delete(w)) return;
+    w.el.classList.remove('fx-live'); w.el.style.zIndex = w.z + (w.onTop ? 1e6 : 0); this.undress(w);
+  },
+  unpose() {
+    if (!this._posed) return;
+    const all = this._posed;
+    all.forEach(w => this.rest(w)); this._dim.classList.remove('on');
+    clearTimeout(this._poseT);
+    this._poseT = setTimeout(() => { all.forEach(w => this.drop1(w)); this._posed = null; this._dim.remove(); }, this.ms(430));
+  },
+  /** Rows of windows, all at the same scale, as large as the space allows. Returns window -> { x, y, w, h } on screen. */
+  grid(wins, area) {
+    const at = w => w.el.offsetTop * 3 + w.el.offsetLeft, list = wins.slice().sort((a, b) => at(a) - at(b)), gx = 28, gy = 50, out = new Map();
+    let best = null;
+    for (let n = 1; n <= list.length; n++) {
+      const rows = [], total = list.reduce((s, w) => s + w.el.offsetWidth, 0) / n; let row = [], sum = 0;
+      list.forEach((w, i) => { const own = w.el.offsetWidth; if (row.length && rows.length < n - 1 && sum + own / 2 > total * (rows.length + 1)) { rows.push(row); row = []; } row.push(w); sum += own; });
+      rows.push(row);
+      const tall = rows.map(r => Math.max(...r.map(w => w.el.offsetHeight))), wide = rows.map(r => r.reduce((s, w) => s + w.el.offsetWidth, 0));
+      const k = Math.min(.92, (area.h - gy * rows.length) / tall.reduce((a, b) => a + b), ...rows.map((r, i) => (area.w - gx * (r.length - 1)) / wide[i]));
+      if (!best || k > best.k) best = { k, rows, tall, wide };
+    }
+    if (!best) return out;
+    const { k, rows, tall, wide } = best;
+    let y = area.y + (area.h - tall.reduce((a, b) => a + b) * k - gy * rows.length) / 2;
+    rows.forEach((r, i) => {
+      let x = area.x + (area.w - wide[i] * k - gx * (r.length - 1)) / 2;
+      r.forEach(w => { const W = w.el.offsetWidth * k, H = w.el.offsetHeight * k; out.set(w, { x, y: y + (tall[i] * k - H) / 2, w: W, h: H }); x += W + gx; });
+      y += tall[i] * k + gy;
+    });
+    return out;
+  },
+  /** The transform that puts a window's middle at a screen point, before anything else in `then`. */
+  to(w, x, y, then) {
+    const o = WM.layer.getBoundingClientRect(), el = w.el;
+    return `translate(${(x - o.left - el.offsetLeft - el.offsetWidth / 2).toFixed(1)}px, ${(y - o.top - el.offsetTop - el.offsetHeight / 2).toFixed(1)}px) ${then}`;
+  },
+  get live() { return this.on && !this.phone; },
+  overview(wins, area) {
+    const slots = this.grid(wins, area), places = new Map();
+    slots.forEach((r, w) => places.set(w, { t: this.to(w, r.x + r.w / 2, r.y + r.h / 2, `scale(${r.w / w.el.offsetWidth})`), o: w.minimized ? .7 : 1 }));
+    WM.wins.forEach(w => { if (!places.has(w)) this.drop1(w); w.el.classList.toggle('ws-off', !WM.onWs(w)); });
+    this.pose(places);
+    return slots;
+  },
+  /** Alt + Tab with the windows themselves. False: show the plain cards. */
+  tabs(items, idx) {
+    const style = Settings.get('fxTab');
+    if (!this.live || style === 'cards' || !FX_TABS[style]) return false;
+    const go = () => {
+      const grid = style === 'grid' && this.grid(items, { x: 60, y: 70, w: innerWidth - 120, h: innerHeight - 190 }), n = items.length, places = new Map();
+      items.forEach((w, i) => {
+        const fit = Math.min(1, innerWidth * .58 / w.el.offsetWidth, innerHeight * .6 / w.el.offsetHeight), mid = (i - idx + n + Math.floor((n - 1) / 2)) % n - Math.floor((n - 1) / 2);
+        if (!grid) { const a = FX_TABS[style].at(style === 'cover' ? mid : (i - idx + n) % n, n); places.set(w, { t: this.to(w, innerWidth / 2, innerHeight * .47, `perspective(1500px) ${a.t} scale(${fit})`), o: a.o, z: a.z }); return; }
+        const r = grid.get(w); places.set(w, { t: this.to(w, r.x + r.w / 2, r.y + r.h / 2, `perspective(1500px) translate3d(0px, 0px, ${i === idx ? 90 : -60}px) rotateY(0deg) scale(${r.w / w.el.offsetWidth})`), o: i === idx ? 1 : .55, z: i === idx ? 9e5 : 0 });
+      });
+      this.pose(places);
+    };
+    clearTimeout(this._tabT);
+    if (this._posed) go(); else this._tabT = setTimeout(() => { if (AltTab.open) go(); }, 110); // a quick tap just swaps two windows
+    return true;
+  },
+
+  /* ---- menus, notifications, wallpaper, clicks and the pointer ---- */
+  /** Puts the chosen styles where the CSS can see them: on every settings change and when a calm mode switches on or off. */
+  apply() {
+    const root = document.documentElement, ok = !this.why(), k = 1 / this.rate(), g = n => Settings.get(n), all = 'opacity,transform,translate,scale,rotate,clip-path'.split(',');
+    const set = (n, v) => { if (v && v !== 'none') root.dataset[n] = v; else delete root.dataset[n]; };
+    root.style.setProperty('--fxt', k.toFixed(3));
+    set('fxBack', ok && g('fxBack')); set('fxEdge', ok && g('fxEdge'));
+    let css = '';
+    for (const key in FX_PARTS) {
+      const [, ms, ease, at, from, to = ''] = FX_POPS[g(key)] || [], P = FX_PARTS[key], R = ':root:root:root:root ', T = Math.round(ms * k);
+      if (!ok || ms === undefined) continue;
+      const go = (t, e) => all.map(a => `${a} ${a === 'opacity' ? Math.min(t, 180) : t}ms ${a === 'opacity' ? 'ease' : e}`).join(',');
+      css += `@keyframes ${key}In{from{opacity:0;${from}}to{${to}}}@keyframes ${key}Out{to{opacity:0;${from}}}`;
+      if (P.open) css += `${R}${P.open}{transform-origin:${at};${to ? to + ';' : ''}transition:${go(T, ease)},visibility 0s,content-visibility 0s allow-discrete !important}`
+        + `${R}${P.open}:not(.open){opacity:0;${from ? from + ';' : ''}${P.open === '.popover' ? 'transform:none;' : ''}transition:${go(T * .55, FX_IN)},visibility 0s linear ${T * .55}ms,content-visibility 0s linear ${T * .55}ms allow-discrete !important}`;
+      if (P.into) css += `${R}${P.into}{animation:${key}In ${T}ms ${ease} !important;transform-origin:${at}}`;
+      if (P.out) css += `${R}${P.out}{animation:${key}Out ${T ? P.ms : 0}ms ${FX_IN} forwards !important}`;
+    }
+    if (!this.sheet) document.head.append(this.sheet = h('<style id="fx-pops"></style>'));
+    if (this.sheet.textContent !== css) this.sheet.textContent = css;
+    root.classList.toggle('fx-over', !!css);
+  },
+  any(table, v) { const all = Object.keys(table).filter(k => !['random', 'fade', 'windows', 'std', 'none'].includes(k)); return v === 'random' ? all[Math.floor(Math.random() * all.length)] : v; },
+  /** How the old wallpaper leaves; '' is the plain cross-fade. */
+  leave() { const v = this.any(FX_PAPERS, Settings.get('fxWp')); return this.on && FX_PAPERS[v] && v !== 'fade' ? v : ''; },
+
+  /** Shapes in the air, from clicks and the trail. One loop, which ends when the last one has landed. */
+  toss(list) {
+    const bits = this.bits || (this.bits = []);
+    bits.push(...list); if (bits.length > 260) bits.splice(0, bits.length - 260);
+    if (this._toss) return;
+    const job = this._toss = dt => {
+      const g = this.paper(), s = dt / 1000;
+      this.bits = this.bits.filter(b => (b.age += dt) < b.ms);
+      this.bits.forEach(b => {
+        const p = Math.max(0, b.age / b.ms), a = 1 - p * p; if (b.age < 0) return;
+        b.vx *= 1 - 2.4 * s; b.vy = b.vy * (1 - 2.4 * s) + (b.g || 0) * s; b.x += b.vx * s; b.y += b.vy * s; b.a += (b.spin || 0) * s;
+        g.save(); g.globalAlpha = a; g.fillStyle = g.strokeStyle = b.col; if (b.glow) g.globalCompositeOperation = 'lighter';
+        if (b.ring) { g.lineWidth = 3 * a + .5; g.beginPath(); g.arc(b.x, b.y, b.ring * (b.shut ? 1 - fxEase(p) * .8 : fxEase(p)), 0, 7); g.stroke(); }
+        else { const z = b.size * (b.glow ? a : .5 + .5 * a); g.translate(b.x, b.y); g.rotate(b.a); g.scale(z, z); if (b.line) { g.lineWidth = .22; g.stroke(FX_SHAPES[b.kind]); } else g.fill(FX_SHAPES[b.kind]); }
+        g.restore();
+      });
+      const way = this.way = (this.way || []).filter(p => (p.age += dt) < 420), hue = performance.now() / 6;
+      for (let i = 1; i < way.length; i++) {
+        const p = way[i], a = 1 - p.age / 420; g.strokeStyle = p.ink === 'rainbow' ? `hsl(${hue - i * 14} 95% 62%)` : p.ink; g.globalAlpha = a; g.lineWidth = 1 + a * 7; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(way[i - 1].x, way[i - 1].y); g.lineTo(p.x, p.y); g.stroke();
+      }
+      g.globalAlpha = 1;
+      if (this.bits.length || way.length) return true;
+      this._toss = null; return false;
+    };
+    job.end = () => { this._toss = null; this.bits = []; this.way = []; };
+    this.tick(job);
+  },
+  tint() { return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#5b8cff'; },
+  shapes(S, n, x, y) {
+    const own = S.col || [this.tint(), '#ffffff', this.tint()], k = 1 / this.rate();
+    return Array.from({ length: n }, () => { const t = Math.random() * 6.283, v = S.v * (.35 + Math.random() * .65); return { x, y, vx: Math.cos(t) * v, vy: Math.sin(t) * v, a: S.kind === 'heart' ? 0 : t, age: 0, ms: S.ms * k * (.7 + Math.random() * .3), size: S.size * (.6 + Math.random() * .6), spin: S.spin && (Math.random() - .5) * 2 * S.spin, g: S.g, kind: S.kind, line: S.line, glow: S.glow, col: own[Math.floor(Math.random() * own.length)] }; });
+  },
+  /** False leaves the click to the plain ring. */
+  click(e) {
+    const S = FX_CLICKS[Settings.get('fxClick')];
+    if (!this.on || !S || (!S.ring && !S.c)) return false;
+    const x = e.clientX, y = e.clientY, ms = 520 / this.rate(), col = this.tint();
+    this.toss(S.c ? this.shapes(S, S.c, x, y) : S.ring < 0 ? [0, 1].map(i => ({ x, y, vx: 0, vy: 0, age: 0, ms, ring: 44 - i * 18, shut: true, col })) : Array.from({ length: S.ring }, (_, i) => ({ x, y, vx: 0, vy: 0, age: -i * ms * .22, ms, ring: 42, col })));
+    return true;
+  },
+  trail(e) {
+    const S = FX_TRAILS[Settings.get('fxTrail')], x = e.clientX, y = e.clientY, last = this._way;
+    if (!this.on || !S || (!S.gap && !S.ink)) return false;
+    const far = last ? Math.hypot(x - last.x, y - last.y) : 1e3;
+    if (S.ink) { if (far < 3) return true; (this.way = this.way || []).push({ x, y, age: 0, ink: S.ink === true ? this.tint() : S.ink }); this.toss([]); }
+    else { if (far < S.gap) return true; const n = last && far < 400 ? Math.min(6, Math.floor(far / S.gap)) : 1; for (let i = 1; i <= n; i++) this.toss(this.shapes(S, 1, n > 1 ? last.x + (x - last.x) * i / n : x, n > 1 ? last.y + (y - last.y) * i / n : y)); }
+    this._way = { x, y };
+    return true;
+  },
+  /** Shake the mouse and the pointer grows, so it can be found on a big screen. */
+  find(e) {
+    const f = this._find || (this._find = { x: e.clientX, way: 0, run: 0, turns: [] }), dx = e.clientX - f.x, now = performance.now(); f.x = e.clientX;
+    if (f.el) f.el.style.translate = `${e.clientX}px ${e.clientY}px`;
+    if (!dx) return;
+    if (Math.sign(dx) === f.way) { f.run += Math.abs(dx); return; }
+    if (f.run > 45) f.turns.push(now);
+    f.way = Math.sign(dx); f.run = Math.abs(dx); f.turns = f.turns.filter(t => now - t < 650);
+    if (f.turns.length < 4 || !this.on) return;
+    if (!f.el) {
+      document.body.append(f.el = h(`<div id="fx-find" style="translate:${e.clientX}px ${e.clientY}px"><svg viewBox="0 0 24 24" width="120" height="120"><path d="M2 1.5v17l4.6-4.3 2.9 6.9 3.4-1.5-2.9-6.7h6.4z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg></div>`));
+      void f.el.offsetWidth; f.el.classList.add('on'); document.documentElement.classList.add('fx-finding');
+    }
+    clearTimeout(f.t); f.t = setTimeout(() => { const el = f.el; f.el = null; el.classList.remove('on'); setTimeout(() => { el.remove(); if (!f.el) document.documentElement.classList.remove('fx-finding'); }, 220); }, 750);
+  },
+  /** The app's icon hops beside the pointer while its window opens. */
+  launch(win) {
+    if (!Settings.get('fxLaunch') || !this.at || !this.from || performance.now() - this.from.at > 900 || this.phone) return;
+    const el = h(`<div id="fx-launch" style="left:${this.at.x + 16}px;top:${this.at.y + 14}px">${tile(win.app.icon, win.app.color)}</div>`);
+    document.body.append(el); setTimeout(() => el.remove(), this.ms(950));
+  },
+  /** A window has just come to the front. */
+  look(win) {
+    const style = Settings.get('fxFocus'), f = win.el.querySelector('.win-frame');
+    if (!this.wasUp(win) || !this.on || !f || win._fx || this._posed || this._ws || win.el.classList.contains('opening')) return;
+    const kf = { pulse: { scale: ['1', '1.022', '1'] }, hop: { translate: ['0 0', '0 -12px', '0 0', '0 -3px', '0 0'] }, flash: { boxShadow: ['0 0 0 0 rgba(var(--accent-rgb), 0)', '0 0 0 5px rgba(var(--accent-rgb), .9)', '0 0 0 16px rgba(var(--accent-rgb), 0)'] } }[style];
+    if (kf) f.animate(kf, { duration: this.ms(style === 'pulse' ? 260 : 420), easing: 'ease-out' });
+  },
+  wasUp(win) { const seen = win._up; win._up = true; return seen; }, // a window that has only just opened has its own effect
+
+  /* ---- Settings > Effects & Motion: presets and previews ---- */
+  /** Every setting a preset stands for; no name means the defaults. */
+  preset(id) {
+    const all = { winAnim: 'zoom', clickRipple: false, cursorTrail: false }; for (const k in FX_DEFAULTS) if (k.startsWith('fx')) all[k] = FX_DEFAULTS[k];
+    return Object.assign(all, id && FX_PRESETS[id][2]);
+  },
+  isPreset(id) { return Object.entries(this.preset(id)).every(([k, v]) => Settings.get(k) === v); },
+  /** Applies a preset and returns a function that puts the old choices back. */
+  use(id) {
+    const put = all => { for (const k in all) if (Settings.get(k) !== all[k]) Settings.set(k, all[k]); }, now = this.preset(id), old = {};
+    for (const k in now) old[k] = Settings.get(k);
+    put(now); return () => put(old);
+  },
+  /** What the "Turn on" button does for each reason in why(). */
+  allow(why) {
+    if (why === 'off') Settings.set('fxOn', true);
+    if (why === 'reduce') { Settings.set('reduceMotion', false); Settings.set('powerSaver', false); }
+    if (why === 'low') SJPerf.set('high');
+    if (why === 'smooth') { try { localStorage.setItem('sjlocal.motion2', 'on'); } catch {} SJMotion2.apply(); }
+  },
+  /** Plays one effect, on a small sample window where it needs one. A new preview ends the one before it. */
+  async demo(key, at) {
+    if (this._demo) this._demo();
+    if (!this.on) return;
+    let undo = () => {}, w = null;
+    const me = await new Promise(go => setTimeout(go)) || {}, box = at.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, ws = WM.ws;
+    const wait = ms => new Promise((go, stop) => { const t = setTimeout(go, this.ms(ms)); this._demo = () => { clearTimeout(t); stop(me); }; });
+    const shut = () => { if (w && WM.wins.has(w.id)) WM.close(w, true); };
+    const sample = plain => { this.mute = true; w = WM.list().find(v => v.appId === 'fxdemo'); shut(); this.mute = plain; w = WM.open('fxdemo') || WM.list().find(v => v.appId === 'fxdemo'); setTimeout(() => { this.mute = false; }); undo = shut; };
+    try {
+      if (key === 'winAnim') { sample(); await wait(2100); }
+      if (key === 'fxClose') { sample(true); await wait(550); }
+      if (key === 'fxMin') { sample(true); await wait(500); WM.minimize(w); await wait(1300); WM.focus(w); await wait(1400); }
+      if (key === 'fxMorph') { sample(true); await wait(500); WM.toggleMax(w); await wait(1200); WM.toggleMax(w); await wait(1200); }
+      if (key === 'fxBack' || key === 'fxFocus') { const own = [...WM.wins.values()].find(v => v.el.contains(at)); sample(true); await wait(700); if (key === 'fxFocus' && own) { WM.focus(own); await wait(700); WM.focus(w); } await wait(1300); }
+      if (key === 'fxWs') { undo = () => WM.switchWs(ws); WM.switchWs(ws < +Settings.get('workspaces') ? ws + 1 : Math.max(1, ws - 1)); await wait(1700); }
+      if (key === 'fxOverview') { undo = () => Overview.hide(); Overview.show(); await wait(2000); }
+      if (key === 'fxTab') { sample(true); await wait(300); undo = () => { AltTab.cancel(); shut(); }; AltTab.next(); await wait(900); AltTab.next(); await wait(1100); }
+      if (key === 'fxDesk') { undo = () => WM.toggleDesktop(); WM.toggleDesktop(); await wait(1500); }
+      if (key === 'fxStart') { undo = () => StartMenu.hide(); StartMenu.show(); await wait(1700); }
+      if (key === 'fxMenu') ContextMenu.show(x, y, [{ label: 'This is', icon: 'sparkle', action() {} }, { label: 'how menus', icon: 'sparkle', action() {} }, { label: 'open now', icon: 'sparkle', action() {} }]);
+      if (key === 'fxDialog') Dialog.open({ title: 'Sample dialog', message: 'This is how questions arrive now.', okText: 'Nice', cancelText: 'Close' });
+      if (key === 'fxToast') { const quiet = Settings.data.dnd; Settings.data.dnd = false; Toast.show('Sample notification', 'This is how notifications arrive now.', 'bell', 2600, { actions: [{ label: 'OK', fn() {} }] }); Settings.data.dnd = quiet; }
+      if (key === 'fxWp') { const now = document.documentElement.style.getPropertyValue('--wp'); undo = () => WpFade.set(now); WpFade.set(`linear-gradient(135deg, ${this.tint()}, #14142b)`); await wait(1500); }
+      // the plain ring and dots are not drawn by FX (see Effects), so they are copied here
+      if (key === 'fxClick' && !this.click({ clientX: x, clientY: y })) { const r = h(`<div class="ripple" style="left:${x}px;top:${y}px"></div>`); document.body.append(r); setTimeout(() => r.remove(), 600); }
+      if (key === 'fxTrail') for (let i = 0; i < 46; i++) { const e = { clientX: x - 420 + i * 10, clientY: y + Math.sin(i / 5) * 46 }; if (!this.trail(e)) this.toss(this.shapes({ kind: 'dot', v: 0, ms: 450, size: 7, col: [this.tint()] }, 1, e.clientX, e.clientY)); await wait(14); }
+    } catch (e) { if (e !== me) throw e; } finally { this._demo = null; undo(); }
+  },
+
+
+  init() {
+    document.addEventListener('pointerdown', e => {
+      this.at = { x: e.clientX, y: e.clientY };
+      if (this.wsHand(e)) { e.preventDefault(); e.stopPropagation(); return; }
+      const n = e.target.closest && e.target.closest('.d-icon, .tb-btn, .sm-app, [data-papp]'), r = n && (n.firstElementChild || n).getBoundingClientRect();
+      this.from = n ? { at: performance.now(), r: r.width ? r : n.getBoundingClientRect() } : null;
+    }, true);
+    document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && Settings.get('fxFind')) this.find(e); }, { passive: true, capture: true });
+    let wide = innerWidth;   // a turned phone: end what is playing, it was aimed at the old places (a keyboard only changes the height)
+    window.addEventListener('resize', () => { if (innerWidth === wide) return; wide = innerWidth; if (this._ws) this.wsEnd(); this.jobs.forEach(j => { if (j.end) j.end(); this.jobs.delete(j); }); });
+    let wheel = 0, last = 0;
+    document.addEventListener('wheel', e => { // the wheel on the bare desktop goes to the next workspace
+      if (!Settings.get('fxWheel') || e.ctrlKey || !e.target.matches || !e.target.matches('#desktop, #windows, #icons, #wallpaper, #widgets')) return;
+      if (e.timeStamp - last > 400) wheel = 0; last = e.timeStamp; wheel += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+      if (Math.abs(wheel) > 90) { WM.stepWs(Math.sign(wheel)); wheel = 0; }
+    }, { passive: true });
+    new MutationObserver(() => this.apply()).observe(document.documentElement, { attributeFilter: ['data-motion', 'data-motion2', 'data-perf'] });
+    Bus.on('settings', ({ key }) => { if (key in FX_DEFAULTS || key === 'animSpeed') { this.apply(); More.apply(); } });
+    this.apply();
+  }
+};
+
 const Liquid = {
   init() {
     const svgNS = 'http://www.w3.org/2000/svg';
@@ -20685,22 +21973,7 @@ const Liquid = {
       el.addEventListener('pointermove', e => { if (!this.on) return; tgt = el; ev = e; if (!raf) raf = requestAnimationFrame(flush); }, { passive: true });
       el.addEventListener('pointerleave', () => el.style.removeProperty('--lx'));
     }
-    // jelly drag: skew the frame by how fast the window moves; it springs back when you let go
-    let win = null, last = 0, lastT = 0, wob = 0;
-    document.addEventListener('pointermove', () => {
-      if (!this.on) return;
-      const w = document.querySelector('.window.dragging');
-      if (w !== win) { if (win) this.settle(win); win = w; last = w ? (w._lqx ?? w.offsetLeft) : 0; lastT = performance.now(); wob = 0; }
-      if (!w) return;
-      const now = performance.now(), x = w._lqx ?? w.offsetLeft, dx = x - last, dt = Math.max(8, now - lastT);
-      last = x; lastT = now;
-      wob = wob * .55 + clamp(-dx / dt * 7, -7, 7) * .45;
-      const f = w.querySelector('.win-frame'); if (f) { clearTimeout(f._lqT); f.classList.add('lq-wob'); f.style.setProperty('--wob', wob.toFixed(2) + 'deg'); }
-    }, { passive: true });
-    document.addEventListener('pointerup', () => { if (win) { this.settle(win); win = null; } }, true);
   },
-  /* the transform only exists while wobbling: a transformed frame would trap position:fixed things inside apps */
-  settle(w) { const f = w.querySelector('.win-frame'); if (!f) return; f.style.setProperty('--wob', '0deg'); clearTimeout(f._lqT); f._lqT = setTimeout(() => f.classList.remove('lq-wob'), 750); },
   apply() {
     const g = k => Settings.get(k);
     this.on = g('liquidUI') !== false && !g('powerSaver') && !SJPerf.low();
@@ -27750,6 +29023,13 @@ const More = {
   /* ---------- Look: frame, corners, title font, dimming ---------- */
   apply() {
     const g = k => Settings.get(k), root = document.documentElement, d = root.dataset;
+    const opt = (n, v, css, val) => { if (v) { d[n] = v === true ? '1' : v; if (css) root.style.setProperty(css, val); } else { delete d[n]; if (css) root.style.removeProperty(css); } };
+    opt('dockRadius', +g('dockRadius') >= 0, '--dock-radius', clamp(+g('dockRadius') || 0, 0, 48) + 'px');
+    opt('titleTint', +g('titleTint') > 0, '--title-tint', clamp(+g('titleTint') || 0, 0, 90) + '%');
+    opt('wcFs', g('wcFs') === false && 'off'); opt('wcMin', g('wcMin') === false && 'off'); opt('wcMax', g('wcMax') === false && 'off');
+    opt('panelFloat', !!g('panelFloat')); opt('dockMagnify', !!g('dockMagnify'));
+    const dc = $('#desk-clock');
+    dc.dataset.pos = /^[tmb][lcr]$/.test(g('deskClockPos')) ? g('deskClockPos') : 'tr'; dc.dataset.look = g('deskClockLook') || 'classic'; dc.style.scale = clamp(+g('deskClockSize') || 100, 40, 260) / 100;
     if (g('hideWs')) d.hideWs = '1'; else delete d.hideWs;   // hide the Workspaces buttons (panel + dock) on any layout
     const font = (FONTS.find(f => f[0] === g('titleFont')) || [])[2];
     if (g('titleFont')) { d.titleFont = '1'; root.style.setProperty('--more-title-font', font || '"Fira Sans", sans-serif'); }
@@ -27780,9 +29060,10 @@ const More = {
   },
   async wallpaperAccent() {
     const id = Settings.get('wallpaper');
-    if (id === 'custom' && Settings.get('customWallpaper')) {
+    const pic = id === 'custom' ? Settings.get('customWallpaper') : (WALLPAPERS.find(x => x.id === id) || {}).thumb;
+    if (pic) {
       try {
-        const img = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = Settings.get('customWallpaper'); });
+        const img = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = pic; });
         const c = document.createElement('canvas'); c.width = c.height = 32;
         const x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 32);
         const px = x.getImageData(0, 0, 32, 32).data, list = [];
@@ -27921,7 +29202,7 @@ const More = {
   shake(win) {
     const back = (this._shaken || []).filter(w => WM.wins.has(w.id) && w.minimized);
     if (this._shakeWin === win && back.length) {
-      back.forEach(w => { w.minimized = false; w.el.classList.remove('minimized'); });
+      back.forEach(w => { w.minimized = false; w.el.classList.remove('minimized'); FX.tuck(w, false); });
       this._shaken = null; this._shakeWin = null; WM.retile(); WM.focus(win); Bus.emit('wm');
       OsdHint.show('Windows restored');
       return;
@@ -27976,7 +29257,9 @@ const OsdHint = {
   if (!Store.get('ny.added', 0)) { Store.set('ny.added', 1); if (!Widgets.list().some(w => w.type === 'newyear')) Widgets.add('newyear'); }
   Effects.init();
   WsDots.init();
+  if (screen.orientation) screen.orientation.addEventListener('change', () => Theme.apply());   // photo wallpapers come in a wide and an upright cut
   Liquid.init();
+  FX.init();
   Island.init();
   Gemini.init();
   AutoSaver.init();

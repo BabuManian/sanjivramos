@@ -54,6 +54,15 @@ async function part(req) {
   put(key, res.clone());
   return res;
 }
+// The photo wallpapers you use: the last few stay, so your desktop looks the same without a connection.
+const WALLS = 'sjos-wallpapers';
+async function wall(req) {
+  try {
+    const res = await fetch(req);
+    if (res.ok) { const c = await caches.open(WALLS); await c.put(req.url, res.clone()); for (const old of (await c.keys()).slice(0, -8)) await c.delete(old); }
+    return res;
+  } catch (err) { const hit = await caches.match(req.url); if (hit) return hit; throw err; }
+}
 // Libraries, icon and built-in games: answer from the cache at once and refresh it in the background.
 async function stale(req, event) {
   const key = req.url.split('#')[0].split('?')[0];
@@ -91,6 +100,7 @@ self.addEventListener('fetch', event => {
   // a game's page: network first like the desktop (a fix must arrive on the next open, not the one after), cache when offline
   if (/^games\/sj-[\w.-]+\/(index\.html)?$/.test(p)) return event.respondWith(shell2(req));
   if (/^games\/sj-[\w.-]+\/[\w.\/-]+\.(js|css|json|glb)$/.test(p)) return event.respondWith(part(req));
+  if (/^wallpapers\/(p\/)?[\w-]+\.avif$/.test(p)) return event.respondWith(wall(req));
   if (isStatic(p)) return event.respondWith(stale(req, event));
   // everything else (APIs, live server features, other games) goes to the network untouched
 });
@@ -98,5 +108,5 @@ self.addEventListener('fetch', event => {
 // The page asks for these to fill or empty the cache.
 self.addEventListener('message', event => {
   const d = event.data || {};
-  if (d.type === 'clear') event.waitUntil(caches.delete(CACHE).then(() => event.source && event.source.postMessage({ type: 'cleared' })));
+  if (d.type === 'clear') event.waitUntil(Promise.all([caches.delete(CACHE), caches.delete(WALLS)]).then(() => event.source && event.source.postMessage({ type: 'cleared' })));
 });

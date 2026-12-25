@@ -80,8 +80,8 @@ process.on('uncaughtException', err => console.error('error:', err.message));
 process.on('unhandledRejection', err => console.error('error:', err && err.message));
 
 // Only these files and folders are public; the server code, .git and node_modules never are.
-const PUBLIC = [/^\/(index\.html|LICENSE|README\.md|manifest\.webmanifest|offline-sw\.js)$/, /^\/vendor\//, /^\/dict\/[a-z0-9]\.json$/, /^\/build\/icon\.png$/];
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.oga': 'audio/ogg', '.mp3': 'audio/mpeg', '.woff': 'font/woff', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.css': 'text/css', '.map': 'application/json', '.md': 'text/markdown; charset=utf-8', '.webmanifest': 'application/manifest+json', '': 'text/plain; charset=utf-8' };
+const PUBLIC = [/^\/(index\.html|LICENSE|README\.md|manifest\.webmanifest|offline-sw\.js)$/, /^\/vendor\//, /^\/dict\/[a-z0-9]\.json$/, /^\/build\/icon\.png$/, /^\/wallpapers\/([pt]\/)?[a-z0-9-]+\.(avif|webp)$/];
+const TYPES = { '.avif': 'image/avif', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.oga': 'audio/ogg', '.mp3': 'audio/mpeg', '.woff': 'font/woff', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8', '.css': 'text/css', '.map': 'application/json', '.md': 'text/markdown; charset=utf-8', '.webmanifest': 'application/manifest+json', '': 'text/plain; charset=utf-8' };
 
 /** Opened in this phone's own browser (http://localhost / 127.0.0.1) — not through the Cloudflare tunnel or any
  *  other proxy, which also connect from 127.0.0.1 but add forwarding headers. Those still need the password.
@@ -281,7 +281,7 @@ const server = http.createServer((req, res) => {
     const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
     const head = {
       'content-type': type,
-      'cache-control': /^\/vendor\//.test(p) && !/\.(json|html)$/.test(p) ? 'public, max-age=86400' : 'no-cache',
+      'cache-control': /^\/(vendor|wallpapers)\//.test(p) && !/\.(json|html)$/.test(p) ? 'public, max-age=86400' : 'no-cache',
       'x-content-type-options': 'nosniff',
       etag,
       vary: 'Accept-Encoding'
