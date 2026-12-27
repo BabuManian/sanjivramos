@@ -431,7 +431,7 @@
     const W = worn(o); if (!W.length) return 0;
     let tag = 0, tagN = 0;
     for (const w of W) { const it = BY_ID[w.i], hit = it.t.filter(t => th.tags.includes(t)).length; tag += Math.min(2, hit); tagN++; }
-    const tagScore = Math.min(1, tag / Math.max(5, tagN * 1.1));
+    const tagScore = Math.min(1, tag / Math.max(6, tagN * 1.6));
     const cols = []; for (const w of W) { const it = BY_ID[w.i]; const a = w.a || it.a; if (a && a !== 'none' && !['face', 'hair'].includes(it.s)) { cols.push(a); const pt = w.p || it.p; if (pt && pt !== 'solid') cols.push(w.b || it.b); } }
     let colScore = .5;
     if (cols.length) {

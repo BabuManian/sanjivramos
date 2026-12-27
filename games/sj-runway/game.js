@@ -124,7 +124,7 @@
   if (!okU((POSES.find(p => p[0] === U.pose) || [])[2])) U.pose = 'hip';
 
   function cfgFromUI() { return { bots: +$('oBots').value, style: +$('oStyle').value, walk: +$('oWalk').value, vote: +$('oVote').value }; }
-  function newPlayer(id, name, bot) { return { id, name: cleanName(name), bot: !!bot, wins: 0, pts: 0, ready: false, sk: bot ? rand(.25, .95) : 0, bias: bot ? rand(-.5, .45) : 0 }; }
+  function newPlayer(id, name, bot) { return { id, name: cleanName(name), bot: !!bot, wins: 0, pts: 0, ready: false, sk: bot ? rand(.05, .9) : 0, bias: bot ? rand(-.45, .35) : 0 }; }
   function startMatch(online, net) {
     const cfg = cfgFromUI(); const me = online ? net.me.id : 'me';
     E = { online, host: online ? net.isHost : true, me, net, priv: { fits: {}, ratings: {}, bot: {} }, st: { v: 0, round: 0, phase: 'idle', endAt: 0, cfg, opts: [], votes: {}, theme: null, players: [], order: [], wi: -1, walk: null, results: null, skipped: [], last: [] } };
@@ -176,7 +176,7 @@
     E.priv.ratings[id] = E.priv.ratings[id] || {};
     const fitv = RW.fit(f.o, st.theme);
     st.players.filter(b => b.bot && b.id !== id).forEach(b => {
-      const v = Math.max(1, Math.min(5, Math.round(1 + 4 * fitv + (Math.random() + Math.random() - 1) * 1.1 + b.bias)));
+      const v = Math.max(1, Math.min(5, Math.round(1 + 4 * Math.pow(fitv, 1.8) + (Math.random() + Math.random() - 1) * 1.1 + b.bias)));
       E.priv.bot[b.id] = Object.assign(E.priv.bot[b.id] || {}, { rateAt: now() + st.cfg.walk * 1000 * rand(.3, .85), rateV: v, reactAt: Math.random() < .45 ? now() + st.cfg.walk * 1000 * rand(.35, .8) : 0, reactE: v >= 4 ? pick(['🔥', '😍', '👏', '💅', '✨', 'Slay!', 'Iconic', 'Love it']) : pick(['👏', '✨', '👀']) });
     });
     setPhase('walk', st.cfg.walk);
@@ -189,7 +189,7 @@
       const p = pl(id), f = E.priv.fits[id], fitv = RW.fit(f.o, th);
       let vs = Object.entries(R[id] || {}).filter(([r]) => r !== id).map(([r, v]) => ({ v, w: weight[r] || 1 })).sort((a, b) => a.v - b.v);
       const n = vs.length; if (n >= 5) vs = vs.slice(1, -1);
-      const sw = vs.reduce((s, x) => s + x.w, 0); const avg = sw ? vs.reduce((s, x) => s + x.v * x.w, 0) / sw : 1 + 4 * fitv;
+      const sw = vs.reduce((s, x) => s + x.w, 0); const avg = sw ? vs.reduce((s, x) => s + x.v * x.w, 0) / sw : 1 + 4 * Math.pow(fitv, 1.8);
       return { id, name: p.name, bot: p.bot, avg: Math.round(avg * 100) / 100, n, fit: Math.round(fitv * 100), k, o: f.o, ready: p.readyAt || 9e15 };
     });
     res.sort((a, b) => b.avg - a.avg || b.fit - a.fit || b.n - a.n || a.ready - b.ready);

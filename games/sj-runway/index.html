@@ -71,7 +71,9 @@ select option{background:#1d1229}
 .dtop{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.25);flex-wrap:wrap}
 .dtop .th{font:italic 800 20px var(--serif)}
 .dbody{flex:1;display:grid;grid-template-columns:minmax(260px,34%) 1fr;min-height:0}
-@media (max-width:760px){.dbody{grid-template-columns:1fr;grid-template-rows:38vh 1fr}}
+.dbody>*{min-width:0}
+.ctrl{display:flex;flex-direction:column;align-items:center;width:100%}
+
 .dleft{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:8px;min-height:0;background:radial-gradient(closest-side at 50% 80%,rgba(255,61,154,.22),transparent)}
 .dleft .stagefig{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:flex-end}
 .dleft .stagefig .rwfig{height:100%;max-width:100%;filter:drop-shadow(0 14px 16px rgba(0,0,0,.5))}
@@ -92,7 +94,7 @@ select option{background:#1d1229}
 .tools{display:flex;gap:8px;padding:2px 10px 8px;align-items:center;flex-wrap:wrap}
 .tools .inp{flex:1;min-width:120px}
 .grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:4px 10px 10px;align-content:start}
-.item{position:relative;border-radius:14px;background:rgba(255,255,255,.06);border:2px solid transparent;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:4px}
+.item{position:relative;border-radius:14px;background:rgba(255,255,255,.06);border:2px solid transparent;height:116px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:4px}
 .item:hover{background:rgba(255,255,255,.11)}
 .item.on{border-color:var(--pink);background:rgba(255,61,154,.14)}
 .item svg{width:100%;height:76%}
@@ -160,7 +162,7 @@ input[type=range]{accent-color:var(--pink)}
 #model.aura .rwfig{filter:drop-shadow(0 0 18px var(--aura,#ff3d9a)) drop-shadow(0 0 4px #fff)}
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4;transition:opacity .12s}
-.mname{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;text-align:center;pointer-events:none}
+.mname{position:absolute;left:16px;bottom:14px;z-index:5;text-align:left;pointer-events:none;max-width:40%}
 .mname b{display:block;font:italic 900 clamp(26px,5vw,44px)/1 var(--serif);text-shadow:0 4px 18px rgba(0,0,0,.8)}
 .mname b.anim{color:transparent;background:linear-gradient(90deg,#ffdf8a,#ff3d9a,#7b2cff,#00e5ff,#ffdf8a);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;animation:shim 3s linear infinite}
 @keyframes shim{to{background-position:300% 0}}
@@ -217,6 +219,16 @@ input[type=range]{accent-color:var(--pink)}
 .troph.off{opacity:.42}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(5,2,10,.7);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px}
 .modal .card{width:min(760px,100%);max-height:90vh;overflow:auto;background:#1d1229}
+@media (max-width:760px){.dbody{grid-template-columns:1fr;grid-template-rows:minmax(200px,36vh) 1fr}
+.dleft{flex-direction:row;align-items:stretch;gap:8px;padding:6px 8px}
+.dleft .stagefig{flex:0 0 34%}
+.ctrl{flex:1;overflow:auto;align-items:stretch;justify-content:flex-start}
+.ctrl .poses,.ctrl .row{justify-content:flex-start!important}
+.ctrl select{max-width:150px}
+#dBlurb,#dWho{display:none!important}
+.dtop{padding:8px 10px;gap:6px}.dtop .th{font-size:17px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}
+.item{height:100px}}
 </style></head>
 <body>
 <div id="toasts"></div>
@@ -276,6 +288,7 @@ input[type=range]{accent-color:var(--pink)}
   <div class="dbody">
     <div class="dleft">
       <div class="stagefig" id="dFig"></div>
+      <div class="ctrl">
       <div class="meter" id="dMeterBox"><div class="lbl"><span>Theme fit (style judge)</span><b id="dMeterTxt">0%</b></div><div class="bar"><i id="dMeter" style="width:0"></i></div></div>
       <div class="poses" id="dPoses"></div>
       <div class="row" style="justify-content:center;margin-top:6px;gap:6px">
@@ -285,6 +298,7 @@ input[type=range]{accent-color:var(--pink)}
       <div class="row" style="justify-content:center;margin-top:6px;gap:6px">
         <button class="btn sm" id="dRand">🎲 Surprise me</button><button class="btn sm" id="dUndo">↶ Undo</button><button class="btn sm" id="dLoad">📸 Load look</button>
         <select id="dThemePick" hidden title="Judge my look against…"></select>
+      </div>
       </div>
     </div>
     <div class="dright">
