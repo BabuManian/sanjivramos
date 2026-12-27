@@ -463,5 +463,5 @@
   }
   const baseOutfit = () => ({ skin: SKINS[1], eye: EYES[0], lip: LIPS[0], expr: 'smile', h: 1, slots: { hair: { i: 'bob', a: HAIRS[2] }, top: { i: 'tee', a: '#ffffff' }, bottom: { i: 'jeans' }, shoes: { i: 'sneakers' } } });
 
-  window.RW = { SLOTS, ITEMS, BY_ID, THEMES, THEME, COLORS, PATTERNS, SKINS, HAIRS, EYES, LIPS, EXPR, render, fit, randomOutfit, baseOutfit, dressedEnough, shade };
+  window.RW = { SLOTS, ITEMS, BY_ID, THEMES, THEME, COLORS, PATTERNS, SKINS, HAIRS, EYES, LIPS, EXPR, render, patDef, fit, randomOutfit, baseOutfit, dressedEnough, shade };
 })();
