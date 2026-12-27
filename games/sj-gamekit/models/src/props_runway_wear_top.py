@@ -110,14 +110,14 @@ def row(f, v, n=None, closed=None, lift=0.0):
         P = [p + V((p.x, p.y, 0)).normalized() * lift for p in P]
     return P
 
-def lining(m, f, mat, nv, inset=.004, v0=0.0, v1=1.0, light=-.25):
+def lining(m, f, mat, nv, inset=.004, v0=0.0, v1=1.0, light=-.25, nu=None):
     """the inside of an open garment, seen through the front"""
     def h(u, v):
         p = f(1 - u, v0 + (v1 - v0) * v)
         r = V((p.x, p.y, 0))
         return p - r.normalized() * inset
     old, m.light = m.light, light
-    m.grid(h, f.nu, nv, mat, closed=f.closed)
+    m.grid(h, nu or f.nu, nv, mat, closed=f.closed)
     m.light = old
 
 def edge(m, P, r, mat, closed=False, light=-.06, seg=4):
@@ -455,7 +455,7 @@ def _(m):
         if sin(a) > 0 or d < pi / 2:
             return 1.236 + .072 * sm((d - .34) / .42) - .010 * sm(d / .12) + .008 * sm(db(a) / 1.4)
         return 1.236 - .010 * sm(db(a) / 1.0)
-    f = shell(m, 'T~cloth', lo, hi, .006, 32, 11)
+    f = shell(m, 'T~cloth', lo, hi, .006, 32, 10)
     edge(m, row(f, 0, 20, lift=.0015), .0050, 'U~cloth', True, 0)
     edge(m, row(f, 1, 28, lift=.0015), .0050, 'U~cloth', True, 0)
     P = row(f, 1, 44, lift=.003)
@@ -478,7 +478,7 @@ def _(m):
         m.tube([b0 + V((0, .004, 0)), a1 + V((0, .004, 0))], .0024, 'U~cloth', 4, 1)
     a, b = L[-1]
     p = (a + b) / 2 + V((0, .006, .006))
-    bow(m, p.x, p.y, p.z, .020, 'U~cloth', .045)
+    bow(m, p.x, p.y, p.z, .020, 'U~cloth', .045, seg=4)
     m.light = -.4; m.strip(t, [(0, 1, .860), (0, 1, 1.05), (0, 1, 1.24)], .022, 'T~cloth', .0012, 4, 1, toward=(0, -1, 0)); m.light = 0
 
 @part('r_sweater_chest', 2400)                           # chunky sweater: U = the collar and a yoke of diamonds; cables in front
@@ -674,39 +674,39 @@ def _(m):
     edge(m, row(f, 0, 24, lift=.001), .0065, G, True, 0)
     for k in range(3):                                   # fauld: lames one under the other
         z = .930 - k * .055
-        L = shell(m, T, z - .068, z - .004, .026 + .004 * k, 24, 2)
-        edge(m, row(L, 0, 22, lift=.001), .0048, G if k == 2 else T, True, -.05)
+        L = shell(m, T, z - .068, z - .004, .026 + .004 * k, 22, 2)
+        edge(m, row(L, 0, 20, lift=.001), .0048, G if k == 2 else T, True, -.05, 3)
     for k in range(2):                                   # gorget: two rings round the neck, over the shoulders
         def g(u, v, k=k):
             a = pi / 2 + TAU * u
             z = mix(1.428 + .026 * k, 1.466 + .022 * k, v)
             p = bp(a, min(z, 1.466), .036 - .010 * k)
             return V((p.x, p.y, z))
-        m.grid(g, 24, 2, T)
-        edge(m, [g(i / 24, 0) for i in range(24)], .0042, G if k == 0 else T, True, -.05)
+        m.grid(g, 22, 2, T)
+        edge(m, [g(i / 22, 0) for i in range(22)], .0042, G if k == 0 else T, True, -.05, 3)
     t = m.surface()
     m.light = -.22; m.strip(t, [(0, 1, 1.40), (0, 1, 1.15), (0, 1, .95)], .007, T, .003, 4, 1, toward=(0, -1, 0)); m.light = 0
     for s in (-1, 1):
         m.strip(t, [(s * .030, 1, 1.00), (s * .100, 1, 1.085), (s * .170, 1, 1.200), (s * .200, 1, 1.300)], .009, G, .004, 3, 1, toward=(0, -1, 0))
         for x, z in ((.205, 1.330), (.200, 1.000), (.140, 1.400)):
             stud(m, on(t, s * x, z, .001)[0], .0080, G)
-        for x, z in ((.100, .985), (.180, 1.07)):
+        for x, z in ((.100, .985),):
             stud(m, onb(t, s * x, z, .001)[0], .0070, G)
     mk(m, t, star(0, 1.205, .050, .45, 4), G, .006, .03); mk(m, t, oval(0, 1.205, .016, .016, 8), 'S#2b6cff', .010, 0)
 
 @part('r_armor_arm', 900, 40, False)                     # pauldron, rerebrace and the elbow cop over mail
 def _(m):
     T, G = 'TM', 'U~metal'
-    slv(m, grow(ARM, .006), 'M#7d838f', 12, 9, 0)
+    slv(m, grow(ARM, .007), 'M#7d838f', 10, 8, 0)
     for k, (z, r) in enumerate(((-.110, .110), (-.066, .104), (-.020, .096))):
         def f(u, v, z=z, r=r):
             c = cos(v * 1.35) ** .8
             return V((cos(TAU * u) * r * c * 1.02, sin(TAU * u) * r * 1.05 * c, z + r * .72 * sin(v * 1.35)))
-        m.grid(f, 16, 3, T, cap=(False, True))
-        edge(m, [f(i / 16, 0) for i in range(16)], .0050, G if k == 0 else T, True, -.04)
+        m.grid(f, 14, 3, T, cap=(False, True))
+        edge(m, [f(i / 14, 0) for i in range(14)], .0050, G if k == 0 else T, True, -.04, 3)
     m.lathe([(.082, -.250), (.086, -.240), (.084, -.150), (.090, -.142)], T, 16, 0, -.006)
     edge(m, [V((cos(TAU * i / 16) * .087, -.006 + sin(TAU * i / 16) * .087, -.246)) for i in range(16)], .0040, G, True, 0)
-    m.ball(0, -.050, -.292, .034, T, 0, 1.2, .8, 1.25); m.torus(0, -.008, -.292, .074, .009, T, 14, 4)
+    m.ball(0, -.050, -.292, .034, T, 0, 1.2, .8, 1.25); m.torus(0, -.008, -.292, .076, .009, T, 12, 4)
     stud(m, V((.080, -.030, -.292)), .012, G, V((1, 0, 0)))
 
 @part('r_armor_fore', 900, 40, False)                    # vambrace with gold bands
@@ -723,7 +723,7 @@ def _(m):
     f = shell(m, lambda i, j: 'U~cloth' if j >= 11 else 'T~cloth', .790, crew(1.450, .020), .028, 30, 13, fold=.022)
     edge(m, row(f, 0, 26), .010, 'T~cloth', True, -.05, 5)
     m.lathe([(.122, 1.430), (.140, 1.438), (.142, 1.470), (.130, 1.482), (.118, 1.478)], 'M#c3c9d3', 20, 0, -.022)
-    m.lathe([(.143, 1.448), (.147, 1.452), (.147, 1.462), (.143, 1.466)], 'U~cloth', 20, 0, -.022)
+    m.lathe([(.143, 1.448), (.147, 1.452), (.147, 1.462), (.143, 1.466)], 'U~cloth', 18, 0, -.022)
     t = m.surface()
     for z in (.880, .960):
         seam(m, t, [(x, 1, z) for x in (-.22, -.1, 0, .1, .22)], .0045)
@@ -1030,7 +1030,7 @@ def _(m):
 @part('r_sailor_chest', 2400)                            # sailor top: U = the big square collar, white stripes on it, a red neckerchief
 def _(m):
     hi = vneck(1.456, .170, .55)
-    f = shell(m, 'T~cloth', .790, hi, .009, 32, 13, fold=.020)
+    f = shell(m, 'T~cloth', .790, hi, .009, 30, 13, fold=.020)
     edge(m, row(f, 0), .0055, 'T~cloth', True)
     n = 36
     def zo(a):
@@ -1070,7 +1070,7 @@ def jacket(m, mat='T~cloth', lo=.780, g=.021, gap=.035, vstart=.50, vtop=.56, hi
     """an open-fronted jacket: buttoned low, its front opening widening towards the neck; lined"""
     G = lambda v: gap + vtop * sat((v - vstart) / (1 - vstart)) ** 1.1
     f = shell(m, mat, lo, hi or crew(1.452, .018), g, nu, nv, gap=G, fold=fold)
-    lining(m, f, lin or mat, nv, .0045, light=lin_light)
+    lining(m, f, lin or mat, max(6, nv // 2 + 1), .0065, light=lin_light, nu=f.nu // 2)
     front_edges(m, f, rim, mat, nv)
     edge(m, row(f, 0), rim + .0005, mat, False, -.06)
     return f
@@ -1151,7 +1151,7 @@ def _(m):
 
 @part('r_leather_chest', 2400, 40)                       # biker jacket: wide lapels with snaps, zip, belt; U = the hardware
 def _(m):
-    f = jacket(m, 'TS', .775, .022, .025, .55, .52, nu=28, nv=12, fold=.020, lin='S#202024')
+    f = jacket(m, 'TS', .775, .022, .025, .55, .52, nu=26, nv=11, fold=.020, lin='S#202024')
     belt = shell(m, 'TS', .778, .822, .025, 28, 2, gap=.03)
     edge(m, row(belt, 1, lift=.001), .0035, 'TS', False, -.12)
     t = m.surface()
@@ -1202,8 +1202,8 @@ def _(m):
     f.nu, f.closed = 26, True
     def col(u, v, lift=0.0):
         a = pi / 2 + TAU * u
-        k = .030 + lift + .010 * (1 - v)
-        return V((cos(a) * (.104 + k), -.022 + sin(a) * (.094 + k), mix(1.424, 1.540 + .016 * sm(db(a) / 1.5), v)))
+        k = .030 + lift + .030 * (1 - v) ** 2
+        return V((cos(a) * (.104 + k), -.022 + sin(a) * (.094 + k), mix(1.442, 1.545 + .016 * sm(db(a) / 1.5), v)))
     m.grid(col, 24, 3, 'U~cloth')
     edge(m, [col(i / 24, 1, -.003) for i in range(24)], .0085, 'U~cloth', True, -.02, 5)
     old, m.light = m.light, -.5; m.grid(lambda u, v: col(1 - u, 1 - .3 * v, -.009), 24, 1, 'U~cloth'); m.light = old
@@ -1283,3 +1283,500 @@ def _(m):
     a, b = er(0, .5, .006), er(1, .5, .006)
     m.tube([a, (a + b) / 2 + V((0, .012, -.030)), b], .0028, 'U~metal', 4, 3)
     m.tube([a + V((0, 0, -.010)), (a + b) / 2 + V((0, .014, -.058)), b + V((0, 0, -.010))], .0028, 'U~metal', 4, 3)
+
+@part('r_trench_chest', 2400)                            # trench coat: double breasted, storm flap, epaulettes, belt; U = buttons and buckle
+def _(m):
+    f = jacket(m, 'T~cloth', .790, .022, .040, .55, .50, nu=28, nv=12, fold=.022)
+    belt = shell(m, 'T~cloth', .880, .930, .030, 28, 2)
+    for v in (0, 1):
+        edge(m, row(belt, v, lift=.001), .0032, 'T~cloth', True, -.12)
+    t = m.surface()
+    lapels(m, t, 'T~cloth', 1.30, light=-.08, lift=.009, rim='T~cloth')
+    collar(m, 'T~cloth', .80, 1.410, 1.398, .5, .028, 1.500, .124, .108, -.022, 16, .012)
+    m.light = -.06; mk(m, t, [(.020, 1.150), (.200, 1.150), (.215, 1.330), (.150, 1.370), (.060, 1.320)], 'T~cloth', .012, .035); m.light = 0
+    for z in (.990, 1.090, 1.180):
+        for x in (-.085, .085):
+            btn(m, t, x, z, .0090, 'U~cloth', .010)
+    b = on(t, -.040, .905, .006)[0]
+    m.box(b.x, b.y + .004, .884, .046, .008, .042, 'U~metal', .004); m.box(b.x, b.y + .010, .893, .030, .006, .024, 'T~cloth', .002)
+    m.tube([b + V((-.020, .010, 0)), b + V((-.050, .030, -.040)), b + V((-.060, .034, -.110))], [.012, .011, .010], 'T~cloth', 5, 2)
+    r = ref(m, .044)
+    for s in (-1, 1):
+        m.strip(r, [(s * .110, .01, 1.454), (s * .170, .00, 1.432), (s * .240, .00, 1.384)], .030, 'T~cloth', .002, 3, 1)
+        stud(m, (s * .122, .0, 1.465), .0065, 'U~cloth', (0, 0, 1))
+        m.light = -.12; mk(m, t, [(s * .100, .960), (s * .190, .990), (s * .195, 1.020), (s * .105, .990)], 'T~cloth', .008, 0); m.light = 0
+    sides(m, t, .94, 1.24)
+
+@part('r_trench_skirt', 1800)                            # the long skirt of the trench, open in front, a vent at the back, U lining
+def _(m):
+    f = tails(m, 'T~cloth', .950, .420, .246, .158, .330, .300, .12, .26, 32, 8, .018, .80, 'U~cloth', vent=.22)
+    t = m.surface()
+    m.light = -.25
+    for s in (-1, 1):
+        P = [t.ray_cast(V((s * .3, .25, z)), V((-s * .35, -1, 0)).normalized())[0] for z in (.78, .70, .62)]
+        if all(P):
+            m.tube([p + V((0, .004, 0)) for p in P], .0022, 'T~cloth', 3, 1)
+    m.light = 0
+
+@part('r_trench_arm', 900)
+def _(m):
+    slv(m, grow(ARM, .019, k=1.2), 'T~cloth', 16, 14, .04)
+
+@part('r_trench_fore', 900)                              # a strap with a buckle round the cuff
+def _(m):
+    R = [(-.270, .066, .071, .010)] + grow(SLV, .017)
+    slv(m, R, 'T~cloth', 16, 11, .04, .0055)
+    band(m, R, -.238, -.218, 'T~cloth', .004)
+    m.box(.074, .006, -.236, .008, .026, .024, 'U~metal', .003)
+    m.box(.077, .006, -.232, .006, .016, .014, 'T~cloth', .002)
+
+@part('r_kimono_chest', 2400)                            # kimono jacket: wide open front, U = the collar band (eri) down both edges
+def _(m):
+    f = shell(m, 'T~cloth', .770, crew(1.452, .010), .022, 30, 13, gap=.20, fold=.026)
+    lining(m, f, 'U~cloth', 8, .0065, light=-.10, nu=15)
+    nv = 13
+    for k, s in ((0, -1), (1, 1)):
+        P = [f(k, v / nv) for v in range(nv + 1)]
+        def band_(u, v, P=P, s=s):
+            i = round(u * nv)
+            p = P[i]
+            c = V((p.x, p.y, 0)).normalized()
+            side = V((-c.y, c.x, 0)) * (1 if k == 0 else -1)
+            return p + side * (.048 * v) + c * (.004 + .004 * sin(pi * v))
+        m.grid(band_, nv, 2, 'U~cloth', closed=False)
+        m.grid(lambda u, v, b=band_: b(u, 1 - v) - V((b(u, 1 - v).x, b(u, 1 - v).y, 0)).normalized() * .006, nv, 2, 'U~cloth', closed=False)
+    def back(u, v):                                      # the band round the back of the neck
+        a = pi / 2 + .20 + (TAU - .40) * u
+        c, s = cos(a), sin(a)
+        p = bp(a, 1.452 - .010 * sm(df(a) / .95), .026)
+        return p + V((c, s, 0)) * .004 + V((0, 0, -.044 * v)) + V((c, s, 0)) * .010 * v
+    m.grid(back, 22, 2, 'U~cloth', closed=False)
+    edge(m, row(f, 0), .0060, 'T~cloth', False, -.04)
+    t = m.surface()
+    sides(m, t, .80, 1.24)
+
+@part('r_kimono_arm', 900)                               # wide sleeve, hanging in a deep pouch
+def _(m):
+    R = [(-.330, .098, .150, -.030), (-.29, .100, .150, -.030), (-.20, .100, .128, -.020), (-.12, .098, .108, -.008)] + grow(BALL, .020)
+    slv(m, R, 'T~cloth', 18, 12, .05, 0)
+
+@part('r_kimono_fore', 900)                              # the open end of the wide sleeve, U = its band
+def _(m):
+    R = [(-.228, .100, .156, -.030), (-.16, .100, .150, -.030), (-.08, .098, .130, -.022), (0, .094, .118, -.020), (.030, .085, .095, -.016), (.052, .056, .062, -.012), (.060, .020, .022, -.011)]
+    f = slv(m, R, 'T~cloth', 20, 10, .05, .0070, 'U~cloth', inner=False)
+    band(m, R, -.228, -.204, 'U~cloth', .003, 20)
+    old, m.light = m.light, -.42; m.grid(lambda u, v: limb(R, 1 - u, v * .40, 0, 7, 1) * 1.0 - V((limb(R, 1 - u, v * .40, 0, 7, 1).x * .03, limb(R, 1 - u, v * .40, 0, 7, 1).y * .03, 0)), 20, 3, 'U~cloth'); m.light = old
+
+@part('r_cardigan_chest', 2400)                          # cardigan: V-neck, ribbed button band and hem, patch pockets; U = buttons
+def _(m):
+    f = jacket(m, 'T~cloth', .780, .019, .030, .50, .44, crew(1.452, .012), 28, 12, .032, rim=.0050)
+    waistrib(m, f, 18, .770, .040, .004)
+    t = m.surface()
+    for s in (-1, 1):
+        m.strip(t, [(s * .030, 1, .78), (s * .040, 1, 1.00), (s * .080, 1, 1.22), (s * .110, 1, 1.40), (s * .110, 1, 1.47)], .026, 'T~cloth', .0045, 3, 2, toward=(0, -1, 0)) if False else None
+    for k in (0, 1):
+        P = [f(k, v / 12) for v in range(13)]
+        for j in (-1, 1):
+            m.tube([p + V((p.x, p.y, 0)).normalized() * .004 + V((-p.y, p.x, 0)).normalized() * j * .008 * (1 if k else -1) for p in P], .0042, 'T~cloth', 4, 1)
+    for z in (.840, .920, 1.000, 1.080, 1.160):
+        btn(m, t, .024, z, .0085, 'US', .006)
+    for s in (-1, 1):
+        m.light = -.06; mk(m, t, [(s * .085, .845), (s * .185, .850), (s * .182, .955), (s * .088, .950)], 'T~cloth', .008, .035); m.light = 0
+        seam(m, t, [(s * .087, 1, .940), (s * .183, 1, .945)], .006, 'T~cloth', -.12, .010)
+
+@part('r_cardigan_arm', 900)                             # with a U elbow patch
+def _(m):
+    R = grow(ARM, .016, k=1.1)
+    slv(m, R, 'T~cloth', 16, 14, .05)
+    t = m.surface()
+    m.decal(t, (0, -.3, -.265), (1, 0, 0), (0, 0, 1), oval(0, 0, .036, .052, 12), 'U~cloth', .004, .02)
+
+@part('r_cardigan_fore', 900)
+def _(m):
+    slv(m, [(-.236, .066, .071, .010)] + grow(SLV, .015), 'T~cloth', 16, 11, .05)
+    knit(m, .0660, -.280, .060, 'T~cloth', .010, 12)
+
+@part('r_waistcoat_chest', 2400)                         # waistcoat: deep V, pointed front, welt pockets; U = buttons and the satin back
+def _(m):
+    def hi(a):
+        c = abs(cos(a))
+        arm = 1.452 - .250 * sat((c - .40) / .60) ** 1.2
+        v = 1.452 - .300 * max(0.0, 1 - df(a) / .62) ** 1.05
+        return min(arm, v)
+    lo = lambda a: .770 - .045 * max(0.0, 1 - df(a) / .38) + .012 * sm(db(a) / 1.0)
+    f = shell(m, lambda i, j: 'U~cloth' if 9 <= i <= 21 else 'T~cloth', lo, hi, .017, 30, 12, gap=.018, fold=.012)
+    lining(m, f, 'U~cloth', 7, .0065, light=-.25, nu=15)
+    front_edges(m, f, .0050, 'T~cloth')
+    edge(m, row(f, 0), .0055, 'T~cloth', False)
+    edge(m, row(f, 1, lift=-.001), .0050, 'T~cloth', False, -.04)
+    t = m.surface()
+    for z in (.820, .885, .950, 1.015, 1.080):
+        btn(m, t, .020, z, .0080, 'U~metal', .002)
+    for s in (-1, 1):
+        m.light = -.16; mk(m, t, [(s * .090, .915), (s * .175, .930), (s * .175, .940), (s * .090, .925)], 'T~cloth', .006, 0); m.light = 0
+    m.tube([on(t, -.150, .930, .006)[0], on(t, -.080, .885, .009)[0], on(t, .020, .955, .005)[0]], .0024, 'M#e2b84a', 4, 3)
+    b = onb(t, 0, .920, .004)[0]
+    m.box(0, b.y - .002, .905, .030, .006, .026, 'M#c9ced6', .002)
+    for s in (-1, 1):
+        m.strip(t, [(s * .17, -1, .918), (s * .02, -1, .918)], .020, 'U~cloth', .004, 2, 1, toward=(0, 1, 0))
+
+@part('r_varsity_chest', 2400)                           # varsity jacket: T wool body, striped knit trims, a chenille letter; U = the stripes and the letter
+def _(m):
+    f = shell(m, 'T~cloth', .800, crew(1.450, .030), .020, 30, 12, gap=.020, fold=.020)
+    lining(m, f, 'T~cloth', 7, .0065, light=-.32, nu=15)
+    waistrib(m, f, 20, .772, .046, .004)
+    P = row(f, 0, 80, True)
+    for z in (.786, .800):
+        m.tube([V((p.x * 1.035, p.y * 1.035, z)) for p in P[3:-3]], .0034, 'U~cloth', 3, 1)
+    def col(u, v, lift=0.0):
+        a = pi / 2 + .12 + (TAU - .24) * u
+        k = .030 + lift + .012 * (1 - v)
+        return V((cos(a) * (.106 + k), -.022 + sin(a) * (.096 + k), mix(1.430, 1.492, v)))
+    m.grid(col, 22, 3, 'T~cloth', closed=False)
+    for v in (.45, .70):
+        m.tube([col(i / 22, v, .003) for i in range(23)], .0030, 'U~cloth', 3, 1)
+    for k in (0, 1):
+        edge(m, [f(k, v / 12) for v in range(13)], .0065, 'T~cloth', False, -.04)
+    t = m.surface()
+    for z in (.880, .975, 1.070, 1.165, 1.260):
+        stud(m, on(t, .028, z, .002)[0], .0070, 'S#f5f5f0')
+    S = [(0, 0), (1, 0), (1, .8), (.3, .8), (.3, 1.1), (1, 1.1), (1, 1.4), (0, 1.4), (0, .6), (.7, .6), (.7, .3), (0, .3)]
+    mk(m, t, [(-(.090 + x * .074), 1.110 + z * .074) for x, z in S], 'U~cloth', .006, .02)      # an S on the left chest, as seen
+    for s in (-1, 1):
+        m.light = -.12; mk(m, t, [(s * .110, .860), (s * .145, .860), (s * .175, 1.000), (s * .140, 1.000)], 'T~cloth', .006, 0); m.light = 0
+
+@part('r_varsity_arm', 900)                              # U leather sleeves
+def _(m):
+    slv(m, grow(ARM, .018, k=1.1), 'US', 16, 14, .035)
+
+@part('r_varsity_fore', 900)
+def _(m):
+    slv(m, [(-.236, .066, .071, .010)] + grow(SLV, .016), 'US', 16, 11, .035)
+    knit(m, .0670, -.282, .052, 'T~cloth', .010, 12)
+    for z in (-.262, -.250):
+        m.tube([V((cos(TAU * i / 16) * .0720, .010 + sin(TAU * i / 16) * .0770, z)) for i in range(16)], .0026, 'U~cloth', 3, 1, closed=True)
+
+@part('r_denimjacket_chest', 2400)                       # denim jacket: point collar, yokes, flap pockets, copper buttons; U = contrast stitching
+def _(m):
+    f = shell(m, 'T~cloth', .800, crew(1.450, .028), .020, 30, 12, gap=.022, fold=.022)
+    lining(m, f, 'T~cloth', 7, .0065, light=-.32, nu=15)
+    wb = shell(m, 'T~cloth', .790, .835, .024, 30, 2, gap=.022)
+    t = m.surface()
+    collar(m, 'T~cloth', .26, 1.418, 1.350, .66, .030, 1.490, .122, .106, -.022, 20, .014)
+    for k in (0, 1):
+        edge(m, [f(k, v / 12) for v in range(13)], .0062, 'T~cloth', False, -.04)
+    stitch = lambda P, **k: seam(m, t, P, .0018, 'U~cloth', 0, .0050, **k)
+    for s in (-1, 1):
+        stitch([(s * .025, 1, 1.300), (s * .120, 1, 1.320), (s * .210, 1, 1.345)])
+        stitch([(s * .025, 1, 1.290), (s * .120, 1, 1.310), (s * .210, 1, 1.335)])
+        m.light = -.06; mk(m, t, [(s * .065, 1.200), (s * .160, 1.200), (s * .160, 1.250), (s * .112, 1.228), (s * .065, 1.250)], 'T~cloth', .007, 0); m.light = 0
+        btn(m, t, s * .112, 1.232, .0070, 'M#b87333', .009)
+        for x in (.060, .110, .160):
+            stitch([(s * x, 1, .845), (s * x, 1, 1.18)])
+        stitch([(s * .030, 1, .840), (s * .030, 1, 1.40)])
+    stitch([(x, -1, 1.300 - .040 * (1 - abs(x) / .22)) for x in (.22, .11, 0, -.11, -.22)], toward=(0, 1, 0))
+    stitch([(x, -1, .845) for x in (.22, .11, 0, -.11, -.22)], toward=(0, 1, 0))
+    for z in (.812, .930, 1.050, 1.170, 1.300):
+        btn(m, t, .030, z, .0078, 'M#b87333', .003)
+    for s in (-1, 1):
+        stud(m, on(t, s * .190, .812, .002)[0], .0060, 'M#b87333')
+
+@part('r_denimjacket_arm', 900)
+def _(m):
+    R = grow(ARM, .018, k=1.1)
+    slv(m, R, 'T~cloth', 16, 14, .04)
+    m.tube([ring(R, z, 16, .0015)[12] for z in (-.33, -.20, -.10, .0)], .0018, 'U~cloth', 3, 2)
+
+@part('r_denimjacket_fore', 900)                         # button cuff with U stitching
+def _(m):
+    R = [(-.236, .066, .071, .010)] + grow(SLV, .016)
+    slv(m, R, 'T~cloth', 16, 11, .04)
+    cuffring(m, .0665, -.284, -.236, 'T~cloth', .003)
+    for z in (-.280, -.240):
+        m.tube([V((cos(TAU * i / 16) * .0710, .010 + sin(TAU * i / 16) * .0760, z)) for i in range(16)], .0016, 'U~cloth', 3, 1, closed=True)
+    stud(m, V((.040, -.054, -.260)), .0060, 'M#b87333', V((.6, -.8, 0)))
+
+def fluff(a, z, base=.020, amp=.012, seed=0.0):
+    return base + amp * (.5 + .5 * noise.noise(V((cos(a) * 3.1 + seed, sin(a) * 3.1, z * 9))))
+
+@part('r_furcoat_chest', 2400, 70)                       # faux fur coat: fluffy, a big shawl collar; U = lining and hook clasps
+def _(m):
+    G = lambda v: .10 + .26 * sat((v - .45) / .55)
+    f = shell(m, 'T~cloth', .780, crew(1.452, .012), .022, 28, 12, gap=G, gz=lambda a, z: fluff(a, z, .006, .020))
+    lining(m, f, 'U~cloth', 7, .0065, light=-.12, nu=14)
+    P = [f(0, v / 10) for v in range(11)][::-1]
+    Q = []
+    for i in range(1, 12):
+        a = pi / 2 + .36 + (TAU - .72) * i / 12
+        Q.append(bp(a, 1.440 - .006 * sm(df(a) / .9), .040))
+    P += Q + [f(1, v / 10) for v in range(11)]
+    R = [.024 + .022 * sat((p.z - .95) / .40) + .006 * noise.noise(p * 14) for p in P]
+    m.tube([p + V((p.x, p.y, 0)).normalized() * .010 for p in P], R, 'T~cloth', 8, 1, soft=False)
+    edge(m, row(f, 0), .016, 'T~cloth', False, -.04, 6)
+    t = m.surface()
+    for z in (1.000, 1.080):
+        for s in (-1, 1):
+            p = f(0 if s < 0 else 1, (tz(z) - tz(.78)) / (tz(1.40) - tz(.78)))
+            m.box(p.x + s * .012, p.y + .010, z - .010, .016, .008, .020, 'M#d9c28a', .003)
+
+@part('r_furcoat_skirt', 1800, 70)                       # the long fluffy skirt of the fur coat
+def _(m):
+    f = tails(m, 'T~cloth', .950, .450, .248, .160, .335, .305, .18, .30, 28, 8, .010, .80, 'U~cloth', gz=lambda a, z: fluff(a, z, .002, .018, 3))
+    for k in (0, 1):
+        P = [f(k, v / 8) for v in range(9)]
+        m.tube([p + V((p.x, p.y, 0)).normalized() * .006 for p in P], [.022 + .006 * noise.noise(p * 14) for p in P], 'T~cloth', 7, 1, soft=False)
+    P = [f(i / 28, 0) for i in range(29)]
+    m.tube(P, [.020 + .006 * noise.noise(p * 14) for p in P], 'T~cloth', 6, 1, soft=False)
+
+@part('r_furcoat_arm', 900, 70)
+def _(m):
+    R = grow(ARM, .028, k=1.15)
+    slv(m, R, 'T~cloth', 16, 13, .14, seed=3)
+
+@part('r_furcoat_fore', 900, 70)                         # wide fluffy cuffs
+def _(m):
+    R = [(-.250, .078, .083, .010)] + grow(SLV, .026)
+    slv(m, R, 'T~cloth', 16, 10, .14, seed=5)
+    P = [V((cos(TAU * i / 14) * .082, .010 + sin(TAU * i / 14) * .087, -.250 + .006 * noise.noise(V((i, 0, 0))))) for i in range(14)]
+    m.tube(P, [.022 + .006 * noise.noise(V((i * .7, 1, 0))) for i in range(14)], 'T~cloth', 7, 1, closed=True, soft=False)
+
+def panel(m, mat, a0, a1, lo, hi, g, nu, nv, flare=0.0):
+    """a piece of the shell between the angles a0 and a1 (counter-clockwise)"""
+    def f(u, v):
+        a = mix(a0, a1, u)
+        t0, t1 = tz(lo), tz(hi)
+        z, w, d, y = along(PROF, mix(t0, t1, v))
+        e = g + flare * (1 - v)
+        c, s = cos(a), sin(a)
+        return V((sgn(c, E) * (w + e), y + sgn(s, E) * (d + e), z))
+    m.grid(f, nu, nv, mat, closed=False)
+    f.nu, f.closed = nu, False
+    return f
+
+@part('r_tabard_chest', 2400)                            # knight tabard: front and back panels open at the sides; U = the gold border and the cross
+def _(m):
+    hiy = crew(1.450, .025)
+    y = shell(m, 'T~cloth', 1.300, hiy, .024, 28, 5)
+    edge(m, row(y, 1, 24, lift=-.002), .0070, 'U~cloth', True, 0)
+    for c in (pi / 2, 3 * pi / 2):
+        p = panel(m, 'T~cloth', c - .90, c + .90, .780, 1.310, .024, 12, 8)
+        old, m.light = m.light, -.3
+        m.grid(lambda u, v: p(1 - u, v) - V((p(1 - u, v).x, p(1 - u, v).y, 0)).normalized() * .004, 12, 8, 'T~cloth', closed=False)
+        m.light = old
+        for k in (0, 1):
+            edge(m, [p(k, v / 8) for v in range(9)], .0070, 'U~cloth', False, 0)
+        edge(m, [p(i / 12, 0) for i in range(13)], .0070, 'U~cloth', False, 0)
+    belt = shell(m, 'S#5a3a22', .860, .905, .034, 28, 2)
+    t = m.surface()
+    b = on(t, 0, .882, .004)[0]
+    m.box(0, b.y + .002, .866, .048, .008, .036, 'M#d9dde3', .004); m.box(0, b.y + .008, .872, .030, .006, .024, 'S#5a3a22', .002)
+    cross = [(-.024, .960), (.024, .960), (.024, 1.120), (.095, 1.120), (.095, 1.165), (.024, 1.165), (.024, 1.230), (-.024, 1.230), (-.024, 1.165), (-.095, 1.165), (-.095, 1.120), (-.024, 1.120)]
+    mk(m, t, cross, 'U~cloth', .004, .03)
+    mk(m, t, cross, 'U~cloth', .004, .03, back=True)
+
+@part('r_tabard_skirt', 1800)                            # the panels below the belt, front and back
+def _(m):
+    for c in (pi / 2, 3 * pi / 2):
+        def f(u, v, c=c, inset=0.0):
+            a = mix(c - .85, c + .85, u)
+            z = mix(.500, .950, v)
+            k = (.95 - z) / .45
+            w, d = .248 + .050 * k, .162 + .090 * k
+            q = sin(a)
+            return V((sgn(cos(a), .7) * (w - inset), sgn(q, .7) * (d - inset) + .012 * k * sin(u * TAU * 2) * (1 if q > 0 else -1), z))
+        m.grid(f, 12, 7, 'T~cloth', closed=False)
+        old, m.light = m.light, -.3; m.grid(lambda u, v: f(1 - u, v, inset=.004), 12, 7, 'T~cloth', closed=False); m.light = old
+        for k in (0, 1):
+            edge(m, [f(k, v / 7) for v in range(8)], .0070, 'U~cloth', False, 0)
+        edge(m, [f(i / 12, 0) for i in range(13)], .0075, 'U~cloth', False, 0)
+
+@part('r_labcoat_chest', 2400)                           # lab coat: notched lapels, pens in the pocket; U = the pens and the badge
+def _(m):
+    f = jacket(m, 'T~cloth', .790, .022, .040, .50, .52, nu=28, nv=12, fold=.022)
+    t = m.surface()
+    lapels(m, t, 'T~cloth', 1.12, light=-.07, rim='T~cloth')
+    collar(m, 'T~cloth', .78, 1.405, 1.395, .5, .027, 1.488, .120, .104, -.022, 16, .010)
+    for z in (.880, .970, 1.060):
+        btn(m, t, .046, z, .0088, 'S#e8ebf0', .003)
+    m.light = -.06; mk(m, t, [(-.190, 1.165), (-.112, 1.165), (-.112, 1.245), (-.190, 1.245)], 'T~cloth', .008, .03); m.light = 0
+    for k, x in enumerate((-.172, -.155, -.138)):
+        p = on(t, x, 1.24, .014)[0]
+        m.cyl(p.x, p.y, 1.215, .0050, .060, 'US' if k != 1 else 'S#111827', 7); m.box(p.x, p.y + .006, 1.245, .004, .003, .026, 'M#cbd5e1')
+    mk(m, t, [(.105, 1.200), (.180, 1.205), (.180, 1.235), (.105, 1.230)], 'S#ffffff', .010, 0)
+    mk(m, t, [(.105, 1.222), (.180, 1.227), (.180, 1.235), (.105, 1.230)], 'U~cloth', .012, 0)
+    sides(m, t, .82, 1.24)
+
+@part('r_labcoat_skirt', 1800)                           # long tails with pockets and a back vent
+def _(m):
+    f = tails(m, 'T~cloth', .950, .500, .246, .158, .300, .262, .16, .26, 30, 7, .016, .80, vent=.20)
+    t = m.surface()
+    for s in (-1, 1):
+        P = [t.ray_cast(V((x, .6, z)), V((0, -1, 0)))[0] for x, z in ((s * .100, .780), (s * .205, .770), (s * .205, .660), (s * .105, .668))]
+        if all(P):
+            old, m.light = m.light, -.06
+            m.raw([p + V((0, .006, 0)) for p in (P if s > 0 else P[::-1])], [(0, 1, 2, 3)] if s < 0 else [(3, 2, 1, 0)], 'T~cloth')
+            m.light = old
+
+@part('r_labcoat_arm', 900)
+def _(m):
+    slv(m, grow(ARM, .018, k=1.1), 'T~cloth', 16, 14, .04)
+
+@part('r_labcoat_fore', 900)
+def _(m):
+    slv(m, [(-.266, .066, .071, .010)] + grow(SLV, .016), 'T~cloth', 16, 11, .04, .0055)
+
+@part('r_raincoat_chest', 2400)                          # raincoat (gloss): toggles, hood on the back; U = toggles, piping and hood lining
+def _(m):
+    f = shell(m, 'TS', .790, crew(1.452, .022), .024, 28, 12, fold=.022)
+    edge(m, row(f, 0), .0062, 'TS', True)
+    t = m.surface()
+    m.light = .03; mk(m, t, [(-.030, .790), (.034, .790), (.034, 1.430), (-.030, 1.430)], 'TS', .004, .04); m.light = 0
+    seam(m, t, [(.035, 1, .80), (.035, 1, 1.10), (.035, 1, 1.42)], .0028, 'U~cloth', 0, .006)
+    for z in (.880, .990, 1.100, 1.210, 1.320):
+        p = on(t, .002, z, .010)[0]
+        m.tube([p + V((-.020, 0, 0)), p + V((.020, 0, 0))], [.0060, .0075, .0060], 'US', 6, 2)
+        m.tube([p + V((-.026, -.004, .002)), p + V((-.044, -.006, .006))], .0018, 'U~cloth', 3, 1)
+    def hood(u, v, r=1.0, dz=0.0):
+        a = pi + pi * u
+        q = pi * v
+        w = .155 * r
+        return V((cos(a) * (.110 + w * .54 * sin(q)), -.038 + sin(a) * (.090 + w * .92 * sin(q)), 1.452 + dz - cos(q) * .060 * r - .030 * (1 + sin(a)) + .014))
+    m.grid(lambda u, v: hood(u, v), 16, 7, 'TS', closed=False)
+    m.grid(lambda u, v: hood(1 - u, .55 + .45 * v, .86, -.004), 12, 4, 'U~cloth', closed=False)
+    m.tube([(cos(a) * .130, -.026 + sin(a) * .110, 1.458 - .030 * max(0, sin(a))) for a in (TAU * i / 16 for i in range(16))], .018, 'TS', 6, 1, closed=True)
+    sides(m, t, .82, 1.24, mat='TS')
+
+@part('r_raincoat_skirt', 1800)                          # A-line skirt of the raincoat with flap pockets
+def _(m):
+    f = tails(m, 'TS', .950, .540, .250, .162, .315, .275, .035, .16, 30, 7, .010, .82, 'U~cloth', hem='U~cloth')
+    t = m.surface()
+    for s in (-1, 1):
+        P = [t.ray_cast(V((x, .6, z)), V((0, -1, 0)))[0] for x, z in ((s * .090, .770), (s * .210, .760), (s * .212, .730), (s * .092, .740))]
+        if all(P):
+            m.raw([p + V((0, .008, 0)) for p in (P if s > 0 else P[::-1])], [(0, 1, 2, 3)] if s < 0 else [(3, 2, 1, 0)], 'TS')
+    p = on(t, .002, .800, .010)[0]
+    m.tube([p + V((-.020, 0, 0)), p + V((.020, 0, 0))], [.0060, .0075, .0060], 'US', 6, 2)
+
+@part('r_raincoat_arm', 900)
+def _(m):
+    slv(m, grow(ARM, .020, k=1.1), 'TS', 16, 14, .04)
+
+@part('r_raincoat_fore', 900)                            # a U tab at the cuff
+def _(m):
+    R = [(-.266, .068, .073, .010)] + grow(SLV, .018)
+    slv(m, R, 'TS', 16, 11, .04, .0060)
+    m.box(.074, .004, -.255, .008, .022, .040, 'U~cloth', .004)
+
+@part('r_bolero_chest', 2400)                            # bolero: cropped, rounded fronts; U = gold braid round every edge
+def _(m):
+    lo = lambda a: 1.115 + .150 * sm(df(a) / 1.25)
+    f = shell(m, 'T~cloth', lo, crew(1.452, .016), .019, 28, 9, gap=.50, fold=.016)
+    lining(m, f, 'T~cloth', 6, .0065, light=-.35, nu=14)
+    P = [f(0, v / 9) for v in range(10)][::-1] + []
+    edge(m, row(f, 0), .0068, 'U~cloth', False, 0, 5)
+    for k in (0, 1):
+        edge(m, [f(k, v / 9) for v in range(10)], .0068, 'U~cloth', False, 0, 5)
+    edge(m, row(f, 1, lift=.001), .0068, 'U~cloth', False, 0, 5)
+    for k in (0, 1):
+        p = f(k, .5)
+        o = V((p.x, p.y, 0)).normalized()
+        m.ball(p.x + o.x * .008, p.y + o.y * .008, p.z, .010, 'U~metal', 0)
+
+@part('r_bolero_arm', 900)                               # sleeve to the elbow with a braid
+def _(m):
+    R = [(-.272, .072, .076, -.010), (-.23, .076, .080, -.008), (-.13, .084, .088, -.002)] + grow(BALL, .022, k=1.1)
+    slv(m, R, 'T~cloth', 16, 11, .035, .0066, 'U~cloth')
+    band(m, R, -.258, -.244, 'U~cloth', .002)
+
+@part('r_tuxedo_chest', 2400)                            # tuxedo: satin peaked lapels, one button; U = the pocket square
+def _(m):
+    f = jacket(m, 'T~cloth', .785, .020, .025, .46, .58, nu=28, nv=12, fold=.016)
+    t = m.surface()
+    lapels(m, t, 'TS', 1.10, peak=True, light=-.02, rim='TS')
+    collar(m, 'TS', .80, 1.400, 1.392, .5, .026, 1.484, .120, .104, -.022, 16, .010)
+    btn(m, t, .020, .935, .0100, 'TS', .002)
+    m.light = -.12; mk(m, t, [(-.188, 1.180), (-.112, 1.188), (-.112, 1.200), (-.188, 1.192)], 'T~cloth', .006, 0); m.light = 0
+    for x, z in ((-.180, 1.190), (-.150, 1.226), (-.128, 1.196)):
+        p = on(t, x, z, .005)[0]
+        m.raw([p + V((0, .003, -.034)), p + V((-.014, .004, .000)), p + V((0, .003, .010)), p + V((.014, .004, .000))], [(0, 3, 2, 1)], 'U~cloth', True)
+    for s in (-1, 1):
+        m.light = -.14; mk(m, t, [(s * .095, .895), (s * .185, .905), (s * .185, .912), (s * .095, .902)], 'T~cloth', .006, 0); m.light = 0
+
+@part('r_tuxedo_skirt', 1800)                            # tailcoat tails at the back
+def _(m):
+    f = tails(m, 'T~cloth', .950, .470, .246, .158, .270, .220, 1.05, 1.25, 26, 8, .006, .84, vent=.40, inner_light=-.38)
+
+@part('r_tuxedo_arm', 900)
+def _(m):
+    slv(m, grow(ARM, .016, k=1.2), 'T~cloth', 16, 14, .03)
+
+@part('r_tuxedo_fore', 900)                              # U shirt cuff and a cufflink showing below the sleeve
+def _(m):
+    slv(m, [(-.252, .064, .069, .010)] + grow(SLV, .015), 'T~cloth', 16, 11, .03, .0050)
+    cuffring(m, .0560, -.278, -.240, 'U~cloth', .002)
+    stud(m, V((.040, -.042, -.262)), .0070, 'M#e2b84a', V((.7, -.7, 0)))
+
+@part('r_poncho_chest', 2400)                            # poncho: a square of cloth with a diamond hem and fringes; U = fringe, neck trim and bands
+def _(m):
+    nu, nv = 36, 10
+    def f(u, v, lift=0.0):
+        a = pi / 2 + TAU * u
+        c, s = cos(a), sin(a)
+        o = V((c, s, 0))
+        p0 = V((c * .118, -.022 + s * .104, 1.466))
+        p1 = bp(a, 1.395, .040) + o * (.090 * abs(c) ** 2.5)
+        corner = abs(sin(2 * a))                         # points front, back and at the sides
+        rr = .40 + .10 * (1 - corner)
+        p2 = V((c * rr * 1.02, s * rr * .92, .820 + .110 * corner))
+        q = 2 * p1 - (p0 + p2) / 2
+        p = p0 * (1 - v) ** 2 + q * 2 * v * (1 - v) + p2 * v * v
+        return outside(p + o * lift, .030)
+    m.grid(f, nu, nv, 'T~cloth')
+    old, m.light = m.light, -.35; m.grid(lambda u, v: f(1 - u, v, -.005), nu, 6, 'T~cloth'); m.light = old
+    m.tube([f(i / 24, 0, .004) for i in range(24)], .010, 'U~cloth', 5, 1, closed=True)
+    for v in (.80, .86):
+        m.tube([f(i / nu, v, .003) for i in range(nu)], .0045, 'U~cloth', 3, 1, closed=True)
+    m.tube([f(i / nu, 1, .0) for i in range(nu)], .0045, 'T~cloth', 3, 1, closed=True)
+    old, m.sharp = m.sharp, True
+    for i in range(72):
+        p = f(i / 72, 1)
+        m.tube([p, p + V((0, 0, -.070)) + V((p.x, p.y, 0)).normalized() * .006], [.0035, .0022], 'U~cloth', 3, 1)
+    m.sharp = old
+
+@part('r_sash_chest', 2400)                              # pageant sash over the right shoulder to the left hip; U = trim and the rosette
+def _(m):
+    r = ref(m, .010)
+    c = V((-.030, 0, 1.150))
+    e1, e2 = V((0, 1, 0)), V((-.53, 0, -.848)).normalized()
+    P = []
+    for i in range(40):
+        t_ = TAU * i / 40
+        d = e1 * cos(t_) + e2 * sin(t_)
+        hit = r.ray_cast(c + d * 1.2, -d)[0]
+        if hit:
+            P.append(hit)
+    m.strip(r, P, .090, 'TS', .004, 2, 2, closed=True)
+    for k in (-1, 1):
+        m.strip(r, P, .010, 'U~metal', .0065, 2, 1, closed=True) if False else None
+    t = m.surface()
+    Q = [P[i] for i in range(len(P))]
+    n = len(Q)
+    for k in (-1, 1):
+        E = []
+        for i in range(n):
+            a, b = Q[i - 1], Q[(i + 1) % n]
+            hit, nr = r.find_nearest(Q[i])[:2]
+            side = (b - a).cross(nr).normalized()
+            E.append(Q[i] + side * k * .043 + nr * .007)
+        m.tube(E, .0034, 'U~metal', 4, 1, closed=True)
+    p = Q[min(range(n), key=lambda i: (Q[i].x + .21) ** 2 + (Q[i].z - .90) ** 2 + (Q[i].y - .14) ** 2 * 4)]
+    o = V((p.x, p.y, 0)).normalized()
+    with m.at(p.x + o.x * .012, p.y + o.y * .012, p.z, rz=-math.atan2(o.x, o.y)):
+        Pr = [V((cos(TAU * i / 20) * .040, 0, sin(TAU * i / 20) * .040)) for i in range(21)]
+        Nr = [V((cos(TAU * i / 20), 0, sin(TAU * i / 20))) for i in range(21)]
+        ruffle(m, Pr, [V((0, 1, 0))] * 21, .026, 'U~cloth', 9, .45, droop=(0, .6, 0), rows=1, both=True)
+        for i in range(20):
+            pass
+        m.lathe_y(0, .006, 0, [(.0001, 0), (.026, .002), (.024, .010), (.0001, .014)], 'US', 16)
+        for s in (-1, 1):
+            m.tube([(s * .010, .004, -.020), (s * .028, .006, -.080), (s * .036, .004, -.130)], [.011, .013, .015], 'U~cloth', 4, 2)

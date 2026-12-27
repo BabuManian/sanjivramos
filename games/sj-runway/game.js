@@ -140,7 +140,7 @@
   const G3 = (() => {
     if (!window.RW3D || typeof RW3D.create !== 'function') return 'missing';
     if (!glOk()) return 'nogl';
-    try { gfxLow = wantLow(); V = RW3D.create(CV, { low: gfxLow }); return V ? 'ok' : 'fail'; } catch (e) { console.warn('RW3D.create failed', e); V = null; return 'fail'; }
+    try { gfxLow = wantLow(); V = RW3D.create(CV, { low: gfxLow }); if (V && V.ok === false) V = null; return V ? 'ok' : 'fail'; } catch (e) { console.warn('RW3D.create failed', e); V = null; return 'fail'; }
   })();
   /** every RW3D call goes through here: a renderer problem must never break the game */
   function v3(fn, ...a) { if (!V || typeof V[fn] !== 'function') return undefined; try { return V[fn](...a); } catch (e) { console.warn('RW3D.' + fn, e); return undefined; } }
@@ -795,8 +795,9 @@
     if (cur !== 'dress') return;
     if (!V) { $('dView').classList.add('off'); $('dFallback').innerHTML = `<div class="big">${U.pf ? '👯' : '👗'}</div><div class="fb-list">${fbItems(T().o)}</div><div style="font-size:12px">3D preview needs WebGL — not available here.</div>`; return; }
     const duo = !!U.pf, a = U.anim;
-    const figs = [figOf('me', U, myName(), { x: duo ? -.42 : 0, anim: a === 'duo' ? 'duo' : a, fx: U.fxPrev ? U.fx : 'none', highlight: duo && U.edit === 'me', duo: duo && a === 'duo' ? { partner: U.pf.id, pose: U.dp } : undefined })];
-    if (duo) figs.push(figOf(U.pf.id, U.pf.f, U.pf.name, { x: .42, anim: a === 'duo' ? 'duo' : a, fx: U.fxPrev ? U.pf.f.fx : 'none', highlight: U.edit === 'partner', duo: a === 'duo' ? { partner: 'me', pose: U.dp } : undefined }));
+    /* the renderer re-reads a look only when the outfit object changes, and the editor edits in place: pass copies */
+    const figs = [figOf('me', { o: clone(U.o), pose: U.pose, walk: U.walk }, myName(), { x: duo ? -.42 : 0, anim: a === 'duo' ? 'duo' : a, fx: U.fxPrev ? U.fx : 'none', highlight: duo && U.edit === 'me', duo: duo && a === 'duo' ? { partner: U.pf.id, pose: U.dp } : undefined })];
+    if (duo) figs.push(figOf(U.pf.id, { o: clone(U.pf.f.o), pose: U.pf.f.pose, walk: U.pf.f.walk }, U.pf.name, { x: .42, anim: a === 'duo' ? 'duo' : a, fx: U.fxPrev ? U.pf.f.fx : 'none', highlight: U.edit === 'partner', duo: a === 'duo' ? { partner: 'me', pose: U.dp } : undefined }));
     v3('figures', figs);
   }
   function previewAnim(kind) {
@@ -1109,7 +1110,7 @@
   $('name').onchange = e => { LS.set('name', cleanName(e.target.value).trim()); };
   $('oMode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; U.mode = b.dataset.m; LS.set('mode', U.mode); renderMode(); sfx('click'); };
   ['oBots', 'oStyle', 'oWalk', 'oVote', 'oGfx'].forEach(id => { const v = LS.get(id, null); if (v != null && [...$(id).options].some(o => o.value === String(v))) $(id).value = v; $(id).onchange = e => LS.set(id, e.target.value); });
-  $('oGfx').value = LS.get('gfx', 'auto'); $('oGfx').onchange = e => { LS.set('gfx', e.target.value); toast('Graphics setting applies the next time you open Runway Rush'); };
+  $('oGfx').value = LS.get('gfx', 'auto'); $('oGfx').onchange = e => { const g = e.target.value; LS.set('gfx', g); if (g === 'auto') toast('Graphics: automatic quality'); else { v3('quality', g === 'fast' ? 'low' : 'high'); toast(g === 'fast' ? 'Fast graphics on' : 'Pretty graphics on'); } };
   $('oQuick').checked = !!LS.get('quick', 0); $('oQuick').onchange = e => LS.set('quick', e.target.checked ? 1 : 0);
   $('oMusic').value = String(LS.get('music', 1)); $('oMusic').onchange = e => { LS.set('music', +e.target.value); if (!+e.target.value) stopSong(); };
   $('bSolo').onclick = () => { ac(); startMatch(false); };
@@ -1125,8 +1126,6 @@
     d.innerHTML = `<span>🕶️ ${G3 === 'nogl' ? 'This browser has 3D (WebGL) turned off, so models are shown as cards.' : '3D graphics could not start on this device, so models are shown as cards.'} Everything else works!</span><button class="btn xs" data-x>OK</button>`;
     d.querySelector('[data-x]').onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => d.remove(), 12000);
   }
-  /* slow device: suggest the fast mode once */
-  setInterval(() => { if (!V || gfxLow || cur !== 'runway' || LS.get('gfx', 'auto') !== 'auto') return; const f = +V.fps; if (f > 0 && f < 18) { U.slow = (U.slow || 0) + 1; if (U.slow === 3) { LS.set('gfx', 'fast'); $('oGfx').value = 'fast'; v3('setLow', true); toast('Switched to fast graphics for this device'); } } else U.slow = 0; }, 4000);
   renderHome(); show('home');
   { const b = $('boot'); if (b) { b.style.opacity = 0; setTimeout(() => b.remove(), 320); } }
 

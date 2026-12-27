@@ -302,7 +302,7 @@ def bangs(m, zcut=.106, arc=1.06, lift=.030, nu=26, mat=H):
 @part('r_hair_mermaid', 3200)                            # very long waves to the waist; U = tips
 def _(m):
     cap(m, nu=24, nv=3); m.tone = .12
-    drape(m, 15, lambda f: -.70 if wrap(f) > 1.9 else -.56, .030, .92, .094, .026, .58)
+    drape(m, 15, lambda f: -.72 if wrap(f) > 1.9 else -.58, .042, .92, .094, .026, .58, freq=15.0)
     fringe(m, 6, .55, .084, 1.10, 1.45)
 
 @part('r_hair_bangs', 3200)                              # long and straight with blunt bangs; U = tips
@@ -315,7 +315,7 @@ def _(m):
             f = s * (1.05 + .12 * k)
             strand(m, [sk(f, .55, .028), sk(f, 1.05, .034), sk(f * 1.02, 1.42, .030), V((s * (.205 + .01 * k), .110 - .02 * k, -.10)), V((s * (.195 + .01 * k), .120 - .02 * k, -.22))], .060, .020, 2, root=.7, peak=.3, tip=.3, full=True, mid=MID)
 
-@part('r_hair_highpony', 2900)                           # high ponytail at the crown; U = tips
+@part('r_hair_highpony', 3200)                           # high ponytail at the crown; U = tips
 def _(m):
     cap(m, .016, 40, 5, .006); m.tone = .12
     c = V((0, -.120, .222))
@@ -331,18 +331,18 @@ def _(m):
 
 @part('r_hair_twintails', 3200)                          # two long tails high on the sides; U = tips
 def _(m):
-    cap(m, .018, 40, 5, .007); m.tone = .12
+    cap(m, .018, 32, 4, .007); m.tone = .12
     for s in (-1, 1):
         c = V((s * .175, -.070, .185))
         with m.at(c.x + s * .006, c.y, c.z, ry=s * .85):
             m.torus(0, 0, 0, .028, .012, 'S#1b1b22', 12, 6)
-        tail(m, [c, c + V((s * .070, -.030, .035)), c + V((s * .110, -.060, -.040)), c + V((s * .100, -.110, -.200)), c + V((s * .060, -.120, -.380)), c + V((s * .040, -.105, -.560))], .066, .028, 6, .026, ombre(15, .55), 3, .12)
-        for k in range(5):                               # strands from the hairline to the tie
-            f = s * (.55 + .55 * k)
+        tail(m, [c, c + V((s * .070, -.030, .035)), c + V((s * .110, -.060, -.040)), c + V((s * .100, -.110, -.200)), c + V((s * .060, -.120, -.380)), c + V((s * .040, -.105, -.560))], .072, .030, 5, .026, ombre(15, .55), 3, .12)
+        for k in range(4):                               # strands from the hairline to the tie
+            f = s * (.60 + .68 * k)
             strand(m, [sk(f, hairline(f) - .05, .016), sk(f, (hairline(f) - .05) * .6 + .2, .030), c + (sk(f, .3, .03) - c) * .3, c], .095, .018, 2, root=1, peak=.25, tip=.6, mid=MID)
     fringe(m, 8, 0, .074, 1.16, 1.65, .026)
 
-@part('r_hair_spacebuns', 2400)                          # two buns on top, a parting in the middle
+@part('r_hair_spacebuns', 3200)                          # two buns on top, a parting in the middle
 def _(m):
     cap(m, .018, 44, 5, .007); m.tone = .12
     for s in (-1, 1):
@@ -358,7 +358,7 @@ def _(m):
             strand(m, [sk(f, 1.10, .020), sk(f, 1.40, .026), V((s * (.212 - .006 * k), .072 - .012 * k, -.06)), V((s * (.200 - .006 * k), .080 - .012 * k, -.15))], .026, .010, 3, root=.8, tip=.15, full=True, mid=MID)
     fringe(m, 7, 0, .078, 1.10, 1.6, .026)
 
-@part('r_hair_updo', 2600)                               # elegant low chignon with pearl pins and two loose tendrils
+@part('r_hair_updo', 3200)                               # elegant low chignon with pearl pins and two loose tendrils
 def _(m):
     cap(m, .014, 44, 5, .006); m.tone = .10
     sweep(m, 18, .10, .25, lambda f: hairline(f) + .02, .095, .022, .026)
@@ -373,7 +373,7 @@ def _(m):
         strand(m, [sk(s * 1.0, 1.05, .020), sk(s * 1.05, 1.38, .026), V((s * .218, .070, -.040)), V((s * .228, .058, -.115)), V((s * .214, .076, -.185))], .022, .010, 4, root=.9, tip=.15, full=True, mid=MID)
     fringe(m, 5, .7, .080, 1.04, 1.2, .024)
 
-@part('r_hair_pixie', 2300)                              # pixie cut: short sides, longer textured top swept to one side
+@part('r_hair_pixie', 3200)                              # pixie cut: short sides, longer textured top swept to one side
 def _(m):
     cap(m, .010, 40, 5, .004); m.tone = .15
     sweep(m, 16, .30, .55, lambda f: hairline(f) + .03, .080, .018, .020, wild=.04)
@@ -386,49 +386,52 @@ def _(m):
         clump(m, [p, p.lerp(e, .5) + (p - MID).normalized() * .028, e], .088, .030, steps=3, root=.8, tip=.10, peak=.30, mid=MID, full=True)
     fringe(m, 5, 1.1, .085, 1.10, 1.3, .036)
 
-@part('r_hair_slick', 2000)                              # slicked back, wet look (glossy T)
+@part('r_hair_slick', 3200)                              # slicked back, wet look (glossy T)
 def _(m):
     G = 'TS'
-    cap(m, .010, 40, 5, .003, mat=G); m.tone = .06
-    for i in range(19):                                  # from the hairline over the top to the nape
-        a = -1.25 + 2.5 * (i + .5) / 19
-        q0, q1 = .95 + .05 * cos(a * 2) - .20 * abs(a), -1.75 + .25 * abs(a)
-        pts = []
-        for k in range(6):
-            q = mix(q0, q1, k / 5)
-            l = .010 + .016 * sin(pi * min(1, k / 3.2)) * (1 - .4 * abs(a))
-            d = V((cos(q) * sin(a), sin(q), cos(q) * cos(a)))
-            pts.append(MID + V((d.x * (RR[0] + l), d.y * (RR[1] + l), d.z * (RR[2] + l))))
-        clump(m, pts, .095, .016, G, 2, root=.9, peak=.25, tip=.45, mid=MID)
+    cap(m, .010, 48, 5, .004, mat=G); m.tone = .10
+    for row in range(2):
+        n = 21 if row == 0 else 14
+        for i in range(n):                               # from the hairline over the top to the nape, combs leave ridges
+            a = (-1.30 + 2.60 * (i + .5 * row + .25) / n) * (1 if row == 0 else .80)
+            q0 = (.95 + .05 * cos(a * 2) - .20 * abs(a)) * (1 if row == 0 else .70)
+            q1 = -1.72 + .25 * abs(a)
+            pts = []
+            for k in range(6):
+                q = mix(q0, q1, k / 5)
+                l = (.012 + .020 * sin(pi * min(1, k / 3.0)) * (1 - .45 * abs(a))) * (1 if row == 0 else 1.25)
+                d = V((cos(q) * sin(a + .06 * sin(k * 1.3 + i)), sin(q), cos(q) * cos(a)))
+                pts.append(MID + V((d.x * (RR[0] + l), d.y * (RR[1] + l), d.z * (RR[2] + l))))
+            clump(m, pts, .088 if row == 0 else .080, .020, G, 2, root=.85, peak=.25, tip=.40, mid=MID)
 
-def ringlet(m, c, r, l, turns, mat, phase=0.0, axis=V((0, 0, -1))):
+def ringlet(m, c, r, l, turns, mat, phase=0.0, axis=V((0, 0, -1)), w=.013):
     """a corkscrew curl hanging from c along axis"""
     a = axis.normalized()
     s = a.cross(V((0, 1, 0)) if abs(a.y) < .9 else V((1, 0, 0))).normalized()
     q = a.cross(s)
-    n = 8
+    n = 7
     P = [c + (s * cos(phase + TAU * turns * k / n) + q * sin(phase + TAU * turns * k / n)) * r * (1 - .25 * k / n) + a * l * k / n for k in range(n + 1)]
-    m.tube(P, [.010, .017, .019, .019, .019, .018, .016, .013, .007], mat, 5, 1)
+    m.tube(P, [w * .55, w * .95, w, w, w, w * .92, w * .75, w * .40], mat, 5, 1)
 
 @part('r_hair_curlbob', 3200)                            # curly bob to the chin; U = the lowest curls
 def _(m):
-    m.light = -.10; cap(m, .018, 24, 3, 0); m.light = 0; m.tone = .16
-    for i, o in enumerate(curls(26, .3, -.10)):         # tight curls over the head, like p_hair6
+    m.light = -.10; cap(m, .020, 24, 3, 0); m.light = 0; m.tone = .16
+    for i, o in enumerate(curls(24, .3, -.05)):         # curls over the head, like p_hair6
         f, th = math.atan2(o.x, o.y), math.acos(max(-1, min(1, o.z)))
         if th > hairline(f) + .05:
             continue
         s = o.cross(V((0, 0, 1))).normalized() if abs(o.z) < .95 else V((1, 0, 0))
         q = o.cross(s)
-        r, p, t0 = .031 + .005 * sin(i * 2.3), sk(f, th, .024), i * 1.3
-        P = [p + (s * cos(a) + q * sin(a)) * r * (1 - .10 * k) + o * (.0085 * k - .014) for k, a in ((k, TAU * k / 6 + t0) for k in range(8))]
-        m.tube(P, [.012, .021, .024, .024, .023, .021, .016, .008], H, 5, 1)
-    for row, (th, n, l) in enumerate(((1.45, 12, .085), (1.85, 11, .095))):          # ringlets hanging round the sides and the back
+        r, p, t0 = .033 + .005 * sin(i * 2.3), sk(f, th, .026), i * 1.3
+        P = [p + (s * cos(a) + q * sin(a)) * r * (1 - .10 * k) + o * (.0085 * k - .014) for k, a in ((k, TAU * k / 6 + t0) for k in range(7))]
+        m.tube(P, [.012, .021, .024, .024, .022, .017, .009], H, 5, 1)
+    for row, (th, n, l) in enumerate(((1.42, 10, .080), (1.80, 9, .092))):          # ringlets hanging round the sides and the back
         for k in range(n):
-            f = .95 + (TAU - 1.9) * (k + .5 * row + .25) / (n + .5 * row)
-            p = sk(f, th, .030 + .010 * row)
+            f = .98 + (TAU - 1.96) * (k + .5 * row + .25) / (n + .5 * row)
+            p = sk(f, th, .032 + .010 * row)
             o = V((p.x - MID.x, p.y - MID.y, 0)).normalized()
-            ringlet(m, p + o * .012 + V((0, 0, -.010 * row)), .022, l, 1.6, HU if row == 1 else H, k * 1.7, V((o.x * .35, o.y * .35, -1)))
-    fringe(m, 5, .2, .070, .95, 1.4, .040)
+            ringlet(m, p + o * .012 + V((0, 0, -.010 * row)), .021, l, 1.35, HU if row == 1 else H, k * 1.7, V((o.x * .35, o.y * .35, -1)), .0135)
+    fringe(m, 4, .2, .074, .95, 1.3, .040)
 
 def lobes(m, ring, n, r, mat=H, lean=.55):
     """a plait round a closed path: lobes leaning left and right in turn"""
@@ -441,15 +444,15 @@ def lobes(m, ring, n, r, mat=H, lean=.55):
         s = 1 if i % 2 else -1
         a = (t * cos(lean) + d * s * sin(lean)).normalized()
         c = p + d * s * r * .30
-        m.tube([c - a * r * 1.25, c - a * r * .4 + o * r * .22, c + a * r * .4 + o * r * .22, c + a * r * 1.25], [r * .40, r * .92, r * .92, r * .40], mat, 6, 2)
+        m.tube([c - a * r * 1.30, c - a * r * .4 + o * r * .25, c + a * r * .4 + o * r * .25, c + a * r * 1.30], [r * .38, r * .90, r * .90, r * .38], mat, 6, 2)
 
-@part('r_hair_crownbraid', 2800)                         # a plait all round the head like a crown
+@part('r_hair_crownbraid', 3200)                         # a plait all round the head like a crown
 def _(m):
-    cap(m, .016, 40, 5, .006); m.tone = .10
-    sweep(m, 16, .0, .35, lambda f: hairline(f) - .10, .090, .018, .022, wild=.02)
+    cap(m, .016, 32, 4, .006); m.tone = .10
+    sweep(m, 13, .0, .35, lambda f: hairline(f) - .10, .105, .018, .022, wild=.02)
     th = lambda f: .60 + .40 * (1 - cos(f)) / 2
     ring = lambda u: sk(TAU * u, th(TAU * u), .040)
-    lobes(m, ring, 30, .030)
+    lobes(m, ring, 28, .031)
     for s in (-1, 1):                                    # loose wisps by the ears
         strand(m, [sk(s * 1.05, 1.10, .020), sk(s * 1.10, 1.40, .026), V((s * .214, .060, -.07)), V((s * .204, .070, -.16))], .026, .010, 3, root=.8, tip=.15, full=True, mid=MID)
 
@@ -477,7 +480,7 @@ def _(m):
     m.tube([g(i / 44, 0) + V((0, 0, .036)) + (g(i / 44, 0) - V((0, -.012, g(i / 44, 0).z))).normalized() * .003 for i in range(44)], .0022, 'U~cloth', 4, 1, closed=True, soft=False)
     m.light = 0
 
-def flower(m, c, n, R, petals, mat, centre, k=5, cup=.35, lift=.004, nu=None):
+def flower(m, c, n, R, petals, centre, k=5, cup=.35, nu=None):
     """a flat flower at c looking along n: k petals of radius R; one-sided top with a darker back"""
     c, n = V(c), V(n).normalized()
     s = n.orthogonal().normalized()
@@ -513,24 +516,29 @@ def _(m):
         big = i in (3, 4, 5) or i >= 7
         flower(m, p + o * .010, (o + V((0, .25, .35))).normalized(), .040 if i == 4 else .033 if big else .026, 'T~plain', 'U~plain', 5 if i % 2 == 0 else 6)
 
-@part('r_bucket_head', 1800)                             # T = hat (patterns), U = band and stitching
+def stitches(m, t, pts, w=.0024, lift=.0009, light=-.32, mat='T~cloth'):
+    """a sewn line lying on the surface t: a thin darker band"""
+    old, m.light = m.light, light
+    m.strip(t, pts, w, mat, lift, 1, 1, soft=False, closed=True)
+    m.light = old
+
+@part('r_bucket_head', 1800)                             # T = hat (patterns), U = band and the underside of the brim
 def _(m):
     P = [(.238, .086), (.233, .140), (.226, .200), (.216, .250), (.205, .286), (.186, .304), (.120, .314), (.0001, .318)]
-    m.grid(lambda u, v: V((cos(TAU * u) * along(P, v)[0], -.012 + sin(TAU * u) * along(P, v)[0] * .97, along(P, v)[1])), 40, 10, 'T~cloth', cap=(False, True))
-    t = m.surface()
-    for z in (.120, .170, .220, .262):                   # rows of stitching round the crown
-        m.light = -.30; m.tube([V((cos(TAU * i / 40) * (along(P, (z - .086) / .23 * .55)[0] + .0012), -.012 + sin(TAU * i / 40) * (along(P, (z - .086) / .23 * .55)[0] + .0012) * .97, z)) for i in range(40)], .0012, 'T~cloth', 3, 1, closed=True, soft=False); m.light = 0
+    crown = lambda u, v: V((cos(TAU * u) * along(P, v)[0], -.012 + sin(TAU * u) * along(P, v)[0] * .97, along(P, v)[1]))
+    m.grid(crown, 32, 8, 'T~cloth', cap=(False, True))
     def f(u, k):
         a = TAU * u
         r = mix(.236, .345, k)
         return V((cos(a) * r, -.012 + sin(a) * r * .97, .090 - .058 * k ** 1.15 + .006 * sin(3 * a) * k))
-    brim(m, f, 44, 4, .009, ('U~cloth', 'T~cloth'))
-    m.light = -.25
-    for k in (.30, .55, .80):
-        m.tube([f(i / 44, k) + V((0, 0, .0050)) for i in range(44)], .0012, 'T~cloth', 3, 1, closed=True, soft=False)
-    m.light = 0
-    m.tube([f(i / 44, 1) for i in range(44)], .0052, 'T~cloth', 5, 1, closed=True, soft=False)
-    wall(m, lambda u, k: V((cos(TAU * u) * (.241 - .002 * k), -.012 + sin(TAU * u) * (.241 - .002 * k) * .97, .092 + .030 * k)), .006, 40, 'U~cloth', 1)
+    brim(m, f, 36, 3, .009, ('U~cloth', 'T~cloth'))
+    t = m.surface()
+    for v in (.36, .55, .74):                            # rows of stitching round the crown and the brim
+        stitches(m, t, [crown(i / 36, v) for i in range(36)])
+    for k in (.35, .62, .88):
+        stitches(m, t, [f(i / 36, k) + V((0, 0, .0045)) for i in range(36)])
+    m.tube([f(i / 36, 1) for i in range(36)], .0050, 'T~cloth', 4, 1, closed=True, soft=False)
+    wall(m, lambda u, k: V((cos(TAU * u) * (.241 - .002 * k), -.012 + sin(TAU * u) * (.241 - .002 * k) * .97, .092 + .030 * k)), .006, 32, 'U~cloth', 1)
     for s in (-1, 1):                                    # air holes
         with m.at(s * .222, -.012, .232, rz=s * pi / 2):
             m.torus(0, 0, 0, .0075, .0024, 'M#c3cad4', 10, 4, axis='y')
@@ -597,6 +605,49 @@ def _(m):
         o = facing_n(p)
         with m.at(p.x + o.x * .004, p.y + o.y * .004, p.z + o.z * .004 + .004, rz=math.atan2(o.y, o.x) - pi / 2):
             gem(m, 0, 0, 0, .009 if i % 2 else .0065, 'S#f8fbff' if i % 2 else 'S#fdf6e3', 6, None)
+
+
+@part('r_headscarf_head', 1800)                          # T = silk scarf (patterns) over the hair, knotted at the nape
+def _(m):
+    A, B, Cz, Z0 = .238, .232, .243, .040
+    def edge(a):                                         # the front edge: high on the forehead, low behind the ears and at the nape
+        c = cos(a - pi / 2)                              # 1 in front
+        return .150 * max(0, c) ** 1.4 - .010 - .060 * max(0, -c) ** 1.2
+    def f(u, v, d=0.0):
+        a = TAU * u
+        z0 = edge(a)
+        e0 = math.asin(max(-.99, min(.99, (z0 - Z0) / Cz)))
+        e = e0 + (pi / 2 - e0) * v * .985
+        w = 1 + .010 * sin(a * 9 + v * 4) * (1 - v)
+        return V((cos(a) * cos(e) * (A + d) * w, -.012 + sin(a) * cos(e) * (B + d) * w, Z0 + sin(e) * (Cz + d)))
+    m.grid(f, 48, 8, 'T~cloth', cap=(False, True))
+    m.light = -.08; m.tube([f(i / 48, 0, .008) for i in range(48)], .0120, 'T~cloth', 7, 1, closed=True, soft=False); m.light = 0
+    k = f(.75, 0, .020)
+    puff(m, k.x, k.y - .010, k.z - .004, .026, 'T~cloth', .18, 12, 7, 4, 1.3, .9, 1.0)
+    for s in (-1, 1):
+        ribbon(m, [k + V((s * .012, -.024, -.006)), k + V((s * .040, -.040, -.060)), k + V((s * .046, -.036, -.120)), k + V((s * .040, -.030, -.150))], [.034, .044, .036, .012], (1, 0, 0), 'T~cloth', 3)
+        flat(m, [k + V((s * .010, -.012, .0)), k + V((s * .035, -.020, .012)), k + V((s * .055, -.010, .010))], [.010, .018, .004], [.006, .010, .003], 'T~cloth', 8, (0, 0, 1), 2)
+
+@part('r_visorcap_head', 1800)                           # T = band and peak (gloss), U = underside, piping and logo
+def _(m):
+    g = dome(.096, .016)
+    band = lambda u, k: g(u, 0) + V((0, 0, .062 * k)) + (g(u, 0) - V((0, -.012, g(u, 0).z))).normalized() * .003 * sin(pi * k)
+    wall(m, band, .007, 44, 'T~plain', 2)
+    m.tube([band(i / 44, 1) for i in range(44)], .0040, 'U~plain', 4, 1, closed=True, soft=False)
+    m.tube([band(i / 44, 0) for i in range(44)], .0032, 'U~plain', 4, 1, closed=True, soft=False)
+    def peak(u, k):
+        a = pi / 2 + (u - .5) * 2.30
+        c = sin((u * .92 + .04) * pi)
+        p = V((cos(a) * .230, -.012 + sin(a) * .224, .104))
+        return V((p.x * (1 + .06 * k), p.y + .185 * k * c ** .55, .104 - .020 * k - .030 * ((u - .5) * 2) ** 2 * k + .010 * sin(k * pi)))
+    brim(m, peak, 22, 5, .0085, ('U~plain', 'T~plain'), closed=False)
+    m.light = -.20
+    for k in (.50, .80):
+        m.tube([peak(.05 + .90 * i / 16, k) + V((0, 0, .0048)) for i in range(17)], .0012, 'T~plain', 3, 1, soft=False)
+    m.light = 0
+    m.tube([peak(i / 22, 1) for i in range(23)], .0040, 'U~plain', 4, 1, soft=False)
+    t = m.surface()
+    mark(m, t, star(0, .136, .018, .45), 'U~plain', .009, .01)
 
 
 # ====================================================================== glasses and masks (head frame)
@@ -727,17 +778,6 @@ def _(m):
 # ====================================================================== necklaces (chest frame, on the floor). They lie over the clothes, like w_acc10:
 # on the shell 12 mm outside p_shirt0 (chest() in props_wear), round the neck of p_head (radius about .080 round (0, -.025) at 1.50)
 NECK_C = V((0, -.024, 0))
-def neckline(t, drop, back=1.462, n=24, lift=.006, wide=1.0):
-    """a closed necklace path lying on the chest: round the back of the neck, down the front to the height drop"""
-    P = []
-    for i in range(n):
-        a = TAU * i / n                                  # 0 at the front middle
-        c, s = cos(a), sin(a)
-        z = back - (back - drop) * max(0, c) ** 1.6
-        x, y = s * (.108 * wide + .030 * max(0, c) * wide), -.020 + c * (.098 + .040 * max(0, c) ** 2)
-        P.append(V((x, y, z)))
-    return lay(t, P, lift)
-
 def bead(m, p, r, mat, seg=6):
     m.lathe([(.0001, -r), (r * .72, -r * .70), (r, 0), (r * .72, r * .70), (.0001, r)], mat, seg, p.x, p.y, p.z)
 

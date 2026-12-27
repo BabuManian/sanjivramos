@@ -996,7 +996,6 @@ def _(m):
     m.strip(t, [V((x, y, SOLE + .020)) for x, y in [S.outline(TAU * i / 22) for i in range(23)]], .006, 'U~plain', .0025, 1, 1)
     m.strip(t, [(-.075, .3, SOLE + .025), (-.040, .3, SOLE + .045), (0, .3, SOLE + .050), (.040, .3, SOLE + .045), (.075, .3, SOLE + .025)], .016, 'U~plain', .003, 3, 1, toward=(0, -1, 0))   # toe cap edge
     m.decal(t, (0, .3, 0), (-1, 0, 0), (0, 1, 0), [(x, y) for x, y in oval(0, .175, .058, .030, 14)][::-1], 'U~plain', .0026, .02) if False else None
-    m.light = -.06; m.strip(t, [(0, .150, -.18), (0, .110, -.18), (0, .070, -.18), (0, .035, -.18)], [.034, .042, .046, .050], 'T~cloth', .004, 3, 2, toward=(0, .25, -1)); m.light = 0
     laces(m, t, S, (.128, .100, .072, .045), .024, 'U~cloth', .0034, SILVER)
     for z in (-.33, -.30, -.27, -.245):                  # laces up the front of the ankle
         P = [t.ray_cast(V((x, .5, z)), V((0, -1, 0)))[0] for x in (-.026, 0, .026)]
@@ -1032,7 +1031,7 @@ def _(m):
 def _(m):
     S = pump(m, .066, .45, 'T~plain', 'U~plain', heel_mat='T~plain')
     t = m.surface()
-    p = t.ray_cast(V((0, .118, 0)), V((0, 0, -1)))[0] if t.ray_cast(V((0, .118, 0)), V((0, 0, -1)))[0] else V((0, .118, -.37))
+    p = t.ray_cast(V((0, .150, 0)), V((0, 0, -1)))[0] or V((0, .150, -.37))
     for k, (dx, dy, r) in enumerate(((0, 0, .011), (-.016, -.004, .008), (.016, -.004, .008), (-.027, -.010, .006), (.027, -.010, .006))):
         with m.at(p.x + dx, p.y + dy, p.z + .006, rx=-.9):
             gem(m, 0, 0, 0, r, 'W#e0f7ff', 8, SILVER if k == 0 else None)
@@ -1062,20 +1061,19 @@ def _(m):
     sole(m, S, '#cfae7a~plain', .006, 16, top=lambda y: SOLE + S.bed(y), bottom=lambda y: SOLE + .006)
     sole(m, S, '#3a2a1c~plain', .004, 10, top=lambda y: SOLE + .007, bottom=lambda y: SOLE)
     t0 = m.surface()
-    for k in range(5):                                   # the rope coils round the wedge
-        z = SOLE + .014 + k * .013
-        P = [V((x, y, z + max(0, S.bed(y) - .016) * k / 5)) for x, y in [S.outline(TAU * i / 24, .0075) for i in range(24)]]
-        m.light = -.22; m.tube([p for p in P if p.z < SOLE + S.bed(p.y)], .0022, '#cfae7a~plain', 3, 1, closed=False) if False else m.tube(P, .0020, '#b8925e~plain', 3, 1, closed=True); m.light = 0
+    for k in range(4):                                   # the rope coils round the wedge, following its height
+        P = [V((x, y, SOLE + .007 + (S.bed(y) - .007) * (k + .6) / 4.4)) for x, y in [S.outline(TAU * i / 24, .0068) for i in range(24)]]
+        m.light = -.22; m.tube(P, .0018, '#b8925e~plain', 3, 1, closed=True); m.light = 0
     upper(m, S, 'T~cloth', 22, 5, collar='T~cloth', cr=.0040)
     t = m.surface()
     zb = SOLE + S.bed(-.06)
-    for k, z in enumerate((.090, .125)):                 # ties wound round the ankle
+    for k, z in enumerate((.052, .080)):                 # ties wound round the ankle
         R = [V((cos(TAU * i / 18) * (.054 + .003 * k), -.010 + sin(TAU * i / 18) * (.060 + .003 * k), zb + z - .014 * sin(TAU * i / 18))) for i in range(18)]
         m.tube(R, .0045, 'U~cloth', 4, 1, closed=True)
     for s in (-1, 1):
         q = S.pt(.25 + s * .22, 1)
-        m.tube([q, V((s * .050, .012, zb + .085))], .0045, 'U~cloth', 4, 1)
-    m.tube([(.040, .045, zb + .115), (.052, .070, zb + .085), (.046, .090, zb + .060)], .0040, 'U~cloth', 4, 2)
+        m.tube([q, V((s * .050, .012, zb + .052))], .0045, 'U~cloth', 4, 1)
+    m.tube([(.046, .040, zb + .070), (.056, .062, zb + .045), (.050, .080, zb + .022)], .0040, 'U~cloth', 4, 2)
 
 # ---------------------------------------------------------------------- ballet flats: satin, U = binding and bow
 @part('r_flats_shin', 1200)
@@ -1103,10 +1101,10 @@ def _(m):
     m.grid(sock, 18, 3, 'U~cloth')
     def frill(u, v):
         a = TAU * u
-        r = .060 + .016 * v + .004 * sin(a * 14) * v
-        return V((cos(a) * r, .0 + sin(a) * r * 1.06, -.275 - .006 * v + .004 * sin(a * 14) * v))
-    m.grid(frill, 42, 2, 'U~cloth')
-    m.light = -.15; m.grid(lambda u, v: frill(1 - u, v) - V((0, 0, .002)), 42, 2, 'U~cloth'); m.light = 0
+        r = .059 + .018 * v + .0025 * sin(a * 16) * v
+        return V((cos(a) * r, .0 + sin(a) * r * 1.06, -.276 - .014 * v ** 1.5 + .005 * sin(a * 16) * v))
+    m.grid(frill, 48, 2, 'U~cloth')
+    m.light = -.15; m.grid(lambda u, v: frill(1 - u, v) - V((0, 0, .002)), 48, 2, 'U~cloth'); m.light = 0
 
 # ---------------------------------------------------------------------- loafers: moc toe, penny strap, U = the horsebit
 @part('r_loafers_shin', 1200)
@@ -1255,7 +1253,6 @@ def _(m):
     t = m.surface()
     m.strip(t, [V((x, y, SOLE + .028)) for x, y in [S.outline(TAU * i / 24, .006) for i in range(25)]], .0032, 'U~plain', .002, 1, 1)
     m.strip(t, [(-.072, .3, SOLE + .030), (-.040, .3, SOLE + .056), (0, .3, SOLE + .062), (.040, .3, SOLE + .056), (.072, .3, SOLE + .030)], .010, 'T~plain', .003, 3, 1, toward=(0, -1, 0))
-    m.light = -.06; m.strip(t, [(0, .140, -.10), (0, .100, -.10), (0, .060, -.10), (0, .020, -.10)], [.034, .040, .046, .050], 'T~plain', .004, 3, 2, toward=(0, .35, -1)); m.light = 0
     laces(m, t, S, (.125, .098, .071, .046), .026, 'U~cloth', .0034, SILVER)
     for z in (-.33, -.30, -.27, -.24, -.21):
         P = [t.ray_cast(V((x, .5, z)), V((0, -1, 0)))[0] for x in (-.030, 0, .030)]
@@ -1374,3 +1371,589 @@ def _(m):
     m.tube([V((.072, .000, zb)), V((.070, -.050, zb + .010)), V((.040, -.092, zb + .018)), V((0, -.100, zb + .020)), V((-.040, -.092, zb + .018)), V((-.070, -.050, zb + .010)), V((-.072, .000, zb))], .0070, 'U~plain', 5, 3)
     for s in (-1, 1):
         m.box(s * .074, .004, zb - .008, .008, .020, .018, 'U~plain', .003)
+
+# ====================================================================== in the hand (grip frame of w_held*): origin = the grip in the right fist,
+# +Z out of the thumb side (up when the forearm points forwards, as in the hold pose), +Y forwards. Bags and the lantern hang below the fist (-Z).
+def handle(m, a, b, top=.010, r=.0065, mat='T~plain', x=0.0, n=6):
+    """a bag handle that rises from a to b over the fist; its middle passes through the grip"""
+    a, b = V(a), V(b)
+    pts = [a, a + (V((x, 0, top)) - a) * .45 + V((0, 0, .02)), V((x, a.y * .25, top)), V((x, b.y * .25, top)), b + (V((x, 0, top)) - b) * .45 + V((0, 0, .02)), b]
+    m.tube(pts, r, mat, n, 4)
+
+@part('r_handbag_grip', 2200)                            # top-handle bag: T = leather, U = gold hardware
+def _(m):
+    zt, zb = -.145, -.335
+    m.box(0, 0, zb, .100, .270, zt - zb, 'T~plain', .020, 3, taper=.82)
+    m.light = -.18; m.box(0, 0, zb - .002, .060, .272, zt - zb - .02, 'T~plain', .010, 2, taper=.80); m.light = 0        # gussets
+    for s in (-1, 1):                                    # the flap over the front (+X), and the back panel's seam
+        pass
+    with m.at(.043, 0, zt + .004, ry=-.10):
+        m.side([(-.112, 0), (.112, 0), (.105, -.090), (.070, -.112), (-.070, -.112), (-.105, -.090)], .006, 'T~plain', 0, .002)
+    m.light = -.2
+    with m.at(.047, 0, zt + .004, ry=-.10):
+        m.side([(-.106, -.006), (.106, -.006), (.099, -.086), (.066, -.106), (-.066, -.106), (-.099, -.086)], .002, 'U~plain', 0, .0) if False else None
+    m.light = 0
+    m.box(.055, 0, zt - .098, .010, .036, .026, 'U~plain', .004)                  # turn lock
+    m.cyl(.060, 0, zt - .085, .0070, .006, 'U~plain', 10, axis='x')
+    for y in (-.088, .088):
+        handle_end = (0, y, zt + .002)
+        m.torus(0, y, zt + .008, .011, .0035, 'U~plain', 10, 5, axis='x')
+        m.box(0, y, zt - .004, .030, .018, .010, 'U~plain', .003)
+    handle(m, (0, -.088, zt + .016), (0, .088, zt + .016), .008, .0070, 'T~plain', 0, 7)
+    for x in (-.034, .034):                              # feet
+        for y in (-.105, .105):
+            m.lathe([(.0001, zb - .006), (.008, zb - .006), (.009, zb - .002), (.007, zb + .001)], 'U~plain', 8, x, y, 0)
+    m.light = -.3
+    for s in (-1, 1):
+        m.box(s * .048, 0, zb + .010, .002, .250, .002, 'T~plain', .0005, taper=1) if False else None
+    m.light = 0
+
+@part('r_clutch_grip', 2200)                             # envelope clutch pinched at its back end: T = sequins, U = flap edge and clasp frame
+def _(m):
+    y0, y1, h = -.020, .240, .125
+    m.box(0, (y0 + y1) / 2, -h / 2, .034, y1 - y0, h, 'T~plain', .012, 2)
+    with m.at(.018, (y0 + y1) / 2, h / 2 - .002):
+        m.side([(-(y1 - y0) / 2, 0), ((y1 - y0) / 2, 0), ((y1 - y0) / 2, -.010), (.012, -.072), (-.012, -.072), (-(y1 - y0) / 2, -.010)], .004, 'T~plain', 0, .0015)
+        m.tube([(.003, -(y1 - y0) / 2, 0), (.003, -(y1 - y0) / 2 + .001, -.010), (.003, -.012, -.072), (.003, .012, -.072), (.003, (y1 - y0) / 2, -.010), (.003, (y1 - y0) / 2, 0)], .0030, 'U~plain', 5, 1, soft=False)
+    m.tube([(0, y0 + .006, h / 2 + .002), (0, y1 - .006, h / 2 + .002)], .0050, 'U~plain', 6, 1)
+    c = V((.025, (y0 + y1) / 2, h / 2 - .074))
+    with m.at(c.x, c.y, c.z, ry=pi / 2):
+        gem(m, 0, 0, 0, .011, 'W#f5f5f5', 8, GOLD) if False else None
+    m.lathe_y(0, 0, 0, [(.0001, -.001)], GOLD, 6) if False else None
+    m.ball(c.x, c.y, c.z, .011, GOLD, 1, .5, 1, 1)
+    m.ball(c.x + .005, c.y, c.z, .0065, 'W#f8fafc', 1, .6, 1, 1)
+
+@part('r_tote_grip', 2200)                               # canvas tote: T = canvas, U = straps and the pocket
+def _(m):
+    zt, zb = -.300, -.640
+    m.box(0, 0, zb, .110, .380, zt - zb, 'T~cloth', .014, 2, taper=1.02)
+    m.light = -.5; m.box(0, 0, zt - .006, .094, .364, .008, 'T~cloth', .002); m.light = 0
+    for s in (-1, 1):
+        with m.at(s * .058, 0, 0):
+            m.side([(-.110, zt - .110), (.110, zt - .110), (.110, zt - .230), (-.110, zt - .230)], .004, 'U~cloth', 0, .002) if s > 0 else None
+        for y in (-.100, .100):
+            m.box(s * .057, y, zt - .090, .004, .032, .100, 'U~cloth', .002)
+        handle(m, (s * .056, -.100, zt - .010), (s * .056, .100, zt - .010), .014, .0080, 'U~cloth', s * .006, 6)
+    t = m.surface()
+    m.light = -.25; m.strip(t, [(.3, -.18, zt - .018), (.3, 0, zt - .018), (.3, .18, zt - .018)], .0025, 'T~cloth', .0016, 2, 1, toward=(-1, 0, 0)); m.light = 0
+    for k in range(3):                                   # a printed leaf on the pocket
+        a = -.4 + k * .4
+        m.decal(t, (.3, 0, zt - .170), (0, 1, 0), (0, 0, 1), [(sin(a) * .0 + x * cos(a) - z * sin(a), x * sin(a) + z * cos(a)) for x, z in [(0, -.030), (.014, 0), (0, .034), (-.014, 0)]][::-1], 'T~cloth', .0075, .02)
+
+@part('r_bouquet_grip', 2200)                            # T = blossoms, U = wrapping and ribbon
+def _(m):
+    for k in range(9):                                   # stems
+        a = TAU * k / 9
+        m.tube([(cos(a) * .006, sin(a) * .006, -.150), (cos(a) * .014, sin(a) * .014, .080)], .0038, '#3f7a2e~plain', 5, 1)
+    def wrap(u, v, k=1.0):
+        a = TAU * u
+        r = mix(.022, .120, v ** 1.2) * (1 + .10 * v * sin(a * 7)) * k
+        return V((cos(a) * r, sin(a) * r * .9 + .010 * v, mix(-.080, .150, v) + .020 * v * sin(a * 7 + 1)))
+    m.grid(lambda u, v: wrap(u, v), 28, 5, 'U~plain')
+    m.light = -.25; m.grid(lambda u, v: wrap(1 - u, v, .97), 28, 5, 'U~plain'); m.light = 0
+    bow(m, 0, .030, -.020, .060, .040, 'U~plain', tails=.10)
+    R = m.rnd
+    for k in range(11):                                  # roses in a dome
+        a = k * 2.4
+        e = sqrt(k / 11) * .85
+        p = V((cos(a) * sin(e) * .095, sin(a) * sin(e) * .090, .150 + cos(e) * .070))
+        m.ball(p.x, p.y, p.z, .030, 'T~plain', 1, 1, 1, .85, rough=.18)
+        for j in range(3):                               # petals curled round it
+            b = a + j * TAU / 3 + .3
+            q = p + V((cos(b) * .024, sin(b) * .024, .006))
+            m.ball(q.x, q.y, q.z, .016, 'T~plain', 0, 1.2, .55, 1.0)
+    for k in range(9):                                   # leaves and baby's breath between them
+        a = TAU * k / 9 + .2
+        p = V((cos(a) * .110, sin(a) * .100, .150))
+        m.leaf(p - V((cos(a), sin(a), 0)) * .040, (cos(a), sin(a), .45), (0, 0, 1), .070, .034, '#4c8a3a~plain', .25, True)
+        q = V((cos(a + .35) * .100, sin(a + .35) * .092, .205))
+        m.ball(q.x, q.y, q.z, .0075, 'S#ffffff', 0)
+
+@part('r_fan_grip', 2200)                                # folding fan: T = the painted leaf, U = sticks and tassel
+def _(m):
+    n, r0, r1, A = 15, .105, .265, 1.25                  # sticks, leaf from r0 to r1, opened +-A from +Z, facing +Y
+    piv = V((0, 0, -.045))
+    def leaf(u, v, s=1):
+        a = mix(-A, A, u)
+        k = round(u * (n - 1) * 2)
+        y = .010 * (1 if k % 2 else -1) * mix(.5, 1, v) + s * .0015
+        r = mix(r0, r1, v) + .004 * sin(u * pi * (n - 1) * 2) * v
+        return piv + V((sin(a) * r, y, cos(a) * r))
+    m.grid(lambda u, v: leaf(u, v), (n - 1) * 2, 2, 'T~cloth', closed=False)
+    m.grid(lambda u, v: leaf(1 - u, v, -1), (n - 1) * 2, 2, 'T~cloth', closed=False)
+    m.tube([leaf(i / ((n - 1) * 2), 1) for i in range((n - 1) * 2 + 1)], .0028, 'U~plain', 4, 1, soft=False)
+    for i in range(n):
+        a = mix(-A, A, i / (n - 1))
+        d = V((sin(a), 0, cos(a)))
+        w = .0060 if i in (0, n - 1) else .0034
+        m.box(0, 0, 0, w * 2, .004, (r1 + .004 if i in (0, n - 1) else r0 + .02), 'U~plain', .001) if False else None
+        m.tube([piv + d * .0, piv + d * ((r1 + .006) if i in (0, n - 1) else (r0 + .040))], w, 'U~plain', 4, 1)
+    m.cyl(piv.x, piv.y, piv.z, .0075, .022, GOLD, 10, axis='y')
+    m.tube([piv - V((0, 0, .006)), piv + V((.010, 0, -.040)), piv + V((.004, 0, -.080))], .0025, 'U~cloth', 4, 3)      # tassel
+    m.lathe([(.0001, -.150), (.012, -.150), (.008, -.110), (.004, -.095)], 'U~cloth', 10, piv.x + .004, piv.y, piv.z + .02)
+    m.ball(piv.x + .004, piv.y, piv.z - .072, .007, GOLD, 1)
+
+@part('r_parasol_grip', 2200)                            # lace parasol: T = lace canopy, U = ruffle and bow
+def _(m):
+    m.tube([(0, 0, -.050), (0, 0, .780)], .0065, 'M#f3efe6', 8, 1)
+    m.tube([(0, 0, .040), (0, 0, -.110), (0, .016, -.150), (0, .048, -.155), (0, .066, -.128)], .0120, '#f3efe6~plain', 9, 5)
+    m.lathe([(.008, .770), (.010, .790), (.003, .830), (.0001, .845)], GOLD, 10)
+    n = 8
+    def f(u, v, d=0.0):
+        a = TAU * u
+        k = 1 - v
+        rib = abs(((u * n) % 1) - .5) * 2
+        r = .380 * sin(k * 1.30) / sin(1.30) * (1 - .06 * (1 - rib ** 2) * k ** 2)
+        return V((cos(a) * r, sin(a) * r, .775 - .215 * k ** 1.8 + .018 * (1 - rib ** 2) * k * k - d))
+    m.grid(f, n * 4, 6, 'T~cloth', cap=(False, True))
+    m.light = -.15; m.grid(lambda u, v: f(1 - u, v, .005), n * 4, 6, 'T~cloth'); m.light = 0
+    def ruff(u, v):                                      # a scalloped ruffle round the edge
+        p = f(u, 0)
+        o = V((p.x, p.y, 0)).normalized()
+        sc = abs(sin(u * pi * n * 2))
+        return p + o * (.004 + .026 * v * (.6 + .4 * sc)) - V((0, 0, .030 * v * (.5 + .5 * sc))) + V((0, 0, .004 * sin(u * TAU * 40)))
+    m.grid(ruff, 64, 1, 'U~cloth')
+    m.grid(lambda u, v: ruff(1 - u, v) - V((0, 0, .002)), 64, 1, 'U~cloth')
+    for i in range(n):
+        P = [f(i / n, 1 - j / 5, .007) for j in range(6)]
+        m.tube(P, .0024, 'M#f3efe6', 4, 1, soft=False)
+        c = f(i / n, .5, .008)
+        m.tube([(c.x * .03, c.y * .03, .560), c], .0020, 'M#f3efe6', 4, 1)
+    bow(m, 0, .012, .520, .050, .036, 'U~cloth', tails=.08)
+
+@part('r_scepter_grip', 2200)                            # T = gold, U = the big gem
+def _(m):
+    m.tube([(0, 0, -.120), (0, 0, .380)], [.0120, .0105], 'T~plain', 10, 1)
+    for z in (-.120, .060, .200, .380):
+        m.lathe([(.0001, z - .014), (.016, z - .010), (.019, z), (.016, z + .010), (.0001, z + .014)], 'T~plain', 12)
+    m.lathe([(.010, .380), (.030, .400), (.036, .425), (.020, .436)], 'T~plain', 14)
+    m.ball(0, 0, .470, .040, 'U~plain', 2)
+    for k in range(4):                                   # crown arches round the gem
+        a = TAU * k / 4
+        m.tube([(cos(a) * .028, sin(a) * .028, .425), (cos(a) * .046, sin(a) * .046, .470), (cos(a) * .020, sin(a) * .020, .515), (0, 0, .520)], .0045, 'T~plain', 5, 3)
+        m.ball(cos(a + pi / 4) * .034, sin(a + pi / 4) * .034, .418, .0060, 'S#e11d48' if k % 2 else 'S#22c55e', 1)
+    m.tube([(0, 0, .515), (0, 0, .575)], .0050, 'T~plain', 6, 1); m.tube([(-.020, 0, .553), (.020, 0, .553)], .0050, 'T~plain', 6, 1)
+    for z in (.120, .290):
+        for k in range(4):
+            a = TAU * k / 4
+            m.ball(cos(a) * .011, sin(a) * .011, z, .0045, 'U~plain', 0)
+
+@part('r_trident_grip', 2200)                            # T = gold, U = the gem and the grip wrapping
+def _(m):
+    m.tube([(0, 0, -.560), (0, 0, .960)], .0110, 'T~plain', 9, 1)
+    m.lathe([(.0001, -.590), (.014, -.585), (.016, -.560), (.012, -.545)], 'T~plain', 10)
+    for k in range(10):                                  # wrapping round the grip
+        z = -.090 + k * .019
+        m.torus(0, 0, z, .0118, .0034, 'U~plain', 10, 4)
+    def prong(x, h):
+        m.tube([(x * .2, 0, .985), (x * .75, 0, 1.020), (x, 0, 1.070), (x, 0, 1.070 + h)], [.0085, .0080, .0070, .0030], 'T~plain', 6, 3)
+        s = 1 if x >= 0 else -1
+        m.prism([(x - .016 * s, 1.070 + h - .055), (x, 1.070 + h - .010), (x, 1.070 + h - .055)] if x else [(-.014, 1.070 + h - .050), (0, 1.070 + h + .006), (.014, 1.070 + h - .050)], .006, 'T~plain')
+    prong(0, .180)
+    for s in (-1, 1):
+        prong(s * .060, .120)
+    m.tube([(-.060, 0, 1.040), (0, 0, .990), (.060, 0, 1.040)], .0090, 'T~plain', 6, 3)
+    m.lathe([(.012, .940), (.024, .960), (.022, .985), (.012, .995)], 'T~plain', 12)
+    with m.at(0, .012, .975, rx=0):
+        gem(m, 0, .006, 0, .012, 'U~plain', 8, None)
+    m.ball(0, 0, .975, .016, 'U~plain', 1, 1, .7, 1)
+
+@part('r_mic_grip', 2200)                                # T = chrome body and grille, U = grip band and switch
+def _(m):
+    m.lathe([(.0001, -.130), (.012, -.130), (.014, -.120), (.016, -.020), (.020, .060), (.025, .085), (.026, .095)], 'T~plain', 16)
+    m.lathe([(.0150, -.060), (.0172, -.058), (.0176, .030), (.0158, .032)], 'U~plain', 16)
+    m.box(0, .016, .010, .010, .006, .022, 'U~plain', .002)
+    m.lathe([(.024, .094), (.032, .100), (.038, .120), (.040, .140), (.036, .162), (.024, .178), (.0001, .184)], 'T~plain', 18)
+    for z in (.110, .126, .142, .158):                   # the mesh of the grille
+        r = sqrt(max(0, .040 ** 2 - (z - .140) ** 2 * .9)) + .0012
+        m.light = -.30; m.torus(0, 0, z, r, .0010, 'T~plain', 18, 3); m.light = 0
+    for k in range(8):
+        a = TAU * k / 8
+        m.light = -.30; m.tube([(cos(a) * .033, sin(a) * .033, .101), (cos(a) * .041, sin(a) * .041, .140), (cos(a) * .026, sin(a) * .026, .177)], .0010, 'T~plain', 3, 3); m.light = 0
+    m.torus(0, 0, .097, .027, .0030, 'U~plain', 16, 4)
+
+@part('r_orb_grip', 2200)                                # crystal orb on a claw stand: T = the orb, U = the stand
+def _(m):
+    m.lathe([(.0001, -.080), (.014, -.080), (.016, -.060), (.013, -.010), (.016, .040), (.024, .062), (.020, .070)], 'U~plain', 14)
+    m.ball(0, 0, .145, .078, 'T~plain', 2)
+    m.ball(0, 0, .145, .030, 'G#ffffff', 1)
+    for k in range(4):                                   # claws
+        a = TAU * k / 4 + pi / 4
+        m.tube([(cos(a) * .016, sin(a) * .016, .062), (cos(a) * .052, sin(a) * .052, .090), (cos(a) * .072, sin(a) * .072, .135), (cos(a) * .060, sin(a) * .060, .178)], [.0060, .0058, .0050, .0025], 'U~plain', 6, 3)
+    for k in range(6):
+        a = k * 2.2
+        m.ball(cos(a) * .050, sin(a) * .048, .145 + .030 * sin(a * 2), .0040, 'G#fff7d6', 0)
+
+@part('r_staff_grip', 2200)                              # gnarled wizard staff: T = wood, U = the crystal
+def _(m):
+    R = m.rnd
+    pts = [(.004 * sin(i * 1.7), .004 * cos(i * 1.3), -.800 + i * .110) for i in range(16)]
+    m.tube(pts + [(.010, .0, .960), (.036, .0, 1.010), (.040, 0, 1.070), (.012, 0, 1.110)], [.016, .018, .017, .019, .018, .020, .019, .020, .021, .022, .021, .023, .024, .025, .026, .027, .028, .024, .018, .012], 'T~plain', 9, 2)
+    for a, z in ((0.0, 1.000), (2.2, .980), (4.1, 1.010)):        # roots that hold the crystal
+        m.tube([(cos(a) * .018, sin(a) * .018, z - .040), (cos(a) * .038, sin(a) * .038, z + .040), (cos(a) * .020, sin(a) * .020, z + .110)], [.010, .008, .004], 'T~plain', 6, 3)
+    old, m.facets = m.facets, True
+    m.lathe([(.0001, 1.010), (.024, 1.035), (.028, 1.080), (.020, 1.120), (.0001, 1.150)], 'U~plain', 6)
+    m.facets = old
+    m.ball(0, 0, 1.075, .014, 'G#e0ffff', 1)
+    m.torus(0, 0, .930, .028, .0040, GOLD, 12, 4)
+    for z in (-.08, .08):
+        m.torus(0, 0, z, .022, .0035, '#5b3a22~plain', 10, 4)
+
+@part('r_skateboard_grip', 2200)                         # held by the edge: T = deck, U = grip tape; trucks and wheels fixed
+def _(m):
+    L, Wd = .400, .100                                   # half length along Z, half width along Y
+    def deck(u, v, side=1):
+        a = TAU * u
+        z = sgn(sin(a), .55) * L
+        y = .105 + sgn(cos(a), .55) * Wd
+        tail = max(0, abs(z) - (L - .085)) / .085
+        x = side * .006 - .040 * tail ** 1.6
+        return V((x, y, z))
+    def slab(u, v):
+        p = deck(u, 0)
+        return V((p.x + mix(-.007, .007, v), p.y, p.z))
+    m.grid(slab, 36, 1, 'T~plain')
+    m.raw([deck(i / 36, 0) + V((.0070, 0, 0)) for i in range(36)][::-1], [tuple(range(36))], 'U~plain')
+    m.raw([deck(i / 36, 0) - V((.0070, 0, 0)) for i in range(36)], [tuple(range(36))], 'T~plain')
+    for z in (-.270, .270):                              # trucks under the deck (-X) and the wheels
+        m.box(-.020, .105, z - .015, .026, .070, .030, STEEL, .004)
+        m.cyl(-.040, .105, z, .0045, .170, STEEL, 8, axis='y')
+        for y in (.030, .180):
+            m.cyl(-.040, y, z, .026, .032, 'S#f5e9c8', 14, axis='y')
+            m.cyl(-.040, y, z, .010, .034, SILVER, 8, axis='y')
+
+@part('r_camera_grip', 2200)                             # camera held by its right-hand grip: T = body, U = top plate, dials and lens ring
+def _(m):
+    m.box(-.055, .010, -.040, .135, .060, .090, 'T~plain', .010, 2)
+    m.box(-.002, .022, -.044, .030, .060, .096, 'T~plain', .012, 2)              # the grip under the fingers
+    m.box(-.055, .010, .044, .135, .062, .010, 'U~plain', .003)
+    m.box(-.064, .012, .050, .044, .044, .028, 'U~plain', .006, taper=.7)       # prism hump
+    m.lathe_y(-.062, .040, .004, [(.032, 0), (.034, .010), (.033, .032), (.030, .062), (.026, .066), (.020, .064)], '#1a1a1d~plain', 18)
+    m.lathe_y(-.062, .042, .004, [(.0345, .030), (.0350, .040), (.0345, .044)], 'U~plain', 18)
+    m.lathe_y(-.062, .100, .004, [(.022, .006), (.0001, .008)], 'W#2a3a5a', 14)
+    for x in (-.110, -.012):                            # dials
+        m.cyl(x, .000, .054, .012, .010, 'U~plain', 12)
+    m.box(-.020, .036, .050, .008, .006, .004, '#e11d48~plain', .001)
+    m.box(-.112, .040, .022, .014, .006, .010, 'W#fff2c0', .002)
+
+@part('r_teacup_grip', 2200)                             # held by the handle: T = china, U = rim and foot
+def _(m):
+    c = V((0, .072, -.010))
+    m.lathe([(.0001, 0), (.020, 0), (.024, .006), (.034, .022), (.042, .048), (.045, .060), (.041, .060), (.038, .048), (.030, .022), (.0001, .016)], 'T~plain', 22, c.x, c.y, c.z)
+    m.lathe([(.0445, .056), (.0465, .059), (.0450, .062)], 'U~plain', 22, c.x, c.y, c.z)
+    m.lathe([(.020, -.001), (.0235, .002), (.022, .006)], 'U~plain', 18, c.x, c.y, c.z)
+    m.lathe([(.0001, .046), (.037, .046), (.0001, .0465)], 'S#8a4b20', 18, c.x, c.y, c.z)
+    m.tube([(0, .036, c.z + .046), (0, .012, c.z + .048), (0, .000, c.z + .030), (0, .010, c.z + .012), (0, .032, c.z + .014)], .0050, 'T~plain', 6, 3)
+    t = m.surface()
+    for k in range(4):                                   # little painted flowers
+        a = TAU * k / 4 + .4
+        o = V((cos(a), sin(a), 0))
+        p = c + o * .039 + V((0, 0, .034))
+        m.ball(p.x, p.y, p.z, .0055, 'U~plain', 0, 1, 1, 1)
+
+@part('r_spatula_grip', 2200)                            # slotted spatula: T = steel, U = handle
+def _(m):
+    m.lathe([(.0001, -.100), (.012, -.098), (.015, -.080), (.014, .040), (.012, .066), (.008, .074)], 'U~plain', 12)
+    m.torus(0, 0, -.084, .006, .0025, '#9ca3af', 8, 4, axis='y')
+    m.lathe([(.009, .066), (.010, .080), (.006, .086)], 'M#c4c7cf', 10)
+    m.tube([(0, 0, .080), (0, -.006, .150), (0, -.016, .175)], [.0060, .0050, .0045], 'T~plain', 6, 3)
+    with m.at(0, -.020, .175, rx=.18):
+        m.box(0, 0, 0, .088, .004, .120, 'T~plain', .002)
+        for x in (-.024, -.008, .008, .024):
+            m.light = -.6; m.box(x, 0, .030, .007, .0046, .070, 'T~plain', .001); m.light = 0
+    for z in (-.040, .010):
+        m.ball(0, .014, z, .0035, 'M#c4c7cf', 0)
+
+@part('r_laserblade_grip', 2200)                         # T = the glowing blade (GT), U = the hilt
+def _(m):
+    m.lathe([(.0001, -.115), (.016, -.115), (.018, -.105), (.016, -.090), (.017, .070), (.022, .085), (.024, .105), (.020, .112)], 'U~plain', 14)
+    for k in range(7):
+        m.torus(0, 0, -.070 + k * .020, .0172, .0030, '#2a2a2e~plain', 12, 4)
+    m.box(.016, 0, .020, .006, .012, .030, '#e11d48~plain', .002)
+    m.box(.016, 0, -.020, .005, .010, .010, 'GT', .002)
+    m.lathe([(.0001, .105), (.016, .108), (.017, .940), (.010, .965), (.0001, .972)], 'GT', 14)
+    m.lathe([(.0001, .106), (.0075, .110), (.0080, .955), (.0001, .962)], 'G#ffffff', 8)
+
+@part('r_lantern_grip', 2200)                            # hangs from its bail below the fist: T = brass frame, U = cap and base trims
+def _(m):
+    m.tube([(0, -.040, -.090), (0, -.034, -.035), (0, -.016, -.002), (0, .016, -.002), (0, .034, -.035), (0, .040, -.090)], .0042, 'T~plain', 6, 4)
+    for y in (-.040, .040):
+        m.ball(0, y, -.092, .0065, 'T~plain', 0)
+    m.lathe([(.0001, -.075), (.010, -.078), (.030, -.098), (.052, -.122), (.054, -.128), (.0001, -.128)], 'U~plain', 16)
+    for k in range(4):                                   # four glass sides in a frame
+        a = TAU * k / 4 + pi / 4
+        c, s = cos(a), sin(a)
+        m.tube([(c * .050, s * .050, -.130), (c * .046, s * .046, -.290)], .0045, 'T~plain', 6, 1)
+    m.lathe([(.0001, -.135), (.040, -.135), (.040, -.282), (.0001, -.282)], 'W#ffe8b0', 4)
+    m.lathe([(.0001, -.290), (.054, -.288), (.058, -.300), (.050, -.318), (.0001, -.322)], 'U~plain', 16)
+    m.lathe([(.012, -.282), (.012, -.230), (.0001, -.230)], '#f4ead2~plain', 10)
+    m.ball(0, 0, -.214, .011, 'G#ffb347', 1, 1, 1, 1.7)
+    m.ball(0, 0, -.218, .006, 'G#fff4d6', 0)
+    m.torus(0, 0, -.135, .052, .0040, 'T~plain', 16, 4); m.torus(0, 0, -.282, .052, .0040, 'T~plain', 16, 4)
+
+@part('r_surfboard_grip', 2200)                          # held by its rail, nose up: T = board, U = stripes; the fin is fixed
+def _(m):
+    L0, L1, Wd = -.700, 1.150, .255                      # tail and nose height along Z, half width along Y
+    def out(t):
+        """outline: t 0..1 from tail to nose -> half width"""
+        return Wd * (sin(pi * min(1, t * 1.05) ** .82) ** .6) * (1 - .25 * t ** 3) + .02 * (t < .03)
+    def board(u, v):
+        t, side = (u * 2, 1) if u < .5 else ((1 - u) * 2, -1)
+        z = mix(L0, L1, t)
+        w = max(.004, out(t))
+        rock = .040 * (t - .55) ** 2
+        return V((rock + (v - .5) * .060 * (1 - (2 * abs(.5 - min(.999, t))) ** 6) ** .5, .010 + Wd + side * w, z))
+    m.grid(board, 60, 3, lambda i, j: 'U~plain' if 1 <= (i if i < 30 else 59 - i) % 10 <= 2 and j else 'T~plain')
+    m.grid(lambda u, v: board(u, 0) * 1.0, 60, 1, 'T~plain') if False else None
+    m.raw([board(i / 60, 1) for i in range(60)][::-1], [tuple(range(60))], 'T~plain')
+    m.raw([board(i / 60, 0) for i in range(60)], [tuple(range(60))], 'T~plain')
+    t = m.surface()
+    for z in (.10, .25):
+        m.strip(t, [(.3, .02, z), (.3, Wd + .01, z + .010), (.3, 2 * Wd, z)], .040, 'U~plain', .0025, 3, 2, toward=(-1, 0, 0))
+    m.strip(t, [(.3, Wd + .01, L0 + .12), (.3, Wd + .01, .0), (.3, Wd + .01, L1 - .12)], .006, 'U~plain', .0025, 4, 1, toward=(-1, 0, 0))
+    m.side([(.0, L0 + .040), (.0, L0 + .200), (-.0, L0 + .200)], .006, '#1d4ed8', 0) if False else None
+    with m.at(-.032, .010 + Wd, L0 + .110, rz=pi / 2):
+        m.prism([(-.0, 0), (.090, 0), (.000, -.100)] if False else [(-.055, 0), (.055, 0), (-.030, -.090)], .006, 'S#1e293b')
+
+# ====================================================================== the stage (floor origin, ground=True). T = the theme's stage colour, U = its second colour.
+LED, LAMP, GLOSS, CHROME = 'G#f4f0ff', 'G#fff1cf', 'S#15151b', 'C#e6eaf0'
+
+@stage('r_stage_runway', 4000)
+def _(m):                                                # the catwalk: 2.4 m wide, from the audience end (y = 0) to the entrance (y = 14), top at .60
+    m.whole = True
+    L, W, H = 14.0, 1.2, .60
+    m.box(0, L / 2, H - .060, 2 * W, L, .060, GLOSS, .012, 2)                   # glossy deck
+    m.box(0, L / 2, .0, 2 * W - .08, L - .06, H - .058, 'T', .01)              # the skirt under it
+    for x in (-1, 1):                                    # LED strips along both top edges and a kick light at the foot
+        m.box(x * (W + .004), L / 2, H - .040, .014, L - .02, .018, LED, .004)
+        m.box(x * (W - .036), L / 2, .030, .016, L - .10, .014, LED, .004)
+    m.box(0, -.004, H - .040, 2 * W - .02, .014, .018, LED, .004)
+    m.box(0, .026, .030, 2 * W - .12, .016, .014, LED, .004)
+    for k in range(15):                                  # pleats in the skirt fabric, darker grooves
+        y = .5 + k * (L - 1.0) / 14
+        for x in (-1, 1):
+            m.light = -.25; m.box(x * (W - .038), y, .06, .010, .020, H - .14, 'T', .004); m.light = 0
+    for k in range(13):                                  # little floor lights set in the deck along both edges
+        y = .6 + k * (L - 1.2) / 12
+        for x in (-1, 1):
+            m.cyl(x * (W - .10), y, H - .002, .026, .006, CHROME, 10)
+            m.cyl(x * (W - .10), y, H + .001, .018, .004, LAMP, 10)
+    m.box(0, L / 2, H - .001, .040, L - .40, .003, 'S#2a2a33', .001)             # a fine line down the middle
+    for k in range(3):                                   # steps at the entrance end
+        m.box(0, L + .18 + k * .26, .0, 1.6, .26, H - .20 * (k + 1), 'T', .01)
+        m.box(0, L + .18 + k * .26, H - .20 * (k + 1) - .012, 1.6, .26, .012, GLOSS, .004)
+
+@stage('r_stage_arch', 4000)
+def _(m):                                                # entrance arch: 6 m wide, 5 m tall, opening 4.8 x 4.3 m, light panels on both faces
+    m.whole = True
+    for s in (-1, 1):
+        m.box(s * 2.7, 0, 0, .60, .70, 4.40, 'T', .03, 2)
+        m.box(s * 2.7, 0, 0, .72, .82, .16, GLOSS, .02)
+        for f in (-1, 1):                                # light panels: a column of squares
+            for k in range(7):
+                m.box(s * 2.7, f * .352, .45 + k * .52, .40, .012, .40, LED if k % 2 == 0 else 'G#ffd6f5', .006)
+        m.box(s * 2.40, 0, .16, .025, .76, 4.12, LED, .006)                    # a light line down the inside edge
+    m.box(0, 0, 4.30, 6.00, .74, .70, 'T', .03, 2)
+    for f in (-1, 1):
+        m.box(0, f * .375, 4.40, 4.40, .012, .50, 'U', .01)                     # the sign panel (the renderer writes on it)
+        m.box(0, f * .382, 4.36, 4.60, .010, .03, LED, .004)
+        m.box(0, f * .382, 4.92, 4.60, .010, .03, LED, .004)
+        for k in range(12):                              # bulbs along the header
+            m.ball(-2.6 + k * 5.2 / 11, f * .385, 4.33, .035, LAMP, 1)
+    m.box(0, 0, 4.29, 4.76, .78, .025, LED, .006)                              # the underside of the header glows
+    m.box(0, 0, 5.00, 6.10, .80, .05, GLOSS, .01)
+
+@stage('r_stage_truss', 4000)
+def _(m):                                                # a 4 m box truss lying along X, .30 x .30
+    M_ = 'M#c3c8d0'
+    h, L, n = .15, 2.0, 10
+    C = [(-h, -h), (h, -h), (h, h), (-h, h)]
+    for y, z in C:
+        m.tube([(-L, y, h + z), (L, y, h + z)], .024, M_, 8, 1)
+    for i in range(4):                                   # zig-zag braces on each face
+        (y0, z0), (y1, z1) = C[i], C[(i + 1) % 4]
+        for k in range(n):
+            xa, xb = -L + 2 * L * k / n, -L + 2 * L * (k + 1) / n
+            a, b = ((y0, z0), (y1, z1)) if k % 2 == 0 else ((y1, z1), (y0, z0))
+            m.tube([(xa, a[0], h + a[1]), (xb, b[0], h + b[1])], .010, M_, 5, 1)
+    for x in (-L, L):                                    # end plates with bolts
+        m.box(x - .006 * (1 if x > 0 else -1), 0, .0, .012, .36, .36, M_, .006)
+        for y, z in C:
+            m.cyl(x, y * .8, h + z * .8, .014, .03, 'M#6b7280', 6, axis='x')
+
+@stage('r_stage_spot', 2400)
+def _(m):                                                # a stage spotlight on its yoke, the lens to +Y (the games' -Z); pivot at (0, 0, .30)
+    P = V((0, 0, .30))
+    m.lathe_y(0, -.24, P.z, [(.0001, -.02), (.090, -.02), (.130, .04), (.140, .10), (.140, .36), (.150, .38), (.150, .42), (.140, .44)], '#1d1d22~plain', 18)
+    m.lathe_y(0, -.24, P.z, [(.120, .436), (.0001, .436)], 'G#fff6dc', 18)
+    m.lathe_y(0, -.24, P.z, [(.135, .427), (.137, .435), (.128, .440)], 'M#6b7280', 18)
+    for k in range(6):                                   # cooling fins at the back
+        m.torus(0, -.20 + k * .03, P.z, .136, .006, '#26262c~plain', 18, 4, axis='y') if False else m.lathe_y(0, -.22 + k * .028, P.z, [(.138, 0), (.146, .006), (.138, .012)], '#26262c~plain', 18)
+    for s in (-1, 1):                                    # barn doors
+        with m.at(s * .148, .21, P.z, rz=s * -.35):
+            m.box(s * .002, .070, -.13, .006, .14, .26, '#18181c~plain', .002)
+        with m.at(0, .21, P.z + s * .148, rx=s * .35):
+            m.box(0, .070, s * .002 - .003, .26, .14, .006, '#18181c~plain', .002)
+    for s in (-1, 1):                                    # the yoke and its knobs
+        m.box(s * .175, 0, .02, .022, .05, .30, 'M#3b4049', .006)
+        m.cyl(s * .190, 0, P.z, .026, .02, '#111113~plain', 12, axis='x')
+    m.box(0, 0, .0, .40, .06, .028, 'M#3b4049', .006)
+    m.cyl(0, 0, -.0, .12, .010, '#111113~plain', 16)
+    m.box(0, -.06, .0, .06, .10, .02, 'M#3b4049', .004)
+
+@stage('r_stage_chair', 2400)
+def _(m):                                                # an audience chair (gilded ballroom chair), front to +Y: T = frame, U = cushion
+    F = 'T'
+    for x in (-.19, .19):
+        m.tube([(x, .19, 0), (x * .98, .18, .44)], [.014, .012], F, 8, 1)
+        m.tube([(x, -.17, 0), (x * .96, -.17, .44), (x * .92, -.21, .88)], [.014, .013, .011], F, 8, 3)
+        for z in (.12, .26):
+            m.lathe([(.0001, -.010), (.017, -.008), (.019, 0), (.017, .008), (.0001, .010)], F, 10, x * .985, .18, z) if False else None
+    m.tube([(-.19, .19, .10), (.19, .19, .10)], .008, F, 6, 1)
+    m.tube([(-.19, -.17, .10), (.19, -.17, .10)], .008, F, 6, 1)
+    for x in (-.19, .19):
+        m.tube([(x, -.17, .10), (x, .19, .10)], .008, F, 6, 1)
+    m.box(0, .005, .43, .42, .40, .030, F, .010)
+    m.box(0, .010, .455, .40, .38, .055, 'U~cloth', .022, 2)
+    for z in (.56, .66, .76, .86):                       # the ladder back
+        m.tube([(-.182 + (z - .44) * .06, -.17 - (z - .44) * .09, z), (.182 - (z - .44) * .06, -.17 - (z - .44) * .09, z)], .010 if z < .85 else .016, F, 6, 1)
+    for x in (-.06, .06):
+        m.tube([(x, -.18, .56), (x, -.21, .86)], .008, F, 6, 1)
+
+def podium(m, h, num):
+    W, D = 1.10, .80
+    m.box(0, 0, 0, W, D, h - .04, 'T', .03, 2)
+    m.box(0, 0, h - .05, W + .03, D + .03, .05, GLOSS, .012, 2)
+    m.box(0, 0, 0, W + .04, D + .04, .05, 'U', .01)
+    for z in (h - .07, .06):
+        m.box(0, D / 2 + .006, z, W - .06, .010, .016, LED, .004)
+    with m.at(0, D / 2 + .010, (h - .04) / 2 + .02, rx=pi / 2, rz=pi):
+        letters(m, str(num), 0, 0, min(.46, h * .62), 'G#ffd75e', 0, .26)
+        letters(m, str(num), 0, 0, min(.46, h * .62) * 1.04, 'M#c79a3a', -.004, .34)
+    for x in (-.40, .40):                                # stars beside the number
+        with m.at(x, D / 2 + .008, (h - .04) / 2 + .02, rx=pi / 2, rz=pi):
+            S = star(0, 0, .055, .45)
+            m.raw([(a, b, 0) for a, b in S][::-1], [tuple(range(len(S)))], 'U')
+
+@stage('r_stage_podium1', 3000)
+def _(m): podium(m, .90, 1)
+
+@stage('r_stage_podium2', 3000)
+def _(m): podium(m, .60, 2)
+
+@stage('r_stage_podium3', 3000)
+def _(m): podium(m, .40, 3)
+
+@stage('r_stage_camera', 3000)
+def _(m):                                                # press camera with a long lens on a tripod, looking to +Y
+    hz = 1.42
+    for k in range(3):                                   # tripod legs
+        a = pi / 2 + TAU * k / 3 + pi
+        m.tube([(0, 0, hz - .10), (cos(a) * .22, sin(a) * .22, .55), (cos(a) * .40, sin(a) * .40, 0)], [.016, .013, .010], 'M#2b2f38', 6, 2)
+        m.cyl(cos(a) * .40, sin(a) * .40, 0, .016, .02, '#111113~plain', 8)
+        m.tube([(0, 0, .70), (cos(a) * .20, sin(a) * .20, .62)], .007, 'M#6b7280', 5, 1)
+    m.tube([(0, 0, .60), (0, 0, hz - .05)], .018, 'M#6b7280', 8, 1)
+    m.cyl(0, 0, hz - .10, .045, .06, 'M#2b2f38', 12)
+    m.box(0, -.01, hz - .045, .06, .08, .03, 'M#2b2f38', .006)
+    m.tube([(.03, -.02, hz - .04), (.10, -.32, hz - .14)], .010, '#111113~plain', 6, 1)      # pan handle
+    m.box(0, -.04, hz - .015, .15, .09, .11, '#1a1a1d~plain', .012, 2)
+    m.box(-.010, -.04, hz + .095, .06, .06, .03, '#1a1a1d~plain', .008, taper=.7)
+    m.lathe_y(-.010, .005, hz + .040, [(.040, 0), (.044, .03), (.044, .20), (.050, .22), (.050, .30), (.046, .32)], '#e8e8ea~plain', 16)
+    m.lathe_y(-.010, .005, hz + .040, [(.046, .320), (.0001, .322)], 'W#2a3a5a', 16)
+    m.lathe_y(-.010, .005, hz + .040, [(.0455, .12), (.0465, .14), (.0455, .16)], '#e11d48~plain', 16)
+    m.box(-.010, -.06, hz + .11, .05, .04, .07, '#1a1a1d~plain', .006)
+    m.box(-.010, -.045, hz + .175, .055, .03, .035, 'W#f8fafc', .004)
+
+@stage('r_stage_speaker', 2400)
+def _(m):                                                # a PA speaker cabinet, front to +Y: T = cabinet
+    W, D, H = .56, .46, 1.05
+    m.box(0, 0, 0, W, D, H, 'T', .025, 2)
+    m.box(0, D / 2 - .004, .05, W - .05, .012, H - .10, '#1a1a1e~plain', .006)
+    for z, r in ((.30, .20), (.68, .20)):
+        c = V((0, D / 2 + .004, z))
+        m.lathe_y(c.x, c.y - .01, c.z, [(r, 0), (r * .96, .008), (r * .55, -.02), (r * .30, -.03), (r * .26, -.01), (.0001, .008)], '#2a2a30~plain', 22)
+        m.lathe_y(c.x, c.y - .01, c.z, [(r * 1.04, -.002), (r * 1.06, .010), (r * 1.0, .012)], 'M#6b7280', 22)
+        m.lathe_y(c.x, c.y - .012, c.z, [(r * .22, .006), (r * .12, .022), (.0001, .026)], '#3a3a42~plain', 12)
+    m.box(0, D / 2 + .005, .90, .26, .05, .10, '#2a2a30~plain', .008, taper=.7)
+    m.box(0, D / 2 - .004, .02, .12, .012, .02, 'G#4ade80', .003)
+    for x in (-1, 1):
+        m.box(x * (W / 2 + .004), 0, H * .78, .012, .16, .035, 'M#3b4049', .006)
+    for x in (-.2, .2):
+        for y in (-.16, .16):
+            m.cyl(x, y, -.0, .03, .02, '#111113~plain', 8)
+
+@stage('r_stage_plant', 3600)
+def _(m):                                                # a potted fiddle-leaf fig: T = the pot
+    m.lathe([(.0001, 0), (.20, 0), (.24, .06), (.25, .50), (.23, .52), (.21, .50), (.0001, .48)], 'T', 20)
+    m.lathe([(.215, .51), (.24, .51), (.25, .535), (.22, .54)], 'U', 20)
+    m.lathe([(.0001, .46), (.21, .46), (.21, .48), (.0001, .49)], '#3b2a1e~soil', 16)
+    R = m.rnd
+    for k in range(3):
+        a = TAU * k / 3 + .3
+        top = V((cos(a) * .16, sin(a) * .16, 1.55 + k * .12))
+        m.tube([(cos(a) * .03, sin(a) * .03, .47), (cos(a) * .08, sin(a) * .08, 1.0), top], [.025, .018, .010], '#6b4a30~bark', 7, 3)
+        for j in range(16):                              # big wavy leaves up the stem
+            t = .30 + .70 * j / 15
+            p = V((cos(a) * .03, sin(a) * .03, .47)).lerp(top, t)
+            b = R.uniform(0, TAU)
+            d = V((cos(b), sin(b), R.uniform(.1, .7))).normalized()
+            m.leaf(p, d, (0, 0, 1), R.uniform(.22, .30), R.uniform(.14, .18), '#2f6b2a~leaf' if j % 3 else '#3f8a34~leaf', .22, True)
+
+@stage('r_stage_mirror', 3600)
+def _(m):                                                # standing dressing-room mirror with bulbs round the frame, front to +Y: T = frame
+    W, H, z0 = 1.00, 1.50, .35
+    m.box(0, 0, z0, W, .08, H, 'T', .02, 2)
+    m.box(0, .036, z0 + .08, W - .16, .012, H - .16, 'C#dfe7ee', .004)
+    m.box(0, .040, z0 + .08, W - .16, .004, H - .16, 'W#bcd4e6', .001) if False else None
+    for k in range(6):                                   # bulbs up both sides and across the top
+        z = z0 + .14 + k * (H - .26) / 5
+        for s in (-1, 1):
+            m.cyl(s * (W / 2 - .045), .040, z - .01, .018, .02, CHROME, 10, axis='y')
+            m.ball(s * (W / 2 - .045), .066, z, .030, LAMP, 1)
+    for k in range(5):
+        x = -W / 2 + .16 + k * (W - .32) / 4
+        m.cyl(x, .040, z0 + H - .055, .018, .02, CHROME, 10, axis='y')
+        m.ball(x, .066, z0 + H - .045, .030, LAMP, 1)
+    for s in (-1, 1):                                    # legs and feet
+        m.box(s * (W / 2 - .10), -.02, 0, .05, .05, z0 + .1, 'M#3b4049', .01)
+        m.box(s * (W / 2 - .10), 0, 0, .08, .50, .04, 'M#3b4049', .01)
+    m.box(0, 0, z0 - .02, W - .10, .30, .04, 'T', .01)                         # a little shelf
+    for x, c in ((-.25, 'S#e11d48'), (-.15, 'S#ff6ec7'), (.20, 'S#f4ead2')):    # make-up on the shelf
+        m.cyl(x, .05, z0 + .02, .018, .08, c, 10)
+        m.cyl(x, .05, z0 + .10, .012, .03, 'M#d7dbe3', 8)
+
+@stage('r_stage_rack', 4000)
+def _(m):                                                # clothes rail on castors with hangers and a few garments, along X: T = frame
+    W, H = 1.50, 1.62
+    for s in (-1, 1):
+        m.tube([(s * W / 2, 0, .08), (s * W / 2, 0, H)], .018, 'C#e6eaf0', 8, 1)
+        m.tube([(s * W / 2, -.25, .08), (s * W / 2, .25, .08)], .018, 'C#e6eaf0', 8, 1)
+        for y in (-.25, .25):
+            m.cyl(s * W / 2, y, .0, .035, .025, '#111113~plain', 10, axis='x')
+            m.box(s * W / 2, y, .035, .02, .02, .05, 'C#e6eaf0', .005)
+    m.tube([(-W / 2 - .02, 0, H), (W / 2 + .02, 0, H)], .016, 'C#e6eaf0', 8, 1)
+    cols = ['#e11d48', '#f4ead2', '#141417', '#ff6ec7', '#2b4cdb', '#e8b923', '#9cb380', '#7b2cff']
+    for k in range(8):
+        x = -.60 + k * .17
+        m.tube([(x, 0, H + .045), (x + .02, 0, H + .02), (x + .005, 0, H - .010), (x - .012, 0, H + .004)], .003, 'M#9ca3af', 4, 3)
+        m.tube([(x - .19 * .9, 0, H - .07), (x, 0, H - .03), (x + .19 * .9, 0, H - .07)], .007, '#3a2a1e~plain', 5, 2)
+        c = cols[k] + '~cloth'
+        L = (.95, .60, .75, 1.05, .65, .85, .55, .90)[k]
+        def g(u, v, x=x, L=L):
+            a = TAU * u
+            w = mix(.17, .21 if L > .8 else .17, v ** 1.5) + .02 * (k % 2) * v
+            d = mix(.030, .050 + .04 * (L > .8), v)
+            return V((x + cos(a) * w * (1 + .05 * sin(a * 6 + k) * v), sin(a) * d, H - .07 - L * v))
+        m.grid(g, 14, 3, c, cap=(True, True))
+        for s in (-1, 1):                                # sleeves on the short ones
+            if L < .8:
+                m.tube([(x + s * .16, 0, H - .09), (x + s * .20, .005, H - .30), (x + s * .19, .01, H - .45)], [.035, .030, .028], c, 6, 2)
+    m.box(0, 0, .09, W, .03, .012, 'C#e6eaf0', .004) if False else None
+
+@stage('r_stage_floor', 3000)
+def _(m):                                                # round turntable 3 m across, .15 high: glossy top, a glowing ring, T = the base
+    m.lathe([(.0001, 0), (1.46, 0), (1.48, .015), (1.48, .10), (1.46, .115), (.0001, .115)], 'T', 48)
+    m.lathe([(1.475, .102), (1.488, .108), (1.488, .122), (1.475, .128)], LED, 48)
+    m.lathe([(.0001, .118), (1.50, .118), (1.50, .138), (1.49, .150), (.0001, .150)], GLOSS, 48)
+    m.lathe([(1.20, .1505), (1.22, .1505), (1.22, .1515), (1.20, .1515)], 'S#3a3a44', 48)
+    m.lathe([(.0001, .1505), (.30, .1505), (.30, .1515), (.0001, .1515)], 'U', 32)
