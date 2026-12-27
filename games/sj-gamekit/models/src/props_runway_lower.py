@@ -620,3 +620,220 @@ def _(m):
     t = m.surface()
     m.strip(t, [(.3, 0, .04), (.3, 0, -.10), (.3, .0, -.205)], .010, 'U~cloth', .0026, 3, 1, toward=(-1, 0, 0))
     m.grid(lambda u, v: f(u, v * .06) + V((f(u, 0).x, f(u, 0).y, 0)).normalized() * .0025, 14, 1, 'U~cloth')
+
+# ====================================================================== skirts: floor origin, from the waist (z ~ .93) down; the renderer swings them about (0, 0, .80)
+def flare(m, prof, mat='T~cloth', nu=36, folds=0, deep=0.0, pleats=0, pdeep=0.0, seed=0.0, sq=.9, nv=None, inner=.5, hem=None, hem_r=.0055, wave=0.0):
+    """a skirt shell through rows (z, half width, half depth, y) from the hem up to the waist.
+    folds: soft folds that open towards the hem; pleats: knife pleats; wave: the hem goes up and down with the folds"""
+    top, low = prof[-1][0], prof[0][0]
+    nv = nv or len(prof) * 2
+    def f(u, v, k=1.0):
+        z, w, d, y = along(prof, v)
+        h = sat((top - z) / (top - low))
+        a = TAU * u
+        r = 1.0
+        if pleats:
+            r += pdeep * h ** .85 * (1 if round(u * pleats * 2) % 2 else -1)
+        if folds:
+            r += deep * h ** 1.1 * (sin(a * folds + seed) * .75 + .45 * noise.noise(V((cos(a) * 2.5 + seed, sin(a) * 2.5, 0))))
+        z += wave * h ** 2 * sin(a * folds + seed) if folds else 0
+        return V((sgn(cos(a), sq) * w * r * k, y + sgn(sin(a), sq) * d * r * k, z))
+    m.grid(f, nu, nv, mat)
+    if inner:
+        m.light = -.45
+        m.grid(lambda u, v: f(1 - u, v * inner, .975), nu, max(2, round(nv * inner)), mat)
+        m.light = 0
+    if hem:
+        m.tube([f(i / nu, 0) for i in range(nu)], hem_r, hem, 5, 1, closed=True)
+    return f
+
+def waistband(m, f, h=.034, mat='T~cloth', out=.005, nu=30):
+    P = [f(i / nu, 1) for i in range(nu)]
+    c = sum(P, V()) / nu
+    def g(u, v):
+        p = P[round(u * nu) % nu]
+        o = V((p.x - c.x, p.y - c.y, 0)).normalized()
+        return p + o * (out if 0 < v < 1 else out * .3) - V((0, 0, h * (1 - v) * 1.0)) + V((0, 0, .004 * v))
+    m.grid(g, nu, 3, mat)
+    m.grid(lambda u, v: g(u, 3 / 3) * 1.0 if False else V((g(1 - u, 1).x * (1 - .04 * v), g(1 - u, 1).y * (1 - .04 * v), g(1 - u, 1).z)), nu, 1, mat) if False else None
+    return g
+
+@part('r_miniskirt_skirt', 2400)                         # leather mini: U = belt and stitching
+def _(m):
+    P = [(.615, .262, .212, 0), (.70, .249, .184, 0), (.80, .234, .152, 0), (.87, .217, .135, 0), (.925, .208, .129, 0)]
+    f = flare(m, P, 'T~plain', 32, 5, .025, nv=8, seed=1.3, hem='T~plain', hem_r=.0045)
+    t = m.surface()
+    for u in (.08, .42, .58, .92):                       # panel seams
+        seam(m, t, [f(u, 0) * 1.3, f(u, .5) * 1.3, f(u, 1) * 1.3], .0032, 'U~plain', .0, .0018, toward=None) if False else m.strip(t, [f(u, v / 4) for v in range(5)], .0028, 'U~plain', .0018, 2, 1)
+    m.strip(t, [f(i / 32, .07) for i in range(32)], .0028, 'U~plain', .0018, 1, 1, closed=True)
+    g = waistband(m, f, .030, 'U~plain', .007)
+    c = f(0, 1)
+    m.box(0, c.y + .012, .898, .046, .008, .038, SILVER, .003)
+    m.box(0, c.y + .015, .902, .030, .008, .024, 'U~plain', .002)
+    m.box(-.004, c.y + .018, .914, .020, .004, .004, SILVER, .001)
+    b = f(.75, 1)
+    m.tube([V((0, b.y - .004, .91)), V((0, f(.75, 0).y - .004, .64))], .0030, SILVER, 4, 1)        # zip at the back
+    m.box(0, b.y - .010, .885, .010, .006, .024, SILVER, .002)
+
+@part('r_pleated_skirt', 2400)                           # school skirt: knife pleats, U = waistband
+def _(m):
+    P = [(.555, .330, .290, 0), (.66, .292, .240, 0), (.78, .250, .180, 0), (.87, .222, .144, 0), (.925, .208, .130, 0)]
+    f = flare(m, P, 'T~cloth', 40, pleats=20, pdeep=.050, nv=7, sq=.86, inner=.45)
+    g = waistband(m, f, .032, 'U~cloth', .006)
+    c = f(0, 1)
+    m.lathe_y(.070, c.y + .010, .905, [(.0085, -.002), (.0090, .002), (.0065, .004), (.0001, .0038)], '#f4f4f2~plain', 10)
+    m.light = -.25; m.tube([f(i / 40, 0) for i in range(40)], .0030, 'T~cloth', 4, 1, closed=True); m.light = 0
+
+@part('r_longskirt_skirt', 2400)                         # boho maxi: three tiers with lace trims (U)
+def _(m):
+    P = [(.07, .50, .47, -.01), (.20, .45, .42, -.01), (.34, .39, .35, -.005), (.48, .34, .29, 0), (.62, .29, .23, 0), (.76, .245, .172, 0), (.86, .222, .142, 0), (.935, .208, .129, 0)]
+    f = flare(m, P, 'T~cloth', 40, 13, .055, nv=14, seed=.6, inner=.35, wave=.012)
+    t = m.surface()
+    for v in (.33, .64):                                 # tier seams: gathered, with lace
+        Q = [f(i / 48, v) for i in range(48)]
+        m.tube([q + V((q.x, q.y, 0)).normalized() * (.004 + .003 * (i % 2)) for i, q in enumerate(Q)], .0060, 'T~cloth', 4, 1, closed=True)
+        m.grid(lambda u, k: Q[round(u * 48) % 48] + V((Q[round(u * 48) % 48].x, Q[round(u * 48) % 48].y, 0)).normalized() * (.006 + .010 * k + .004 * (round(u * 48) % 2)) - V((0, 0, .030 * k)), 48, 1, 'U~cloth')
+    Q = [f(i / 48, 0) for i in range(48)]
+    m.grid(lambda u, k: Q[round(u * 48) % 48] + V((Q[round(u * 48) % 48].x, Q[round(u * 48) % 48].y, 0)).normalized() * (.002 + .008 * k + .006 * (round(u * 48) % 2)) - V((0, 0, .028 * k)), 48, 1, 'U~cloth')
+    g = waistband(m, f, .028, 'T~cloth', .006)
+    c = f(0, 1)
+    for s in (-1, 1):                                    # a tie at the waist
+        m.tube([(s * .010, c.y + .010, .915), (s * .026, c.y + .016, .86), (s * .018, c.y + .016, .78)], .0038, 'U~cloth', 4, 3)
+        m.ball(s * .018, c.y + .016, .775, .008, 'S#c9a56a', 1)
+
+@part('r_tutu_skirt', 2400)                              # tulle layers on a satin basque, U = waistband
+def _(m):
+    B = [(.765, .222, .150, 0), (.82, .224, .146, 0), (.88, .216, .136, 0), (.935, .207, .128, 0)]
+    f = trunk(B)
+    m.grid(f, 26, 4, 'T~plain', cap=(True, False))
+    for k in range(4):                                   # each layer stands out a little lower and wider than the one above
+        z, R = .840 - k * .028, .37 + k * .028
+        seed = k * 1.7
+        def lay(u, v, s=1.0, z=z, R=R, seed=seed):
+            a = TAU * u
+            r0x, r0y = .214, .140
+            x, y = cos(a), sin(a)
+            r = mix(1.0, R / .22, v)
+            fl = .030 * v * sin(a * 23 + seed) + .012 * v * sin(a * 9 + seed * 2)
+            return V((x * (r0x * r + fl), y * (r0y * r * 1.08 + fl), z - .040 * v ** 1.6 + .018 * v * sin(a * 23 + seed) + s * .0015))
+        m.grid(lambda u, v: lay(u, v), 48, 2, 'T~cloth')
+        m.light = -.12; m.grid(lambda u, v: lay(1 - u, v, -1), 48, 2, 'T~cloth'); m.light = 0
+    g = waistband(m, f, .034, 'U~plain', .006)
+    c = f(0, 1)
+    bow(m, 0, c.y + .012, .905, .070, .046, 'U~plain', tails=.07)
+
+@part('r_grass_skirt', 2400)                             # T = fresh grass, U = dry straw and the woven band
+def _(m):
+    R = m.rnd
+    n = 58
+    for i in range(n):
+        a = TAU * (i + R.uniform(-.3, .3)) / n
+        x, y = cos(a), sin(a)
+        top = V((x * .222, y * .146, .885))
+        L = R.uniform(.38, .44)
+        out = R.uniform(.05, .09)
+        tip = V((x * (.222 + out + .06), y * (.146 + out * 1.2 + .09), .885 - L))
+        mid = (top + tip) / 2 + V((x * .015, y * .015, 0))
+        ribbon(m, [top, mid, tip + V((R.uniform(-.01, .01), R.uniform(-.01, .01), 0))], [.030, .024, .006], (-y, x, 0), 'U~plain' if i % 4 == 2 else 'T~plain', 2)
+    for i in range(n // 2):                              # an inner row, shorter, so the legs never show between the blades
+        a = TAU * (i + .5) / (n // 2)
+        x, y = cos(a), sin(a)
+        top = V((x * .214, y * .140, .875))
+        tip = V((x * .27, y * .22, .52))
+        ribbon(m, [top, (top + tip) / 2, tip], [.050, .046, .02], (-y, x, 0), 'T~plain', 2)
+    f = trunk([(.86, .226, .150, 0), (.905, .222, .145, 0)])
+    m.grid(lambda u, v: f(u, v) + V((0, 0, .004 * sin(u * TAU * 30))), 30, 2, 'U~plain')
+    for z in (.868, .896):
+        m.light = -.2; m.tube(hoop(f, (z - .86) / .045, 30, .003), .0030, 'U~plain', 3, 1, closed=True); m.light = 0
+    for a, c in ((.15, 'S#ff6ec7'), (.42, 'S#fde047'), (-.20, 'S#ffffff')):      # three flowers on the band
+        p = f(a, .5)
+        o = V((p.x, p.y, 0)).normalized()
+        for k in range(5):
+            b = TAU * k / 5
+            q = p + o * .010 + V((-o.y, o.x, 0)) * cos(b) * .016 + V((0, 0, sin(b) * .016))
+            m.ball(q.x, q.y, q.z, .011, c, 1, 1, 1, 1)
+        m.ball(p.x + o.x * .016, p.y + o.y * .016, p.z, .007, 'S#f59e0b', 1)
+
+@part('r_kilt_skirt', 2400)                              # tartan kilt: pleated behind, flat apron in front, U = fringe and straps, a kilt pin
+def _(m):
+    P = [(.475, .272, .218, 0), (.60, .258, .195, 0), (.74, .240, .160, 0), (.85, .222, .140, 0), (.932, .209, .130, 0)]
+    def pl(u):                                           # pleats only behind
+        a = TAU * u
+        return 1 if sin(a) < -.05 else 0
+    top, low = P[-1][0], P[0][0]
+    def f(u, v, k=1.0):
+        z, w, d, y = along(P, v)
+        h = sat((top - z) / (top - low))
+        a = TAU * u
+        r = 1 + (.040 * h ** .7 * (1 if round(u * 44) % 2 else -1)) * pl(u)
+        return V((sgn(cos(a), .9) * w * r * k, y + sgn(sin(a), .9) * d * r * k, z))
+    m.grid(f, 44, 8, 'T~cloth')
+    m.light = -.45; m.grid(lambda u, v: f(1 - u, v * .45, .975), 44, 3, 'T~cloth'); m.light = 0
+    def apron(u, v):                                     # the over-apron, its edge on the right front
+        a = TAU * mix(-.10, .17, u)
+        z, w, d, y = along(P, v)
+        return V((sgn(cos(a), .9) * (w + .006), y + sgn(sin(a), .9) * (d + .006), z))
+    m.grid(apron, 12, 8, 'T~cloth', closed=False)
+    t = m.surface()
+    E = [apron(0, j / 8) for j in range(9)]
+    m.tube(E, .0035, 'T~cloth', 4, 1)
+    for j in range(24):                                  # the fringe down the apron's edge
+        p = apron(0, j / 24)
+        m.tube([p, p + V((.003, .0035, -.020))], .0022, 'U~cloth', 3, 1)
+    g = waistband(m, f, .030, 'T~cloth', .008)
+    p = apron(.25, .12)
+    m.tube([p + V((0, .010, .055)), p + V((-.006, .010, -.010))], .0030, SILVER, 5, 1)        # the kilt pin
+    m.ball(p.x - .006, p.y + .012, p.z - .014, .0075, 'S#7b2cff', 1)
+    m.ball(p.x, p.y + .010, p.z + .058, .0045, SILVER, 0)
+    for z in (.905, .880):                               # straps and buckles on the left hip
+        q = f(.36, (z - low) / (top - low))
+        o = V((q.x, q.y, 0)).normalized()
+        m.box(q.x + o.x * .010, q.y + o.y * .010, z - .009, .050, .006, .012, 'U~plain', .002, rz=math.atan2(o.y, o.x) + pi / 2)
+        m.box(q.x + o.x * .013, q.y + o.y * .013, z - .010, .014, .005, .016, SILVER, .002, rz=math.atan2(o.y, o.x) + pi / 2)
+    m.tube([f(i / 44, 0) for i in range(44)], .0030, 'T~cloth', 4, 1, closed=True)
+
+@part('r_pencil_skirt', 2400)                            # pencil skirt to the knee, back vent, U = a thin belt
+def _(m):
+    P = [(.455, .196, .140, -.004), (.56, .214, .148, -.004), (.68, .230, .154, -.002), (.78, .236, .154, 0), (.86, .224, .142, 0), (.945, .206, .128, 0)]
+    f = flare(m, P, 'T~cloth', 34, 6, .012, nv=10, seed=2.2, inner=.3, sq=.88)
+    t = m.surface()
+    m.light = -.6; m.strip(t, [f(.75, 0), f(.75, .08), f(.75, .17)], .010, 'T~cloth', .0014, 2, 1); m.light = 0        # the vent
+    m.light = -.2; m.strip(t, [f(.75, .17), f(.75, .5), f(.75, 1)], .0022, 'T~cloth', .0014, 2, 1); m.light = 0
+    for s in (-1, 1):                                    # darts
+        m.light = -.18; m.strip(t, [f(.25 + s * .17, 1), f(.25 + s * .17, .82)], .003, 'T~cloth', .0014, 2, 1); m.light = 0
+    m.light = -.1; m.tube([f(i / 34, 0) for i in range(34)], .0035, 'T~cloth', 4, 1, closed=True); m.light = 0
+    P2 = [f(i / 34, .965) for i in range(34)]
+    c = sum(P2, V()) / 34
+    m.grid(lambda u, v: P2[round(u * 34) % 34] + (P2[round(u * 34) % 34] - c).normalized() * .006 * V((1, 1, 0)).length * .7 + V((0, 0, (v - .5) * .020)), 34, 1, 'U~plain')
+    q = f(0, .965)
+    m.box(0, q.y + .009, q.z - .013, .030, .006, .026, GOLD, .003)
+    m.box(0, q.y + .012, q.z - .008, .018, .006, .016, 'U~plain', .002)
+
+@part('r_ballskirt_skirt', 2400)                         # ballgown: a full bell to the floor, a draped overskirt, U = gold trims
+def _(m):
+    P = [(.018, .700, .660, -.03), (.16, .640, .600, -.025), (.34, .540, .500, -.015), (.52, .430, .390, -.005), (.68, .330, .280, 0), (.80, .262, .196, 0), (.88, .224, .146, 0), (.945, .207, .128, 0)]
+    f = flare(m, P, 'T~cloth', 40, 11, .060, nv=12, seed=.4, inner=.25, wave=.010)
+    m.tube([f(i / 40, 0) + V((0, 0, .006)) for i in range(40)], .0090, 'U~plain', 5, 1, closed=True)
+    O = [(.40, .555, .515, -.012), (.52, .460, .420, -.004), (.66, .360, .310, 0), (.79, .278, .210, 0), (.88, .232, .152, 0), (.945, .212, .132, 0)]
+    def over(u, v):                                      # the overskirt hangs in five swags, caught up between them
+        a = TAU * u
+        sc = abs(sin(a * 2.5))
+        z, w, d, y = along(O, v)
+        lift = (1 - v) * .16 * (1 - sc) ** 2
+        k = 1 + .018 * (1 - v)
+        return V((sgn(cos(a), .9) * w * k, y + sgn(sin(a), .9) * d * k, z + lift + (1 - v) * .03 * (1 - sc)))
+    m.grid(over, 40, 6, 'T~cloth')
+    m.light = -.45; m.grid(lambda u, v: over(1 - u, v * .4) * .985, 40, 2, 'T~cloth'); m.light = 0
+    m.tube([over(i / 40, 0) for i in range(40)], .0070, 'U~plain', 5, 1, closed=True)
+    for k in range(5):                                   # a gold rosette where each swag is caught up
+        u = (k + .5) / 5 / 1.0
+        u = (k * 2 + 1) / 10 + .0
+        a = TAU * u
+        p = over(u + .0, 0)
+        p = over((k / 5) + .2 * 0, .0)
+    for k in range(5):
+        u = k / 2.5 / TAU * pi if False else (k / 5)
+        p = over(u, 0)
+        o = V((p.x, p.y, 0)).normalized()
+        m.ball(p.x + o.x * .010, p.y + o.y * .010, p.z + .004, .020, 'U~plain', 1, 1, 1, 1, rough=.25)
+    g = waistband(m, f, .030, 'U~plain', .010)
