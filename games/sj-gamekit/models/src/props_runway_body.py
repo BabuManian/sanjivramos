@@ -568,7 +568,7 @@ def _(m):
 def _(m):
     p = sk(.85, .62, .050)
     o = facing_n(p)
-    with m.at(p.x, p.y, p.z, rz=-.85 + 0, ry=.62, rx=-.10):
+    with m.at(p.x, p.y, p.z, rz=-.85, ry=.62, rx=-.10):
         m.lathe([(.0001, -.002), (.078, .000), (.083, .006), (.076, .013), (.050, .020), (.0001, .022)], 'T~plain', 28)
         m.light = -.2; m.torus(0, 0, .006, .081, .0030, 'T~plain', 28, 4); m.light = 0
         for k, (a, l) in enumerate(((2.6, .200), (2.9, .175), (2.3, .150))):           # feathers sweeping up and back

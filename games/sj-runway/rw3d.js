@@ -106,34 +106,42 @@
 
   /* ---------- baking: one piece = one mesh drawn with one matrix ---------- */
   const KC = { S: 0, T: 1, U: 2, G: 3, H: 4 }, WHITE = [1, 1, 1];
-  const piece = rest => ({ v: [], x: [], rest: rest || null, mats: new Set(), y: {}, miss: false });
+  const piece = rest => ({ v: [], x: [], ch: [], n: 0, rest: rest || null, mats: new Set(), y: {}, miss: false });
   /** adds a model to a piece. at = matrix inside the piece; mt/mu = material entries for T and U; o: { bend, flag (1 open eye, 2 shut eye), fixed: { t, u } colours (T/U become fixed), cols, cell } */
   function put(pc, name, at, mt, mu, o = {}) {
     const d = mdataCoarse(name, o.cell); if (!d) { pc.miss = true; return false; }
-    const m = at || I4(), [a, b, c, , e, f, g, , i, j, k] = m;
-    const X = [f * k - g * j, g * i - e * k, e * j - f * i], Y = [j * c - k * b, k * a - i * c, i * b - j * a], Z = [b * g - c * f, c * e - a * g, a * f - b * e];
+    const m = at || I4(), a = m[0], b = m[1], c = m[2], e = m[4], f = m[5], g = m[6], i = m[8], j = m[9], k = m[10], m12 = m[12], m13 = m[13], m14 = m[14];
+    const X0 = f * k - g * j, X1 = g * i - e * k, X2 = e * j - f * i, Y0 = j * c - k * b, Y1 = k * a - i * c, Y2 = i * b - j * a, Z0 = b * g - c * f, Z1 = c * e - a * g, Z2 = a * f - b * e;
     const R = pc.rest, bend = o.bend, flag = (o.flag || 0) * 10, fx = o.fixed, cols = o.cols;
     for (const q of 'STUGH') {
       const s = d[q]; if (!s) continue;
       let kind = KC[q]; const mi = q === 'U' ? mu : mt;
       let tint = null; if (fx && (q === 'T' || q === 'U' || q === 'H')) { tint = hex(q === 'U' ? (fx.u || fx.t) : fx.t); kind = q === 'H' ? 3 : 0; }
       if (kind === 1 || kind === 2 || kind === 4) pc.mats.add(mi);
-      const cc = tint || (cols && cols[mi] ? (q === 'U' ? cols[mi][1] : cols[mi][0]) : WHITE);
+      const cc = tint || (cols && cols[mi] ? (q === 'U' ? cols[mi][1] : cols[mi][0]) : WHITE), c0 = cc[0], c1 = cc[1], c2 = cc[2], code = mi * 8 + kind, fixedCol = kind === 0 || kind === 3;
+      const nv = s.length / 9, V9 = new Float32Array(s.length), X = new Float32Array(nv * 2);
       let ylo = Infinity, yhi = -Infinity;
-      for (let n = 0; n < s.length; n += 9) {
+      for (let n = 0, w = 0, w2 = 0; n < s.length; n += 9, w += 9, w2 += 2) {
         let px = s[n], py = s[n + 1], pz = s[n + 2]; if (bend) { const p = bend([px, py, pz]); px = p[0]; py = p[1]; pz = p[2]; }
-        const x = s[n + 3], y = s[n + 4], z = s[n + 5], nx = X[0] * x + Y[0] * y + Z[0] * z, ny = X[1] * x + Y[1] * y + Z[1] * z, nz = X[2] * x + Y[2] * y + Z[2] * z;
-        const l = Math.hypot(x, y, z) / (Math.hypot(nx, ny, nz) || 1);   // the length of a normal is its material: keep it
-        const wx = a * px + e * py + i * pz + m[12], wy = b * px + f * py + j * pz + m[13], wz = c * px + g * py + k * pz + m[14];
-        const sh = s[n + 6];
-        if (kind === 0 || kind === 3) { if (tint) pc.v.push(wx, wy, wz, nx * l, ny * l, nz * l, sh * cc[0], s[n + 7] * cc[1], s[n + 8] * cc[2]); else pc.v.push(wx, wy, wz, nx * l, ny * l, nz * l, sh, s[n + 7], s[n + 8]); }
-        else pc.v.push(wx, wy, wz, nx * l, ny * l, nz * l, sh * cc[0], sh * cc[1], sh * cc[2]);
-        pc.x.push(mi * 8 + kind, (kind === 1 || kind === 2 ? sh : 1) + flag);
+        const x = s[n + 3], y = s[n + 4], z = s[n + 5], nx = X0 * x + Y0 * y + Z0 * z, ny = X1 * x + Y1 * y + Z1 * z, nz = X2 * x + Y2 * y + Z2 * z;
+        const l = sqrt(x * x + y * y + z * z) / (sqrt(nx * nx + ny * ny + nz * nz) || 1);   // the length of a normal is its material: keep it
+        const wx = a * px + e * py + i * pz + m12, wy = b * px + f * py + j * pz + m13, wz = c * px + g * py + k * pz + m14, sh = s[n + 6];
+        V9[w] = wx; V9[w + 1] = wy; V9[w + 2] = wz; V9[w + 3] = nx * l; V9[w + 4] = ny * l; V9[w + 5] = nz * l;
+        if (fixedCol) { V9[w + 6] = sh * (tint ? c0 : 1); V9[w + 7] = s[n + 7] * (tint ? c1 : 1); V9[w + 8] = s[n + 8] * (tint ? c2 : 1); } else { V9[w + 6] = sh * c0; V9[w + 7] = sh * c1; V9[w + 8] = sh * c2; }
+        X[w2] = code; X[w2 + 1] = (kind === 1 || kind === 2 ? sh : 1) + flag;
         if (kind === 1 && R) { const ry = R[1] * wx + R[5] * wy + R[9] * wz + R[13]; if (ry < ylo) ylo = ry; if (ry > yhi) yhi = ry; }
       }
+      pc.ch.push(V9, X); pc.n += nv;
       if (kind === 1 && R && ylo < Infinity) { const Yr = pc.y[mi] || (pc.y[mi] = [Infinity, -Infinity]); Yr[0] = min(Yr[0], ylo); Yr[1] = max(Yr[1], yhi); }
     }
     return true;
+  }
+  /** all corners of a piece as one pair of arrays */
+  function flat(pc) {
+    const nv = pc.n + pc.v.length / 9, V9 = new Float32Array(nv * 9), X = new Float32Array(nv * 2); let o9 = 0, o2 = 0;
+    for (let i = 0; i < pc.ch.length; i += 2) { V9.set(pc.ch[i], o9); o9 += pc.ch[i].length; X.set(pc.ch[i + 1], o2); o2 += pc.ch[i + 1].length; }
+    if (pc.v.length) { V9.set(pc.v, o9); X.set(pc.x, o2); }
+    return [V9, X];
   }
   /* plain geometry for stand-ins: boxes and cylinders with a gloss (0..1) in the normal's length */
   function boxV(pc, x0, y0, z0, x1, y1, z1, col, mi, kind, gloss = 0.1, M = null) {
@@ -574,18 +582,19 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       return t;
     }
     function upload(pc) {
-      if (!pc || !pc.v.length) return null;
-      const b = gl.createBuffer(), x = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, x); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pc.x), gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pc.v), gl.STATIC_DRAW);
-      return { b, x, n: pc.v.length / 9, mats: [...pc.mats], rest: pc.rest };
+      if (!pc || !(pc.n || pc.v.length)) return null;
+      const [V9, X] = flat(pc), b = gl.createBuffer(), x = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, x); gl.bufferData(gl.ARRAY_BUFFER, X, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, V9, gl.STATIC_DRAW);
+      let lo = 9; for (let i = 1; i < V9.length; i += 9) if (V9[i] < lo) lo = V9[i];
+      return { b, x, n: V9.length / 9, mats: [...pc.mats], rest: pc.rest, lo, v9: capture ? null : null };
     }
     const free = m => { if (m) { gl.deleteBuffer(m.b); gl.deleteBuffer(m.x); } };
     initGL();
 
     /* ---------- state ---------- */
     const W = { scene: null, sceneName: 'dress', theme: null, themeId: 'y2k', figs: new Map(), order: [], plans: [], parts: null, now: 0, t: 0, flash: 0, flashL: 0, react: [], camMode: 'orbit', camOpt: {}, destroyed: false, version: -1 };
-    const looks = new Map();                         // bake key → { meshes, matY, late, seen, used }
+    const looks = new Map();                         // look key → { meshes, matY, late, seen, used pieces }
     const STAGE_MAT = { A: new Float32Array(NM * 4), B: new Float32Array(NM * 4), F: new Float32Array(NM * 4) };
     const cam = { eye: [0, 1.4, 4], tgt: [0, 1, 0], fov: 0.7, want: null, cut: true, orbit: { yaw: 0, pitch: 0.06, dist: 3.4, y: 0.95, wy: 0.95, wd: 3.4, focus: 'full', drag: false, idle: 0 }, view: I4(), proj: I4(), vp: I4() };
     let RW = 1, RH = 1;
@@ -619,93 +628,121 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       for (const n of Object.keys(s).sort()) if (s[n] && s[n].i) k += '|' + n + ':' + s[n].i;
       return k;
     }
-    function bakeLook(o, only) {
+    /** what goes into every piece of a look (models + matrices), without building anything yet */
+    function planLook(o, only) {
       const RWC = window.RWC, b = o.body, bw = b.bw || 1, bd = 1 + (bw - 1) * 0.55, lw = 1 + (bw - 1) * 0.75, Wm = S(bw, 1, bd), LW = S(lw, 1, lw);
-      const rest = restMats(bw), P = {}, pc = n => P[n] || (P[n] = piece(rest[n])), cols = lookCols(o), C = { cols };
-      let late = false;
+      const rest = restMats(bw), P = {}; let late = false;
+      const at = n => P[n] || (P[n] = { rest: rest[n], list: [] });
+      const put2 = (n, model, m, mt, mu, o2 = {}) => { if (!has(model)) { late = true; return false; } at(n).list.push(['m', model, m || null, mt, mu, o2.flag || 0, o2.rim || 0]); return true; };
+      const box = (n, ...a) => at(n).list.push(['b', ...a]);
       const runway = has('r_body_chest'), people = has('p_head');
-      const SIDES = [['R', 1, ''], ['L', -1, '~']];
+      const SIDES = [['R', ''], ['L', '~']];
       if (!only) {
         if (runway) {
-          put(pc('chest'), 'r_body_chest', Wm, M_SKIN, M_SKIN, C); put(pc('hips'), 'r_body_hips', Wm, M_SKIN, M_SKIN, C);
-          for (const [sd, , m] of SIDES) { put(pc('thigh' + sd), 'r_body_thigh' + m, LW, M_SKIN, M_SKIN, C); put(pc('shin' + sd), 'r_body_shin' + m, LW, M_SKIN, M_SKIN, C); put(pc('arm' + sd), 'r_body_arm' + m, LW, M_SKIN, M_SKIN, C); put(pc('fore' + sd), 'r_body_fore' + m, LW, M_SKIN, M_SKIN, C); }
+          put2('chest', 'r_body_chest', Wm, M_SKIN, M_SKIN); put2('hips', 'r_body_hips', Wm, M_SKIN, M_SKIN);
+          for (const [sd, m] of SIDES) { put2('thigh' + sd, 'r_body_thigh' + m, LW, M_SKIN, M_SKIN); put2('shin' + sd, 'r_body_shin' + m, LW, M_SKIN, M_SKIN); put2('arm' + sd, 'r_body_arm' + m, LW, M_SKIN, M_SKIN); put2('fore' + sd, 'r_body_fore' + m, LW, M_SKIN, M_SKIN); }
         } else if (people) {
           late = true;   // the runway body may still come
-          put(pc('chest'), 'p_shirt9', Wm, M_SKIN, M_SKIN2, C); put(pc('hips'), 'p_hips', Wm, M_SKIN, M_SKIN2, C);
-          for (const [sd, , m] of SIDES) { put(pc('thigh' + sd), 'p_leg' + m, LW, M_SKIN, M_SKIN2, C); put(pc('shin' + sd), 'p_shin' + m, LW, M_SKIN, M_SKIN2, C); put(pc('shin' + sd), 'p_shoe' + m, chain(T(0, KNEE, 0), LW), M_SKIN, M_SKIN2, C);
-            put(pc('arm' + sd), 'p_arm9' + m, LW, M_SKIN2, M_SKIN2, C); put(pc('fore' + sd), 'p_fore0' + m, LW, M_SKIN2, M_SKIN2, C); put(pc('fore' + sd), 'p_palm' + m, null, M_SKIN, M_SKIN2, C); }
+          put2('chest', 'p_shirt9', Wm, M_SKIN, M_SKIN2); put2('hips', 'p_hips', Wm, M_SKIN, M_SKIN2);
+          for (const [sd, m] of SIDES) { put2('thigh' + sd, 'p_leg' + m, LW, M_SKIN, M_SKIN2); put2('shin' + sd, 'p_shin' + m, LW, M_SKIN, M_SKIN2); put2('shin' + sd, 'p_shoe' + m, chain(T(0, KNEE, 0), LW), M_SKIN, M_SKIN2);
+            put2('arm' + sd, 'p_arm9' + m, LW, M_SKIN2, M_SKIN2); put2('fore' + sd, 'p_fore0' + m, LW, M_SKIN2, M_SKIN2); put2('fore' + sd, 'p_palm' + m, null, M_SKIN, M_SKIN2); }
         } else {
           late = true; const sk = b.skin;
-          boxV(pc('chest'), -0.17 * bw, 1.0, -0.1, 0.17 * bw, 1.46, 0.1, sk, M_SKIN, 1); boxV(pc('hips'), -0.16 * bw, 0.78, -0.1, 0.16 * bw, 1.0, 0.1, sk, M_SKIN, 1);
-          for (const [sd] of SIDES) { boxV(pc('thigh' + sd), -0.06, -KNEE, -0.06, 0.06, 0.04, 0.06, sk, M_SKIN, 1); boxV(pc('shin' + sd), -0.05, -SOLE, -0.05, 0.05, 0, 0.05, sk, M_SKIN, 1); boxV(pc('shin' + sd), -0.045, -SOLE, -0.14, 0.045, -0.35, 0.05, sk, M_SKIN, 1);
-            boxV(pc('arm' + sd), -0.045, -ELBOW, -0.045, 0.045, 0.04, 0.045, sk, M_SKIN, 1); boxV(pc('fore' + sd), -0.04, -FORE, -0.04, 0.04, 0, 0.04, sk, M_SKIN, 1); }
-          boxV(pc('head'), -0.15, -0.2, -0.17, 0.15, 0.2, 0.17, sk, M_SKIN, 1);
+          box('chest', -0.17 * bw, 1.0, -0.1, 0.17 * bw, 1.46, 0.1, sk, M_SKIN, 1); box('hips', -0.16 * bw, 0.78, -0.1, 0.16 * bw, 1.0, 0.1, sk, M_SKIN, 1);
+          for (const [sd] of SIDES) { box('thigh' + sd, -0.06, -KNEE, -0.06, 0.06, 0.04, 0.06, sk, M_SKIN, 1); box('shin' + sd, -0.05, -SOLE, -0.05, 0.05, 0, 0.05, sk, M_SKIN, 1); box('shin' + sd, -0.045, -SOLE, -0.14, 0.045, -0.35, 0.05, sk, M_SKIN, 1);
+            box('arm' + sd, -0.045, -ELBOW, -0.045, 0.045, 0.04, 0.045, sk, M_SKIN, 1); box('fore' + sd, -0.04, -FORE, -0.04, 0.04, 0, 0.04, sk, M_SKIN, 1); }
+          box('head', -0.15, -0.2, -0.17, 0.15, 0.2, 0.17, sk, M_SKIN, 1);
         }
         // head and face
         const sl = o.slots || {}, hatIt = RWC && sl.hat && RWC.BY_ID[sl.hat.i], hatM = hatIt && hatIt.m[0] && /^w_hat(\d+)$/.exec(hatIt.m[0][1]), hatN = hatM ? +hatM[1] : 0;
         if (people) {
-          const hp = pc('head'); put(hp, 'p_head', null, M_SKIN, M_SKIN, C);
+          put2('head', 'p_head', null, M_SKIN, M_SKIN);
           if (!NOFACE[hatN]) {
-            put(hp, 'p_mouth' + (b.mouth | 0), null, M_SKIN, M_SKIN, C);
-            if ((b.brows | 0) !== 3) { put(hp, 'p_brow' + (b.brows | 0), null, M_BROW, M_BROW, C); put(hp, 'p_brow' + (b.brows | 0) + '~', null, M_BROW, M_BROW, C); }
+            put2('head', 'p_mouth' + (b.mouth | 0), null, M_SKIN, M_SKIN);
+            if ((b.brows | 0) !== 3) { put2('head', 'p_brow' + (b.brows | 0), null, M_BROW, M_BROW); put2('head', 'p_brow' + (b.brows | 0) + '~', null, M_BROW, M_BROW); }
             const e = b.eyes | 0;
-            if (e === 1 || e === 6 || e === 7 || !has('p_eye' + e)) { const n = has('p_eye' + e) ? e : 0; put(hp, 'p_eye' + n, null, M_EYE, M_EYE, C); put(hp, 'p_eye' + n + '~', null, M_EYE, M_EYE, C); }
-            else { put(hp, 'p_eye' + e, null, M_EYE, M_EYE, Object.assign({ flag: 1 }, C)); put(hp, 'p_eye' + e + '~', null, M_EYE, M_EYE, Object.assign({ flag: 1 }, C)); put(hp, 'p_eye10', null, M_SKIN, M_SKIN, Object.assign({ flag: 2 }, C)); put(hp, 'p_eye10~', null, M_SKIN, M_SKIN, Object.assign({ flag: 2 }, C)); }
-            const mk = (n, mi) => { if (!put(hp, n, null, mi, mi, C)) late = true; };
-            if (b.shadow) mk('r_mk_shadow', M_SHADOW); if (b.blush) mk('r_mk_blush', M_BLUSH); if ([0, 2, 4].includes(b.mouth | 0) && b.lip) mk('r_mk_lips', M_LIPS);
-            if (b.liner) mk('r_mk_liner', M_LINER); if (b.mark) mk('r_mk_' + b.mark, M_MARK);
+            if (e === 1 || e === 6 || e === 7 || !has('p_eye' + e)) { const n = has('p_eye' + e) ? e : 0; put2('head', 'p_eye' + n, null, M_EYE, M_EYE); put2('head', 'p_eye' + n + '~', null, M_EYE, M_EYE); }
+            else { put2('head', 'p_eye' + e, null, M_EYE, M_EYE, { flag: 1 }); put2('head', 'p_eye' + e + '~', null, M_EYE, M_EYE, { flag: 1 }); put2('head', 'p_eye10', null, M_SKIN, M_SKIN, { flag: 2 }); put2('head', 'p_eye10~', null, M_SKIN, M_SKIN, { flag: 2 }); }
+            if (b.shadow) put2('head', 'r_mk_shadow', null, M_SHADOW, M_SHADOW); if (b.blush) put2('head', 'r_mk_blush', null, M_BLUSH, M_BLUSH); if ([0, 2, 4].includes(b.mouth | 0) && b.lip) put2('head', 'r_mk_lips', null, M_LIPS, M_LIPS);
+            if (b.liner) put2('head', 'r_mk_liner', null, M_LINER, M_LINER); if (b.mark) put2('head', 'r_mk_' + b.mark, null, M_MARK, M_MARK);
           }
           const hs = o.hair && o.hair.s;
-          if (hs && hs !== 'none' && !CLOSED[hatN]) { if (!put(pc('hair'), hs, null, M_HAIR, M_HAIR, Object.assign({ bend: RIM[hatN] ? under(RIM[hatN]) : null }, C))) { late = true; put(pc('hair'), 'p_hair3', null, M_HAIR, M_HAIR, C); } }
+          if (hs && hs !== 'none' && !CLOSED[hatN]) { if (!put2('hair', hs, null, M_HAIR, M_HAIR, { rim: RIM[hatN] || 0 })) put2('hair', 'p_hair3', null, M_HAIR, M_HAIR, { rim: RIM[hatN] || 0 }); }
         }
       }
       // the clothes
-      const sl = o.slots || {}, worn = Object.keys(sl);
-      for (const k of worn) {
+      const sl = o.slots || {};
+      for (const k of Object.keys(sl)) {
         const w = sl[k], it = RWC && RWC.BY_ID[w && w.i]; if (!it) continue;
         if (only && it.id !== only) continue;
         const mi = SLOTMAT[k] != null ? SLOTMAT[k] : SLOTMAT[it.s] != null ? SLOTMAT[it.s] : 21, segs = new Set(it.m.map(x => x[0]));
         for (const [seg, model, off, pair] of it.m) {
           const O = off ? T(off[0], off[1], off[2]) : I4(), Om = off ? T(-off[0], off[1], off[2]) : I4();
           let ok = true;
-          if (seg === 'chest' || seg === 'hips' || seg === 'skirt' || seg === 'back') { ok = put(pc(seg), model, chain(Wm, O), mi, mi, C); if (pair && ok) put(pc(seg), model + '~', chain(Wm, Om), mi, mi, C); }
-          else if (seg === 'thigh' || seg === 'shin' || seg === 'arm' || seg === 'fore') { ok = put(pc(seg + 'R'), model, chain(LW, O), mi, mi, C); if (ok) put(pc(seg + 'L'), model + '~', chain(LW, Om), mi, mi, C); }
-          else if (seg === 'head') { ok = put(pc('head'), model, O, mi, mi, C); if (pair && ok) put(pc('head'), model + '~', Om, mi, mi, C); }
-          else if (seg === 'grip') ok = put(pc('grip'), model, O, mi, mi, C);
-          if (!ok) { late = true; fallbackItem(pc, seg, k, it, segs, mi, Wm, LW, C); }
+          if (seg === 'chest' || seg === 'hips' || seg === 'skirt' || seg === 'back') { ok = put2(seg, model, chain(Wm, O), mi, mi); if (pair && ok) put2(seg, model + '~', chain(Wm, Om), mi, mi); }
+          else if (seg === 'thigh' || seg === 'shin' || seg === 'arm' || seg === 'fore') { ok = put2(seg + 'R', model, chain(LW, O), mi, mi); if (ok) put2(seg + 'L', model + '~', chain(LW, Om), mi, mi); }
+          else if (seg === 'head') { ok = put2('head', model, O, mi, mi); if (pair && ok) put2('head', model + '~', Om, mi, mi); }
+          else if (seg === 'grip') ok = put2('grip', model, O, mi, mi);
+          if (!ok && people) fallbackItem(put2, seg, k, segs, mi, Wm, LW);
         }
       }
-      for (const n in P) if (P[n].miss) late = true;
       return { P, late, bw };
     }
     /* people-pack stand-ins while the runway pack is not there yet */
-    function fallbackItem(pc, seg, slot, it, segs, mi, Wm, LW, C) {
-      if (!has('p_head')) return;
+    function fallbackItem(put2, seg, slot, segs, mi, Wm, LW) {
       const SK = M_SKIN2, big = slot === 'outer' ? S(1.05, 1.02, 1.08) : I4();
-      if (seg === 'chest') put(pc('chest'), 'p_shirt0', chain(Wm, T(0, 1.1, 0), big, T(0, -1.1, 0)), mi, SK, C);
-      else if (seg === 'skirt') put(pc('skirt'), 'p_skirt7', Wm, mi, mi, C);
-      else if (seg === 'hips') put(pc('hips'), 'p_hips', chain(Wm, S(1.03, 1, 1.05)), mi, mi, C);
-      else if (seg === 'back') put(pc('back'), 'w_acc6', chain(Wm, T(0, 1.42, 0.12)), mi, mi, C);
+      if (seg === 'chest') put2('chest', 'p_shirt0', chain(Wm, T(0, 1.1, 0), big, T(0, -1.1, 0)), mi, SK);
+      else if (seg === 'skirt') put2('skirt', 'p_skirt7', Wm, mi, mi);
+      else if (seg === 'hips') put2('hips', 'p_hips', chain(Wm, S(1.03, 1, 1.05)), mi, mi);
+      else if (seg === 'back') put2('back', 'w_acc6', chain(Wm, T(0, 1.42, 0.12)), mi, mi);
       else for (const [sd, m] of [['R', ''], ['L', '~']]) {
-        if (seg === 'thigh') put(pc('thigh' + sd), 'p_leg' + m, chain(LW, S(1.04)), mi, mi, C);
-        else if (seg === 'shin') { if (slot === 'shoes') put(pc('shin' + sd), 'p_shoe' + m, chain(T(0, KNEE, 0), LW, S(1.03)), mi, mi, C); else put(pc('shin' + sd), 'p_shin' + m, chain(LW, S(1.05)), mi, mi, C); }
-        else if (seg === 'arm') put(pc('arm' + sd), (segs.has('fore') ? 'p_arm1' : 'p_arm0') + m, chain(LW, S(1.04)), mi, SK, C);
-        else if (seg === 'fore') put(pc('fore' + sd), 'p_fore1' + m, chain(LW, S(1.05)), mi, mi, C);
+        if (seg === 'thigh') put2('thigh' + sd, 'p_leg' + m, chain(LW, S(1.04)), mi, mi);
+        else if (seg === 'shin') { if (slot === 'shoes') put2('shin' + sd, 'p_shoe' + m, chain(T(0, KNEE, 0), LW, S(1.03)), mi, mi); else put2('shin' + sd, 'p_shin' + m, chain(LW, S(1.05)), mi, mi); }
+        else if (seg === 'arm') put2('arm' + sd, (segs.has('fore') ? 'p_arm1' : 'p_arm0') + m, chain(LW, S(1.04)), mi, SK);
+        else if (seg === 'fore') put2('fore' + sd, 'p_fore1' + m, chain(LW, S(1.05)), mi, mi);
       }
+    }
+    const mkey = m => m ? Array.prototype.map.call(m, v => Math.round(v * 1e4)).join(' ') : '-';
+    const pieceKey = (n, pl, cols) => n + '#' + pl.list.map(op => op[0] === 'm' ? op[1] + ',' + mkey(op[2]) + ',' + op.slice(3).join(',') : op.join(',')).join(';') + (cols ? '#' + JSON.stringify(cols) : '');
+    function execPiece(pl, cols) {
+      const pc = piece(pl.rest), C = cols ? { cols } : {};
+      for (const op of pl.list) {
+        if (op[0] === 'm') put(pc, op[1], op[2], op[3], op[4], Object.assign({ flag: op[5], bend: op[6] ? under(op[6]) : null }, C));
+        else boxV(pc, ...op.slice(1));
+      }
+      return pc;
+    }
+    const pieces = new Map();   // recipe → { m, y, used }: pieces are shared between looks, so a new pair of shoes only rebuilds the shins
+    function lookKey(o) {
+      const b = o.body, s = o.slots || {};
+      let k = [b.bw, b.eyes, b.mouth, b.brows, !!b.shadow, !!b.blush, !!b.liner, b.mark || '', o.hair && o.hair.s].join('|');
+      for (const n of Object.keys(s).sort()) if (s[n] && s[n].i) k += '|' + n + ':' + s[n].i;
+      return k + (capture ? '|' + JSON.stringify([b, o.hair, s]) : '');
     }
     function getLook(o) {
-      const key = lookKey(o); let L = looks.get(key);
-      if (L && L.late && L.seen !== mver()) { dropLook(L); looks.delete(key); L = null; }
+      const key = lookKey(o), tnow = performance.now(); let L = looks.get(key);
+      if (L && L.late && L.seen !== mver()) { looks.delete(key); L = null; }
       if (!L) {
-        if (looks.size > 14) { let old = null, k0; for (const [k, v] of looks) if (!old || v.used < old.used) { old = v; k0 = k; } dropLook(old); looks.delete(k0); }
-        const t0 = performance.now(), r = bakeLook(o), meshes = {}, matY = {};
-        let skirtLo = 9; for (const n in r.P) { const p = r.P[n]; meshes[n] = upload(p); for (const k in p.y) { const y = p.y[k], m = matY[k] || (matY[k] = [Infinity, -Infinity]); m[0] = min(m[0], y[0]); m[1] = max(m[1], y[1]); } if (n === 'skirt') for (let i = 1; i < p.v.length; i += 9) skirtLo = min(skirtLo, p.v[i]); }
-        L = { key, meshes, matY, late: r.late, seen: mver(), used: 0, skirtLo, hasGrip: !!meshes.grip, bw: r.bw, rest: restMats(r.bw), ms: performance.now() - t0 };
-        looks.set(key, L); stats.bakes++;
+        const t0 = performance.now(), plan = planLook(o), cols = capture ? lookCols(o) : null, meshes = {}, matY = {}, used = [];
+        let skirtLo = 9;
+        for (const n in plan.P) {
+          const pl = plan.P[n]; if (!pl.list.length) continue;
+          const pk = pieceKey(n, pl, cols); let e = pieces.get(pk);
+          if (!e) { const pc = execPiece(pl, cols); e = { m: upload(pc), y: pc.y, used: tnow }; pieces.set(pk, e); stats.bakes++; }
+          used.push(e); meshes[n] = e.m;
+          for (const k in e.y) { const y = e.y[k], m = matY[k] || (matY[k] = [Infinity, -Infinity]); m[0] = min(m[0], y[0]); m[1] = max(m[1], y[1]); }
+          if (n === 'skirt' && e.m) skirtLo = e.m.lo;
+        }
+        L = { key, meshes, matY, used, late: plan.late, seen: mver(), skirtLo, hasGrip: !!meshes.grip, bw: plan.bw, rest: restMats(plan.bw), ms: performance.now() - t0 };
+        looks.set(key, L);
+        if (pieces.size > 170) {   // forget pieces nobody wore for a while
+          for (const [k, e] of pieces) if (tnow - e.used > 4000) { free(e.m); pieces.delete(k); }
+          looks.clear(); looks.set(key, L);
+        }
       }
-      L.used = performance.now(); return L;
+      for (const e of L.used) e.used = tnow;
+      return L;
     }
-    const dropLook = L => { if (L) for (const n in L.meshes) free(L.meshes[n]); };
 
     /* ---------- figures ---------- */
     const clean = o => { try { return window.RWC ? RWC.clean(o) : o; } catch (e) { return o; } };
@@ -1450,8 +1487,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       const RWC = window.RWC, it = RWC && RWC.BY_ID[itemId];
       const o = clean(null); o.slots = {}; if (it) o.slots[it.s] = { i: it.id, a: c.a || it.a, b: c.b || it.b, p: c.p || it.p, f: c.f || it.f, ps: c.ps || 1 };
       if (it) for (const m of it.m) { const n = m[1]; if (n.startsWith('w_hat') && !has(n)) GM() && GM().load && GM().load('hats'); if ((n.startsWith('w_acc') || n.startsWith('w_held')) && !has(n)) GM() && GM().load && GM().load('wear'); }
-      const r = bakeLook(o, it ? it.id : '__none'), meshes = {}; let lo = [9, 9, 9], hi = [-9, -9, -9], any = false;
-      for (const n in r.P) { const pcx = r.P[n]; if (!pcx.v.length) continue; const R = pcx.rest || I4(); for (let i = 0; i < pcx.v.length; i += 9 * 3) { const p = xf(R, [pcx.v[i], pcx.v[i + 1], pcx.v[i + 2]]); for (let k = 0; k < 3; k++) { lo[k] = min(lo[k], p[k]); hi[k] = max(hi[k], p[k]); } any = true; } meshes[n] = upload(pcx); }
+      const plan = planLook(o, it ? it.id : '__none'), r = { P: {}, late: plan.late }, meshes = {}; let lo = [9, 9, 9], hi = [-9, -9, -9], any = false;
+      for (const n in plan.P) { const pcx = execPiece(plan.P[n], null); r.P[n] = pcx; if (!pcx.n && !pcx.v.length) continue; const R = pcx.rest || I4(), [V9] = flat(pcx); for (let i = 0; i < V9.length; i += 9 * 3) { const p = xf(R, [V9[i], V9[i + 1], V9[i + 2]]); for (let k = 0; k < 3; k++) { lo[k] = min(lo[k], p[k]); hi[k] = max(hi[k], p[k]); } any = true; } meshes[n] = upload(pcx); }
       const S0 = 160, f = thumbF || (thumbF = fbo(S0, S0)); gl.bindFramebuffer(gl.FRAMEBUFFER, f.f); gl.viewport(0, 0, S0, S0);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       if (any) {
@@ -1473,9 +1510,9 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
 
     /* ---------- lifecycle ---------- */
     V.destroy = () => { W.destroyed = true; cancelAnimationFrame(raf); raf = 0; canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp); canvas.removeEventListener('wheel', onWheel);
-      for (const L of looks.values()) dropLook(L); looks.clear(); if (W.scene) for (const s of W.scene.meshes) free(s.m); if (thumbF) thumbF.del(); };
+      for (const e of pieces.values()) free(e.m); pieces.clear(); looks.clear(); if (W.scene) for (const s of W.scene.meshes) free(s.m); if (thumbF) thumbF.del(); };
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); });
-    canvas.addEventListener('webglcontextrestored', () => { looks.clear(); initGL(); rebuildScene(); });
+    canvas.addEventListener('webglcontextrestored', () => { looks.clear(); pieces.clear(); initGL(); rebuildScene(); });
     // debug / test hooks
     V._w = W; V._cam = cam; V._looks = looks; V._renderOnce = (w, h) => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); render(w || canvas.width, h || canvas.height, false); return Object.assign({}, stats); };
     V._step = (dt, ts) => step(dt, ts); V._particles = () => pN;

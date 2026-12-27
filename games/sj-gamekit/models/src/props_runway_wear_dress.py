@@ -97,6 +97,15 @@ def gem(m, p, r, mat, n=(0, 1, 0)):
     m.raw(P, [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 1), (5, 2, 1), (5, 3, 2), (5, 4, 3), (5, 1, 4)], mat)
 
 
+def minibow(m, p, w, mat, rz=0.0, rx=0.0, tails=0.0):
+    """a small tied bow looking to the front (cheaper than props_wear.bow)"""
+    with m.at(p.x, p.y, p.z, rz=rz, rx=rx):
+        for s in (-1, 1):
+            m.tube([(s * .15 * w, 0, 0), (s * .60 * w, .004, .38 * w), (s * 1.0 * w, 0, .26 * w), (s * .95 * w, 0, -.20 * w), (s * .55 * w, .004, -.32 * w)], .20 * w, mat, 5, 2, closed=True)
+            if tails:
+                m.tube([(s * .10 * w, 0, -.10 * w), (s * .35 * w, .004, -tails * .5), (s * .55 * w, 0, -tails)], [.13 * w, .12 * w, .10 * w], mat, 4, 2)
+        m.ball(0, .006, 0, .26 * w, mat, 0, 1, .8, 1.1)
+
 def neck_sweet(base=1.245, cups=.052, notch=.032, back=.022):
     def f(th):
         t = abs(ang(th))
@@ -201,7 +210,7 @@ def _(m):
 # ---------------------------------------------------------------- mini
 @part('r_mini_chest', 2400)
 def _(m):
-    F, sh = bodice(m, neck_straight(1.290, 1.245), fold=.006, nu=40, nv=11, trim=UC, tr=.0045)
+    F, sh = bodice(m, neck_straight(1.290, 1.245), fold=.006, nu=36, nv=10, trim=UC, tr=.0045)
     for s in (-1, 1):
         strap(m, s, TC, .0058, (.098, 1.288), (.100, 1.248))
     sash(m, .925, .014, .0085, TC)
@@ -209,22 +218,22 @@ def _(m):
     for x in (-.075, .075):
         m.light = -.2; m.strip(t, [(x, 1, .88), (x * 1.15, 1, 1.08), (x * 1.3, 1, 1.26)], .004, TC, .002, 3, 1, toward=(0, -1, 0)); m.light = 0
     p = front(t, 0, 1.280)
-    bow(m, p.x, p.y + .010, p.z - .004, .042, .040, UC)
+    minibow(m, p + V((0, .008, -.006)), .040, UC)
 
-@part('r_mini_skirt', 1600)                                      # short A-line, mid thigh
+@part('r_mini_skirt', 2400)                                      # short A-line, mid thigh
 def _(m):
     R = [(.930, .206, .131, 0), (.86, .238, .162, 0), (.78, .268, .205, 0), (.67, .292, .245, 0), (.565, .312, .272, 0)]
     f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 10, .035, 50, 7, lining=.45, lin=.35)
     m.tube([f(i / 50, 0) for i in range(50)], .0060, UC, 5, 1, closed=True)
 
 # ---------------------------------------------------------------- slip
-@part('r_slip_chest', 2200)
+@part('r_slip_chest', 2400)
 def _(m):
-    F, sh = bodice(m, neck_v(1.205, 1.300, 1.255, 1.150, .46), fold=.004, nu=44, nv=11)
-    m.light = -.08; m.tube([F(i / 44, 1, .0015) for i in range(44)], .0042, UC, 5, 1, closed=True); m.light = 0
+    F, sh = bodice(m, neck_v(1.205, 1.300, 1.255, 1.150, .46), fold=.004, nu=40, nv=10)
+    m.light = -.08; m.tube([F(i / 40, 1, .0015) for i in range(40)], .0042, UC, 5, 1, closed=True); m.light = 0
     t = m.surface()
-    for k in range(-9, 10):                                       # scalloped lace along the neckline
-        u = (k / 44) % 1
+    for k in range(-8, 9):                                        # scalloped lace along the neckline
+        u = (k / 40) % 1
         p = F(u, 1, .002)
         if abs(ang(TAU * u)) < 1.2:
             m.ball(p.x, p.y + .002, p.z - .004, .0062, UC, 0, 1, .45, 1)
@@ -237,7 +246,7 @@ def _(m):
             m.light = -.10; m.tube([p + V((0, .0035, 0)) for p in q], .0028, TC, 4, 3); m.light = 0
     sash(m, .925, .012, .0065, TC)
 
-@part('r_slip_skirt', 2000)                                      # bias cut to the floor, a little train
+@part('r_slip_skirt', 2400)                                      # bias cut to the floor, a little train
 def _(m):
     R = [(.930, .206, .131, 0), (.80, .248, .160, 0), (.60, .262, .200, 0), (.42, .282, .248, -.01), (.22, .320, .310, -.025), (.035, .372, .378, -.05)]
     f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 9, lambda s: .055 * s ** 1.6, 54, 12, trail=.16, lining=.42, lin=.6, wob=.4)
@@ -246,7 +255,7 @@ def _(m):
 # ---------------------------------------------------------------- mermaid
 @part('r_mermaid_chest', 2400)
 def _(m):
-    F, sh = bodice(m, neck_sweet(1.240, .056, .036), fold=.004, nu=44, nv=12, trim=UC, tr=.0055)
+    F, sh = bodice(m, neck_sweet(1.240, .056, .036), fold=.004, nu=40, nv=12, trim=UC, tr=.0055)
     sash(m, .925, .012, .010, TC)
     for k in range(-8, 9):                                        # pearls along the neckline
         u = (k / 34) % 1
@@ -264,18 +273,17 @@ def _(m):
 def _(m):
     R = [(.930, .206, .131, 0), (.80, .250, .158, 0), (.62, .238, .162, 0), (.45, .214, .158, 0), (.33, .262, .232, -.01), (.20, .368, .358, -.03), (.10, .440, .450, -.05), (.020, .490, .505, -.07)]
     dd = lambda s: .11 * sat((s - .45) / .55) ** 1.3
-    f = gskirt(m, R, lambda i, j: UC if j < 2 else TC, 14, dd, 70, 13, trail=.14, lining=.40, lin=.62, wob=.3, wave=.012)
-    m.tube([f(i / 70, 0) + V((0, 0, .003)) for i in range(70)], .0055, UC, 4, 1, closed=True)
+    f = gskirt(m, R, lambda i, j: UC if j < 2 else TC, 14, dd, 70, 12, trail=.14, lining=.40, lin=.62, wob=.3, wave=.012)
 
 # ---------------------------------------------------------------- sundress
 @part('r_sundress_chest', 2400)
 def _(m):
-    F, sh = bodice(m, neck_sweet(1.255, .030, .018), fold=.006, nu=40, nv=11, trim=UC, tr=.0050)
+    F, sh = bodice(m, neck_sweet(1.255, .030, .018), fold=.006, nu=36, nv=10, trim=UC, tr=.0050)
     for s in (-1, 1):
         Q = strap(m, s, UC, .0070, (.090, 1.282), (.095, 1.238))
         k = min(range(len(Q)), key=lambda i: Q[i].z * -1)
         p = Q[k]
-        bow(m, p.x, p.y + .010, p.z + .004, .040, .036, UC, rx=-.25, tails=.05)
+        minibow(m, p + V((0, .012, -.004)), .036, UC, rx=-.25, tails=.045)
     sash(m, .925, .014, .0095, UC)
     t = m.surface()
     for k in range(5):                                            # smocking across the back
@@ -285,16 +293,16 @@ def _(m):
         p = front(t, 0, z)
         m.ball(p.x, p.y + .002, p.z, .0075, 'S#fffaf0', 0)
 
-@part('r_sundress_skirt', 2000)                                  # full, to the knee
+@part('r_sundress_skirt', 2400)                                  # full, to the knee
 def _(m):
     R = [(.930, .206, .131, 0), (.84, .268, .210, 0), (.72, .330, .292, 0), (.58, .372, .345, 0), (.42, .398, .374, 0)]
     f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 12, .045, 60, 9, lining=.45, lin=.4, wob=.25)
     m.tube([f(i / 60, 0.115) for i in range(60)], .0042, UC, 4, 1, closed=True)      # rick-rack above the hem
 
 # ---------------------------------------------------------------- tutu dress
-@part('r_tutudress_chest', 2200)
+@part('r_tutudress_chest', 2400)
 def _(m):
-    F, sh = bodice(m, neck_v(1.255, 1.285, 1.255, 1.165, .7), fold=.003, nu=40, nv=11, trim=UC, tr=.0045)
+    F, sh = bodice(m, neck_v(1.255, 1.285, 1.255, 1.165, .7), fold=.003, nu=36, nv=10, trim=UC, tr=.0045)
     for s in (-1, 1):
         strap(m, s, TC, .0065, (.090, 1.282), (.085, 1.170))
     sash(m, .925, .013, .0100, US)
@@ -305,7 +313,7 @@ def _(m):
         q = front(t, x, z)
         gem(m, q + V((0, .003, 0)), .008, 'S#fff1f7')
 
-@part('r_tutudress_skirt', 2300)                                 # leotard briefs and layered tulle
+@part('r_tutudress_skirt', 2400)                                 # leotard briefs and layered tulle
 def _(m):
     P = [(.705, .074, .064, .002), (.722, .146, .102, .002), (.750, .210, .130, .001), (.778, .222, .134, 0), (.800, .216, .128, 0), (.850, .204, .122, 0), (.890, .200, .124, 0), (.930, .204, .130, 0)]
     m.grid(trunk(P, .004), 26, 8, TC, cap=(True, False))
@@ -374,17 +382,17 @@ def _(m):
 @part('r_wrap_chest', 2400)
 def _(m):
     top = lambda th: 1.165 + .285 * sat(abs(ang(th)) / .62) ** .9 if abs(ang(th)) < pi / 2 else 1.452
-    F, sh = bodice(m, top, fold=.010, g=.010, nu=44, nv=12)
+    F, sh = bodice(m, top, fold=.010, g=.010, nu=40, nv=11)
     t = m.surface()
-    m.light = -.06; m.tube([F(i / 44, 1, .001) for i in range(-9, 10)], .0055, TC, 5, 1); m.light = 0
-    m.tube([F(i / 44, 1, .001) for i in range(9, 36)], .0070, TC, 5, 1)
+    m.light = -.06; m.tube([F(i / 40, 1, .001) for i in range(-8, 9)], .0055, TC, 5, 1); m.light = 0
+    m.tube([F(i / 40, 1, .001) for i in range(8, 33)], .0070, TC, 5, 1)
     m.light = -.15
     L = lay(t, [(-.062, .2, 1.235), (-.020, .2, 1.150), (.050, .2, 1.040), (.120, .2, .950)], .006, 3)
     m.tube(L, .0055, TC, 5, 1)                                    # the edge of the panel that wraps over
     for k in range(3):
         m.tube(lay(t, [(-.20 + .03 * k, .2, 1.08 - .03 * k), (-.10, .2, 1.00 - .02 * k), (0, .2, .96)], .004, 3), .0030, TC, 4, 1)
     m.light = 0
-    sash(m, .925, .016, .0105, US)
+    sash(m, .925, .016, .0105, US, seg=5)
     p = Shell(DRESS, .030)(pi / 2 - .30, .925)
     bow(m, p.x, p.y, p.z, .055, .048, US, tails=.30, rz=.55)
 
@@ -411,10 +419,10 @@ def _(m):
 # ---------------------------------------------------------------- fringe flapper
 @part('r_flapper_chest', 2400)
 def _(m):
-    F, sh = bodice(m, neck_v(1.215, 1.275, 1.250, 1.200, .42), low=.835, g=.016, prof=[(.80, .234, .142, 0), (.90, .226, .137, 0), (1.02, .224, .141, .003)] + BODY[4:], nu=40, nv=11, trim=UC, tr=.0060)
+    F, sh = bodice(m, neck_v(1.215, 1.275, 1.250, 1.200, .42), low=.835, g=.016, prof=[(.80, .234, .142, 0), (.90, .226, .137, 0), (1.02, .224, .141, .003)] + BODY[4:], nu=36, nv=10, trim=UC, tr=.0060)
     for s in (-1, 1):
         strap(m, s, UC, .0062, (.084, 1.268), (.085, 1.205), prof=BODY)
-    m.tube([F(i / 40, 0, .004) for i in range(40)], .013, UC, 6, 1, closed=True)     # beaded drop waist
+    m.tube([F(i / 28, 0, .004) for i in range(28)], .013, UC, 6, 1, closed=True)     # beaded drop waist
     t = m.surface()
     mark(m, t, [(0, 1.055), (.050, 1.130), (0, 1.195), (-.050, 1.130)], UC, .004, .02)
     mark(m, t, [(0, 1.085), (.026, 1.130), (0, 1.170), (-.026, 1.130)], 'S#f2c14e', .007, .02)
@@ -428,14 +436,14 @@ def _(m):
         b = a - V((0, 0, .055)) + n * .006
         c = a - V((0, 0, .105)) + n * .010
         m.raw([a - sd, a + sd, b + sd, b - sd, c + sd * .7, c - sd * .7], [(0, 1, 2, 3), (3, 2, 4, 5)], TC, True)
-    m.light = -.1; m.tube([F(i / 40, .52, .006) for i in range(40)], .0040, UC, 4, 1, closed=True); m.light = 0
+    m.light = -.1; m.tube([F(i / 24, .52, .006) for i in range(24)], .0040, UC, 4, 1, closed=True); m.light = 0
 
 @part('r_flapper_skirt', 2400)                                   # straight to the knee with three rows of fringe
 def _(m):
     R = [(.930, .226, .138, 0), (.80, .252, .158, 0), (.65, .262, .185, 0), (.46, .272, .206, 0)]
-    f = gskirt(m, R, TC, 8, .010, 40, 8, lining=.45, lin=.5)
-    for k, (s0, L, n) in enumerate(((.25, .165, 44), (.55, .165, 46), (.88, .150, 48))):
-        m.tube([f(i / 40, 1 - s0, 1.03) for i in range(40)], .0062, UC, 4, 1, closed=True)
+    f = gskirt(m, R, TC, 8, .010, 40, 8, lining=.45, lin=.72)
+    for k, (s0, L, n) in enumerate(((.25, .165, 40), (.55, .165, 42), (.88, .150, 44))):
+        m.tube([f(i / 20, 1 - s0, 1.03) for i in range(20)], .0062, UC, 4, 1, closed=True)
         for i in range(n):
             u = (i + .5 * (k % 2)) / n
             a = f(u, 1 - s0, 1.04)
@@ -467,9 +475,8 @@ def _(m):
 def _(m):
     R = [(.930, .208, .134, 0), (.82, .272, .214, 0), (.66, .350, .318, -.01), (.46, .432, .420, -.02), (.25, .500, .505, -.04), (.030, .548, .566, -.06)]
     f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 14, lambda s: .040 * s ** 1.2, 64, 11, trail=.30, lining=.42, lin=.55, wob=.3)
-    m.tube([f(i / 64, 0) + V((0, 0, .004)) for i in range(64)], .0060, UC, 4, 1, closed=True)
     rnd = m.rnd
-    for i in range(46):
+    for i in range(40):
         u, s = rnd.random(), sat(rnd.random() ** .7 * .95 + .03)
         p = f(u, 1 - s, 1.012)
         gem(m, p, .006 + .006 * rnd.random(), CRYSTAL, (p.x, p.y, 0))
@@ -553,7 +560,7 @@ def cape(m, w0, w1, path, nu=20, nv=18, mat=TC, lin=TC, trim=UC, n=6, deep=.03, 
     if trim:
         m.tube([f(0, j / nv) for j in range(nv + 1)], tr, trim, 5, 1)
         m.tube([f(1, j / nv) for j in range(nv + 1)], tr, trim, 5, 1)
-        m.tube([f(i / nu, 1) for i in range(nu + 1)], tr, trim, 5, 1)
+        m.tube([f(i / nu, 1) for i in range(0, nu + 1, 2)], tr, trim, 5, 1)
     return f
 
 # ---------------------------------------------------------------- jumpsuit
@@ -564,8 +571,8 @@ def _(m):
     for s in (-1, 1):                                             # big pointed seventies collar
         L = [F(.5 + s * k / 40, 1, .004) for k in range(10, 21)] if False else None
         P = [(s * .016, .150, 1.186), (s * .070, .118, 1.335), (s * .105, .072, 1.432), (s * .060, -.040, 1.468), (s * .0, -.088, 1.472)]
-        Q = lay(t, P, .004, 3)
-        out = [lay(t, [(s * .060, .165, 1.240), (s * .190, .120, 1.300), (s * .205, .060, 1.400), (s * .135, -.030, 1.475), (s * .0, -.105, 1.488)], .010, 3)]
+        Q = lay(t, P, .006, 3)
+        out = [lay(t, [(s * .060, .165, 1.240), (s * .190, .120, 1.300), (s * .205, .060, 1.400), (s * .135, -.030, 1.475), (s * .0, -.105, 1.488)], .014, 3)]
         O = out[0]
         n = min(len(Q), len(O))
         V0 = Q[:n] + O[:n]
@@ -623,25 +630,25 @@ def _(m):
     m.tube([bib(i / 12, 1, .015) for i in range(13)], .0055, TC, 5, 1)
     sh2 = Shell(DRESS, .016)
     m.grid(lambda u, v: sh2(TAU * u, mix(.86, .955, v)), 36, 2, TC)
-    m.tube([sh2(TAU * i / 36, .955) for i in range(36)], .0050, TC, 5, 1, closed=True)
+    m.tube([sh2(TAU * i / 18, .955) for i in range(18)], .0050, TC, 5, 1, closed=True)
     t2 = m.surface()
     for s in (-1, 1):                                            # straps over the shoulders, crossing at the back
-        P = [bib(.5 + s * .45, 1, .014), (s * .110, .06, 1.42), (s * .120, -.05, 1.44), (s * .060, -.15, 1.25), (-s * .060, -.15, 1.05), (-s * .085, -.15, .955)]
-        belt(m, tree(m, DRESS, .012), [V(p) for p in P], .030, TC, .007, .005, 4)
-        p = bib(.5 + s * .40, .93, .022)
+        P = [bib(.5 - s * .45, 1, .014), (s * .110, .06, 1.42), (s * .120, -.05, 1.44), (s * .060, -.15, 1.25), (-s * .060, -.15, 1.05), (-s * .085, -.15, .955)]
+        belt(m, tree(m, DRESS, .012), [V(p) for p in P], .030, TC, .007, .005, 3)
+        p = bib(.5 - s * .40, .93, .022)
         m.lathe_y(p.x, p.y, p.z, [(.0110, 0), (.0115, .003), (.0085, .006), (.0001, .0055)], 'S#f8f5ec', 10)
     for s in (-1, 1):                                            # round peter pan collar
         m.skin([[(s * x, y, z) for x, y, z in r] for r in ([(.006, .104, 1.428), (.060, .086, 1.452), (.108, .020, 1.466)], [(.010, .132, 1.402), (.086, .118, 1.414), (.150, .030, 1.438)], [(.020, .154, 1.360), (.090, .146, 1.364), (.165, .060, 1.398)], [(.016, .146, 1.364), (.086, .138, 1.368), (.156, .054, 1.400)])], UC, 1)
     p = front(t, 0, 1.0)
     m.light = -.08; mark(m, m.surface(), [(-.050, 1.03), (.050, 1.03), (.046, 1.12), (-.046, 1.12)], TC, .005, .03); m.light = 0      # pocket
 
-@part('r_pinafore_skirt', 1800)                                  # pleated, to the knee
+@part('r_pinafore_skirt', 2400)                                  # pleated, to the knee
 def _(m):
     R = [(.930, .210, .136, 0), (.84, .246, .182, 0), (.70, .292, .248, 0), (.56, .322, .292, 0), (.45, .338, .312, 0)]
     gskirt(m, R, TC, 16, .050, 32, 8, kind='pleat', lining=.45, lin=.4, e=.95)
 
 # ---------------------------------------------------------------- bubble
-@part('r_bubble_chest', 2200)
+@part('r_bubble_chest', 2400)
 def _(m):
     F, sh = bodice(m, neck_straight(1.280, 1.250), fold=.004, nu=40, nv=13, ruche=.012, g=.010)
     m.light = -.05; m.tube([F(i / 40, 1, .002) for i in range(40)], .0090, TC, 6, 1, closed=True); m.light = 0
@@ -649,7 +656,7 @@ def _(m):
     p = Shell(DRESS, .030)(-.55, .935)
     bow(m, p.x, p.y, p.z, .075, .060, US, rz=-.35, tails=.12)
 
-@part('r_bubble_skirt', 2000)                                    # puffed balloon, the hem tucked under
+@part('r_bubble_skirt', 2400)                                    # puffed balloon, the hem tucked under
 def _(m):
     R = [(.930, .206, .131, 0), (.86, .280, .218, 0), (.76, .350, .318, 0), (.66, .370, .345, 0), (.590, .345, .322, 0), (.555, .300, .272, 0), (.565, .262, .230, 0), (.600, .245, .208, 0)]
     f = gskirt(m, R, TC, 14, lambda s: .055 * sin(pi * min(1, s * 1.15)) ** .8, 56, 14, lining=0, wob=.3)
@@ -659,25 +666,25 @@ def _(m):
 # ---------------------------------------------------------------- tiered ruffles
 @part('r_tiered_chest', 2400)
 def _(m):
-    F, sh = bodice(m, neck_sweet(1.250, .040, .026), fold=.005, nu=44, nv=11)
+    F, sh = bodice(m, neck_sweet(1.250, .040, .026), fold=.005, nu=40, nv=11)
     def fl(u, v, g=0.0):                                         # a ruffle along the neckline, falling outwards
         p = F(u, 1, .004 + g)
         n = V((p.x, p.y, 0)).normalized()
         k = 1 - v
         return p + n * (.030 * k + .010 * k * sin(TAU * u * 22)) - V((0, 0, .048 * k))
-    m.grid(lambda u, v: fl(u, v), 88, 2, lambda i, j: UC if j == 0 else TC)
-    m.light = -.3; m.grid(lambda u, v: fl(1 - u, v, -.003), 88, 2, TC); m.light = 0
+    m.grid(lambda u, v: fl(u, v), 80, 2, lambda i, j: UC if j == 0 else TC)
+    m.light = -.3; m.grid(lambda u, v: fl(1 - u, v, -.003), 80, 2, TC); m.light = 0
     sash(m, .925, .016, .0105, US)
     p = Shell(DRESS, .030)(pi, .925)
     bow(m, p.x, p.y, p.z, .070, .055, US, tails=.28, rz=pi)
 
 @part('r_tiered_skirt', 2400)                                    # four ruffle tiers, each edged in U
 def _(m):
-    T = [(.930, .700, .206, .131, .300, .262, 13), (.725, .505, .282, .246, .370, .350, 17), (.530, .285, .350, .332, .450, .450, 21), (.310, .030, .430, .430, .560, .575, 25)]
+    T = [(.930, .700, .206, .131, .300, .262, 13), (.730, .505, .248, .212, .370, .350, 17), (.535, .285, .312, .296, .450, .450, 21), (.315, .030, .385, .385, .560, .575, 25)]
     for k, (z0, z1, w0, d0, w1, d1, n) in enumerate(T):
         R = [(z0, w0, d0, 0), (mix(z0, z1, .5), mix(w0, w1, .45), mix(d0, d1, .45), -.01 * k), (z1, w1, d1, -.02 * k)]
         nu = 56
-        f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, n, lambda s: .060 * s ** 1.5, nu, 4, ph=k * .7, lining=.45 if k == 3 else 0, lin=.5, trail=.06 * (k == 3))
+        f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, n, lambda s: .060 * s ** 1.5, nu, 5 if k == 3 else 4, ph=k * .7, lining=.45 if k == 3 else 0, lin=.5, trail=.06 * (k == 3))
 
 # ---------------------------------------------------------------- high-low
 @part('r_highlow_chest', 2400)
@@ -699,8 +706,7 @@ def _(m):
     def hem(th, s, z):
         lo = .030 + .450 * ((1 + cos(th)) / 2) ** 1.7           # .48 in front, .03 behind
         return .930 + (lo - .930) * s
-    f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 11, lambda s: .055 * s ** 1.2, 66, 11, hem=hem, trail=.22, lining=.40, lin=.20, wob=.35)
-    m.tube([f(i / 66, 0) + V((0, 0, .003)) for i in range(66)], .0050, UC, 4, 1, closed=True)
+    f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 11, lambda s: .055 * s ** 1.2, 66, 11, hem=hem, trail=.22, lining=.40, lin=.42, wob=.35)
 
 # ---------------------------------------------------------------- sequin column
 @part('r_column_chest', 2400)                                    # one shoulder
@@ -789,7 +795,7 @@ def _(m):
             m.tube([p + V((s * .006, .014, -.010)), p + V((s * .026, .018, -.060)), p + V((s * .036, .014, -.105))], [.010, .014, .016], 'S#d61f3c', 5, 2)
     sash(m, .925, .012, .0090, TC)
 
-@part('r_sailordress_skirt', 1800)                               # pleated, navy stripes above the hem
+@part('r_sailordress_skirt', 2400)                               # pleated, navy stripes above the hem
 def _(m):
     R = [(.930, .210, .136, 0), (.84, .248, .184, 0), (.70, .292, .248, 0), (.56, .322, .292, 0), (.44, .338, .312, 0)]
     gskirt(m, R, lambda i, j: UC if j in (1, 3) else TC, 15, .048, 30, 9, kind='pleat', lining=.45, lin=.4, e=.95)
@@ -838,7 +844,7 @@ def fanwing(m, s, root, outline, mat, rim, rim_r=.006, veins=(), vein=None, vein
 @part('r_angel_back', 2400)                                      # layered white feathers, golden leading edge
 def _(m):
     for s in (1, -1):
-        with m.at(s * .065, -.180, 1.300, rz=s * -.42, ry=s * .10, sx=s):
+        with m.at(s * .065, -.180, 1.300, rz=s * -.42, ry=s * -.38, sx=s, s=.86):
             E = [(0, 0, 0), (.120, -.020, .150), (.290, -.040, .255), (.460, -.050, .240), (.600, -.040, .130)]
             m.tube(E, [.024, .026, .022, .016, .006], US, 7, 3)
             for n, a, b, L0, L1, w, y, mt in ((13, .06, 1.0, .380, .520, .085, .006, TC), (11, .05, .97, .240, .320, .074, -.006, TC), (9, .04, .93, .130, .180, .060, -.016, TC), (7, .10, .85, .070, .095, .046, -.024, US)):
@@ -854,13 +860,13 @@ def _(m):
 @part('r_butterfly_back', 2400)                                  # sheer T, black U veins and edges
 def _(m):
     def r(q):                                                     # forewing lobe up, hindwing lobe down
-        return .045 + .52 * exp(-((q - .52) / .48) ** 2) + .34 * exp(-((q + .78) / .42) ** 2)
+        return 1.18 * (.045 + .52 * exp(-((q - .52) / .48) ** 2) + .34 * exp(-((q + .78) / .42) ** 2))
     Q = [mix(1.62, -1.62, i / 33) for i in range(34)]
     O = [(cos(q) * r(q) * (1.06 if q > 0 else .95), sin(q) * r(q)) for q in Q]
     for s in (1, -1):
         fanwing(m, s, (.045, -.185, 1.250), O, TC, UC, .0060, (3, 7, 11, 14, 19, 23, 27, 30), UC, .0032, (.30, .62, 1.0), -.40, cup=.06)
         P = lambda x, z: V((s * (.045 + x * cos(-.40)), -.185 + x * sin(-.40) - .06 * (x * x + .3 * z * z) - .004, 1.25 + z))
-        for x, z, rr in ((.40, .40, .040), (.30, .22, .026), (.26, -.32, .030)):            # eye spots
+        for x, z, rr in ((.33, .33, .040), (.21, .14, .024), (.20, -.24, .032)):            # eye spots
             c = P(x, z)
             m.raw([c] + [P(x + cos(TAU * i / 8) * rr, z + sin(TAU * i / 8) * rr) for i in range(8)], [(0, 1 + (i + 1) % 8, 1 + i) if s > 0 else (0, 1 + i, 1 + (i + 1) % 8) for i in range(8)], UC, True)
     m.tube([(0, -.190, 1.36), (0, -.205, 1.27), (0, -.195, 1.16)], [.020, .024, .016], UC, 7, 3)
@@ -894,12 +900,12 @@ def _(m):
 @part('r_fairywings_back', 2400)                                 # two slender sheer lobes each side, sparkling
 def _(m):
     def r(q):
-        return .030 + .62 * exp(-((q - .62) / .30) ** 2) + .42 * exp(-((q + .55) / .26) ** 2)
+        return 1.15 * (.030 + .62 * exp(-((q - .62) / .30) ** 2) + .42 * exp(-((q + .55) / .26) ** 2))
     Q = [mix(1.45, -1.25, i / 33) for i in range(34)]
     O = [(cos(q) * r(q), sin(q) * r(q)) for q in Q]
     for s in (1, -1):
         P = fanwing(m, s, (.040, -.180, 1.270), O, TC, UC, .0045, (5, 8, 10, 22, 24), UC, .0026, (.30, .65, 1.0), -.30, cup=.04)
-        for k, (x, z) in enumerate(((.34, .48), (.22, .30), (.42, .34), (.20, -.20), (.30, -.30))):
+        for k, (x, z) in enumerate(((.36, .52), (.24, .33), (.30, .45), (.22, -.22), (.32, -.30))):
             c = P(x, z)
             gem(m, c - V((0, .004, 0)), .010 if k % 2 else .014, 'S#ffffff', (0, -1, 0))
     m.ball(0, -.185, 1.28, .026, 'S#e9d5ff', 1, 1, .6, 1.3)
@@ -987,14 +993,14 @@ def _(m):
         if abs(x) < .24 and z > .9:                               # keep clear of the back
             y = min(y, -.195 - .10 * r)
         return V((x, y, z))
-    m.grid(lambda u, v: f(1 - u, v), 66, 9, TC, closed=False)
-    m.grid(lambda u, v: f(u, v, .005), 66, 9, UC, closed=False)
-    m.tube([f(i / 66, 1, .002) for i in range(67)], .0080, UC, 5, 1)
+    m.grid(lambda u, v: f(1 - u, v), 44, 7, TC, closed=False)
+    m.grid(lambda u, v: f(u, v, .005), 44, 7, UC, closed=False)
+    m.tube([f(i / 44, 1, .002) for i in range(45)], .0080, UC, 5, 1)
     for i in range(n + 1):                                        # pearls at the scallop points
         p = f(i / n, 1, .002)
-        m.ball(p.x, p.y, p.z - .004, .013, PEARL, 1)
+        m.ball(p.x, p.y, p.z - .004, .013, PEARL, 0)
     for s in (-1, 1):                                             # hinge ears and the clasp shells in front
-        m.ball(s * .045, -.185, 1.405, .030, TC, 1, 1, .5, .8)
+        m.ball(s * .045, -.185, 1.405, .030, TC, 0, 1, .5, .8)
         with m.at(s * .135, .085, 1.430, rz=-s * .45, rx=-.4):
             for i in range(5):
                 q = -1.0 + .5 * i
@@ -1034,6 +1040,13 @@ def _(m):
     with m.at(*(Q[k] + N[k] * .012), rz=math.atan2(N[k].y, N[k].x) - pi / 2):
         m.box(0, .002, -.020, .052, .010, .040, GOLD, .003); m.box(0, .006, -.012, .030, .006, .022, 'S#141417', .001)
 
+def disc1(m, c, ring, look, mat):
+    """a flat fan of triangles seen from the side 'look' points to"""
+    fs = [(0, 1 + k, 1 + (k + 1) % len(ring)) for k in range(len(ring))]
+    if (ring[0] - c).cross(ring[1] - c).dot(look) < 0:
+        fs = [f[::-1] for f in fs]
+    m.raw([c] + ring, fs, mat)
+
 @part('r_peacock_back', 2400)                                    # a semicircle of eyed feathers, fanned out behind
 def _(m):
     C = V((0, -.235, .960))
@@ -1048,12 +1061,11 @@ def _(m):
             mid = place(q, L * .55, back)
             m.light = .04 * (i % 2) - .06 * row
             m.raw([o, mid - side * .45, a - side * .62 + (o - a) * .10, a, a + side * .62 + (o - a) * .10, mid + side * .45], [(0, 1, 2, 3), (0, 3, 4, 5)], TC, True)
-            e = place(q, L * .86, back + .004)
-            ring = [e + side * cos(TAU * k / 8) * .95 + V((cos(q), 0, sin(q) * .96)) * sin(TAU * k / 8) * w * 1.25 for k in range(8)]
-            m.raw([e] + ring, [(0, 1 + k, 1 + (k + 1) % 8) for k in range(8)], 'S#b08d2a', True)
-            e2 = place(q, L * .86, back + .008)
-            ring2 = [e2 + side * cos(TAU * k / 8) * .58 + V((cos(q), 0, sin(q) * .96)) * sin(TAU * k / 8) * w * .78 for k in range(8)]
-            m.raw([e2] + ring2, [(0, 1 + k, 1 + (k + 1) % 8) for k in range(8)], UC, True)
+            for face in (1, -1):                                  # the eye on both faces: bronze ring, U centre
+                for k0, (mt, sc, off) in enumerate((('S#b08d2a', 1.0, .004), (UC, .60, .008))):
+                    e = place(q, L * .86, back - face * off)
+                    ring = [e + side * cos(TAU * k / 8) * .95 * sc + V((cos(q), 0, sin(q) * .96)) * sin(TAU * k / 8) * w * 1.25 * sc for k in range(8)]
+                    disc1(m, e, ring, V((0, face, 0)), mt)
             m.light = 0
     m.ball(C.x, C.y + .02, C.z, .070, TC, 1, 1.6, .5, 1.0)
     gem(m, C + V((0, -.035, .01)), .020, GOLD, (0, -1, 0))

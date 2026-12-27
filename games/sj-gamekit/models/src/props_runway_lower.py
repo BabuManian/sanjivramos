@@ -111,14 +111,14 @@ def shin(m, base, grow, low=-.34, mat='T~cloth', fold=.04, nu=16, sq=.88, hem=.0
 
 HIPS = [(.700, .060, .054, .004), (.712, .122, .086, .003), (.735, .190, .116, .002), (.765, .218, .130, 0), (.800, .220, .130, 0), (.850, .213, .125, 0), (.900, .207, .124, 0), (.940, .207, .126, 0), (.980, .209, .128, 0)]
 
-def hips(m, waist=.92, grow=.0, mat='T~cloth', band=.014, band_mat=None, fold=.012, nu=26):
+def hips(m, waist=.92, grow=.0, mat='T~cloth', band=.014, band_mat=None, fold=.012, nu=22):
     """trouser top: crotch to the waistband; returns the surface function"""
     R = [(z, w + grow * (z > .72), d + grow * (z > .72), y) for z, w, d, y in HIPS if z < waist - .015] + [(waist, *(q + grow for q in ip(HIPS, waist)[:2]), 0)]
     f = trunk(R, fold=fold)
     m.grid(f, nu, len(R) + 2, mat, cap=(True, False))
     lid(m, [p - V((0, 0, .004)) for p in ring(f, 1, nu)], mat, up=True)
     if band:
-        m.tube(hoop(f, 1, nu, .002), band, band_mat or mat, 6, 1, closed=True)
+        m.tube(hoop(f, 1, nu, .002), band, band_mat or mat, 5, 1, closed=True)
     return f
 
 def loops(m, f, n=6, mat='T~cloth', h=.040, v=.985):
@@ -156,7 +156,7 @@ def pocket_back(m, t, mat='T~cloth', stitch='U~cloth', z0=.80, z1=.885):
     """back pockets of jeans, both sides"""
     for s in (-1, 1):
         P = [(s * .045, z1), (s * .135, z1), (s * .130, z0 + .012), (s * .090, z0 - .010), (s * .050, z0 + .012)]
-        m.decal(t, (0, -1, 0), (-1, 0, 0), (0, 0, 1), [(-x, z) for x, z in (P if s < 0 else P[::-1])] if False else [(x, z) for x, z in (P[::-1] if s > 0 else P)], mat, .004, .025)
+        m.decal(t, (0, -1, 0), (-1, 0, 0), (0, 0, 1), [(-x, z) for x, z in (P if s < 0 else P[::-1])] if False else [(x, z) for x, z in (P[::-1] if s > 0 else P)], mat, .004, .04)
         topseam(m, t, [(s * .046, -1, z1 - .006), (s * .134, -1, z1 - .006)], stitch, .0024, .0052, (0, 1, 0))
         topseam(m, t, [(s * .078, -1, z0 + .035), (s * .092, -1, z0 + .050), (s * .102, -1, z0 + .035), (s * .116, -1, z0 + .052)], stitch, .0024, .0052, (0, 1, 0))
 
