@@ -503,7 +503,7 @@ def facing_n(p):
 @part('r_flowercrown_head', 1800)                        # T = petals, U = flower hearts, green leaves
 def _(m):
     ring = lambda u: sk(TAU * u, .78 + .30 * (1 - cos(TAU * u)) / 2, .046)
-    m.tube([ring(i / 26) for i in range(26)], .0055, '#3f7d32~plain', 4, 1, closed=True)
+    m.tube([ring(i / 20) for i in range(20)], .0055, '#3f7d32~plain', 4, 1, closed=True)
     for i in range(16):                                  # leaves along the vine
         u = (i + .5) / 16
         p, d = ring(u), (ring(u + .01) - ring(u - .01)).normalized()
@@ -526,12 +526,12 @@ def stitches(m, t, pts, w=.0024, lift=.0009, light=-.32, mat='T~cloth'):
 def _(m):
     P = [(.238, .086), (.233, .140), (.226, .200), (.216, .250), (.205, .286), (.186, .304), (.120, .314), (.0001, .318)]
     crown = lambda u, v: V((cos(TAU * u) * along(P, v)[0], -.012 + sin(TAU * u) * along(P, v)[0] * .97, along(P, v)[1]))
-    m.grid(crown, 32, 8, 'T~cloth', cap=(False, True))
+    m.grid(crown, 28, 7, 'T~cloth', cap=(False, True))
     def f(u, k):
         a = TAU * u
         r = mix(.236, .345, k)
         return V((cos(a) * r, -.012 + sin(a) * r * .97, .090 - .058 * k ** 1.15 + .006 * sin(3 * a) * k))
-    brim(m, f, 36, 3, .009, ('U~cloth', 'T~cloth'))
+    brim(m, f, 32, 3, .009, ('U~cloth', 'T~cloth'))
     t = m.surface()
     for v in (.36, .55, .74):                            # rows of stitching round the crown and the brim
         stitches(m, t, [crown(i / 36, v) for i in range(36)])
@@ -550,18 +550,17 @@ def _(m):
         r, z = along(P, v)
         a = TAU * u
         return V((cos(a) * r, -.012 + sin(a) * r, z))
-    m.grid(crown, 40, 9, 'T~cloth', cap=(False, True))
+    m.grid(crown, 32, 7, 'T~cloth', cap=(False, True))
     def f(u, k):
         a = TAU * u
         r = mix(.224, .460, k)
         return V((cos(a) * r, -.012 + sin(a) * r * .98, .104 - .020 * k + (.040 * k ** 2) * sin(2 * a + .6) - .030 * k ** 2 * (sin(a) < 0) * abs(sin(a)) + .014 * sin(5 * a) * k ** 2))
-    brim(m, f, 64, 6, .008, 'T~cloth')
-    m.light = -.22
+    brim(m, f, 48, 4, .008, 'T~cloth')
+    t = m.surface()
     for k in (.25, .50, .75):                            # woven rings in the straw
-        m.tube([f(i / 64, k) + V((0, 0, .0044)) for i in range(64)], .0011, 'T~cloth', 3, 1, closed=True, soft=False)
-    m.light = 0
-    m.tube([f(i / 64, 1) for i in range(64)], .0060, 'T~cloth', 5, 1, closed=True, soft=False)
-    wall(m, lambda u, k: V((cos(TAU * u) * .2275, -.012 + sin(TAU * u) * .2275, .104 + .040 * k)), .006, 40, 'U~cloth', 2)
+        stitches(m, t, [f(i / 48, k) + V((0, 0, .0044)) for i in range(48)], .0030, .0008, -.22)
+    m.tube([f(i / 48, 1) for i in range(48)], .0060, 'T~cloth', 4, 1, closed=True, soft=False)
+    wall(m, lambda u, k: V((cos(TAU * u) * .2275, -.012 + sin(TAU * u) * .2275, .104 + .040 * k)), .006, 32, 'U~cloth', 1)
     bow(m, -.150, -.170, .135, .060, .080, 'U~cloth', tails=.12, rz=pi * .80)
 
 @part('r_fascinator_head', 1800)                         # T = disc and feathers, U = the rose
@@ -595,9 +594,9 @@ def _(m):
             p = q.lerp(r1, (v / .25) ** 2.5)
         n = V((sin(a), -cos(a), 0))
         return p + n * (fold + off)
-    m.grid(lambda u, v: sheet(u, v), 24, 16, 'T~plain', closed=False)
-    m.grid(lambda u, v: sheet(1 - u, v, -.0025), 24, 16, 'T~plain', closed=False)
-    m.light = -.08; m.tube([sheet(i / 24, 1) for i in range(25)], .0030, 'T~plain', 4, 1, soft=False); m.light = 0
+    m.grid(lambda u, v: sheet(1 - u, v), 20, 14, 'T~plain', closed=False)
+    m.grid(lambda u, v: sheet(u, v, -.0025), 20, 14, 'T~plain', closed=False)
+    m.light = -.08; m.tube([sheet(i / 20, 1) for i in range(21)], .0030, 'T~plain', 4, 1, soft=False); m.light = 0
     comb = lambda u: sk(pi + (-1.0 + 2.0 * u), .55, .052)
     m.tube([comb(i / 20) for i in range(21)], .0050, 'U~metal', 5, 1)
     for i in range(9):
@@ -620,7 +619,7 @@ def _(m):
         e = e0 + (pi / 2 - e0) * v * .985
         w = 1 + .010 * sin(a * 9 + v * 4) * (1 - v)
         return V((cos(a) * cos(e) * (A + d) * w, -.012 + sin(a) * cos(e) * (B + d) * w, Z0 + sin(e) * (Cz + d)))
-    m.grid(f, 48, 8, 'T~cloth', cap=(False, True))
+    m.grid(f, 44, 8, 'T~cloth', cap=(False, True))
     m.light = -.08; m.tube([f(i / 48, 0, .008) for i in range(48)], .0120, 'T~cloth', 7, 1, closed=True, soft=False); m.light = 0
     k = f(.75, 0, .020)
     puff(m, k.x, k.y - .010, k.z - .004, .026, 'T~cloth', .18, 12, 7, 4, 1.3, .9, 1.0)
@@ -632,7 +631,7 @@ def _(m):
 def _(m):
     g = dome(.096, .016)
     band = lambda u, k: g(u, 0) + V((0, 0, .062 * k)) + (g(u, 0) - V((0, -.012, g(u, 0).z))).normalized() * .003 * sin(pi * k)
-    wall(m, band, .007, 44, 'T~plain', 2)
+    wall(m, band, .007, 36, 'T~plain', 2)
     m.tube([band(i / 44, 1) for i in range(44)], .0040, 'U~plain', 4, 1, closed=True, soft=False)
     m.tube([band(i / 44, 0) for i in range(44)], .0032, 'U~plain', 4, 1, closed=True, soft=False)
     def peak(u, k):
@@ -640,7 +639,7 @@ def _(m):
         c = sin((u * .92 + .04) * pi)
         p = V((cos(a) * .230, -.012 + sin(a) * .224, .104))
         return V((p.x * (1 + .06 * k), p.y + .185 * k * c ** .55, .104 - .020 * k - .030 * ((u - .5) * 2) ** 2 * k + .010 * sin(k * pi)))
-    brim(m, peak, 22, 5, .0085, ('U~plain', 'T~plain'), closed=False)
+    brim(m, peak, 20, 4, .0085, ('U~plain', 'T~plain'), closed=False)
     m.light = -.20
     for k in (.50, .80):
         m.tube([peak(.05 + .90 * i / 16, k) + V((0, 0, .0048)) for i in range(17)], .0012, 'T~plain', 3, 1, soft=False)
@@ -696,7 +695,7 @@ def _(m):
         rx, ry = .232 + out, .248 + out - .020 * e ** 3
         return V((sin(a) * rx, -.012 + cos(a) * ry + .006 * sin(pi * k), z))
     J = [(0, 0), (.25, 0), (.5, 0), (.75, 0), (1, 0), (1, -.008), (0, -.008)]
-    m.grid(lambda u, v: band(u, J[round(v * (len(J) - 1))][0], J[round(v * (len(J) - 1))][1]), 40, len(J) - 1, 'TS', closed=False)
+    m.grid(lambda u, v: band(1 - u, J[round(v * (len(J) - 1))][0], J[round(v * (len(J) - 1))][1]), 34, len(J) - 1, 'TS', closed=False)
     m.tube([band(i / 40, 1, .003) for i in range(41)], .0065, 'S#1b1d24', 6, 1, soft=False)
     m.tube([band(i / 40, 0, .002) for i in range(41)], .0045, 'S#1b1d24', 5, 1, soft=False)
     m.tube([band(.08 + .84 * i / 30, .52, .0035) for i in range(31)], .0022, 'U~plain', 4, 1, soft=False)
@@ -755,12 +754,12 @@ def _(m):
     for s in (-1, 1):
         x0, y0, z0 = LENS
         with m.at(s * x0, y0 - .016, z0, rz=-s * .18):
-            m.lathe_y(0, 0, 0, [(.056, -.002), (.058, .010), (.054, .030), (.052, .044)], 'TM', 22)
-            m.torus(0, .046, 0, .052, .0065, 'TM', 24, 6, axis='y')
-            m.torus(0, .004, 0, .058, .0050, 'TM', 24, 5, axis='y')
-            m.lathe_y(0, .044, 0, [(.047, 0), (.040, .005), (.0001, .008)], 'US', 20)
-            for i in range(8):
-                a = TAU * i / 8 + .2
+            m.lathe_y(0, 0, 0, [(.056, -.002), (.058, .010), (.054, .030), (.052, .044)], 'TM', 16)
+            m.torus(0, .046, 0, .052, .0065, 'TM', 18, 5, axis='y')
+            m.torus(0, .004, 0, .058, .0050, 'TM', 18, 4, axis='y')
+            m.lathe_y(0, .044, 0, [(.047, 0), (.040, .005), (.0001, .008)], 'US', 16)
+            for i in range(6):
+                a = TAU * i / 6 + .2
                 m.lathe_y(cos(a) * .0525, .047, sin(a) * .0525, [(.0034, 0), (.0001, .003)], 'TM', 6)
     m.tube([(-.035, .232, .022), (0, .238, .030), (.035, .232, .022)], .0070, 'TM', 6, 3)
     def sband(u, v):
@@ -769,7 +768,7 @@ def _(m):
         k, d = J[round(v * 3)]
         z = .018 + (k - .5) * .032
         return V((sin(a) * (.240 + d), -.012 + cos(a) * (.236 + d), z))
-    m.grid(sband, 40, 3, LE, closed=False)
+    m.grid(sband, 28, 3, LE, closed=False)
     for s in (-1, 1):
         m.tube([(s * .135, .190, .016), (s * .200, .110, .018), (s * .238, .045, .018)], .009, LE, 6, 3)
         m.torus(s * .236, .040, .018, .012, .0030, 'TM', 12, 4, axis='x')
