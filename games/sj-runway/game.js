@@ -278,7 +278,7 @@
   }
   const validFit = p => { const f = E.priv.fits[p.id]; return !!(f && f.o && (p.bot || p.ready || (f.edits || 0) >= 2) && (f.o.slots.top || f.o.slots.dress)); };
   function startWalks() {
-    const st = E.st; st.skipped = []; const units = {};
+    const st = E.st; st.skipped = []; const units = {}, order = [];
     if (st.cfg.duo && st.teams.length) {
       for (const t of st.teams) {
         const mem = t.m.map(pl).filter(Boolean); if (!mem.length) continue;
@@ -286,10 +286,10 @@
         if (humans.length && !humans.some(validFit)) { st.skipped.push(t.n); continue; }
         const ids = mem.filter(validFit).sort((a, b) => a.bot - b.bot).map(p => p.id);
         mem.filter(p => !p.bot && !validFit(p)).forEach(p => st.skipped.push(p.name));
-        if (ids.length) units[t.id] = ids;
+        if (ids.length) { units[t.id] = ids; order.push(t.id); }
       }
-    } else for (const p of st.players) { if (validFit(p)) units[p.id] = [p.id]; else st.skipped.push(p.name); }
-    E.priv.units = units; st.order = shuffle(Object.keys(units)); st.wi = -1; nextWalk();
+    } else for (const p of st.players) { if (validFit(p)) { units[p.id] = [p.id]; order.push(p.id); } else st.skipped.push(p.name); }
+    E.priv.units = units; st.order = shuffle(order); st.wi = -1; nextWalk();
   }
   function unitFitV(ids) {
     const th = E.st.theme, fs = ids.map(id => C.fit(E.priv.fits[id].o, th)), avg = fs.reduce((s, x) => s + x, 0) / fs.length;
@@ -367,7 +367,7 @@
   function hostAct(from, t, d) {
     const st = E.st; let p = pl(from);
     if (t === 'hi') {
-      if (!p) { p = newPlayer(from, d && d.name, false); st.players.push(p); lateJoin(p); } else p.name = cleanName(d && d.name);
+      if (!p) { p = newPlayer(from, d && d.name, false); st.players.push(p); lateJoin(p); } else { p.name = cleanName(d && d.name); st.teams.forEach(t => { if (t.m.includes(from)) t.n = t.m.map(id => (pl(id) || {}).name || '').join(' & '); }); }
       publish(); return;
     }
     if (!p) return;
@@ -440,8 +440,9 @@
     startMatch(true, net);
     net.on('m', (d, from) => onMsg(d, from));
     net.on('peer-left', d => {
-      if (!E || !E.host) return; const id = d && (d.uid || (d.user && d.user.id)); const st = E.st;
-      st.players = st.players.filter(p => p.id !== id);
+      if (!E || !E.host) return; const raw = d && (d.uid != null ? d.uid : d.user && d.user.id); const st = E.st; if (raw == null) return;
+      const gone = st.players.find(p => String(p.id) === String(raw)); if (!gone) return; const id = gone.id;
+      st.players = st.players.filter(p => p !== gone);
       st.teams.forEach(t => { if (t.m.includes(id)) { t.m = t.m.filter(x => x !== id); const p = pl(t.m[0]); if (p) { t.n = p.name; if (!p.bot) sendTo(p.id, { rr: 'tc', i: -1 }); } } });
       st.teams = st.teams.filter(t => t.m.length);
       publish();
@@ -561,7 +562,7 @@
     } else if (E && !U.studio && E.st.cfg.duo) h += `<span class="pill" style="font-size:12px">👯 Waiting for your partner…</span>`;
     if (U.studio) h += `<button class="btn xs${U.pf ? ' gold' : ''}" data-act="studioduo" title="Add a partner to try duo looks and poses">👯 Duo ${U.pf ? 'on' : 'off'}</button>`;
     if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
-    const st = $('dStick'); const showSt = !!(U.pf && E && !U.studio);
+    const st = $('dStick'); const showSt = !!(E && !U.studio && E.st.cfg.duo && partnerId() != null);
     st.hidden = !showSt; if (showSt && !st.childElementCount) st.innerHTML = STICKERS.slice(0, 6).map((s, i) => `<button data-stk="${i}">${esc(s)}</button>`).join('');
     $('dSyncBox').hidden = !U.pf;
   }
@@ -826,7 +827,7 @@
     if (force) go(); else pfT = setTimeout(go, 450);
   }
   function onPF(m) {
-    if (!E || !m || typeof m.id !== 'string' || m.id === E.me) return;
+    if (!E || !m || !['string', 'number'].includes(typeof m.id) || m.id === E.me) return;   // SanjivramOS user ids are numbers
     const pid = partnerId(); if (pid && pid !== m.id) return;
     const was = U.pf; U.pf = { id: m.id, name: cleanName(m.name), bot: !!m.bot, round: +m.round || 0, f: cleanFit(m.f) };
     if (cur === 'dress' && !U.studio) { if (!was || was.id !== U.pf.id) { renderDressHead(); renderTabs(); if (U.cat === 'walk') renderEd(); } if (U.edit === 'partner' && !canEdit()) renderPane(); refreshFigs(); meters(); }

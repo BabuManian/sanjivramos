@@ -1177,14 +1177,14 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
     function lights() {
       const dark = W.dark, sc = W.sceneName, Lc = hex(W.light), th = W.theme || {};
       const studio = sc === 'dress' || sc === 'home';
-      const keyC = studio ? [1.25, 1.18, 1.08] : dark ? [0.55, 0.52, 0.55] : [0.9, 0.88, 0.86];
+      const keyC = studio ? [0.78, 0.74, 0.68] : dark ? [0.3, 0.29, 0.32] : [0.6, 0.58, 0.56];
       return {
-        sun: unit([0.45, 0.75, 0.55]), sunC: keyC, amb: studio ? [0.62, 0.6, 0.64] : dark ? [0.22, 0.2, 0.26] : [0.5, 0.5, 0.55],
+        sun: unit([0.45, 0.75, 0.55]), sunC: keyC, amb: studio ? [0.3, 0.29, 0.31] : dark ? [0.1, 0.095, 0.12] : [0.26, 0.26, 0.28],
         hs: studio ? [1.05, 1.02, 1.08] : [0.9 + Lc[0] * 0.25, 0.9 + Lc[1] * 0.25, 0.95 + Lc[2] * 0.25], hg: studio ? [0.7, 0.62, 0.62] : [0.35 + Lc[0] * 0.3, 0.3 + Lc[1] * 0.3, 0.35 + Lc[2] * 0.3],
-        rimD: unit([-0.4, 0.5, -0.8]), rimC: (studio ? [0.6, 0.62, 0.75] : [Lc[0] * 1.3 + 0.2, Lc[1] * 1.3 + 0.2, Lc[2] * 1.3 + 0.2]),
-        envHi: studio ? [0.95, 0.92, 0.98] : dark ? [0.12 + Lc[0] * 0.25, 0.12 + Lc[1] * 0.25, 0.14 + Lc[2] * 0.25] : [0.85, 0.85, 0.9], envLo: studio ? [0.45, 0.4, 0.42] : dark ? [0.02, 0.02, 0.03] : [0.4, 0.38, 0.42], envK: studio ? 2.2 : dark ? 2.6 : 1.8,
+        rimD: unit([-0.4, 0.5, -0.8]), rimC: (studio ? [0.35, 0.36, 0.45] : [Lc[0] * 0.8 + 0.15, Lc[1] * 0.8 + 0.15, Lc[2] * 0.8 + 0.15]),
+        envHi: studio ? [0.55, 0.53, 0.58] : dark ? [0.06 + Lc[0] * 0.14, 0.06 + Lc[1] * 0.14, 0.07 + Lc[2] * 0.14] : [0.5, 0.5, 0.55], envLo: studio ? [0.2, 0.18, 0.19] : dark ? [0.01, 0.01, 0.015] : [0.2, 0.19, 0.21], envK: studio ? 1.6 : dark ? 2.2 : 1.4,
         fog: sc === 'runway' ? [9, 30] : [12, 40], fc: dark && !studio ? [0.05 + Lc[0] * 0.05, 0.04 + Lc[1] * 0.04, 0.07 + Lc[2] * 0.05] : studio ? shade(W.pal[0], 0.82) : shade(W.pal[0], 0.7),
-        exp: studio ? 1.0 : dark ? 1.25 : 1.05, vig: studio ? 0.35 : 0.55, th,
+        exp: studio ? 1.0 : dark ? 1.1 : 1.0, vig: studio ? 0.35 : 0.55, th,
       };
     }
     function spots() {
@@ -1194,10 +1194,10 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       if (sc === 'runway') {
         const sc2 = W.scene, P = W.leadPlan, lead = P && W.figs.get(P.ids[0]), B = P && P.ids.length > 1 && W.figs.get(P.ids[1]);
         const tA = lead && !lead.hidden && lead.root ? [lead.root[0], sc2.floorY + 0.9, lead.root[2]] : [0, sc2.floorY, sc2.zFront - 1], tB = B && !B.hidden && B.root ? [B.root[0], sc2.floorY + 0.9, B.root[2]] : tA;
-        S2(sc2.cans[2], tA, [2.6, 2.45, 2.25], 0.2, 0.13); S2(sc2.cans[0], tA, Lc.map(v => v * 3 + 0.3), 0.19, 0.12); S2(sc2.cans[1], tB, c2.map(v => v * 3 + 0.3), 0.19, 0.12);
-      } else if (sc === 'podium') { const pods = W.scene.pods; [[3, 2.8, 2.4], Lc.map(v => v * 2.6 + 0.3), c2.map(v => v * 2.6 + 0.3)].forEach((c, i) => { const p = pods[i]; S2([p.x * 0.6, 6, 2.8], [p.x, p.y, p.z], c, 0.18, 0.11); }); }
-      else if (sc === 'home') { const p = (i, d) => figs[i] && figs[i].root ? [figs[i].root[0], 1, figs[i].root[2]] : d; S2([0, 5.5, 3.2], p(0, [0, 1, 0]), [1.4, 1.35, 1.3], 0.26, 0.16); S2([-3.5, 5, 2.5], p(1, [-1.1, 1, -0.3]), Lc.map(v => v * 1.6 + 0.2), 0.2, 0.12); S2([3.5, 5, 2.5], p(2, [1.1, 1, -0.3]), c2.map(v => v * 1.6 + 0.2), 0.2, 0.12); }
-      else { S2([0.6, 4.6, 2.6], [0, 1, 0], [0.9, 0.86, 0.82], 0.5, 0.3); S2([-3, 3, -1], [0, 1.2, 0], Lc.map(v => v * 0.6), 0.4, 0.25); out.push({ pos: [0, 0, 0], dir: [0, -1, 0], col: [0, 0, 0], c0: 1, c1: 1 }); }
+        S2(sc2.cans[2], tA, [1.5, 1.42, 1.3], 0.2, 0.13); S2(sc2.cans[0], tA, Lc.map(v => v * 1.6 + 0.2), 0.19, 0.12); S2(sc2.cans[1], tB, c2.map(v => v * 1.6 + 0.2), 0.19, 0.12);
+      } else if (sc === 'podium') { const pods = W.scene.pods; [[1.7, 1.6, 1.4], Lc.map(v => v * 1.5 + 0.2), c2.map(v => v * 1.5 + 0.2)].forEach((c, i) => { const p = pods[i]; S2([p.x * 0.6, 6, 2.8], [p.x, p.y, p.z], c, 0.18, 0.11); }); }
+      else if (sc === 'home') { const p = (i, d) => figs[i] && figs[i].root ? [figs[i].root[0], 1, figs[i].root[2]] : d; S2([0, 5.5, 3.2], p(0, [0, 1, 0]), [0.7, 0.68, 0.64], 0.26, 0.16); S2([-3.5, 5, 2.5], p(1, [-1.1, 1, -0.3]), Lc.map(v => v * 0.8 + 0.1), 0.2, 0.12); S2([3.5, 5, 2.5], p(2, [1.1, 1, -0.3]), c2.map(v => v * 0.8 + 0.1), 0.2, 0.12); }
+      else { S2([0.6, 4.6, 2.6], [0, 1, 0], [0.5, 0.48, 0.45], 0.5, 0.3); S2([-3, 3, -1], [0, 1.2, 0], Lc.map(v => v * 0.35), 0.4, 0.25); out.push({ pos: [0, 0, 0], dir: [0, -1, 0], col: [0, 0, 0], c0: 1, c1: 1 }); }
       while (out.length < 3) out.push({ pos: [0, 0, 0], dir: [0, -1, 0], col: [0, 0, 0], c0: 1, c1: 1 });
       return out;
     }

@@ -44,6 +44,8 @@ const UGS_EXTRA = (() => { try { return '<script>' + fs.readFileSync(new URL('./
 const YA_TOP = `<script>(function(){try{Object.defineProperty(window,'parent',{get:function(){return window},configurable:true});Object.defineProperty(window,'top',{get:function(){return window},configurable:true})}catch(e){}})();</script>`;
 /** Adds the storage/IndexedDB shims (and the blocked-jsDelivr fix) at the top of a Game Stash page. */
 export function injectUgs(html, req) {
+  // ~400 pages are still wrapped as old Google Gadgets (<Module><Content><![CDATA[ … ]]>): browsers show the leftover "]]>" and a scroll bar
+  if (/^\s*<Module\b/i.test(html)) html = html.replace(/<\/?Module\b[^>]*>|<ModulePrefs\b[^>]*>|<Content\b[^>]*>(\s*<!\[CDATA\[)?|\]\]>\s*<\/Content>|<\/Content>/gi, '');
   html = rewriteBlocked(html, req ? originOf(req) : '');
   const head = /<head[^>]*>/i.exec(html.slice(0, 65536)), dt = /<!doctype[^>]*>/i.exec(html.slice(0, 65536));
   const at = head ? head.index + head[0].length : dt ? dt.index + dt[0].length : 0;
