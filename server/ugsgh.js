@@ -1,0 +1,72 @@
+// jsDelivr has blocked some GitHub accounts that Game Stash games load their files from ("User X is blocked"), so those
+// games sat on their loading screen forever. The files are still on GitHub, so for those accounts the game pages are
+// pointed at /ugs-gh/<user>/<repo>/<ref>/<path> instead: this server fetches the file from GitHub (raw, or the LFS media
+// host for big files) and sends it with the right type, CORS and the same sandbox as every Game Stash page.
+import path from 'node:path';
+
+/** GitHub accounts jsDelivr refuses (checked 2026-12-27: every account used by ~/games/ugs). Lower case. */
+export const JSD_BLOCKED = ['genizy', 'andreajnrcm4', 'gn-math', 'tty67hlt6jf6', 'co6cohad', 'comt7xc6', '6xgungmaster'];
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.javascript': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm',
+  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf'
+};
+const TEXT = /^(text\/|application\/(json|xml))/;
+const RE = new RegExp(String.raw`(?:https?:)?\/\/cdn\.jsdelivr\.net\/gh\/(` + JSD_BLOCKED.map(u => u.replace(/[-]/g, '\\-')).join('|') + String.raw`)\/([\w.-]+?)(?:@([\w./-]+?))?\/`, 'gi');
+
+/** Points jsDelivr links of blocked accounts at /ugs-gh/ (in a page, script or data file). */
+export function rewriteBlocked(text) {
+  return text.replace(RE, (m, u, r, ref) => `/ugs-gh/${u}/${r}/${ref || 'HEAD'}/`);
+}
+
+/** Browser code for the game pages: the same rewrite for links the game builds while it runs (fetch, XHR, new elements). */
+export const RUNTIME_PATCH = `<script>(function(){var R=new RegExp(${JSON.stringify(RE.source)},'i');function f(u){try{if(typeof u!=='string'||!R.test(u))return u;return u.replace(R,function(m,a,b,c){return '/ugs-gh/'+a+'/'+b+'/'+(c||'HEAD')+'/'})}catch(e){return u}}window.__sjugsUrl=f;try{var F=window.fetch;if(F)window.fetch=function(i,o){if(typeof i==='string')i=f(i);else if(i&&i.url&&R.test(i.url))i=new Request(f(i.url),i);return F.call(this,i,o)}}catch(e){}try{var O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(String(u));return O.apply(this,arguments)}}catch(e){}try{[HTMLScriptElement,HTMLImageElement,HTMLAudioElement,HTMLVideoElement,HTMLSourceElement,HTMLIFrameElement].forEach(function(C){var d=Object.getOwnPropertyDescriptor(C.prototype,'src');if(d&&d.set)Object.defineProperty(C.prototype,'src',{get:d.get,set:function(v){d.set.call(this,f(String(v)))},configurable:true})});var dl=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,'href');if(dl&&dl.set)Object.defineProperty(HTMLLinkElement.prototype,'href',{get:dl.get,set:function(v){dl.set.call(this,f(String(v)))},configurable:true});var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==='src'||n==='href')v=f(String(v));return sa.call(this,n,v)}}catch(e){}})();</script>`;
+
+const SEG = /^[\w.-]+$/;
+/** Serves /ugs-gh/...; returns false for other paths. inject(html) adds the Game Stash shims to a page. */
+export function serveUgsGh(req, res, url, { csp, inject }) {
+  const m = /^\/ugs-gh\/([\w.-]+)\/([\w.-]+)\/([\w.-]+)\/(.+)$/.exec(url.pathname);
+  if (!m) return false;
+  const [, user, repo, ref, rest] = m;
+  if (!JSD_BLOCKED.includes(user.toLowerCase()) || !SEG.test(repo) || !SEG.test(ref) || /(^|\/)\.\.(\/|$)/.test(rest)) { res.writeHead(404); res.end(); return true; }
+  const head = { 'access-control-allow-origin': '*', 'content-security-policy': csp, 'x-content-type-options': 'nosniff' };
+  if (req.method === 'OPTIONS') { res.writeHead(204, { ...head, 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, HEAD' }); res.end(); return true; }
+  let file; try { file = decodeURIComponent(rest); } catch { res.writeHead(400, head); res.end(); return true; }
+  const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const gh = `${user}/${repo}/${ref}/${rest}`;
+  (async () => {
+    const opt = range => ({ headers: range ? { range } : {}, redirect: 'follow', signal: AbortSignal.timeout(60000) });
+    let r = await fetch('https://raw.githubusercontent.com/' + gh, opt());
+    let big = false;
+    if (r.ok && +(r.headers.get('content-length') || 0) < 1024) {
+      const b = Buffer.from(await r.arrayBuffer());
+      if (b.toString('latin1', 0, 40).startsWith('version https://git-lfs')) big = true;   // a Git LFS pointer: the real file is on the media host
+      else return send(r.status, b);
+    }
+    if (big) r = await fetch('https://media.githubusercontent.com/media/' + gh, opt(req.headers.range));
+    else if (req.headers.range && r.ok) { r.body && r.body.cancel().catch(() => {}); r = await fetch('https://raw.githubusercontent.com/' + gh, opt(req.headers.range)); }
+    if (!r.ok && r.status !== 206) { res.writeHead(r.status === 404 ? 404 : 502, { ...head, 'content-type': 'text/plain' }); res.end(`GitHub answered ${r.status} for ${gh}`); r.body && r.body.cancel().catch(() => {}); return; }
+    if (TEXT.test(type) && r.status === 200) return send(200, Buffer.from(await r.arrayBuffer()));
+    const h = { ...head, 'content-type': type, 'cache-control': ref.length === 40 ? 'max-age=604800, immutable' : 'max-age=3600', 'accept-ranges': 'bytes' };
+    for (const k of ['content-length', 'content-range']) if (r.headers.get(k)) h[k] = r.headers.get(k);
+    res.writeHead(r.status, h);
+    if (req.method === 'HEAD' || !r.body) { res.end(); r.body && r.body.cancel().catch(() => {}); return; }
+    const rd = r.body.getReader();
+    res.on('close', () => rd.cancel().catch(() => {}));
+    for (;;) { const { done, value } = await rd.read(); if (done) break; if (!res.write(value)) await new Promise(ok => res.once('drain', ok)); }
+    res.end();
+  })().catch(e => { if (!res.headersSent) { res.writeHead(502, { ...head, 'content-type': 'text/plain' }); res.end('Couldn’t reach GitHub: ' + e.message); } else res.destroy(); });
+  function send(status, buf) {
+    if (TEXT.test(type)) {
+      let t = rewriteBlocked(buf.toString('utf8'));
+      if (/^text\/html/.test(type)) t = inject(t);
+      buf = Buffer.from(t);
+    }
+    res.writeHead(status, { ...head, 'content-type': type, 'content-length': buf.length, 'cache-control': ref.length === 40 ? 'max-age=604800' : 'max-age=3600' });
+    res.end(req.method === 'HEAD' ? undefined : buf);
+  }
+  return true;
+}

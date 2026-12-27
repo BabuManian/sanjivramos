@@ -39,6 +39,11 @@ class Shell:
         return V((sgn(cos(a), s.e) * (w + g), y + sgn(sin(a), s.e) * (d + g), z))
 
 
+def front(t, x, z, side=1):
+    """the point of a surface seen straight from the front (side 1) or the back (-1) at (x, z)"""
+    hit = t.ray_cast(V((x, side, z)), V((0, -side, 0)))[0]
+    return hit if hit is not None else t.find_nearest(V((x, side * .3, z)))[0]
+
 def ang(th):
     """-pi .. pi, positive = the figure's left side"""
     return (th + pi) % TAU - pi
@@ -134,7 +139,8 @@ def gskirt(m, rows, mat=TC, n=12, deep=.04, nu=None, nv=10, kind='fold', hem=Non
     if lining:
         m.light = -lining
         k = max(2, round(nv * (1 - lin)))
-        m.grid(lambda u, v: f(1 - u, v * (1 - lin), .975), nu, k, mat if not callable(mat) else TC)
+        lm = (lambda i, j: None if mat(nu - 1 - i, min(nv - 1, int(j * (1 - lin) * nv / k))) is None else TC) if callable(mat) else mat
+        m.grid(lambda u, v: f(1 - u, v * (1 - lin), .975), nu, k, lm)
         m.light = 0
     return f
 
@@ -181,8 +187,8 @@ def _(m):
     t = m.surface()
     for x in (-.11, -.05, .05, .11):                              # boning seams
         m.light = -.18; m.strip(t, [(x, 1, .88), (x * 1.08, 1, 1.05), (x * 1.18, 1, 1.20)], .004, TC, .002, 3, 1, toward=(0, -1, 0)); m.light = 0
-    p = t.ray_cast(V((0, 1, 1.246)), V((0, -1, 0)))[0]
-    gem(m, p + V((0, .006, 0)), .013, 'S#ffffff'); gem(m, p + V((.020, .004, .010)), .008, 'S#ffffff'); gem(m, p + V((-.020, .004, .010)), .008, 'S#ffffff')
+    p = front(t, 0, 1.246)
+    p = p - V((0, 0, .016)); gem(m, p + V((0, .006, 0)), .013, 'S#ffffff'); gem(m, p + V((.020, .004, .010)), .008, 'S#ffffff'); gem(m, p + V((-.020, .004, .010)), .008, 'S#ffffff')
     q = sh(0, .925, .034)
     with m.at(q.x, q.y, q.z):
         m.ball(0, 0, 0, .020, GOLD, 1, 1, .6, 1); gem(m, (0, .012, 0), .011, 'S#c8a2ff')
@@ -191,7 +197,6 @@ def _(m):
 def _(m):
     R = [(.930, .210, .136, 0), (.86, .300, .240, 0), (.74, .405, .372, 0), (.56, .500, .480, -.01), (.34, .565, .552, -.03), (.15, .600, .594, -.045), (.030, .618, .618, -.06)]
     f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 18, lambda s: .045 * s ** 1.1, 72, 11, trail=.10, lining=.42, lin=.55, wob=.35)
-    m.tube([f(i / 72, 0) + V((0, 0, .004)) for i in range(72)], .010, UC, 5, 1, closed=True)
 
 # ---------------------------------------------------------------- mini
 @part('r_mini_chest', 2400)
@@ -203,7 +208,7 @@ def _(m):
     t = m.surface()
     for x in (-.075, .075):
         m.light = -.2; m.strip(t, [(x, 1, .88), (x * 1.15, 1, 1.08), (x * 1.3, 1, 1.26)], .004, TC, .002, 3, 1, toward=(0, -1, 0)); m.light = 0
-    p = t.ray_cast(V((0, 1, 1.280)), V((0, -1, 0)))[0]
+    p = front(t, 0, 1.280)
     bow(m, p.x, p.y + .010, p.z - .004, .042, .040, UC)
 
 @part('r_mini_skirt', 1600)                                      # short A-line, mid thigh
@@ -249,7 +254,7 @@ def _(m):
         m.ball(p.x, p.y, p.z + .004, .0065, PEARL, 0)
     t = m.surface()
     for s in (-1, 1):                                             # a shell in the middle of each cup
-        p = t.ray_cast(V((s * .085, 1, 1.255)), V((0, -1, 0)))[0]
+        p = front(t, s * .085, 1.255)
         with m.at(p.x, p.y + .004, p.z, rz=-s * .35):
             for i in range(5):
                 q = -1.0 + .5 * i
@@ -277,16 +282,14 @@ def _(m):
         z = 1.00 + k * .045
         m.light = -.22; m.strip(t, [(x, -1, z) for x in (.17, .09, 0, -.09, -.17)], .004, TC, .002, 3, 1, toward=(0, 1, 0)); m.light = 0
     for z in (1.04, 1.11, 1.18):
-        p = t.ray_cast(V((0, 1, z)), V((0, -1, 0)))[0]
+        p = front(t, 0, z)
         m.ball(p.x, p.y + .002, p.z, .0075, 'S#fffaf0', 0)
 
 @part('r_sundress_skirt', 2000)                                  # full, to the knee
 def _(m):
     R = [(.930, .206, .131, 0), (.84, .268, .210, 0), (.72, .330, .292, 0), (.58, .372, .345, 0), (.42, .398, .374, 0)]
     f = gskirt(m, R, lambda i, j: UC if j == 0 else TC, 12, .045, 60, 9, lining=.45, lin=.4, wob=.25)
-    P = [f(i / 120, 0) + V((0, 0, .010 + .010 * abs(sin(pi * i / 2)))) for i in range(120)]
     m.tube([f(i / 60, 0.115) for i in range(60)], .0042, UC, 4, 1, closed=True)      # rick-rack above the hem
-    m.tube(P[::2], .0040, UC, 4, 1, closed=True) if False else None
 
 # ---------------------------------------------------------------- tutu dress
 @part('r_tutudress_chest', 2200)
@@ -299,7 +302,7 @@ def _(m):
     bow(m, p.x, p.y, p.z, .060, .050, US, tails=.10, rz=pi)
     t = m.surface()
     for x, z in ((0, 1.21), (-.03, 1.13), (.03, 1.13), (0, 1.05)):
-        q = t.ray_cast(V((x, 1, z)), V((0, -1, 0)))[0]
+        q = front(t, x, z)
         gem(m, q + V((0, .003, 0)), .008, 'S#fff1f7')
 
 @part('r_tutudress_skirt', 2300)                                 # leotard briefs and layered tulle
@@ -330,7 +333,7 @@ def _(m):
     m.grid(lambda u, v: collar(1 - u, v, -.006), 22, 4, UC, closed=False)
     m.tube([collar(i / 22, 1, -.003) for i in range(23)], .0060, US, 5, 1)
     for x, z in ((-.13, 1.10), (.15, 1.02), (-.08, .96), (.12, 1.22)):
-        p = t.ray_cast(V((x, 1, z)), V((0, -1, 0)))[0]
+        p = front(t, x, z)
         if p:
             mark(m, t, star(x, z, .020, .45), US, .006, .01)
 
@@ -347,7 +350,7 @@ def _(m):
         n = V((p.x, p.y, 0)).normalized()
         with m.at(p.x, p.y, p.z, rz=-a):
             m.raw([(sin(pi * i / 5) * (.030 if i % 2 == 0 else .013), .003, cos(pi * i / 5) * (.030 if i % 2 == 0 else .013)) for i in range(10)] + [(0, .004, 0)],
-                  [(10, i, (i + 1) % 10) for i in range(10)][::-1] and [(10, (i + 1) % 10, i) for i in range(10)], US)
+                  [(10, (i + 1) % 10, i) for i in range(10)], US, True)
 
 @part('r_robe_arm', 900)                                         # wide upper sleeve
 def _(m):
@@ -453,7 +456,7 @@ def _(m):
         gem(m, p + V((0, 0, .003)), .0075 if k % 2 else .0105, CRYSTAL, (p.x, p.y, .3))
     t = m.surface()
     for x, z, r in ((0, 1.10, .036), (-.10, 1.00, .020), (.11, 1.16, .018), (.09, .97, .014)):     # snowflakes
-        p = t.ray_cast(V((x, 1, z)), V((0, -1, 0)))[0]
+        p = front(t, x, z)
         with m.at(p.x, p.y + .003, p.z, rz=-math.atan2(p.x, .4)):
             for i in range(6):
                 q = TAU * i / 6
@@ -486,21 +489,23 @@ def _(m):
         z = -.300 - L * v
         k = 1 - .30 * v
         return V((cos(a) * (.045 + g) * k, .010 + sin(a) * (.049 + g) * k, z))
-    m.grid(tip, 10, 3, TC, closed=False)
-    m.grid(lambda u, v: tip(1 - u, v, -.003), 10, 3, TC, closed=False)
+    m.grid(lambda u, v: tip(1 - u, v), 10, 3, TC, closed=False)
+    m.grid(lambda u, v: tip(u, v, -.003), 10, 3, TC, closed=False)
     m.tube([tip(i / 10, 1, .001) for i in range(11)], .0030, UC, 4, 1)
     m.tube([f(i / 16, 0) for i in range(16) if not (i <= 2 or i >= 14)], .0030, UC, 4, 1)
     opening(m, f, 16, TC)
 
 @part('r_icegown_back', 2400)                                    # sheer ice cape from the shoulders, trailing
 def _(m):
-    cape(m, w0=.165, w1=.62, path=[(-.150, 1.40), (-.205, 1.15), (-.290, .80), (-.390, .45), (-.500, .14), (-.680, .025), (-1.00, .012)], nu=20, nv=18,
+    f = cape(m, w0=.165, w1=.62, path=[(-.150, 1.40), (-.205, 1.15), (-.290, .80), (-.390, .45), (-.500, .14), (-.680, .025), (-1.00, .012)], nu=20, nv=18,
          mat=TC, lin=TC, trim=UC, n=6, deep=.030, wrap=.16)
     rnd = m.rnd
     for i in range(14):                                           # snowflakes on the cape
-        y0, z0, x0 = -.24 - .40 * (i / 14), 1.15 - .95 * (i / 14), (rnd.random() - .5) * .5
+        u, v = .15 + .7 * rnd.random(), .12 + .62 * i / 14
+        p = f(u, v)
+        o = (p - f(u, v, .004)).normalized()
         r = .022 + .018 * rnd.random()
-        with m.at(x0, y0 - .02, z0, rx=-.35):
+        with m.at(*(p + o * .006), rz=math.atan2(o.x, -o.y), rx=-math.asin(max(-1, min(1, o.z)))):
             for k in range(3):
                 q = pi * k / 3
                 m.raw([(sin(q) * r - cos(q) * .003, -.004, cos(q) * r + sin(q) * .003), (sin(q) * r + cos(q) * .003, -.004, cos(q) * r - sin(q) * .003),
@@ -544,7 +549,7 @@ def cape(m, w0, w1, path, nu=20, nv=18, mat=TC, lin=TC, trim=UC, n=6, deep=.03, 
         nrm = d.cross(V((1, 0, 0))).normalized()                # points away from the body
         return p - nrm * off
     m.grid(lambda u, v: f(1 - u, v), nu, nv, mat, closed=False)
-    m.light = -.25; m.grid(lambda u, v: f(u, v, -.004), nu, nv, lin, closed=False); m.light = 0
+    m.light = -.25; m.grid(lambda u, v: f(u, v, .004), nu, nv, lin, closed=False); m.light = 0
     if trim:
         m.tube([f(0, j / nv) for j in range(nv + 1)], tr, trim, 5, 1)
         m.tube([f(1, j / nv) for j in range(nv + 1)], tr, trim, 5, 1)
@@ -556,7 +561,6 @@ def cape(m, w0, w1, path, nu=20, nv=18, mat=TC, lin=TC, trim=UC, n=6, deep=.03, 
 def _(m):
     F, sh = bodice(m, neck_v(1.180, 1.430, 1.452, 1.455, .40), low=.775, g=.010, prof=BODY, fold=.02, nu=40, nv=12, cap=False)
     t = m.surface()
-    m.raw([F(i / 40, 1, -.002) for i in range(40)][::-1], [tuple(range(40))], TC)
     for s in (-1, 1):                                             # big pointed seventies collar
         L = [F(.5 + s * k / 40, 1, .004) for k in range(10, 21)] if False else None
         P = [(s * .016, .150, 1.186), (s * .070, .118, 1.335), (s * .105, .072, 1.432), (s * .060, -.040, 1.468), (s * .0, -.088, 1.472)]
@@ -569,10 +573,10 @@ def _(m):
         m.raw(V0, Fc if s > 0 else [f[::-1] for f in Fc], UC, True)
         m.tube(O[:n], .0040, UC, 4, 1)
     for z in (.88, 1.00, 1.12):
-        p = t.ray_cast(V((.0, 1, z)), V((0, -1, 0)))[0]
+        p = front(t, .0, z)
         m.lathe_y(p.x, p.y + .001, p.z, [(.0080, 0), (.0085, .003), (.0060, .005), (.0001, .0045)], 'S#ffffff', 8)
     belt(m, tree(m, BODY, .012), [(x, y, .815) for x, y in ((.0, .2), (.15, .16), (.25, 0), (.15, -.16), (0, -.18), (-.15, -.16), (-.25, 0), (-.15, .16), (-.001, .2))], .042, UC, .003, .006, 4)
-    p = t.ray_cast(V((0, 1, .815)), V((0, -1, 0)))[0]
+    p = front(t, 0, .815)
     with m.at(p.x, p.y + .016, p.z):
         m.torus(0, 0, 0, .026, .0060, 'C#e8ecf2', 16, 5, axis='y'); m.box(0, 0, -.004, .006, .006, .008, 'C#e8ecf2')
 
@@ -623,13 +627,13 @@ def _(m):
     t2 = m.surface()
     for s in (-1, 1):                                            # straps over the shoulders, crossing at the back
         P = [bib(.5 + s * .45, 1, .014), (s * .110, .06, 1.42), (s * .120, -.05, 1.44), (s * .060, -.15, 1.25), (-s * .060, -.15, 1.05), (-s * .085, -.15, .955)]
-        belt(m, tree(m, DRESS, .012), [V(p) for p in P], .030, TC, .003, .005, 4)
+        belt(m, tree(m, DRESS, .012), [V(p) for p in P], .030, TC, .007, .005, 4)
         p = bib(.5 + s * .40, .93, .022)
         m.lathe_y(p.x, p.y, p.z, [(.0110, 0), (.0115, .003), (.0085, .006), (.0001, .0055)], 'S#f8f5ec', 10)
     for s in (-1, 1):                                            # round peter pan collar
         m.skin([[(s * x, y, z) for x, y, z in r] for r in ([(.006, .104, 1.428), (.060, .086, 1.452), (.108, .020, 1.466)], [(.010, .132, 1.402), (.086, .118, 1.414), (.150, .030, 1.438)], [(.020, .154, 1.360), (.090, .146, 1.364), (.165, .060, 1.398)], [(.016, .146, 1.364), (.086, .138, 1.368), (.156, .054, 1.400)])], UC, 1)
-    p = t.ray_cast(V((0, 1, 1.0)), V((0, -1, 0)))[0]
-    m.light = -.08; mark(m, m.surface(), [(-.050, 1.03), (.050, 1.03), (.046, 1.12), (-.046, 1.12)], TC, .019, .03); m.light = 0      # pocket
+    p = front(t, 0, 1.0)
+    m.light = -.08; mark(m, m.surface(), [(-.050, 1.03), (.050, 1.03), (.046, 1.12), (-.046, 1.12)], TC, .005, .03); m.light = 0      # pocket
 
 @part('r_pinafore_skirt', 1800)                                  # pleated, to the knee
 def _(m):
@@ -683,7 +687,7 @@ def _(m):
         return 1.415 - .195 * sat((t - .28) / .70) ** .8 if t < 1.6 else mix(1.22, .985, sat((t - 1.6) / 1.0))
     F, sh = bodice(m, top, fold=.004, nu=44, nv=12, trim=TC, tr=.0045)
     t = m.surface()
-    m.tube([(cos(a) * .112, -.018 + sin(a) * .098, 1.455 + .010 * sin(a)) for a in (TAU * i / 22 for i in range(22))], .0100, US, 6, 1, closed=True)     # halter ring
+    m.tube([(cos(a) * .134, -.021 + sin(a) * .110, 1.452 + .010 * sin(a)) for a in (TAU * i / 22 for i in range(22))], .0100, US, 6, 1, closed=True)     # halter ring
     sash(m, .925, .016, .0120, US)
     q = Shell(DRESS, .032)(0, .925)
     with m.at(q.x, q.y, q.z):
@@ -735,7 +739,7 @@ def _(m):
     t = m.surface()
     for k in range(5):                                            # lacing at the back
         z = .97 + k * .05
-        a, b = t.ray_cast(V((.020, -1, z)), V((0, 1, 0)))[0], t.ray_cast(V((-.020, -1, z + .025)), V((0, 1, 0)))[0]
+        a, b = front(t, .020, z, -1), front(t, -.020, z + .025, -1)
         if a and b:
             m.tube([a - V((0, .003, 0)), b - V((0, .003, 0))], .0025, UC, 3, 1)
 
@@ -759,13 +763,7 @@ def _(m):
 def _(m):
     F, sh = bodice(m, neck_v(1.235, 1.455, 1.462, 1.462, .62), g=.006, fold=.010, nu=40, nv=12, cap=False)
     t = m.surface()
-    m.raw([F(i / 40, 1, -.002) for i in range(40)][::-1], [tuple(range(40))], TC)
     tc = tree(m, DRESS, .016)
-    def flap(u, v):                                              # the square collar: lapels in front, a flap down the back
-        a = mix(-1, 1, u)
-        x = a * mix(.125, .190, v ** .7)
-        P = []
-        return None
     for s in (-1, 1):                                            # lapels along the V
         A = lay(tc, [(s * .010, .2, 1.240), (s * .060, .2, 1.340), (s * .095, .2, 1.420), (s * .118, .0, 1.470), (s * .125, -.1, 1.440)], .002, 2)
         B = lay(tc, [(s * .045, .2, 1.235), (s * .120, .2, 1.320), (s * .175, .2, 1.395), (s * .205, .0, 1.420), (s * .205, -.1, 1.360)], .006, 2)
@@ -773,22 +771,19 @@ def _(m):
         Fc = [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)]
         m.raw(A[:n] + B[:n], Fc if s < 0 else [f[::-1] for f in Fc], UC, True)
         m.tube(B[:n], .0030, TC, 3, 1)
-    back = [[V((x, y, z)) for x in (-.205, -.100, 0, .100, .205)] for y, z in ((-.10, 1.36),)]
-    Fb = []
     rows = []
     for j, z in enumerate((1.445, 1.40, 1.33, 1.26, 1.205)):
         r = []
         for x in (-.205, -.10, 0, .10, .205):
-            q = tc.ray_cast(V((x, -1, z)), V((0, 1, 0)))[0] if j else tc.ray_cast(V((x * .62, -1, z)), V((0, 1, 0)))[0]
+            q = front(tc, x, z, -1) if j else front(tc, x * .62, z, -1)
             r.append(q - V((0, .006, 0)) if q else V((x, -.15, z)))
         rows.append(r)
     Vb = [p for r in rows for p in r]
     Fb = [(j * 5 + i, j * 5 + i + 1, (j + 1) * 5 + i + 1, (j + 1) * 5 + i) for j in range(4) for i in range(4)]
     m.raw(Vb, [f[::-1] for f in Fb], UC, True)
-    edge = [rows[0][0]] + [r[0] for r in rows[1:]] + rows[-1][1:] + [r[4] for r in rows[-2:0:-1]] + [rows[0][4]]
     m.tube([p - V((0, .002, 0)) for p in [r[0] for r in rows] + rows[-1][1:] + [r[4] for r in rows[::-1][1:]]], .0028, TC, 3, 1)
     with m.at(0, 0, 0):                                          # red neckerchief knot and tails
-        p = t.ray_cast(V((0, 1, 1.240)), V((0, -1, 0)))[0]
+        p = front(t, 0, 1.240)
         m.ball(p.x, p.y + .012, p.z, .018, 'S#d61f3c', 1, 1.2, .8, 1)
         for s in (-1, 1):
             m.tube([p + V((s * .006, .014, -.010)), p + V((s * .026, .018, -.060)), p + V((s * .036, .014, -.105))], [.010, .014, .016], 'S#d61f3c', 5, 2)
@@ -926,7 +921,7 @@ def _(m):
         O.append(b)
     O.append((.06, -.28))
     for s in (1, -1):
-        P = fanwing(m, s, (.055, -.185, 1.300), O, TC, None, yaw=-.40, cup=.06, rings=(.25, .5, .75, 1.0))
+        P = fanwing(m, s, (.055, -.185, 1.300), O, TC, None, yaw=-.40, cup=.06)
         m.tube([P(0, 0), P(.14, .22), P(*W)], [.030, .024, .020], UC, 8, 3)
         for x, z in tips:
             m.tube([P(*W), P(mix(W[0], x, .5), mix(W[1], z, .5) + .03), P(x, z)], [.016, .011, .004], UC, 6, 3)
@@ -985,15 +980,15 @@ def _(m):
     def f(u, v, g=0.0):
         a = mix(-pi + .78, -.78, u)
         rib = abs(sin(u * n * pi))
-        R = .90 * (1 + .035 * rib) * (1 - .12 * cos(a + pi / 2) ** 2)
+        R = .86 * (1 + .035 * rib)
         r = mix(.05, R, v)
         y = -.185 - .10 * r - .030 * rib * sat(v * 2) - .06 * (cos(a) * r) ** 2 * 2 + g
         x, z = cos(a) * r, 1.40 + sin(a) * r * .92
         if abs(x) < .24 and z > .9:                               # keep clear of the back
             y = min(y, -.195 - .10 * r)
         return V((x, y, z))
-    m.grid(f, 66, 9, TC, closed=False)
-    m.grid(lambda u, v: f(1 - u, v, .005), 66, 9, UC, closed=False)
+    m.grid(lambda u, v: f(1 - u, v), 66, 9, TC, closed=False)
+    m.grid(lambda u, v: f(u, v, .005), 66, 9, UC, closed=False)
     m.tube([f(i / 66, 1, .002) for i in range(67)], .0080, UC, 5, 1)
     for i in range(n + 1):                                        # pearls at the scallop points
         p = f(i / n, 1, .002)
@@ -1045,7 +1040,7 @@ def _(m):
     def place(q, r, back=0.0):
         """a point on the fan: q = angle from the right (0) over the top (pi/2) to the left (pi), r out from the hub"""
         return C + V((cos(q) * r, -.18 * r - back - .05 * sin(q) * r, sin(q) * r * .96))
-    for row, (n, L, w, back, q0, q1) in enumerate(((27, .92, .064, .010, .05, pi - .05), (19, .64, .060, -.010, .18, pi - .18), (13, .40, .052, -.030, .3, pi - .3))):
+    for row, (n, L, w, back, q0, q1) in enumerate(((25, .92, .068, .010, .05, pi - .05), (17, .64, .064, -.010, .18, pi - .18), (11, .40, .056, -.030, .3, pi - .3))):
         for i in range(n):
             q = mix(q0, q1, i / (n - 1))
             o, a = place(q, .06, back), place(q, L, back)

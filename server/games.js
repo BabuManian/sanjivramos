@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { rewriteBlocked, RUNTIME_PATCH, serveUgsGh } from './ugsgh.js';
 
 const DIR = path.resolve(process.env.GAMES_DIR || path.join(os.homedir(), 'games'));
 const TYPES = {
@@ -40,11 +41,17 @@ const UGS_SHIM = `<script>(function(){try{localStorage.length;return}catch(e){}v
 const UGS_CACHES = `<script>(function(){try{window.caches;return}catch(e){}var R=function(v){return Promise.resolve(v)};function C(){}C.prototype={match:function(){return R(void 0)},matchAll:function(){return R([])},add:function(){return R()},addAll:function(){return R()},put:function(){return R()},delete:function(){return R(false)},keys:function(){return R([])}};var S={open:function(){return R(new C())},has:function(){return R(false)},delete:function(){return R(false)},keys:function(){return R([])},match:function(){return R(void 0)}};try{Object.defineProperty(window,'caches',{value:S,configurable:true})}catch(e){}})();</script>`;
 // IndexedDB + service-worker stand-ins for the sandboxed pages (browser code in ugs-shim-browser.js)
 const UGS_EXTRA = (() => { try { return '<script>' + fs.readFileSync(new URL('./ugs-shim-browser.js', import.meta.url), 'utf8').replace(/<\/script/gi, '<\\/script') + '</script>'; } catch { return ''; } })();
-export function serveUgsHtml(req, res, file) {
-  let html = fs.readFileSync(file, 'utf8');
+/** Adds the storage/IndexedDB shims (and the blocked-jsDelivr fix) at the top of a Game Stash page. */
+export function injectUgs(html) {
+  html = rewriteBlocked(html);
   const head = /<head[^>]*>/i.exec(html.slice(0, 65536)), dt = /<!doctype[^>]*>/i.exec(html.slice(0, 65536));
   const at = head ? head.index + head[0].length : dt ? dt.index + dt[0].length : 0;
-  html = html.slice(0, at) + UGS_CACHES + UGS_SHIM + UGS_EXTRA + html.slice(at);
+  return html.slice(0, at) + UGS_CACHES + UGS_SHIM + UGS_EXTRA + RUNTIME_PATCH + html.slice(at);
+}
+/** /ugs-gh/...: Game Stash files of accounts jsDelivr blocked, fetched from GitHub (ugsgh.js). */
+export const serveUgsGithub = (req, res, url) => serveUgsGh(req, res, url, { csp: UGS_CSP, inject: injectUgs });
+export function serveUgsHtml(req, res, file) {
+  const html = injectUgs(fs.readFileSync(file, 'utf8'));
   const buf = Buffer.from(html);
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': buf.length, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': UGS_CSP, 'access-control-allow-origin': '*' });
   res.end(req.method === 'HEAD' ? undefined : buf);
