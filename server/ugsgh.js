@@ -18,19 +18,25 @@ const TEXT = /^(text\/|application\/(json|xml))/;
 const RE = new RegExp(String.raw`(?:https?:)?\/\/cdn\.jsdelivr\.net\/gh\/(` + JSD_BLOCKED.map(u => u.replace(/[-]/g, '\\-')).join('|') + String.raw`)\/([\w.-]+?)(?:@([\w./-]+?))?\/`, 'gi');
 
 /** Points jsDelivr links of blocked accounts at /ugs-gh/ (in a page, script or data file). */
-export function rewriteBlocked(text) {
-  return text.replace(RE, (m, u, r, ref) => `/ugs-gh/${u}/${r}/${ref || 'HEAD'}/`);
+// jsDelivr's "latest" (newest release, else default branch) has no GitHub-raw equivalent; HEAD is the default branch.
+const refOf = ref => !ref || /^latest$/i.test(ref) ? 'HEAD' : ref;
+/** The address games should use for this server (absolute: some pages set <base href> to a CDN). */
+export const originOf = req => `${String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (req.socket.encrypted ? 'https' : 'http')}://${req.headers.host}`;
+/** Points jsDelivr links of blocked accounts at <origin>/ugs-gh/ (in a page, script or data file). */
+export function rewriteBlocked(text, origin = '') {
+  return text.replace(RE, (m, u, r, ref) => `${origin}/ugs-gh/${u}/${r}/${refOf(ref)}/`);
 }
 
 /** Browser code for the game pages: the same rewrite for links the game builds while it runs (fetch, XHR, new elements). */
-export const RUNTIME_PATCH = `<script>(function(){var R=new RegExp(${JSON.stringify(RE.source)},'i');function f(u){try{if(typeof u!=='string'||!R.test(u))return u;return u.replace(R,function(m,a,b,c){return '/ugs-gh/'+a+'/'+b+'/'+(c||'HEAD')+'/'})}catch(e){return u}}window.__sjugsUrl=f;try{var F=window.fetch;if(F)window.fetch=function(i,o){if(typeof i==='string')i=f(i);else if(i&&i.url&&R.test(i.url))i=new Request(f(i.url),i);return F.call(this,i,o)}}catch(e){}try{var O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(String(u));return O.apply(this,arguments)}}catch(e){}try{[HTMLScriptElement,HTMLImageElement,HTMLAudioElement,HTMLVideoElement,HTMLSourceElement,HTMLIFrameElement].forEach(function(C){var d=Object.getOwnPropertyDescriptor(C.prototype,'src');if(d&&d.set)Object.defineProperty(C.prototype,'src',{get:d.get,set:function(v){d.set.call(this,f(String(v)))},configurable:true})});var dl=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,'href');if(dl&&dl.set)Object.defineProperty(HTMLLinkElement.prototype,'href',{get:dl.get,set:function(v){dl.set.call(this,f(String(v)))},configurable:true});var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==='src'||n==='href')v=f(String(v));return sa.call(this,n,v)}}catch(e){}})();</script>`;
+export const RUNTIME_PATCH = `<script>(function(){var R=new RegExp(${JSON.stringify(RE.source)},'i');function f(u){try{if(typeof u!=='string'||!R.test(u))return u;return u.replace(R,function(m,a,b,c){return location.protocol+'//'+location.host+'/ugs-gh/'+a+'/'+b+'/'+(!c||/^latest$/i.test(c)?'HEAD':c)+'/'})}catch(e){return u}}window.__sjugsUrl=f;try{var W=window.Worker;if(W){var NW=function(u,o){var s=String(u);if(/^(blob|data):/.test(s)||(o&&o.type==='module'))return new W(f(s),o);var a=new URL(f(s),document.baseURI).href;var b=URL.createObjectURL(new Blob(['self.__sjBase='+JSON.stringify(a)+';importScripts('+JSON.stringify(a)+');'],{type:'text/javascript'}));return new W(b,o)};NW.prototype=W.prototype;window.Worker=NW}}catch(e){}try{var F=window.fetch;if(F)window.fetch=function(i,o){if(typeof i==='string')i=f(i);else if(i&&i.url&&R.test(i.url))i=new Request(f(i.url),i);return F.call(this,i,o)}}catch(e){}try{var O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(String(u));return O.apply(this,arguments)}}catch(e){}try{[HTMLScriptElement,HTMLImageElement,HTMLAudioElement,HTMLVideoElement,HTMLSourceElement,HTMLIFrameElement].forEach(function(C){var d=Object.getOwnPropertyDescriptor(C.prototype,'src');if(d&&d.set)Object.defineProperty(C.prototype,'src',{get:d.get,set:function(v){d.set.call(this,f(String(v)))},configurable:true})});var dl=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,'href');if(dl&&dl.set)Object.defineProperty(HTMLLinkElement.prototype,'href',{get:dl.get,set:function(v){dl.set.call(this,f(String(v)))},configurable:true});var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==='src'||n==='href')v=f(String(v));return sa.call(this,n,v)}}catch(e){}})();</script>`;
 
 const SEG = /^[\w.-]+$/;
 /** Serves /ugs-gh/...; returns false for other paths. inject(html) adds the Game Stash shims to a page. */
 export function serveUgsGh(req, res, url, { csp, inject }) {
+  const origin = originOf(req);
   const m = /^\/ugs-gh\/([\w.-]+)\/([\w.-]+)\/([\w.-]+)\/(.+)$/.exec(url.pathname);
   if (!m) return false;
-  const [, user, repo, ref, rest] = m;
+  const [, user, repo, ref0, rest] = m, ref = refOf(ref0);
   if (!JSD_BLOCKED.includes(user.toLowerCase()) || !SEG.test(repo) || !SEG.test(ref) || /(^|\/)\.\.(\/|$)/.test(rest)) { res.writeHead(404); res.end(); return true; }
   const head = { 'access-control-allow-origin': '*', 'content-security-policy': csp, 'x-content-type-options': 'nosniff' };
   if (req.method === 'OPTIONS') { res.writeHead(204, { ...head, 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, HEAD' }); res.end(); return true; }
@@ -61,8 +67,8 @@ export function serveUgsGh(req, res, url, { csp, inject }) {
   })().catch(e => { if (!res.headersSent) { res.writeHead(502, { ...head, 'content-type': 'text/plain' }); res.end('Couldn’t reach GitHub: ' + e.message); } else res.destroy(); });
   function send(status, buf) {
     if (TEXT.test(type)) {
-      let t = rewriteBlocked(buf.toString('utf8'));
-      if (/^text\/html/.test(type)) t = inject(t);
+      let t = rewriteBlocked(buf.toString('utf8'), origin);
+      if (/^text\/html/.test(type)) t = inject(t, req);
       buf = Buffer.from(t);
     }
     res.writeHead(status, { ...head, 'content-type': type, 'content-length': buf.length, 'cache-control': ref.length === 40 ? 'max-age=604800' : 'max-age=3600' });

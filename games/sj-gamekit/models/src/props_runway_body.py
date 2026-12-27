@@ -90,10 +90,10 @@ def _(m):
     joint_grid(m, ARM, 16, 25)
 
 FINGERS = [(.0358, .0094, .054), (.0175, .0101, .061), (-.0005, .0096, .057), (-.0180, .0084, .046)]      # (y, radius, length) index … little finger
-def finger(m, y, r, l, z0=-.318, spread=0.0):
-    P = [V((.003, y, z0)), V((.004, y + spread * .3, z0 - l * .45)), V((-.003, y + spread * .7, z0 - l * .80)), V((-.011, y + spread, z0 - l))]
-    m.tube(P, [r * 1.02, r * .98, r * .88, r * .52], SK, 7, 2)
-    return P[3] - (P[3] - P[2]).normalized() * .0075
+SPREAD = (.004, .001, -.002, -.005)
+THUMB = [V((-.004, .030, -.276)), V((-.011, .052, -.296)), V((-.017, .060, -.318)), V((-.022, .058, -.338))]
+def finger_path(y, l, z0=-.318, spread=0.0):
+    return [V((.003, y, z0)), V((.004, y + spread * .3, z0 - l * .45)), V((-.003, y + spread * .7, z0 - l * .80)), V((-.011, y + spread, z0 - l))]
 
 def nails(m, tips):
     """polish on the back of the finger tips (+x), thrown sideways onto them; tips: [(point, radius)]"""
@@ -101,19 +101,45 @@ def nails(m, tips):
     for p, r in tips:
         m.decal(t, (0, 0, 0), (0, 1, 0), (0, 0, 1), oval(p.y, p.z, r * .62, r * .85, 8), 'US', .0007, .0035)
 
+def hand(m, g=0.0, mat=SK, top=None, reach=1.0, tris=560, fingers=True):
+    """forearm and open hand; g = how much bigger (gloves), top = cut the forearm there (None: up to the elbow),
+    reach = how much of each finger (fingerless gloves); returns the finger tips [(point, radius)]"""
+    R = [(z, w + g, df + g, db + g, y, e) for z, w, df, db, y, e in FORE]
+    if top is not None:
+        R = [r for r in body_rows(R, 40) if r[0] <= top]
+        R = R + [(top + .002, R[-1][1] * .5, R[-1][2] * .5, R[-1][3] * .5, R[-1][4], 1)]
+    def arm(q):
+        q.grid(shell(R if top is not None else body_rows(R, 22)), 14, len(R) - 1 if top is not None else 22, mat, cap=(True, True))
+        q.tube([(0, .010, -.255), (0, .010, -.282)], [.026 + g, .028 + g], mat, 10, 1)
+        q.ball(.001, .010, -.300, .040 + g, mat, 2, (.020 + g) / (.040 + g), .92, 1.0)
+        q.ball(-.006, .036, -.290, .020 + g, mat, 2, .8, 1.0, 1.2)       # the pad of the thumb
+        outward(q.bm)
+    m.fuse(arm, mat, .0062, 4, tris)
+    tips = []
+    if fingers:
+        for k, (y, r, l) in enumerate(FINGERS):
+            P = finger_path(y, l, spread=SPREAD[k])
+            rr = [r * 1.02 + g, r * .98 + g, r * .88 + g, r * .52 + g * .8]
+            if reach < 1:
+                P = Model_curve(P, reach)
+                rr = rr[:len(P)]
+            m.tube(P, rr, mat, 7, 2)
+            tips.append((P[-1] - (P[-1] - P[-2]).normalized() * .0075, r))
+        P = THUMB if reach >= 1 else Model_curve(THUMB, max(reach, .6))
+        m.tube(P, [.0128 + g, .0118 + g, .0104 + g, .0060 + g * .8][:len(P)], mat, 7, 2)
+        tips.append((P[-1] - (P[-1] - P[-2]).normalized() * .0068, .0110))
+    return tips
+
+def Model_curve(P, k):
+    """the first part k (0..1) of a finger path, as 3 points"""
+    from lib import Model
+    C = Model.curve(P, 8)
+    n = max(2, int(round((len(C) - 1) * k)))
+    return [C[0], C[n // 2], C[n]]
+
 @part('r_body_fore', 1200, 60)                           # elbow at the origin, an open relaxed hand (palm to the body, thumb in front)
 def _(m):
-    def arm(q):
-        q.grid(shell(body_rows(FORE, 22)), 14, 22, SK, cap=(True, True))
-        q.tube([(0, .010, -.255), (0, .010, -.282)], [.026, .028], SK, 10, 1)
-        q.ball(.001, .010, -.300, .040, SK, 2, .50, .92, 1.0)
-        q.ball(-.006, .036, -.290, .020, SK, 2, .8, 1.0, 1.2)           # the pad of the thumb
-        outward(q.bm)
-    m.fuse(arm, SK, .0062, 4, 560)
-    tips = [(finger(m, y, r, l, spread=(.004, .001, -.002, -.005)[k]), r) for k, (y, r, l) in enumerate(FINGERS)]
-    P = [V((-.004, .030, -.276)), V((-.011, .052, -.296)), V((-.017, .060, -.318)), V((-.022, .058, -.338))]
-    m.tube(P, [.0128, .0118, .0104, .0060], SK, 7, 2)
-    nails(m, tips + [(P[3] - (P[3] - P[2]).normalized() * .0068, .0110)])
+    nails(m, hand(m))
 
 HIPS = [(.700, .030, .030, .034, -.002, .9), (.712, .072, .056, .060, -.002, .85), (.732, .132, .094, .096, -.004, .82), (.756, .184, .108, .111, -.006, .82),
         (.784, .196, .112, .113, -.006, .82), (.820, .186, .107, .107, -.004, .84), (.856, .166, .100, .100, -.002, .86), (.896, .148, .092, .093, 0, .88)]
@@ -426,3 +452,281 @@ def _(m):
     lobes(m, ring, 30, .030)
     for s in (-1, 1):                                    # loose wisps by the ears
         strand(m, [sk(s * 1.05, 1.10, .020), sk(s * 1.10, 1.40, .026), V((s * .214, .060, -.07)), V((s * .204, .070, -.16))], .026, .010, 3, root=.8, tip=.15, full=True, mid=MID)
+
+
+# ====================================================================== hats (head frame). They clear the hair the renderer presses flat above RIM (see people3d.js)
+@part('r_beret_head', 1800)                              # T = beret, U = leather band
+def _(m):
+    from mathutils import Matrix
+    M = Matrix.Translation((.014, -.022, .128)) @ Matrix.Rotation(.27, 4, 'Y') @ Matrix.Rotation(-.09, 4, 'X')
+    P = [(.236, .018), (.262, .040), (.279, .066), (.276, .090), (.250, .112), (.200, .128), (.130, .139), (.060, .145), (.001, .147)]
+    def f(u, v):
+        a = TAU * u
+        j = round(v * len(P))
+        if j == 0:
+            return V((cos(a) * .224, -.012 + sin(a) * .218, .128))
+        r, h = P[j - 1]
+        k = h / .147
+        w = 1 + .030 * sin(3 * a + 1.1) * sin(pi * k) + .012 * sin(7 * a) * k
+        return M @ V((cos(a) * r * w, sin(a) * r * w, h + .006 * sin(2 * a) * sin(pi * k)))
+    m.grid(f, 44, len(P), 'T~cloth', cap=(False, True))
+    m.tube([M @ V((0, 0, .146)), M @ V((.002, 0, .160)), M @ V((.006, 0, .170))], [.0065, .0055, .0040], 'T~cloth', 6, 2)
+    g = dome(.096, .016)
+    wall(m, lambda u, k: g(u, 0) + V((0, 0, .036 * k)) + (g(u, 0) - V((0, -.012, g(u, 0).z))).normalized() * .002 * sin(pi * k), .008, 44, 'U~cloth', 2)
+    m.light = -.25
+    m.tube([g(i / 44, 0) + V((0, 0, .036)) + (g(i / 44, 0) - V((0, -.012, g(i / 44, 0).z))).normalized() * .003 for i in range(44)], .0022, 'U~cloth', 4, 1, closed=True, soft=False)
+    m.light = 0
+
+def flower(m, c, n, R, petals, mat, centre, k=5, cup=.35, lift=.004, nu=None):
+    """a flat flower at c looking along n: k petals of radius R; one-sided top with a darker back"""
+    c, n = V(c), V(n).normalized()
+    s = n.orthogonal().normalized()
+    q = n.cross(s)
+    nu = nu or k * 4
+    def top(u, v, back=False):
+        a = TAU * u
+        r = R * (.40 + .60 * abs(cos(k * a / 2)) ** .7) * v
+        h = cup * r * r / R * (-.4 if back else 1) + (-.0025 if back else 0)
+        return c + (s * cos(a) + q * sin(a)) * r + n * (h + (0 if back else .0006 * (1 - v)))
+    m.grid(lambda u, v: top(1 - u, max(v, .02)), nu, 2, petals)
+    m.light = -.25; m.grid(lambda u, v: top(u, max(v, .02), True), nu, 1, petals); m.light = 0
+    p = c + n * (cup * R * .05 + .002)
+    with m.at(p.x, p.y, p.z, rx=math.atan2(n.z, math.hypot(n.x, n.y)), rz=math.atan2(-n.x, n.y)):
+        m.lathe_y(0, 0, 0, [(R * .30, -.002), (R * .28, R * .10), (R * .14, R * .18), (.0001, R * .20)], centre, 8)
+
+def facing_n(p):
+    return (p - MID).normalized()
+
+@part('r_flowercrown_head', 1800)                        # T = petals, U = flower hearts, green leaves
+def _(m):
+    ring = lambda u: sk(TAU * u, .78 + .30 * (1 - cos(TAU * u)) / 2, .046)
+    m.tube([ring(i / 26) for i in range(26)], .0055, '#3f7d32~plain', 4, 1, closed=True)
+    for i in range(16):                                  # leaves along the vine
+        u = (i + .5) / 16
+        p, d = ring(u), (ring(u + .01) - ring(u - .01)).normalized()
+        o = facing_n(p)
+        m.leaf(p, (d * (1 if i % 2 else -1) + o * .3).normalized(), o, .046, .022, '#4d9a3c~plain', .25, True)
+    for i in range(9):
+        u = .25 + (i - 4) * .075 if i < 7 else (.25 + .5 + (i - 7.5) * .10)
+        p = ring(u)
+        o = facing_n(p)
+        big = i in (3, 4, 5) or i >= 7
+        flower(m, p + o * .010, (o + V((0, .25, .35))).normalized(), .040 if i == 4 else .033 if big else .026, 'T~plain', 'U~plain', 5 if i % 2 == 0 else 6)
+
+@part('r_bucket_head', 1800)                             # T = hat (patterns), U = band and stitching
+def _(m):
+    P = [(.238, .086), (.233, .140), (.226, .200), (.216, .250), (.205, .286), (.186, .304), (.120, .314), (.0001, .318)]
+    m.grid(lambda u, v: V((cos(TAU * u) * along(P, v)[0], -.012 + sin(TAU * u) * along(P, v)[0] * .97, along(P, v)[1])), 40, 10, 'T~cloth', cap=(False, True))
+    t = m.surface()
+    for z in (.120, .170, .220, .262):                   # rows of stitching round the crown
+        m.light = -.30; m.tube([V((cos(TAU * i / 40) * (along(P, (z - .086) / .23 * .55)[0] + .0012), -.012 + sin(TAU * i / 40) * (along(P, (z - .086) / .23 * .55)[0] + .0012) * .97, z)) for i in range(40)], .0012, 'T~cloth', 3, 1, closed=True, soft=False); m.light = 0
+    def f(u, k):
+        a = TAU * u
+        r = mix(.236, .345, k)
+        return V((cos(a) * r, -.012 + sin(a) * r * .97, .090 - .058 * k ** 1.15 + .006 * sin(3 * a) * k))
+    brim(m, f, 44, 4, .009, ('U~cloth', 'T~cloth'))
+    m.light = -.25
+    for k in (.30, .55, .80):
+        m.tube([f(i / 44, k) + V((0, 0, .0050)) for i in range(44)], .0012, 'T~cloth', 3, 1, closed=True, soft=False)
+    m.light = 0
+    m.tube([f(i / 44, 1) for i in range(44)], .0052, 'T~cloth', 5, 1, closed=True, soft=False)
+    wall(m, lambda u, k: V((cos(TAU * u) * (.241 - .002 * k), -.012 + sin(TAU * u) * (.241 - .002 * k) * .97, .092 + .030 * k)), .006, 40, 'U~cloth', 1)
+    for s in (-1, 1):                                    # air holes
+        with m.at(s * .222, -.012, .232, rz=s * pi / 2):
+            m.torus(0, 0, 0, .0075, .0024, 'M#c3cad4', 10, 4, axis='y')
+
+@part('r_sunhat_head', 1800)                             # T = straw, U = ribbon
+def _(m):
+    P = [(.226, .100), (.224, .160), (.214, .215), (.196, .258), (.160, .288), (.100, .304), (.0001, .309)]
+    def crown(u, v):
+        r, z = along(P, v)
+        a = TAU * u
+        return V((cos(a) * r, -.012 + sin(a) * r, z))
+    m.grid(crown, 40, 9, 'T~cloth', cap=(False, True))
+    def f(u, k):
+        a = TAU * u
+        r = mix(.224, .460, k)
+        return V((cos(a) * r, -.012 + sin(a) * r * .98, .104 - .020 * k + (.040 * k ** 2) * sin(2 * a + .6) - .030 * k ** 2 * (sin(a) < 0) * abs(sin(a)) + .014 * sin(5 * a) * k ** 2))
+    brim(m, f, 64, 6, .008, 'T~cloth')
+    m.light = -.22
+    for k in (.25, .50, .75):                            # woven rings in the straw
+        m.tube([f(i / 64, k) + V((0, 0, .0044)) for i in range(64)], .0011, 'T~cloth', 3, 1, closed=True, soft=False)
+    m.light = 0
+    m.tube([f(i / 64, 1) for i in range(64)], .0060, 'T~cloth', 5, 1, closed=True, soft=False)
+    wall(m, lambda u, k: V((cos(TAU * u) * .2275, -.012 + sin(TAU * u) * .2275, .104 + .040 * k)), .006, 40, 'U~cloth', 2)
+    bow(m, -.150, -.170, .135, .060, .080, 'U~cloth', tails=.12, rz=pi * .80)
+
+@part('r_fascinator_head', 1800)                         # T = disc and feathers, U = the rose
+def _(m):
+    p = sk(.85, .62, .050)
+    o = facing_n(p)
+    with m.at(p.x, p.y, p.z, rz=-.85 + 0, ry=.62, rx=-.10):
+        m.lathe([(.0001, -.002), (.078, .000), (.083, .006), (.076, .013), (.050, .020), (.0001, .022)], 'T~plain', 28)
+        m.light = -.2; m.torus(0, 0, .006, .081, .0030, 'T~plain', 28, 4); m.light = 0
+        for k, (a, l) in enumerate(((2.6, .200), (2.9, .175), (2.3, .150))):           # feathers sweeping up and back
+            feather(m, (0, -.010, .016), (cos(a) * .55, -.8, .65 + .1 * k), (cos(a + 1.5), .2, .6), l, .040 - .006 * k, 'T~plain', .28, True)
+        for r, z, k in ((.030, .024, 7), (.022, .032, 6), (.013, .040, 5)):
+            for i in range(k):
+                a = TAU * i / k + z * 40
+                flat(m, [(cos(a) * r * .3, .015 + sin(a) * r * .3, z), (cos(a) * r * .8, .015 + sin(a) * r * .8, z + .006), (cos(a) * r, .015 + sin(a) * r, z + .014)], [.004, r * .55, r * .35], [.002, .002, .0015], 'U~plain', 6, (-sin(a), cos(a), 0), 2)
+        puff(m, 0, .015, .046, .007, 'U~plain', .1, 8, 5, 3)
+
+@part('r_veil_head', 1800)                               # T = sheer veil, U = the jewelled comb
+def _(m):
+    def sheet(u, v, off=0.0):
+        a = -1.25 + 2.5 * u                              # across the back
+        z = .20 - 1.05 * v
+        k = sat(v / .25)
+        r0 = V((sin(a) * .225, -.012 - cos(a) * .228, .20 + .02 * cos(a)))
+        r1 = V((sin(a) * (.26 + .10 * v), -.10 - cos(a) * (.12 + .08 * v) - .06 * sat((v - .25) / .3) * (1 - abs(a) / 2), z))
+        fold = .016 * sin(a * 7 + v * 2) * k
+        p = r0.lerp(r1, k ** .8) if v < .25 else r1
+        if v < .25:
+            p.z = mix(r0.z, .20 - .26, (v / .25) ** 1.2)
+            q = sk(pi + a * 1.0, .55 + 1.10 * (v / .25), .050 + .012 * v)
+            p = q.lerp(r1, (v / .25) ** 2.5)
+        n = V((sin(a), -cos(a), 0))
+        return p + n * (fold + off)
+    m.grid(lambda u, v: sheet(u, v), 24, 16, 'T~plain', closed=False)
+    m.grid(lambda u, v: sheet(1 - u, v, -.0025), 24, 16, 'T~plain', closed=False)
+    m.light = -.08; m.tube([sheet(i / 24, 1) for i in range(25)], .0030, 'T~plain', 4, 1, soft=False); m.light = 0
+    comb = lambda u: sk(pi + (-1.0 + 2.0 * u), .55, .052)
+    m.tube([comb(i / 20) for i in range(21)], .0050, 'U~metal', 5, 1)
+    for i in range(9):
+        p = comb(.06 + .88 * i / 8)
+        o = facing_n(p)
+        with m.at(p.x + o.x * .004, p.y + o.y * .004, p.z + o.z * .004 + .004, rz=math.atan2(o.y, o.x) - pi / 2):
+            gem(m, 0, 0, 0, .009 if i % 2 else .0065, 'S#f8fbff' if i % 2 else 'S#fdf6e3', 6, None)
+
+
+# ====================================================================== glasses and masks (head frame)
+LENS = .085, .212, .016                                  # middle of the right lens (x, y, z), as w_acc1
+def temples(m, mat, r=.0062, hinge=.150):
+    for s in (-1, 1):
+        m.tube([(s * hinge, .196, .034), (s * .190, .140, .040), (s * .214, .020, .034), (s * .219, -.034, .014), (s * .214, -.052, -.020)], [r, r * .82, r * .75, r * .80, r * .6], mat, 6, 4)
+
+def frame_lens(m, outline, frame, lens, r=.0072, depth=.0030, tilt=.20, radii=None):
+    """a pair of rims round outline(s) [(x, z)] (the right lens, centred on 0), turned a little round the face, with a thin lens inside"""
+    for s in (-1, 1):
+        x0, y0, z0 = LENS
+        with m.at(s * x0, y0, z0, rz=-s * tilt):
+            P = [(s * x, 0, z) for x, z in outline]
+            m.tube(P, radii or r, frame, 7, 1, closed=True, soft=False)
+            if lens:
+                m.prism([(s * x * .97, z * .97) for x, z in outline], depth, lens, 0, -.002, 0)
+
+@part('r_heartglasses_head', 1800)                       # T = frame (gloss), U = lenses
+def _(m):
+    H2 = [(x, z + .006) for x, z in heart(0, 0, .064, 30)]
+    frame_lens(m, H2, 'TS', 'US', .0068)
+    m.tube([(-.030, .219, .030), (0, .226, .036), (.030, .219, .030)], .0060, 'TS', 6, 3)
+    temples(m, 'TS')
+    for s in (-1, 1):
+        m.ball(s * .028, .203, -.006, .0060, 'S#f3f4f6', 1, sx=.6)
+
+@part('r_starglasses_head', 1800)                        # T = frame, U = lenses
+def _(m):
+    S5 = star(0, .002, .072, .52, 5)
+    frame_lens(m, S5, 'TS', 'US', .0070)
+    m.tube([(-.024, .219, .022), (0, .225, .028), (.024, .219, .022)], .0058, 'TS', 6, 3)
+    temples(m, 'TS', hinge=.152)
+    for s in (-1, 1):                                    # little stars on the hinges
+        with m.at(s * .152, .202, .050, rz=-s * .5):
+            m.prism(star(0, 0, .016, .45), .006, 'S#ffffff')
+
+@part('r_visor_head', 1800)                              # cyber visor: T = the lens band (shiny), U = light strip, dark frame
+def _(m):
+    def band(u, k, out=0.0):
+        a = -1.32 + 2.64 * u
+        e = abs(a) / 1.32
+        lo = -.034 + .036 * math.exp(-(a / .16) ** 2) + .028 * e ** 2
+        hi = .084 - .010 * e ** 2
+        z = mix(lo, hi, k)
+        rx, ry = .232 + out, .248 + out - .020 * e ** 3
+        return V((sin(a) * rx, -.012 + cos(a) * ry + .006 * sin(pi * k), z))
+    J = [(0, 0), (.25, 0), (.5, 0), (.75, 0), (1, 0), (1, -.008), (0, -.008)]
+    m.grid(lambda u, v: band(u, J[round(v * (len(J) - 1))][0], J[round(v * (len(J) - 1))][1]), 40, len(J) - 1, 'TS', closed=False)
+    m.tube([band(i / 40, 1, .003) for i in range(41)], .0065, 'S#1b1d24', 6, 1, soft=False)
+    m.tube([band(i / 40, 0, .002) for i in range(41)], .0045, 'S#1b1d24', 5, 1, soft=False)
+    m.tube([band(.08 + .84 * i / 30, .52, .0035) for i in range(31)], .0022, 'U~plain', 4, 1, soft=False)
+    for s in (-1, 1):
+        p = band(0 if s < 0 else 1, .5, .004)
+        m.tube([p, V((s * .236, -.040, .050)), V((s * .228, -.090, .040))], [.010, .008, .006], 'S#1b1d24', 6, 2)
+        with m.at(p.x, p.y - .006, p.z, rz=s * pi / 2):
+            m.lathe_y(0, 0, 0, [(.016, -.004), (.017, .006), (.012, .010), (.0001, .011)], 'S#2a2d36', 12)
+            m.lathe_y(0, .009, 0, [(.008, 0), (.0001, .003)], 'U~plain', 10)
+
+@part('r_masquerade_head', 1800)                         # T = mask (sequins), U = feathers and trim
+def _(m):
+    t = face(m)
+    def inside(x, z):
+        ax = abs(x)
+        top = .115 - .020 * (ax / .19) ** 2 + .040 * max(0, (ax - .11) / .08) ** 1.5
+        bot = -.040 + .030 * (ax / .19) ** 2 + .018 * math.exp(-(x / .03) ** 2)
+        return ax < .19 and bot < z < top and (((ax - .086) / .052) ** 2 + ((z - .022 - .010 * (ax - .086) / .05) / .062) ** 2 > 1)
+    NX, NZ = 38, 16
+    X = lambda u: -.19 + .38 * u
+    Z = lambda v: -.045 + .20 * v
+    def f(u, v):
+        x, z = X(u), Z(v)
+        return on(t, x, z, .009 + .004 * (1 - (abs(x) / .19) ** 2))[0]
+    m.grid(lambda u, v: f(1 - u, v), NX, NZ, lambda i, j: 'T~plain' if inside(X(1 - (i + .5) / NX), Z((j + .5) / NZ)) else None, closed=False)
+    for s in (-1, 1):                                    # trim round the eyes
+        m.tube([on(t, s * (.086 + cos(a) * .055), .022 + sin(a) * .066 + .010 * cos(a) * s * s, .013)[0] for a in (TAU * i / 24 for i in range(24))], .0030, 'U~plain', 4, 1, closed=True)
+    p = on(t, .175, .085, .02)[0]
+    for k, (a, l) in enumerate(((.25, .20), (.55, .17), (-.05, .15))):
+        feather(m, p, (sin(a) * .9, -.25, cos(a)), (1, .4, .1), l, .042, 'U~plain', .25, True)
+    m.ball(p.x, p.y, p.z, .012, 'S#f8fbff', 1)
+    m.tube([on(t, .19, .02, .01)[0], V((.205, .02, .03)), V((.215, -.06, .035))], .0020, 'S#1b1d24', 4, 2)
+    m.tube([on(t, -.19, .02, .01)[0], V((-.205, .02, .03)), V((-.215, -.06, .035))], .0020, 'S#1b1d24', 4, 2)
+
+@part('r_catglasses_head', 1800)                         # T = frame, U = lenses, rhinestones in the wings
+def _(m):
+    O = []
+    for i in range(28):
+        a = TAU * i / 28
+        x, z = sgn(cos(a), .75) * .064, sgn(sin(a), .85) * .044
+        up = max(0, cos(a)) ** 3 * max(0, sin(a) + .3) * .036          # the outer upper corner sweeps up
+        O.append((x + up * .45, z + up))
+    R = [.0060 + .0055 * max(0, cos(TAU * i / 28)) ** 2 * max(0, sin(TAU * i / 28) + .4) for i in range(28)]
+    frame_lens(m, O, 'TS', 'US', radii=R, tilt=.22)
+    m.tube([(-.026, .218, .028), (0, .224, .034), (.026, .218, .028)], .0058, 'TS', 6, 3)
+    temples(m, 'TS', .0058, .152)
+    for s in (-1, 1):
+        x0, y0, z0 = LENS
+        with m.at(s * x0, y0, z0, rz=-s * .22):
+            for k, (x, z) in enumerate(((.060, .052), (.070, .040), (.049, .057))):
+                m.lathe_y(s * x, .006, z, [(.0042, 0), (.0040, .002), (.0001, .0040)], 'S#f8fbff', 6)
+
+@part('r_goggles_head', 1800)                            # T = brass (metal), U = lenses, leather strap
+def _(m):
+    LE = 'S#5b3a22'
+    for s in (-1, 1):
+        x0, y0, z0 = LENS
+        with m.at(s * x0, y0 - .016, z0, rz=-s * .18):
+            m.lathe_y(0, 0, 0, [(.056, -.002), (.058, .010), (.054, .030), (.052, .044)], 'TM', 22)
+            m.torus(0, .046, 0, .052, .0065, 'TM', 24, 6, axis='y')
+            m.torus(0, .004, 0, .058, .0050, 'TM', 24, 5, axis='y')
+            m.lathe_y(0, .044, 0, [(.047, 0), (.040, .005), (.0001, .008)], 'US', 20)
+            for i in range(8):
+                a = TAU * i / 8 + .2
+                m.lathe_y(cos(a) * .0525, .047, sin(a) * .0525, [(.0034, 0), (.0001, .003)], 'TM', 6)
+            m.tube([(s * -.055, .010, .010), (s * -.060, .010, .0), (s * -.055, .010, -.010)], .004, 'TM', 5, 2) if False else None
+    m.tube([(-.035, .232, .022), (0, .238, .030), (.035, .232, .022)], .0070, 'TM', 6, 3)
+    def strap(u, k):
+        a = pi / 2 - (pi / 2 + 1.30) * (1 - u) if False else (u * 2 - 1) * 2.25
+        e = abs(a)
+        r = V((sin(a) * .236, -.012 + cos(a) * .232, .016 + .012 * sat((e - 1.2) / 1.0)))
+        return V((r.x, r.y, r.z + (k - .5) * .030))
+    wall(m, lambda u, k: strap(u * .5 + .5 if False else u, k) if False else strap(u, k), .004, 40, LE, 1, closed=False) if False else None
+    m.grid(lambda u, v: strap(u, v) + (strap(u, v) - V((0, -.012, strap(u, v).z))).normalized() * .003 * (v in (0, 1)) * 0, 40, 1, LE, closed=False) if False else None
+    def sband(u, v):
+        a = 1.38 + (TAU - 2.76) * u                      # round the back, from hinge to hinge
+        J = [(0, 0), (1, 0), (1, .005), (0, .005)]
+        k, d = J[round(v * 3)]
+        z = .018 + .008 * cos(a) * 0 + (k - .5) * .032
+        return V((sin(a) * (.240 + d), -.012 + cos(a) * (.236 + d), z))
+    m.grid(sband, 40, 3, LE, closed=False)
+    for s in (-1, 1):
+        m.tube([(s * .135, .190, .016), (s * .200, .110, .018), (s * .238, .045, .018)], .009, LE, 6, 3)
+        m.torus(s * .236, .040, .018, .012, .0030, 'TM', 12, 4, axis='x')

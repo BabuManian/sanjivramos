@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { rewriteBlocked, RUNTIME_PATCH, serveUgsGh } from './ugsgh.js';
+import { rewriteBlocked, RUNTIME_PATCH, serveUgsGh, originOf } from './ugsgh.js';
 
 const DIR = path.resolve(process.env.GAMES_DIR || path.join(os.homedir(), 'games'));
 const TYPES = {
@@ -43,8 +43,8 @@ const UGS_CACHES = `<script>(function(){try{window.caches;return}catch(e){}var R
 const UGS_EXTRA = (() => { try { return '<script>' + fs.readFileSync(new URL('./ugs-shim-browser.js', import.meta.url), 'utf8').replace(/<\/script/gi, '<\\/script') + '</script>'; } catch { return ''; } })();
 const YA_TOP = `<script>(function(){try{Object.defineProperty(window,'parent',{get:function(){return window},configurable:true});Object.defineProperty(window,'top',{get:function(){return window},configurable:true})}catch(e){}})();</script>`;
 /** Adds the storage/IndexedDB shims (and the blocked-jsDelivr fix) at the top of a Game Stash page. */
-export function injectUgs(html) {
-  html = rewriteBlocked(html);
+export function injectUgs(html, req) {
+  html = rewriteBlocked(html, req ? originOf(req) : '');
   const head = /<head[^>]*>/i.exec(html.slice(0, 65536)), dt = /<!doctype[^>]*>/i.exec(html.slice(0, 65536));
   const at = head ? head.index + head[0].length : dt ? dt.index + dt[0].length : 0;
   // The Yandex Games SDK, when it has a parent window, waits for the Yandex site to answer it, so the game never starts:
@@ -55,7 +55,7 @@ export function injectUgs(html) {
 /** /ugs-gh/...: Game Stash files of accounts jsDelivr blocked, fetched from GitHub (ugsgh.js). */
 export const serveUgsGithub = (req, res, url) => serveUgsGh(req, res, url, { csp: UGS_CSP, inject: injectUgs });
 export function serveUgsHtml(req, res, file) {
-  const html = injectUgs(fs.readFileSync(file, 'utf8'));
+  const html = injectUgs(fs.readFileSync(file, 'utf8'), req);
   const buf = Buffer.from(html);
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': buf.length, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': UGS_CSP, 'access-control-allow-origin': '*' });
   res.end(req.method === 'HEAD' ? undefined : buf);

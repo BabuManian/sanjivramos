@@ -837,3 +837,540 @@ def _(m):
         o = V((p.x, p.y, 0)).normalized()
         m.ball(p.x + o.x * .010, p.y + o.y * .010, p.z + .004, .020, 'U~plain', 1, 1, 1, 1, rough=.25)
     g = waistband(m, f, .030, 'U~plain', .010)
+
+# ====================================================================== shoes: shin frame (knee at the origin), the sole of the foot at -.415, toes to +Y
+SOLE, YC = -.415, .050
+
+class Shoe:
+    """a foot-shaped shell over a sole. H = how far the heel of the foot is lifted (heels), P = platform under the toes,
+    st = sole thickness, W/F/B = half width and the reach in front of / behind the middle of the foot (y = .05),
+    point = pointed toe, top(s) = height of the opening above the footbed (s = -1 heel ... 1 toe), sx/sf/sb = how far the opening closes in"""
+    def __init__(s, H=0.0, P=0.0, st=.012, W=.071, F=.150, B=.147, point=0.0, square=0.0, top=None, sx=.30, sf=.52, sb=.28, spring=.006, flat=False):
+        s.H, s.P, s.st, s.W, s.F, s.B, s.point, s.square, s.sx, s.sf, s.sb, s.spring, s.flat = H, P, st, W, F, B, point, square, sx, sf, sb, spring, flat
+        s.topf = top or (lambda k: .034 + .092 * sat((.45 - k) / 1.15) ** .8)
+        pts = sorted((s.outline(TAU * i / 400 - pi / 2)[1], s.outline(TAU * i / 400 - pi / 2)[0]) for i in range(201))
+        s.wy = pts
+    def outline(s, a, g=0.0):
+        c, k = cos(a), sin(a)
+        w = s.W + (.012 * abs(k) ** .8 if k > 0 else -.006 * abs(k) ** .8)
+        ey = .88 if k < 0 else .88 - .45 * s.square
+        x = sgn(c, .72) * (w + g) * (1 - s.point * max(0, k) ** 3)
+        y = YC + sgn(k, ey) * ((s.F if k > 0 else s.B) + g)
+        return x, y
+    def width(s, y):
+        P = s.wy
+        if y <= P[0][0] or y >= P[-1][0]:
+            return 0.0
+        for a, b in zip(P, P[1:]):
+            if a[0] <= y <= b[0]:
+                return mix(a[1], b[1], (y - a[0]) / max(1e-6, b[0] - a[0]))
+        return 0.0
+    def bed(s, y):
+        """height of the footbed above the floor"""
+        return s.P + s.H * smooth(.135, -.045, y) + s.st
+    def low(s, y):
+        """underside of the sole"""
+        if s.flat:
+            return SOLE
+        return SOLE + s.H * smooth(.115, -.030, y) * (1 if s.P == 0 else 0) + s.spring * smooth(.14, .205, y)
+    def pt(s, u, v):
+        a = TAU * u
+        k = sin(a)
+        x0, y0 = s.outline(a)
+        sh = s.sf if k > 0 else s.sb
+        x = x0 * (1 - s.sx * v ** 1.8)
+        y = YC + (y0 - YC) * (1 - sh * v ** (2.2 if k > 0 else 2.0))
+        z = SOLE + s.bed(y0) - .003 + (s.topf(k) + .003) * v ** .8
+        return V((x, y, z))
+
+def sole(m, S, mat='#f4f4f2~plain', g=.004, n=16, top=None, bottom=None):
+    """the sole as slices along Y; top/bottom: functions of y (defaults: the footbed and the underside)"""
+    y0, y1 = S.wy[0][0] + .002, S.wy[-1][0] - .002
+    secs = []
+    for i in range(n + 1):
+        t = i / n
+        y = mix(y0, y1, .5 - .5 * cos(pi * t))
+        w = max(.006, S.width(y) + g)
+        zb = bottom(y) if bottom else S.low(y)
+        zt = top(y) if top else SOLE + S.bed(y)
+        h = max(.003, zt - zb)
+        secs.append((y, [(w * .80, zb), (w, zb + h * .30), (w, zb + h * .80), (w * .86, zt), (-w * .86, zt), (-w, zb + h * .80), (-w, zb + h * .30), (-w * .80, zb)]))
+    m.loft(secs, mat, cap=True, soft=False)
+
+def upper(m, S, mat='T~plain', nu=22, nv=5, lid_=True, collar=None, cr=.0075, hole=None):
+    """the shell over the foot; collar: material of a rolled edge round the opening"""
+    m.grid(lambda u, v: S.pt(u, v), nu, nv, (lambda i, j: hole(i, j, nu, nv) or mat) if hole else mat)
+    R = [S.pt(i / nu, 1) for i in range(nu)]
+    if lid_:
+        lid(m, [p - V((0, 0, .004)) for p in R], mat, up=True)
+    if collar:
+        m.tube(R, cr, collar, 5, 1, closed=True)
+    return R
+
+def spike(m, y, top, r0=.0065, r1=.021, mat='T~plain', tip='#17171a~plain', lean=.010, seg=8):
+    """a stiletto heel from the floor up to the underside of the heel"""
+    m.tube([(0, y - lean, SOLE + .009), (0, y - lean * .4, mix(SOLE, top, .55)), (0, y, top + .006)], [r0, r0 * 1.4, r1], mat, seg, 2)
+    m.cyl(0, y - lean, SOLE, r0 * 1.05, .009, tip, 8)
+
+def block(m, y, top, w0=.026, d0=.030, w1=.030, d1=.040, mat='T~plain', base='#17171a~plain', lean=.0):
+    """a block heel: w/d = half sizes at the floor and at the top"""
+    secs = []
+    for z, w, d, dy in ((SOLE, w0, d0, lean), (SOLE + .006, w0, d0, lean), (top + .004, w1, d1, 0)):
+        secs.append((z, w, d, dy))
+    P = []
+    for z, w, d, dy in secs:
+        P.append([(sgn(cos(TAU * k / 12), .5) * w, y + dy + sgn(sin(TAU * k / 12), .5) * d, z) for k in range(12)])
+    m.skin(P, mat, 1) if False else None
+    for (za, wa, da, ya), (zb, wb, db, yb), mt in ((secs[0], secs[1], base), (secs[1], secs[2], mat)):
+        rows = [(za, wa, da, ya), (zb, wb, db, yb)]
+        m.grid(lambda u, v: V((sgn(cos(TAU * u), .55) * mix(rows[0][1], rows[1][1], v), y + mix(rows[0][3], rows[1][3], v) + sgn(sin(TAU * u), .55) * mix(rows[0][2], rows[1][2], v), mix(rows[0][0], rows[1][0], v))), 12, 1, mt, cap=(True, True))
+
+def foot_strip(m, t, S, u0, u1, v, w, mat, lift=.002, n=8):
+    m.strip(t, [S.pt(mix(u0, u1, i / n), v) for i in range(n + 1)], w, mat, lift, 2, 1)
+
+def laces(m, t, S, ys, half=.024, mat='#ffffff~cloth', r=.0034, eyelet=None, up=.006):
+    """criss-cross laces over the instep at the given y"""
+    for k, y in enumerate(ys):
+        P = []
+        for x in (-half, 0, half):
+            hit = t.ray_cast(V((x, y + (.010 if x == 0 else 0), 0)), V((0, 0, -1)))
+            P.append(hit[0])
+        if all(P):
+            m.tube([p + V((0, 0, up * .7)) for p in P[::(1 if k % 2 else -1)]], r, mat, 5, 1)
+            if eyelet:
+                for p in (P[0], P[2]):
+                    m.torus(p.x, p.y, p.z + .001, .0045, .0016, eyelet, 8, 4)
+
+def ankle_rows(g, zs, base=SHIN7, sq=1.0):
+    """rings round the bare shin for a boot shaft: rows (z, w, d, y)"""
+    return [(z, *(q + (g(z) if callable(g) else g) for q in ip(base, z)[:2]), ip(base, z)[2]) for z in zs]
+
+def shaft(m, S, rows, mat='T~plain', nu=22, rim=None, rr=.007, fold=0.0, open_=True):
+    """a boot shaft from the opening of the shell S up through rows (z, w, d, y); returns the point function"""
+    R0 = [S.pt(i / nu, 1) for i in range(nu)]
+    def g(u, v):
+        j = v * len(rows)
+        i = round(u * nu) % nu
+        if j < 1e-6:
+            return R0[i]
+        k = min(len(rows) - 1, int(math.ceil(j - 1e-6)) - 1)
+        z, w, d, y = rows[k]
+        a = TAU * u
+        f = 1 + (fold * noise.noise(V((cos(a) * 2, sin(a) * 2, z * 14))) if fold else 0)
+        return V((cos(a) * w * f, y + sin(a) * d * f, z))
+    m.grid(g, nu, len(rows), mat)
+    T = [g(i / nu, 1) for i in range(nu)]
+    if open_:
+        lid(m, [p - V((0, 0, .006)) for p in T], mat, up=True)
+    if rim:
+        m.tube(T, rr, rim, 5, 1, closed=True)
+    return g
+
+# ---------------------------------------------------------------------- sneakers: T = upper, U = swoosh, heel tab and lace eyelets; white sole
+@part('r_sneakers_shin', 1200)
+def _(m):
+    S = Shoe(st=.034, spring=.010)
+    sole(m, S, '#f4f4f2~plain', .004, 14)
+    upper(m, S, 'T~plain', 22, 5, collar='T~cloth', cr=.0095)
+    t = m.surface()
+    m.light = -.25; m.strip(t, [V((x, y, SOLE + .022)) for x, y in [S.outline(TAU * i / 22) for i in range(23)]], .0024, '#f4f4f2~plain', .002, 1, 1); m.light = 0
+    m.light = -.08
+    m.strip(t, [(0, .180, -.20), (0, .135, -.20), (0, .090, -.20), (0, .050, -.20)], [.030, .040, .046, .050], 'T~cloth', .004, 3, 2, toward=(0, .15, -1))      # tongue
+    m.light = .10; mark(m, t, oval(0, SOLE + .056, .052, .018, 14), 'T~plain', .003, .03) if False else None
+    m.light = 0
+    laces(m, t, S, (.130, .102, .074, .046), .024, '#ffffff~cloth', .0034, 'U~plain')
+    for s in (-1, 1):                                    # the swoosh on both sides, a heel tab
+        m.strip(t, [(s * .3, .150, SOLE + .046), (s * .3, .090, SOLE + .044), (s * .3, .030, SOLE + .062), (s * .3, -.040, SOLE + .090)], [.006, .016, .014, .004], 'U~plain', .003, 3, 1, toward=(-s, 0, 0))
+    m.strip(t, [(0, -.3, SOLE + .040), (0, -.3, SOLE + .090), (0, -.3, SOLE + .150)], .030, 'U~plain', .004, 3, 1, toward=(0, 1, 0))
+    m.strip(t, [(0, .3, SOLE + .040), (0, .3, SOLE + .052)], .060, 'U~plain', .003, 1, 2, toward=(0, -1, 0)) if False else None
+
+# ---------------------------------------------------------------------- high-tops: canvas, U = toe cap, laces, sole stripe and the ankle star
+@part('r_hightops_shin', 1200)
+def _(m):
+    S = Shoe(st=.030, spring=.008, top=lambda k: .040 + .060 * sat((.45 - k) / 1.15) ** .6, sf=.60)
+    sole(m, S, '#f4f4f2~plain', .004, 14)
+    upper(m, S, 'T~cloth', 22, 5, lid_=False)
+    rows = ankle_rows(.020, (-.335, -.300, -.262, -.232))
+    g = shaft(m, S, rows, 'T~cloth', 22, 'T~cloth', .008)
+    t = m.surface()
+    m.strip(t, [V((x, y, SOLE + .020)) for x, y in [S.outline(TAU * i / 22) for i in range(23)]], .006, 'U~plain', .0025, 1, 1)
+    m.strip(t, [(-.075, .3, SOLE + .025), (-.040, .3, SOLE + .045), (0, .3, SOLE + .050), (.040, .3, SOLE + .045), (.075, .3, SOLE + .025)], .016, 'U~plain', .003, 3, 1, toward=(0, -1, 0))   # toe cap edge
+    m.decal(t, (0, .3, 0), (-1, 0, 0), (0, 1, 0), [(x, y) for x, y in oval(0, .175, .058, .030, 14)][::-1], 'U~plain', .0026, .02) if False else None
+    m.light = -.06; m.strip(t, [(0, .150, -.18), (0, .110, -.18), (0, .070, -.18), (0, .035, -.18)], [.034, .042, .046, .050], 'T~cloth', .004, 3, 2, toward=(0, .25, -1)); m.light = 0
+    laces(m, t, S, (.128, .100, .072, .045), .024, 'U~cloth', .0034, SILVER)
+    for z in (-.33, -.30, -.27, -.245):                  # laces up the front of the ankle
+        P = [t.ray_cast(V((x, .5, z)), V((0, -1, 0)))[0] for x in (-.026, 0, .026)]
+        if all(P):
+            m.tube([p + V((0, .004, 0)) for p in P], .0032, 'U~cloth', 4, 1)
+    p = t.ray_cast(V((.5, -.004, -.30)), V((-1, 0, 0)))[0]
+    if p:
+        with m.at(p.x + .002, p.y, p.z, rz=pi / 2):
+            m.raw([V((0, 0, 0))] + [V((x * 1.0, -.0, z)) for x, z in [(0, 0)]], [], 'U~plain') if False else None
+        m.decal(t, (.5, -.004, -.30), (0, 1, 0), (0, 0, 1), circle_pts(.024, 12)[::-1], 'U~plain', .003, .02)
+        m.decal(t, (.5, -.004, -.30), (0, 1, 0), (0, 0, 1), star(0, 0, .018, .45)[::-1] if False else [(x, z) for x, z in star(0, 0, .017, .45)], '#141417~plain', .0045, .02)
+
+def circle_pts(r, n, cx=0.0, cz=0.0):
+    return [(cx + cos(TAU * i / n) * r, cz + sin(TAU * i / n) * r) for i in range(n)]
+
+# ---------------------------------------------------------------------- stilettos: pointed pump on a spike, U = the sole underneath
+def pump(m, H=.070, point=.55, mat='T~plain', sole_mat='U~plain', top=None, heel_mat=None, F=.168):
+    S = Shoe(H=H, st=.007, W=.069, F=F, point=point, spring=.0, top=top or (lambda k: .030 + .022 * sat(-k) + .016 * sat(k) ** 3), sx=.22, sf=.56, sb=.12)
+    sole(m, S, sole_mat, .003, 16)
+    upper(m, S, mat, 22, 5, collar=mat, cr=.0035)
+    y = -.068
+    spike(m, y, S.low(y), .0055, .020, heel_mat or mat)
+    return S
+
+@part('r_stilettos_shin', 1200)
+def _(m):
+    S = pump(m)
+    t = m.surface()
+    m.light = -.3; m.strip(t, [(0, -.3, SOLE + .095), (0, -.3, SOLE + .135)], .004, 'T~plain', .0015, 1, 1, toward=(0, 1, 0)); m.light = 0
+
+# ---------------------------------------------------------------------- crystal heels: glassy pump, a crystal bow on the toe
+@part('r_crystal_shin', 1200)
+def _(m):
+    S = pump(m, .066, .45, 'T~plain', 'U~plain', heel_mat='T~plain')
+    t = m.surface()
+    p = t.ray_cast(V((0, .118, 0)), V((0, 0, -1)))[0] if t.ray_cast(V((0, .118, 0)), V((0, 0, -1)))[0] else V((0, .118, -.37))
+    for k, (dx, dy, r) in enumerate(((0, 0, .011), (-.016, -.004, .008), (.016, -.004, .008), (-.027, -.010, .006), (.027, -.010, .006))):
+        with m.at(p.x + dx, p.y + dy, p.z + .006, rx=-.9):
+            gem(m, 0, 0, 0, r, 'W#e0f7ff', 8, SILVER if k == 0 else None)
+    for k in range(9):                                   # little stones round the opening
+        q = S.pt(.25 + (k - 4) * .045, 1)
+        m.ball(q.x, q.y, q.z + .002, .0032, 'W#ffffff', 0)
+    m.ball(0, -.074, SOLE + .060, .006, 'W#e0f7ff', 0)
+
+# ---------------------------------------------------------------------- platforms: chunky platform (U) and heel, an ankle strap
+@part('r_platforms_shin', 1200)
+def _(m):
+    P, H = .040, .065
+    S = Shoe(H=H, P=P, st=.0, W=.071, top=lambda k: .030 + .030 * sat(-k) + .012 * sat(k) ** 2, sx=.24, sf=.55, sb=.10, flat=True)
+    sole(m, S, 'U~plain', .006, 16, top=lambda y: SOLE + S.bed(y), bottom=lambda y: SOLE + (.0 if y > -.04 else .0))
+    upper(m, S, 'T~plain', 22, 5, collar='T~plain', cr=.0040)
+    t = m.surface()
+    m.light = -.25; m.strip(t, [V((x, y, SOLE + .012)) for x, y in [S.outline(TAU * i / 24, .006) for i in range(25)]], .003, 'U~plain', .0015, 1, 1); m.light = 0
+    zb = SOLE + S.bed(-.06)
+    R = [V((cos(TAU * i / 18) * .056, -.012 + sin(TAU * i / 18) * .062, zb + .085 + .010 * sin(TAU * i / 18))) for i in range(18)]
+    m.tube(R, .0060, 'T~plain', 4, 1, closed=True)                       # the ankle strap
+    m.box(.056, -.012, zb + .078, .006, .014, .016, GOLD, .002)
+
+# ---------------------------------------------------------------------- wedges: espadrille wedge of jute, canvas upper, U = ankle ties
+@part('r_wedges_shin', 1200)
+def _(m):
+    S = Shoe(H=.060, P=.016, st=.0, W=.071, top=lambda k: .030 + .018 * sat(-k) + .014 * sat(k) ** 2, sx=.22, sf=.56, sb=.10, flat=True)
+    sole(m, S, '#cfae7a~plain', .006, 16, top=lambda y: SOLE + S.bed(y), bottom=lambda y: SOLE + .006)
+    sole(m, S, '#3a2a1c~plain', .004, 10, top=lambda y: SOLE + .007, bottom=lambda y: SOLE)
+    t0 = m.surface()
+    for k in range(5):                                   # the rope coils round the wedge
+        z = SOLE + .014 + k * .013
+        P = [V((x, y, z + max(0, S.bed(y) - .016) * k / 5)) for x, y in [S.outline(TAU * i / 24, .0075) for i in range(24)]]
+        m.light = -.22; m.tube([p for p in P if p.z < SOLE + S.bed(p.y)], .0022, '#cfae7a~plain', 3, 1, closed=False) if False else m.tube(P, .0020, '#b8925e~plain', 3, 1, closed=True); m.light = 0
+    upper(m, S, 'T~cloth', 22, 5, collar='T~cloth', cr=.0040)
+    t = m.surface()
+    zb = SOLE + S.bed(-.06)
+    for k, z in enumerate((.090, .125)):                 # ties wound round the ankle
+        R = [V((cos(TAU * i / 18) * (.054 + .003 * k), -.010 + sin(TAU * i / 18) * (.060 + .003 * k), zb + z - .014 * sin(TAU * i / 18))) for i in range(18)]
+        m.tube(R, .0045, 'U~cloth', 4, 1, closed=True)
+    for s in (-1, 1):
+        q = S.pt(.25 + s * .22, 1)
+        m.tube([q, V((s * .050, .012, zb + .085))], .0045, 'U~cloth', 4, 1)
+    m.tube([(.040, .045, zb + .115), (.052, .070, zb + .085), (.046, .090, zb + .060)], .0040, 'U~cloth', 4, 2)
+
+# ---------------------------------------------------------------------- ballet flats: satin, U = binding and bow
+@part('r_flats_shin', 1200)
+def _(m):
+    S = Shoe(st=.008, W=.070, F=.152, point=.15, top=lambda k: .028 + .010 * sat(-k) + .006 * sat(k), sx=.24, sf=.58, sb=.14, spring=.003)
+    sole(m, S, '#c9a27a~plain', .002, 14)
+    R = upper(m, S, 'T~plain', 22, 5, collar='U~plain', cr=.0034)
+    f = R[round(22 * .25)]
+    bow(m, 0, f.y + .004, f.z + .004, .044, .030, 'U~plain', rx=-.6)
+
+# ---------------------------------------------------------------------- Mary Janes: round toe, strap and button, U = frilled ankle socks
+@part('r_maryjanes_shin', 1200)
+def _(m):
+    S = Shoe(st=.014, H=.014, W=.071, F=.150, top=lambda k: .032 + .016 * sat(-k) + .010 * sat(k), sx=.22, sf=.56, sb=.14, spring=.004)
+    sole(m, S, '#2a2a2e~plain', .003, 14)
+    block(m, -.070, S.low(-.070), .024, .022, .028, .028, '#2a2a2e~plain', '#111113~plain')
+    upper(m, S, 'T~plain', 22, 5, collar='T~plain', cr=.0035)
+    zb = SOLE + S.bed(.02)
+    m.tube([V((-.058, .020, zb + .030)), V((-.040, .030, zb + .060)), V((0, .034, zb + .074)), V((.040, .030, zb + .060)), V((.058, .020, zb + .030))], .0055, 'T~plain', 4, 3)      # the strap
+    m.lathe([(.0001, 0), (.0070, .0005), (.0072, .003), (.0001, .0045)], '#f4f4f2~plain', 8, .046, .028, zb + .058) if False else m.ball(.044, .030, zb + .055, .0065, 'S#f4f4f2', 1, 1, .6, 1)
+    rows = ankle_rows(.006, (-.36, -.33, -.30, -.275), SHIN7)              # the sock, its frill at the top
+    def sock(u, v):
+        z, w, d, y = along(rows, v)
+        return V((cos(TAU * u) * w, y + sin(TAU * u) * d, z))
+    m.grid(sock, 18, 3, 'U~cloth')
+    def frill(u, v):
+        a = TAU * u
+        r = .060 + .016 * v + .004 * sin(a * 14) * v
+        return V((cos(a) * r, .0 + sin(a) * r * 1.06, -.275 - .006 * v + .004 * sin(a * 14) * v))
+    m.grid(frill, 42, 2, 'U~cloth')
+    m.light = -.15; m.grid(lambda u, v: frill(1 - u, v) - V((0, 0, .002)), 42, 2, 'U~cloth'); m.light = 0
+
+# ---------------------------------------------------------------------- loafers: moc toe, penny strap, U = the horsebit
+@part('r_loafers_shin', 1200)
+def _(m):
+    S = Shoe(st=.014, H=.010, W=.071, F=.152, square=.25, top=lambda k: .042 + .026 * sat(-k) + .012 * sat(k), sx=.24, sf=.60, sb=.18, spring=.004)
+    sole(m, S, '#3a2415~plain', .004, 14)
+    block(m, -.072, S.low(-.072), .026, .022, .028, .026, '#3a2415~plain', '#1d120a~plain')
+    upper(m, S, 'T~plain', 22, 5, collar='T~plain', cr=.0045)
+    t = m.surface()
+    zb = SOLE + S.bed(.08)
+    P = [t.ray_cast(V((x, y, 0)), V((0, 0, -1)))[0] for x, y in ((-.040, .135), (-.034, .175), (0, .195), (.034, .175), (.040, .135))]
+    if all(P):
+        m.tube([p + V((0, 0, .003)) for p in P], .0032, 'T~plain', 4, 3)      # the moc seam
+    Q = [t.ray_cast(V((x, y, 0)), V((0, 0, -1)))[0] for x, y in ((-.062, .085), (-.030, .092), (0, .093), (.030, .092), (.062, .085))]
+    if all(Q):
+        m.strip(t, [q + V((0, 0, .002)) for q in Q], .016, 'T~plain', .004, 3, 1)       # the saddle strap
+        c = Q[2] + V((0, 0, .006))
+        m.torus(c.x - .012, c.y, c.z, .008, .0025, 'U~plain', 10, 5, axis='y') if False else None
+        for dx in (-.013, .013):
+            m.torus(c.x + dx, c.y + .002, c.z, .0075, .0022, 'U~plain', 10, 4)
+        m.cyl(c.x, c.y + .002, c.z, .0022, .020, 'U~plain', 6, axis='x')
+
+# ---------------------------------------------------------------------- sandals: footbed and straps, the toes free; U = toe ring and buckle accents
+@part('r_sandals_shin', 1200)
+def _(m):
+    S = Shoe(st=.016, H=.008, W=.072, F=.152, spring=.004)
+    sole(m, S, '#5a3b22~plain', .004, 14, top=lambda y: SOLE + S.bed(y) - .006)
+    sole(m, S, 'T~plain', .002, 14, top=lambda y: SOLE + S.bed(y), bottom=lambda y: SOLE + S.bed(y) - .006)
+    def over(y, h, w, n=9, out=.006):
+        """a strap over the foot at y: h = height of the foot there, w = half width"""
+        zb = SOLE + S.bed(y)
+        return [V((sin(pi * (i / (n - 1) - .5)) * w, y, zb + h * cos(pi * (i / (n - 1) - .5)) ** .7 + out * cos(pi * (i / (n - 1) - .5)))) for i in range(n)]
+    for y, h, w, wd in ((.150, .040, .064, .016), (.060, .064, .066, .020)):
+        P = over(y, h, w)
+        fband(m, P, [wd] * len(P), [.0028] * len(P), 'T~plain', 6, (0, 1, 0), 2)
+    zb = SOLE + S.bed(-.04)
+    R = [V((cos(TAU * i / 20) * .058, -.020 + sin(TAU * i / 20) * .066, zb + .075 + .012 * sin(TAU * i / 20))) for i in range(20)]
+    m.tube(R, .0055, 'T~plain', 4, 1, closed=True)                         # the ankle strap
+    m.tube([(0, -.088, SOLE + S.bed(-.09) - .002), (0, -.090, zb + .040), (0, -.085, zb + .068)], .0065, 'T~plain', 4, 2)       # heel strap
+    m.box(.058, -.020, zb + .068, .006, .016, .016, GOLD, .002)
+    for p in over(.060, .064, .066)[2:7:2]:
+        m.ball(p.x, p.y + .010, p.z + .002, .0050, 'U~plain', 1)
+    m.torus(-.030, .175, SOLE + S.bed(.175) + .022, .0085, .0024, 'U~plain', 10, 4, axis='y')       # a toe ring
+
+# ---------------------------------------------------------------------- ankle boots: block heel, elastic sides, U = sole, heel and gusset
+@part('r_ankleboots_shin', 1200)
+def _(m):
+    S = Shoe(H=.030, st=.012, W=.072, F=.152, point=.12, top=lambda k: .050 + .040 * sat(-k) + .014 * sat(k), sx=.24, sf=.62, sb=.12, spring=.004)
+    sole(m, S, 'U~plain', .004, 14)
+    block(m, -.068, S.low(-.068), .028, .024, .030, .030, 'U~plain', '#111113~plain')
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    rows = ankle_rows(lambda z: .012 + .004 * sat((z + .30) / .1), (-.335, -.30, -.265, -.235, -.215))
+    g = shaft(m, S, rows, 'T~plain', 22, 'T~plain', .005)
+    t = m.surface()
+    for s in (-1, 1):                                    # elastic gussets
+        m.decal(t, (s * .3, -.004, 0), (0, s, 0) if s > 0 else (0, -1, 0), (0, 0, 1), [(-.016 * s, -.320), (.016 * s, -.320), (.022 * s, -.214), (-.022 * s, -.214)] if s > 0 else [(-.016, -.320), (.016, -.320), (.022, -.214), (-.022, -.214)][::1], 'U~cloth', .0028, .02)
+    m.tube([(0, -.068, -.225), (0, -.086, -.200), (0, -.068, -.185)], .0055, 'U~cloth', 4, 3)        # pull tab
+    m.light = -.25; m.strip(t, [V((x, y, SOLE + S.bed(y) + .004)) for x, y in [S.outline(TAU * i / 24) for i in range(25)]], .0024, 'T~plain', .0016, 1, 1); m.light = 0
+
+# ---------------------------------------------------------------------- knee boots: to just under the knee, a side zip, U = trims
+@part('r_kneeboots_shin', 1200)
+def _(m):
+    S = Shoe(H=.045, st=.010, W=.071, F=.160, point=.30, top=lambda k: .052 + .040 * sat(-k) + .016 * sat(k), sx=.24, sf=.62, sb=.12, spring=.0)
+    sole(m, S, '#151517~plain', .003, 14)
+    block(m, -.068, S.low(-.068), .018, .016, .024, .026, 'T~plain', '#111113~plain', .004)
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    rows = ankle_rows(lambda z: .010 + .006 * sat((z + .10) / .08), (-.335, -.30, -.24, -.17, -.10, -.05, -.020))
+    g = shaft(m, S, rows, 'T~plain', 22, 'U~plain', .0065, .02)
+    t = m.surface()
+    m.strip(t, [(.3, -.010, -.33), (.3, -.010, -.20), (.3, -.012, -.04)], .006, 'U~plain', .0025, 3, 1, toward=(-1, 0, 0))     # the zip
+    p = t.ray_cast(V((.5, -.010, -.045)), V((-1, 0, 0)))[0]
+    if p:
+        m.box(p.x + .004, p.y, p.z - .016, .004, .008, .016, SILVER, .002)
+
+# ---------------------------------------------------------------------- thigh-high boots: stiletto, the shaft goes on over the knee (r_thighboots_thigh)
+@part('r_thighboots_shin', 1200)
+def _(m):
+    S = Shoe(H=.068, st=.008, W=.070, F=.166, point=.45, top=lambda k: .052 + .040 * sat(-k) + .016 * sat(k), sx=.24, sf=.62, sb=.10, spring=.0)
+    sole(m, S, 'U~plain', .003, 14)
+    spike(m, -.066, S.low(-.066), .0055, .019, 'U~plain')
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    rows = ankle_rows(.008, (-.335, -.30, -.24, -.16, -.08, -.03, 0))
+    z, w, d, y = rows[-1]
+    rows += dome(0, w, d, y, False, 3)
+    g = shaft(m, S, rows, 'T~plain', 22, None, open_=False)
+    t = m.surface()
+    m.light = -.3; m.strip(t, [(0, -.3, -.33), (0, -.3, -.15), (0, -.3, .0)], .0028, 'T~plain', .0016, 3, 1, toward=(0, 1, 0)); m.light = 0
+
+@part('r_thighboots_thigh', 900)
+def _(m):
+    R = thigh_rows(LEG7, lambda z: .009, -.385, (-.30, -.20, -.12, -.07))
+    z, w, d, y = R[0]
+    R = dome(z, w, d, y, True, 3) + R
+    f = lambda u, v: limb(R, u, v, 0, 0, 1)
+    m.grid(f, 20, len(R) + 2, 'T~plain', cap=(True, False))
+    P = ring(f, 1, 20)
+    lid(m, [p - V((0, 0, .004)) for p in P], 'T~plain', up=True)
+    m.grid(lambda u, v: f(u, .86 + .14 * v) + V((f(u, 1).x, f(u, 1).y - ip(LEG7, -.07)[2] * 0, 0)).normalized() * .0045, 20, 1, 'U~plain')      # a band round the top
+    m.tube([p + V((p.x, p.y, 0)).normalized() * .003 for p in P], .0045, 'U~plain', 4, 1, closed=True)
+    t = m.surface()
+    m.light = -.3; m.strip(t, [(0, -.3, -.07), (0, -.3, -.25), (0, -.3, -.40)], .0028, 'T~plain', .0016, 3, 1, toward=(0, 1, 0)); m.light = 0
+
+# ---------------------------------------------------------------------- cowboy boots: pointed toe, slanted heel, scalloped top, U = stitching
+@part('r_cowboyboots_shin', 1200)
+def _(m):
+    S = Shoe(H=.040, st=.012, W=.071, F=.172, point=.55, top=lambda k: .055 + .040 * sat(-k) + .018 * sat(k), sx=.24, sf=.64, sb=.12, spring=.010)
+    sole(m, S, '#3a2415~plain', .004, 14)
+    block(m, -.072, S.low(-.072), .022, .020, .030, .032, '#5a3a20~plain', '#1d120a~plain', .012)
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    def top_z(a):                                        # scallops in front and behind
+        return -.090 - .035 * abs(cos(a)) ** 2
+    rows = ankle_rows(lambda z: .014 + .016 * sat((z + .25) / .16), (-.335, -.30, -.25, -.19, -.14))
+    g = shaft(m, S, rows, 'T~plain', 22, open_=False)
+    def scal(u, v):
+        a = TAU * u
+        z0, w, d, y = -.14, *ip([(r[0], r[1], r[2], r[3]) for r in rows], -.14)
+        z1 = top_z(a)
+        return V((cos(a) * (w + .002 * v), y + sin(a) * (d + .002 * v), mix(z0, z1, v)))
+    m.grid(scal, 22, 2, 'T~plain')
+    T = [scal(i / 22, 1) for i in range(22)]
+    lid(m, [p - V((0, 0, .008)) for p in T], 'T~plain', up=True)
+    m.tube(T, .0045, 'U~plain', 4, 1, closed=True)
+    t = m.surface()
+    for s in (-1, 1):                                    # pull loops and stitching
+        m.tube([V((s * .066, -.004, -.110)), V((s * .078, -.004, -.088)), V((s * .066, -.004, -.072))], .0045, 'U~plain', 4, 2)
+        for k in range(3):
+            z = -.29 + k * .045
+            m.strip(t, [(s * .3, .040, z), (s * .3, 0, z + .025), (s * .3, -.040, z)], .0025, 'U~plain', .0018, 3, 1, toward=(-s, 0, 0))
+    P = [t.ray_cast(V((x, y, 0)), V((0, 0, -1)))[0] for x, y in ((-.035, .125), (0, .165), (.035, .125))]
+    if all(P):
+        m.tube([p + V((0, 0, .002)) for p in P], .0025, 'U~plain', 3, 3)
+    m.light = -.2; m.strip(t, [V((x, y, SOLE + S.bed(y) + .004)) for x, y in [S.outline(TAU * i / 24) for i in range(25)]], .0024, 'T~plain', .0016, 1, 1); m.light = 0
+
+# ---------------------------------------------------------------------- combat boots: lug sole, lace hooks, padded collar, U = laces
+@part('r_combat_shin', 1200)
+def _(m):
+    S = Shoe(H=.012, st=.030, W=.074, F=.152, top=lambda k: .055 + .040 * sat(-k) + .016 * sat(k), sx=.26, sf=.62, sb=.12, spring=.008)
+    sole(m, S, '#1b1b1f~plain', .006, 14)
+    for i in range(7):                                   # lugs
+        y = -.080 + i * .043
+        w = S.width(y) + .004
+        m.box(0, y, SOLE - .0, w * 1.9, .016, .008, '#111113~plain', .002) if False else None
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    rows = ankle_rows(.020, (-.335, -.30, -.26, -.22, -.19))
+    g = shaft(m, S, rows, 'T~plain', 22, 'T~plain', .010, .02)
+    t = m.surface()
+    m.strip(t, [V((x, y, SOLE + .028)) for x, y in [S.outline(TAU * i / 24, .006) for i in range(25)]], .0032, 'U~plain', .002, 1, 1)
+    m.strip(t, [(-.072, .3, SOLE + .030), (-.040, .3, SOLE + .056), (0, .3, SOLE + .062), (.040, .3, SOLE + .056), (.072, .3, SOLE + .030)], .010, 'T~plain', .003, 3, 1, toward=(0, -1, 0))
+    m.light = -.06; m.strip(t, [(0, .140, -.10), (0, .100, -.10), (0, .060, -.10), (0, .020, -.10)], [.034, .040, .046, .050], 'T~plain', .004, 3, 2, toward=(0, .35, -1)); m.light = 0
+    laces(m, t, S, (.125, .098, .071, .046), .026, 'U~cloth', .0034, SILVER)
+    for z in (-.33, -.30, -.27, -.24, -.21):
+        P = [t.ray_cast(V((x, .5, z)), V((0, -1, 0)))[0] for x in (-.030, 0, .030)]
+        if all(P):
+            m.tube([p + V((0, .004, 0)) for p in P], .0034, 'U~cloth', 4, 1)
+            for p in (P[0], P[2]):
+                m.ball(p.x, p.y + .002, p.z, .0040, SILVER, 0)
+
+# ---------------------------------------------------------------------- moon boots: puffy, quilted, U = sole and the lacing band
+@part('r_moonboots_shin', 1200)
+def _(m):
+    S = Shoe(st=.040, W=.088, F=.165, B=.160, top=lambda k: .070 + .050 * sat(-k) + .030 * sat(k), sx=.20, sf=.58, sb=.16, spring=.010)
+    sole(m, S, 'U~plain', .008, 14)
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    rows = [(z, w + .044, d + .044, y) for z, w, d, y in ankle_rows(0, (-.335, -.30, -.26, -.22, -.18, -.14))]
+    g = shaft(m, S, rows, 'T~plain', 22, 'T~plain', .016, .05)
+    t = m.surface()
+    for z in (-.30, -.24, -.18):                         # quilting rings
+        m.light = -.25; m.tube([V((cos(TAU * i / 22) * (ip(rows, z)[0] + .002), ip(rows, z)[2] + sin(TAU * i / 22) * (ip(rows, z)[1] + .002), z)) for i in range(22)], .0040, 'T~plain', 3, 1, closed=True); m.light = 0
+    m.strip(t, [(0, .5, -.34), (0, .5, -.26), (0, .5, -.16)], .026, 'U~plain', .004, 3, 2, toward=(0, -1, 0))
+    for z in (-.32, -.28, -.24, -.20):
+        m.strip(t, [(-.050, .5, z), (0, .5, z + .012), (.050, .5, z)], .006, '#f4f4f2~plain', .006, 2, 1, toward=(0, -1, 0))
+    m.light = -.2; m.strip(t, [V((x, y, SOLE + .030)) for x, y in [S.outline(TAU * i / 24, .008) for i in range(25)]], .004, 'U~plain', .002, 1, 1); m.light = 0
+
+# ---------------------------------------------------------------------- bunny slippers: fluffy, U = inner ears and nose
+@part('r_bunnies_shin', 1200)
+def _(m):
+    S = Shoe(st=.016, W=.080, F=.160, B=.150, top=lambda k: .040 + .022 * sat(-k) + .006 * sat(k), sx=.26, sf=.56, sb=.18, spring=.004)
+    sole(m, S, '#e9d8c8~plain', .004, 12)
+    def fluffy(u, v):
+        p = S.pt(u, v)
+        n = noise.noise(p * 70) * .006 * (1 - abs(v - .5) * 1.2)
+        return p + V((p.x, p.y - YC, .0)).normalized() * (.006 + n) + V((0, 0, .010 * sin(pi * v) + n))
+    m.grid(fluffy, 22, 5, 'T~plain')
+    R = [fluffy(i / 22, 1) for i in range(22)]
+    lid(m, [p - V((0, 0, .004)) for p in R], 'T~plain', up=True)
+    m.tube(R, .0100, 'T~plain', 5, 1, closed=True)
+    zt = SOLE + .080
+    puff(m, 0, .150, SOLE + .060, .046, 'T~plain', .10, 14, 8, 6, 1.05, .95, .85)        # the head on the toes
+    for s in (-1, 1):
+        with m.at(s * .026, .130, SOLE + .090, ry=s * .35, rx=-.25):
+            fband(m, [(0, 0, 0), (0, -.004, .060), (0, -.010, .110)], [.016, .020, .004], [.009, .009, .004], 'T~plain', 10, (1, 0, 0), 3)
+            fband(m, [(0, .006, .010), (0, .003, .058), (0, -.003, .095)], [.009, .012, .002], [.004, .004, .002], 'U~plain', 8, (1, 0, 0), 2)
+        m.ball(s * .022, .190, SOLE + .072, .0070, 'S#141417', 1)
+        for k in (-1, 1):
+            m.tube([(s * .010, .198, SOLE + .058), (s * .040, .200, SOLE + .058 + k * .008)], .0012, '#9ca3af', 3, 1)
+    m.ball(0, .198, SOLE + .061, .0075, 'U~plain', 1, 1.1, .8, .8)
+    puff(m, 0, -.098, SOLE + .055, .020, 'T~plain', .2, 10, 6, 6)
+
+# ---------------------------------------------------------------------- roller skates: high boot on a plate, four wheels (fixed colour), U = laces and toe stop
+@part('r_skates_shin', 1200)
+def _(m):
+    L = .062                                             # the foot rides this high
+    S = Shoe(P=L, st=.0, W=.072, F=.150, flat=True, top=lambda k: .042 + .060 * sat((.45 - k) / 1.15) ** .6, sf=.62, spring=0)
+    sole(m, S, '#e5e7eb~plain', .004, 10, top=lambda y: SOLE + L, bottom=lambda y: SOLE + L - .016)
+    m.box(0, .045, SOLE + .022, .060, .200, .030, '#9ca3af~plain', .004)       # the plate and trucks: they hide the foot
+    for y in (-.050, .140):
+        m.box(0, y, SOLE + .030, .120, .024, .018, STEEL, .004)
+        for s in (-1, 1):
+            m.cyl(s * .060, y, SOLE + .028, .028, .030, 'S#f472b6', 14, axis='x')
+            m.cyl(s * .077, y, SOLE + .028, .012, .006, SILVER, 10, axis='x')
+    m.lathe([(.0001, 0), (.020, .0), (.022, .010), (.018, .030), (.0001, .032)], 'U~plain', 10, 0, .218, SOLE) if False else m.cyl(0, .200, SOLE, .019, .040, 'U~plain', 12)
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    rows = ankle_rows(.020, (-.335, -.30, -.26, -.22, -.19))
+    g = shaft(m, S, rows, 'T~plain', 22, 'T~plain', .009)
+    t = m.surface()
+    laces(m, t, S, (.130, .102, .074, .046), .024, 'U~cloth', .0034, SILVER)
+    for z in (-.32, -.29, -.26, -.23, -.20):
+        P = [t.ray_cast(V((x, .5, z)), V((0, -1, 0)))[0] for x in (-.028, 0, .028)]
+        if all(P):
+            m.tube([p + V((0, .004, 0)) for p in P], .0032, 'U~cloth', 4, 1)
+    bow(m, 0, .060, -.205, .040, .026, 'U~cloth', rx=-.2) if False else None
+
+# ---------------------------------------------------------------------- ice skates: boot on a steel blade, U = holder and eyelets
+@part('r_iceskates_shin', 1200)
+def _(m):
+    L = .058
+    S = Shoe(H=.012, P=L, st=.0, W=.072, F=.150, flat=True, top=lambda k: .044 + .062 * sat((.45 - k) / 1.15) ** .6, sf=.62, spring=0)
+    sole(m, S, '#2a2a2e~plain', .003, 12, top=lambda y: SOLE + S.bed(y), bottom=lambda y: SOLE + L - .010)
+    for y, w in ((-.050, .046), (.120, .050)):            # the holder: two stanchions that hide the foot
+        m.box(0, y, SOLE + .010, .050, w * 1.5, L - .010, 'U~plain', .006, taper=1.3)
+    m.box(0, .040, SOLE + .012, .024, .240, .012, 'U~plain', .003)
+    m.side([(-.110, SOLE + .016), (-.110, SOLE + .004), (-.080, SOLE), (.150, SOLE), (.200, SOLE + .010), (.214, SOLE + .030), (.196, SOLE + .030), (.170, SOLE + .016)], .006, 'C#e5e7eb')
+    upper(m, S, 'T~plain', 22, 5, lid_=False)
+    rows = ankle_rows(.020, (-.335, -.30, -.26, -.22, -.18))
+    g = shaft(m, S, rows, 'T~plain', 22, 'T~plain', .010)
+    t = m.surface()
+    laces(m, t, S, (.130, .102, .074, .046), .024, '#f4f4f2~cloth', .0034, 'U~plain')
+    for z in (-.32, -.29, -.26, -.23, -.20):
+        P = [t.ray_cast(V((x, .5, z)), V((0, -1, 0)))[0] for x in (-.028, 0, .028)]
+        if all(P):
+            m.tube([p + V((0, .004, 0)) for p in P], .0032, '#f4f4f2~cloth', 4, 1)
+            for p in (P[0], P[2]):
+                m.ball(p.x, p.y + .002, p.z, .0040, 'U~plain', 0)
+
+# ---------------------------------------------------------------------- flippers: foot pocket and a long fin on the floor, U = ribs and strap
+@part('r_flippers_shin', 1200)
+def _(m):
+    S = Shoe(st=.010, W=.076, F=.150, B=.150, top=lambda k: .050 + .010 * sat(-k) + .030 * sat(k) ** 1.5, sx=.24, sf=.60, sb=.20, spring=0, flat=True)
+    sole(m, S, 'T~plain', .004, 12)
+    upper(m, S, 'T~plain', 22, 5, collar='T~plain', cr=.006)
+    def fin(u, v, s=1):
+        x = (u - .5) * 2
+        y = mix(.12, .56, v)
+        w = mix(.070, .150, v ** .8) * (1 - .25 * v ** 6)
+        z = SOLE + .004 + .018 * (1 - v) + .010 * v * x * x + s * .003
+        return V((x * w, y - .040 * v * (1 - x * x) * (v > .92), z))
+    m.grid(lambda u, v: fin(u, v), 10, 8, 'T~plain', closed=False)
+    m.grid(lambda u, v: fin(1 - u, v, -1), 10, 8, 'T~plain', closed=False)
+    m.tube([fin(0, j / 8) for j in range(9)] + [fin(i / 10, 1) for i in range(1, 10)] + [fin(1, 1 - j / 8) for j in range(9)], .0040, 'T~plain', 4, 1, soft=False)
+    for s in (-1, 1):
+        m.tube([fin(.5 + s * .45, j / 8) + V((0, 0, .004)) for j in range(9)], .0060, 'U~plain', 5, 1)
+        m.tube([fin(.5 + s * .22, j / 8) + V((0, 0, .003)) for j in range(2, 9)], .0035, 'U~plain', 4, 1)
+    zb = SOLE + .050
+    R = [V((cos(TAU * i / 14 * .5 + pi) * .070 * -1, -.040 + sin(TAU * i / 14 * .5 + pi) * .070 * -1, zb + .010)) for i in range(15)]
+    m.tube([V((.072, .000, zb)), V((.070, -.050, zb + .010)), V((.040, -.092, zb + .018)), V((0, -.100, zb + .020)), V((-.040, -.092, zb + .018)), V((-.070, -.050, zb + .010)), V((-.072, .000, zb))], .0070, 'U~plain', 5, 3)
+    for s in (-1, 1):
+        m.box(s * .074, .004, zb - .008, .008, .020, .018, 'U~plain', .003)
