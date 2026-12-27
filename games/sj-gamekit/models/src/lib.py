@@ -895,7 +895,7 @@ def finish(me, size, clean=False, near=0.0, ground=False):
     bm.free()
 
 
-BUDGET = {'people': 1, 'nature': 2.8, 'built': 3.4, 'indoor': 4.0, 'items': 4.5, 'cars': 6.0}      # phones draw forests, but only a few cars
+BUDGET = {'people': 1, 'runway': 1, 'nature': 2.8, 'built': 3.4, 'indoor': 4.0, 'items': 4.5, 'cars': 6.0}      # phones draw forests, but only a few cars
 
 
 def model(pack, name, angle=40, ground=True, max_tris=900, exact=False):
