@@ -138,3 +138,82 @@ def _(m):
             q.ball(s * .080, -.062, 1.300, .060, SK, 2, 1.0, .55, 1.1)  # shoulder blades
             q.ball(s * .200, -.006, 1.352, .046, SK, 2, 1.0, 1.05, 1.0)  # shoulders
     m.fuse(torso, SK, .0090, 5, 2350)
+
+
+# ====================================================================== make-up: decals 1-2 mm over p_head, T = its colour
+EYE = (.084, .018)                                       # middle of the right eye on the face (see eyeball() in props_people)
+def both(pts):
+    return [pts, [(-x, z) for x, z in pts]]
+
+def arc(cx, cz, rx, rz, a0, a1, n):
+    return [(cx + cos(mix(a0, a1, i / n)) * rx, cz + sin(mix(a0, a1, i / n)) * rz) for i in range(n + 1)]
+
+def lay_tube(m, t, pts, r, mat, lift, seg=5):
+    m.tube([on(t, x, z, lift)[0] for x, z in pts], r, mat, seg, 2)
+
+@part('r_mk_shadow', 700)                                # eyelids: a crescent over each eye up to the brow
+def _(m):
+    t = face(m)
+    cx, cz = EYE
+    out = arc(cx + .002, cz + .004, .068, .076, pi * 1.04, -pi * .06, 12)            # from the inner corner over the lid to the outer corner
+    inn = arc(cx, cz, .047, .057, -pi * .04, pi * 1.02, 10)
+    for P in both(out + inn):
+        mark(m, t, P, 'T~plain', .0016, .012)
+    m.light = .16                                        # a lighter glow under the brow
+    for P in both(arc(cx + .006, cz + .010, .060, .064, pi * .80, pi * .30, 6) + arc(cx + .006, cz + .010, .052, .056, pi * .30, pi * .80, 6)):
+        mark(m, t, P, 'T~plain', .0024, .012)
+    m.light = 0
+
+@part('r_mk_blush', 400)                                 # cheeks
+def _(m):
+    t = face(m)
+    for s in (-1, 1):
+        mark(m, t, oval(s * .118, -.050, .040, .025, 16, s * .22), 'T~plain', .0014, .02)
+        m.light = .10
+        mark(m, t, oval(s * .114, -.047, .024, .014, 12, s * .22), 'T~plain', .0022, .02)
+        m.light = 0
+
+@part('r_mk_lips', 600)                                  # full lips over the mouth (fits p_mouth0, 2 and 4; the mouth line lies on top)
+def _(m):
+    t = face(m)
+    W, top, mid, low = .057, -.081, -.099, -.124
+    upper = [(-W, mid + .004), (-.040, mid + .010), (-.026, top + .002), (-.013, top), (0, top + .005), (.013, top), (.026, top + .002), (.040, mid + .010), (W, mid + .004)]
+    lower = [(.044, mid - .008), (.028, low + .004), (.010, low), (-.010, low), (-.028, low + .004), (-.044, mid - .008)]
+    mark(m, t, upper + lower, 'T~plain', .0016, .010)
+    m.light = -.14                                       # the parting line between the lips
+    lay_tube(m, t, [(-W + .004, mid + .003), (-.025, mid - .001), (0, mid + .001), (.025, mid - .001), (W - .004, mid + .003)], .0019, 'T~plain', .0018)
+    m.light = .30                                        # shine on the lower lip
+    mark(m, t, oval(.004, -.114, .016, .0045, 10, .05), 'T~plain', .0026, 0)
+    m.light = 0
+
+@part('r_mk_liner', 400)                                 # winged liner along the upper lid
+def _(m):
+    t = face(m)
+    cx, cz = EYE
+    for s in (-1, 1):
+        P = [(s * x, z) for x, z in arc(cx, cz, .053, .064, pi * .94, pi * .10, 9)] + [(s * (cx + .066), cz + .012), (s * (cx + .078), cz + .028)]
+        m.tube([on(t, x, z, .0022)[0] for x, z in P], [.0018, .0026, .0032, .0036, .0040, .0044, .0048, .0050, .0050, .0046, .0034, .0012], 'S#141012', 5, 1)
+
+@part('r_mk_freckles', 300)
+def _(m):
+    t = face(m)
+    for s in (-1, 1):
+        for x, z, r in ((.062, -.040, .0050), (.080, -.034, .0042), (.098, -.030, .0052), (.114, -.044, .0046), (.074, -.056, .0048), (.092, -.052, .0040),
+                        (.108, -.064, .0044), (.126, -.030, .0038), (.130, -.054, .0036), (.034, -.026, .0034), (.044, -.040, .0032)):
+            mark(m, t, oval(s * x, z, r, r * .9, 6, x * 9), '#8f5434~plain', .0014, 0)
+
+@part('r_mk_stars', 500)                                 # little star gems under the eyes, T = their colour
+def _(m):
+    t = face(m)
+    for s in (-1, 1):
+        for x, z, r, a in ((.130, -.028, .017, .2), (.108, -.050, .010, -.3), (.148, -.006, .008, .5)):
+            mark(m, t, star(s * x, z, r, .46, 5, s * a), 'TS', .0022, 0)
+            m.light = .28; mark(m, t, star(s * x, z, r * .62, .46, 5, s * a), 'TS', .0040, 0); m.light = 0
+        mark(m, t, oval(s * .134, -.023, .0034, .0030, 6), 'G#ffffff', .0050, 0)
+
+@part('r_mk_heart', 300)                                 # a small heart on the right cheek
+def _(m):
+    t = face(m)
+    mark(m, t, heart(.122, -.052, .030, 22), 'TS', .0020, .012)
+    m.light = .25; mark(m, t, heart(.122, -.050, .019, 18), 'TS', .0034, 0); m.light = 0
+    mark(m, t, oval(.112, -.040, .0040, .0030, 6, .5), 'G#ffffff', .0044, 0)

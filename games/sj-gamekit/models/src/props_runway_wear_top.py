@@ -148,7 +148,7 @@ def btn(m, t, x, z, r=.0085, mat='S#f4f1e8', lift=.001, holes=False):
     """a button on the front of t"""
     p, n = on(t, x, z, lift)
     with m.at(p.x, p.y, p.z, rz=-math.atan2(n.x, n.y)):
-        m.lathe_y(0, 0, 0, [(r * .94, 0), (r, .0025), (r * .80, .0048), (.0001, .0040)], mat, 10)
+        m.lathe_y(0, 0, 0, [(r * .94, 0), (r, .0025), (r * .80, .0048), (.0001, .0040)], mat, 8)
     return p
 
 def stud(m, p, r, mat, n=None):
@@ -177,13 +177,13 @@ def sides(m, t, z0=.82, z1=1.27, w=.0032, mat='T~cloth'):
     for s in (-1, 1):
         seam(m, t, [(s * .4, .0, z0), (s * .4, -.002, mix(z0, z1, .5)), (s * .4, -.010, z1)], w, mat, toward=(-s, 0, 0))
 
-def bow(m, x, y, z, w, mat, tails=.06, turn=0.0, rz=0.0):
+def bow(m, x, y, z, w, mat, tails=.06, turn=0.0, rz=0.0, seg=5):
     """a small ribbon bow facing +Y (rz turns it round the body)"""
     with m.at(x, y, z, rz=rz, ry=turn):
         for s in (-1, 1):
-            m.tube([(0, 0, 0), (s * w * .55, .004, w * .42), (s * w, .002, w * .30), (s * w * .95, .002, -w * .25), (s * w * .5, .004, -w * .30), (0, 0, 0)], [w * .16, w * .26, w * .30, w * .28, w * .22, w * .16], mat, 6, 2)
+            m.tube([(0, 0, 0), (s * w * .55, .004, w * .42), (s * w, .002, w * .30), (s * w * .95, .002, -w * .25), (s * w * .5, .004, -w * .30), (0, 0, 0)], [w * .16, w * .26, w * .30, w * .28, w * .22, w * .16], mat, seg, 2)
             if tails:
-                m.tube([(0, 0, 0), (s * w * .30, .004, -tails * .5), (s * w * .55, .000, -tails)], [w * .14, w * .16, w * .18], mat, 5, 2)
+                m.tube([(0, 0, 0), (s * w * .30, .004, -tails * .5), (s * w * .55, .000, -tails)], [w * .14, w * .16, w * .18], mat, 4, 2)
         m.ball(0, .006, 0, w * .22, mat, 1, 1, .8, 1.1)
 
 def ruffle(m, P, N, h, mat, waves=None, amp=.35, droop=(0, 0, -1), rows=2, both=False, light=0.0):
@@ -357,7 +357,7 @@ def _(m):
 @part('r_longtee_fore', 900)
 def _(m):
     slv(m, grow(FORE, .007), 'T~cloth', 16, 11, .05)
-    knit(m, .0585, -.272, .052, 'T~cloth', .010, 12)
+    knit(m, .0615, -.272, .052, 'T~cloth', .010, 12)
 
 @part('r_crop_chest', 2400)                              # crop top: U = lettuce trim, neckline and a little heart
 def _(m):
@@ -384,9 +384,9 @@ def _(m):
 
 @part('r_hoodie_chest', 2400)                            # hoodie: U = lining of the hood and the strings
 def _(m):
-    f = shell(m, 'T~cloth', .790, crew(1.452, .026), .016, 30, 13, fold=.032)
-    waistrib(m, f, 16, .772, .036, .004)
-    edge(m, row(f, 1, 26, lift=-.002), .015, 'T~cloth', True, -.04, 6)
+    f = shell(m, 'T~cloth', .790, crew(1.452, .026), .016, 28, 12, fold=.032)
+    waistrib(m, f, 14, .772, .036, .004)
+    edge(m, row(f, 1, 22, lift=-.002), .015, 'T~cloth', True, -.04, 6)
     t = m.surface()
     pocket = [(-.120, .855), (.120, .855), (.120, .940), (.082, 1.012), (-.082, 1.012), (-.120, .940)]
     m.light = -.06; mk(m, t, pocket, 'T~cloth', .010, .04); m.light = 0
@@ -398,9 +398,9 @@ def _(m):
         q = pi * v
         w = .150 * r
         return V((cos(a) * (.104 + w * .54 * sin(q)), -.034 + sin(a) * (.084 + w * .92 * sin(q)), 1.452 + dz - cos(q) * .060 * r - .030 * (1 + sin(a)) + .012))
-    m.grid(lambda u, v: hood(u, v), 18, 9, 'T~cloth', closed=False)
-    m.grid(lambda u, v: hood(1 - u, .55 + .45 * v, .86, -.004), 16, 4, 'U~cloth', closed=False)
-    m.tube([(cos(a) * .124, -.024 + sin(a) * .104, 1.454 - .030 * max(0, sin(a))) for a in (TAU * i / 20 for i in range(20))], .020, 'T~cloth', 6, 1, closed=True)
+    m.grid(lambda u, v: hood(u, v), 16, 8, 'T~cloth', closed=False)
+    m.grid(lambda u, v: hood(1 - u, .55 + .45 * v, .86, -.004), 12, 4, 'U~cloth', closed=False)
+    m.tube([(cos(a) * .124, -.024 + sin(a) * .104, 1.454 - .030 * max(0, sin(a))) for a in (TAU * i / 16 for i in range(16))], .020, 'T~cloth', 6, 1, closed=True)
     for s in (-1, 1):
         m.tube([(s * .040, .100, 1.424), (s * .046, .150, 1.36), (s * .043, .170, 1.27), (s * .046, .176, 1.20 - .02 * s)], .0056, 'U~cloth', 5, 3)
         m.tube([(s * .046, .176, 1.205 - .02 * s), (s * .046, .176, 1.178 - .02 * s)], .0075, 'M#c9ced6', 6, 1); m.torus(s * .040, .100, 1.426, .0095, .0035, 'M#c9ced6', 10, 4, axis='y')
@@ -412,14 +412,14 @@ def _(m):
 @part('r_hoodie_fore', 900)
 def _(m):
     slv(m, [(-.228, .064, .069, .010)] + grow(SLV, .013), 'T~cloth', 16, 11, .07)
-    knit(m, .0580, -.275, .062, 'T~cloth', .010, 12)
+    knit(m, .0645, -.275, .062, 'T~cloth', .010, 12)
 
 @part('r_blouse_chest', 2400)                            # puff blouse: U = ribbon tie at the neckline
 def _(m):
     hi = lambda a: 1.452 - .085 * sm(df(a) / .85) - .010 * sm(db(a) / .9)
-    f = shell(m, 'T~cloth', .800, hi, .010, 34, 13, fold=.040)
+    f = shell(m, 'T~cloth', .800, hi, .010, 30, 12, fold=.040)
     edge(m, row(f, 0), .0060, 'T~cloth', True)
-    N = row(f, 1, 34, lift=.0025)
+    N = row(f, 1, 30, lift=.0025)
     edge(m, N, .0065, 'T~cloth', True, -.02, 6)
     edge(m, [p + V((0, 0, -.010)) + V((p.x, p.y, 0)).normalized() * .003 for p in N], .0032, 'U~cloth', True, 0, 4)
     t = m.surface()
@@ -454,19 +454,19 @@ def _(m):
             return 1.236 + .072 * sm((d - .34) / .42) - .010 * sm(d / .12) + .008 * sm(db(a) / 1.4)
         return 1.236 - .010 * sm(db(a) / 1.0)
     f = shell(m, 'T~cloth', lo, hi, .006, 36, 11)
-    edge(m, row(f, 0, 28, lift=.0015), .0050, 'U~cloth', True, 0)
-    edge(m, row(f, 1, 36, lift=.0015), .0050, 'U~cloth', True, 0)
+    edge(m, row(f, 0, 24, lift=.0015), .0050, 'U~cloth', True, 0)
+    edge(m, row(f, 1, 30, lift=.0015), .0050, 'U~cloth', True, 0)
     P = row(f, 1, 44, lift=.003)
     N = [V((p.x, p.y, 0)).normalized() for p in P]
     ruffle(m, P + [P[0]], N + [N[0]], .016, 'U~cloth', 30, .35, droop=(0, 0, 1), rows=1, light=.0)
     m.light = -.18
-    for u in (.045, .11, .19, .29, .40, .5, .60, .71, .81, .89, .955):   # boning
+    for u in (.05, .13, .25, .38, .5, .62, .75, .87, .95):   # boning
         edge(m, column(f, u, 6, .05, .95, .0016), .0030, 'T~cloth', False, -.18, 3)
     m.light = 0
     t = m.surface()
     L = []
-    for k in range(7):                                   # eyelets and the criss-cross lacing at the front
-        z = .885 + k * .052
+    for k in range(6):                                   # eyelets and the criss-cross lacing at the front
+        z = .885 + k * .062
         a, b = on(t, -.020, z, .002)[0], on(t, .020, z, .002)[0]
         for p in (a, b):
             m.torus(p.x, p.y, p.z, .0052, .0018, 'M#d8dbe2', 6, 3, axis='y')
@@ -514,7 +514,7 @@ def _(m):
 @part('r_sweater_fore', 900)
 def _(m):
     slv(m, [(-.230, .066, .071, .010)] + grow(SLV, .013), 'T~cloth', 16, 11, .06)
-    knit(m, .0610, -.278, .070, 'T~cloth', .010, 12)
+    knit(m, .0660, -.278, .070, 'T~cloth', .010, 12)
 
 @part('r_tube_chest', 2400)                              # tube top, ruched all round: U = the twisted knot in front
 def _(m):
@@ -576,7 +576,7 @@ def _(m):
 @part('r_shirt_fore', 900)                               # barrel cuff with two buttons, U piping
 def _(m):
     slv(m, [(-.236, .054, .058, .010)] + grow(SLV, .007), 'T~cloth', 16, 11, .05)
-    cuffring(m, .0545, -.274, -.222, 'T~cloth', .004)
-    m.tube([V((cos(TAU * i / 16) * .0590, .010 + sin(TAU * i / 16) * .0630, -.221)) for i in range(16)], .0018, 'U~cloth', 4, 1, closed=True)
+    cuffring(m, .0575, -.274, -.222, 'T~cloth', .004)
+    m.tube([V((cos(TAU * i / 16) * .0620, .010 + sin(TAU * i / 16) * .0665, -.221)) for i in range(16)], .0018, 'U~cloth', 4, 1, closed=True)
     for z in (-.258, -.240):
         stud(m, V((.040, -.034, z)), .0050, 'S#f6f3ea', V((.7, -.7, 0)))

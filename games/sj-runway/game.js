@@ -1128,6 +1128,7 @@
   /* slow device: suggest the fast mode once */
   setInterval(() => { if (!V || gfxLow || cur !== 'runway' || LS.get('gfx', 'auto') !== 'auto') return; const f = +V.fps; if (f > 0 && f < 18) { U.slow = (U.slow || 0) + 1; if (U.slow === 3) { LS.set('gfx', 'fast'); $('oGfx').value = 'fast'; v3('setLow', true); toast('Switched to fast graphics for this device'); } } else U.slow = 0; }, 4000);
   renderHome(); show('home');
+  { const b = $('boot'); if (b) { b.style.opacity = 0; setTimeout(() => b.remove(), 320); } }
 
   if (new URLSearchParams(location.search).get('join') || new URLSearchParams(location.search).get('online')) setTimeout(goOnline, 300);
 
