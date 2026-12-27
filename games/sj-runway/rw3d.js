@@ -417,14 +417,16 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
   };
   /* duo poses: role 0 stands on the pair's left (pair-local -x), role 1 on the right. W = hand targets in pair space ([x, y, z] or null) */
   const DUO = {
-    highfive(o, t, F, r) { const s = r ? 1 : -1, c = (t % 1.6) / 1.6, k = sstep(0.1, 0.45, c) * (1 - sstep(0.75, 1, c)); o.px = s * 0.36; o.yaw = -s * 0.55; const p = [0, mix(1.55, 1.86, k), mix(-0.25, -0.12, k)]; (r ? (o.W = { l: p }) : (o.W = { r: p })); hipHand(o, -s, F.bw); o.hdY = s * 0.1; o.hdX = -0.06; },
-    backtoback(o, t, F, r) { const s = r ? 1 : -1; o.px = s * 0.2; o.yaw = s * PI / 2; armR(o, -0.06, 1.18, -0.2, 1, -0.2, 0.2, 0.6); armL(o, -0.06, 1.2, -0.19, 1, -0.2, 0.2, 0.6); o.chY = -s * 0.42; o.hdY = -s * 0.95; o.hdZ = s * 0.05; o.lHx = 0.1; o.lK = 0.15; },
-    hearthands(o, t, F, r) { const s = r ? 1 : -1; o.px = s * 0.3; o.yaw = -s * 0.35; const p = [0, 1.95 + 0.02 * sin(t * 2), -0.1]; r ? (o.W = { l: p }) : (o.W = { r: p }); hipHand(o, -s, F.bw); o.hdZ = s * 0.14; o.chZ = s * 0.06; },
-    twirlpair(o, t, F, r) { const s = r ? 1 : -1, p = [0, 1.92, -0.06]; o.px = s * 0.32; if (r) { const c = (t % 2.4) / 2.4; o.yaw = TAU * ease(clamp(c / 0.6)); o.flare = sin(clamp(c / 0.6) * PI) * 0.9; o.W = { l: p }; armR(o, 0.55, 1.25, -0.05, 0.3, -1, 0.3); } else { o.yaw = 0.3; o.W = { r: p }; hipHand(o, -1, F.bw); o.hdY = 0.25; } },
-    mirror(o, t, F, r) { POSE.peace(o, t, F); o.px = 0.34; o.yaw = 0.5; if (!r) Object.assign(o, mirrorCh(o)); else o.px = 0.34; if (!r) o.px = -0.34; },
-    dip(o, t, F, r) { const k = sstep(0, 0.9, t); if (r) { o.px = 0.12; o.tilt = -0.55 * k; o.chZ = -0.12 * k; o.hdZ = -0.2 * k; o.rHx = 0.0; o.rHz = 0.55 * k; o.rK = 0.4 * k; armR(o, 0.55, 1.55, -0.1, 0.3, -1, 0.3); o.W = { l: [-0.22, 1.42, 0.0] }; o.hdX = -0.15 * k; }
-      else { o.px = -0.32; o.yaw = 0.25; o.chZ = -0.12 * k; o.chX = 0.08 * k; o.lK = 0.25 * k; o.rK = 0.25 * k; o.W = { r: [mix(0.15, 0.32, k), mix(1.1, 0.95, k), 0.12] }; armL(o, 0.42, 1.25, -0.1, 0.4, -1, 0.3); o.hdY = 0.3; o.hdZ = -0.1; } },
-    armlink(o, t, F, r) { const s = r ? 1 : -1; o.px = s * 0.27; o.yaw = -s * 0.1; (r ? armL : armR)(o, 0.15, 1.04, -0.06, 1, 0.1, 0.5, 0.3); if (r) POSE.wave(o, t, F), hipHand(o, 1, F.bw), armL(o, 0.15, 1.04, -0.06, 1, 0.1, 0.5, 0.3); else hipHand(o, -1, F.bw); o.hdZ = s * 0.12; o.hdY = s * 0.12; },
+    highfive(o, t, F, r) { const s = r ? 1 : -1, c = (t % 1.6) / 1.6, k = sstep(0.1, 0.45, c) * (1 - sstep(0.75, 1, c)); o.px = s * 0.36; o.yaw = s * 0.55; const p = [0, mix(1.55, 1.86, k), mix(-0.25, -0.12, k)]; (r ? (o.W = { l: p }) : (o.W = { r: p })); hipHand(o, -s, F.bw); o.hdY = s * 0.1; o.hdX = -0.06; },
+    backtoback(o, t, F, r) { const s = r ? 1 : -1; o.px = s * 0.2; o.yaw = -s * PI / 2; armR(o, -0.06, 1.18, -0.2, 1, -0.2, 0.2, 0.6); armL(o, -0.06, 1.2, -0.19, 1, -0.2, 0.2, 0.6); o.chY = s * 0.42; o.hdY = s * 0.95; o.hdZ = s * 0.05; o.lHx = 0.1; o.lK = 0.15; },
+    hearthands(o, t, F, r) { const s = r ? 1 : -1; o.px = s * 0.3; o.yaw = s * 0.35; const p = [0, 1.95 + 0.02 * sin(t * 2), -0.1]; r ? (o.W = { l: p }) : (o.W = { r: p }); hipHand(o, -s, F.bw); o.hdZ = s * 0.14; o.chZ = s * 0.06; },
+    twirlpair(o, t, F, r) { const s = r ? 1 : -1, p = [0, 1.92, -0.06]; o.px = s * 0.32; if (r) { const c = (t % 2.4) / 2.4; o.yaw = TAU * ease(clamp(c / 0.6)); o.flare = sin(clamp(c / 0.6) * PI) * 0.9; o.W = { l: p }; armR(o, 0.55, 1.25, -0.05, 0.3, -1, 0.3); } else { o.yaw = -0.3; o.W = { r: p }; hipHand(o, -1, F.bw); o.hdY = -0.25; } },
+    mirror(o, t, F, r) { POSE.peace(o, t, F); o.px = 0.34; o.yaw = 0.5; if (!r) Object.assign(o, mirrorCh(o)); },
+    dip(o, t, F, r) { const k = sstep(0, 0.9, t); if (r) { o.px = 0.12; o.tilt = 0.55 * k; o.chZ = 0.12 * k; o.hdZ = 0.2 * k; o.rHx = 0.0; o.rHz = 0.55 * k; o.rK = 0.4 * k; armR(o, 0.55, 1.55, -0.1, 0.3, -1, 0.3); o.W = { l: [-0.22, 1.42, 0.0] }; o.hdX = -0.15 * k; }
+      else { o.px = -0.32; o.yaw = -0.25; o.chZ = -0.12 * k; o.chX = 0.08 * k; o.lK = 0.25 * k; o.rK = 0.25 * k; o.W = { r: [mix(0.15, 0.32, k), mix(1.1, 0.95, k), 0.12] }; armL(o, 0.42, 1.25, -0.1, 0.4, -1, 0.3); o.hdY = -0.3; o.hdZ = -0.1; } },
+    armlink(o, t, F, r) { const s = r ? 1 : -1; o.px = s * 0.27; o.yaw = s * 0.1;
+      if (r) { armL(o, 0.15, 1.04, -0.06, 1, 0.1, 0.5, 0.3); const w = osc(t, 1.5); armR(o, 0.42 + 0.06 * w, 1.7, -0.1, 1, -1, 0.15, -0.9 + 0.15 * w); } else { armR(o, 0.15, 1.04, -0.06, 1, 0.1, 0.5, 0.3); hipHand(o, -1, F.bw); }
+      o.hdZ = s * 0.12; o.hdY = s * 0.12; },
   };
   /* walk styles: stride = hip swing (rad), knee, cross (legs cross in front), sway/tilt/twist of the pelvis, arm swing (m), elbow lift (m), speed (m/s) */
   const WALK = {
@@ -449,8 +451,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       if (s < 0) { o.lHx = hip; o.lK = knee; o.lHz = cr; } else { o.rHx = hip; o.rK = knee; o.rHz = cr; }
     }
     const fwL = sin(q);
-    o.pelZ = st.tilt * -fwL * 0.6; o.sway = st.sway * -cos(q) * 0; o.sway = st.sway * sin(q + PI / 2) * -1;
-    o.pelY = st.twist * fwL; o.chY = -st.twist * fwL * 0.8 + (st.roll || 0) * sin(q) * 0.4; o.chZ = (st.roll || 0) * cos(q) * 0.3;
+    o.pelZ = st.tilt * cos(q); o.sway = st.sway * cos(q);
+    o.pelY = -st.twist * fwL; o.chY = st.twist * fwL * 0.8 - (st.roll || 0) * sin(q) * 0.4; o.chZ = (st.roll || 0) * cos(q) * 0.3;
     o.chX = st.lean || 0; o.hdX = st.chin || 0; o.hdY = -o.chY * 0.6 - o.pelY * 0.4; o.hdZ = (st.head || 0) * sin(q);
     o.air = (st.bob || 0) * abs(sin(q)) + (st.skip ? 0.1 * max(0, sin(q * 2)) : 0);
     const arm = st.arm, out = 0.31 + st.out;
@@ -852,7 +854,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       const yawNow = B.yaw + c.yaw; let yr = 0; if (F.lastYaw != null) { let dy = yawNow - F.lastYaw; dy = Math.atan2(sin(dy), cos(dy)); yr = d > 0 ? dy / d : 0; } F.lastYaw = yawNow; F.yawRate = mix(F.yawRate, yr, 0.3);
       if (F.lastPel && d > 0) {
         const v = scl(sub(pp, F.lastPel), 1 / d), a = scl(sub(v, F.lastV), 1 / d); F.lastV = lerp3(F.lastV, v, 0.5);
-        const cy = cos(yawNow + PI), sy = sin(yawNow + PI), lz = -sy * a[0] * 0 + (a[0] * sy + a[2] * cy), lx = a[0] * cy - a[2] * sy, vz = v[0] * sy + v[2] * cy, vx = v[0] * cy - v[2] * sy;
+        const cy = cos(yawNow + PI), sy = sin(yawNow + PI), lz = a[0] * sy + a[2] * cy, lx = a[0] * cy - a[2] * sy, vz = v[0] * sy + v[2] * cy, vx = v[0] * cy - v[2] * sy;
         const legs2 = c.lHx - c.rHx, k1 = 55, dmp = 5.5;
         const tX = clamp(0.012 * lz + 0.06 * vz + 0.08 * max(c.lHx, c.rHx, 0) * 0.5, -0.5, 0.5), tZ = clamp(-0.012 * lx - 0.05 * vx + 0.04 * legs2 * 0, -0.4, 0.4) + 0.05 * (c.lHz - c.rHz);
         for (let i = 0; i < 2; i++) { const hh = d / 2; sp.vX += (k1 * (tX - sp.skX) - dmp * sp.vX) * hh; sp.skX += sp.vX * hh; sp.vZ += (k1 * (tZ - sp.skZ) - dmp * sp.vZ) * hh; sp.skZ += sp.vZ * hh; }
@@ -917,9 +919,9 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         for (let row = 0; row < 2; row++) for (let x = -3.6; x <= 3.6; x += 0.8) if (abs(x) > 1.6 || row) seats.push([x, row * 0.18, zB + 1.6 + row * 0.95, 0]);
         let rnd = 7; const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
         for (const [x, y, z, s] of seats) {
-          const ry = s > 0 ? PI / 2 : s < 0 ? -PI / 2 : PI;
+          const ry = s > 0 ? PI / 2 : s < 0 ? -PI / 2 : 0;
           if (y > 0) boxV(A, x - 0.4, 0, z - 0.4, x + 0.4, y, z + 0.4, '#15131c', 0, 0, 0.2);
-          if (chair) put(A, 'r_stage_chair', M(x, y, z, ry), 6, 2, { cell: 0.03 }); else { boxV(A, x - 0.24, y + 0.42, z - 0.24, x + 0.24, y + 0.5, z + 0.24, '#000', 6, 1, 0.2, null); boxV(A, x - 0.24, y + 0.5, z - 0.24, x + 0.24, y + 0.95, z + 0.24, '#000', 6, 1, 0.2, chain(T(x, 0, z), RY(ry), T(-x, 0, -z), T(0, 0, 0.21), S(1, 1, 0.12), T(0, 0, (z) * (1 / 0.12 - 1)))); }
+          if (chair) put(A, 'r_stage_chair', M(x, y, z, ry), 6, 2, { cell: 0.03 }); else { const cm = M(x, y, z, ry); boxV(A, -0.24, 0.42, -0.24, 0.24, 0.5, 0.24, '#000', 6, 1, 0.2, cm); boxV(A, -0.24, 0.5, 0.17, 0.24, 0.95, 0.24, '#000', 6, 1, 0.2, cm); for (const lx of [-0.2, 0.2]) for (const lz of [-0.2, 0.2]) boxV(A, lx - 0.02, 0, lz - 0.02, lx + 0.02, 0.42, lz + 0.02, '#222228', 0, 0, 0.5, cm); }
           if (has('p_head') && rand() < 0.62) spectator(A, x, y, z, ry, rand);
         }
         const pressCam = has('r_stage_camera');
@@ -980,6 +982,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         const wq = [[u0, 0], [u1, 0], [u1, 1], [u0, 0], [u1, 1], [u0, 1]];
         for (const [u, k] of wq) { const r = R0 + 1.2, y = 1.2 + k * (H - 1.2), v = p(u, r, y), n = [-cos(u), 0, -sin(u)], sh = 0.88 - k * 0.25; pc.v.push(v[0], v[1], v[2], n[0] * 1.02, 0, n[2] * 1.02, sh, sh, sh); pc.x.push(10 * 8 + 1, sh); }
       }
+      for (const [x0, z0, x1, z1] of [[-R0 - 1.2, 0, R0 + 1.2, 9]]) for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z0], [x1, z1], [x0, z1]]) { pc.v.push(x, -0.001, z, 0, 1.02, 0, 0.95, 0.95, 0.95); pc.x.push(10 * 8 + 1, 0.95); }
       pc.mats.add(10); void a0; void a1;
     }
     /** a seated spectator from people-pack parts, baked in fixed colours */
@@ -1054,7 +1057,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
           case 'flames': emit(cx + cos(a) * 0.45, fy + 0.02, cz + sin(a) * 0.45, 0, 0.9 + R01() * 0.6, 0, 0.7, 0.2, GLYPH.flame, '#ffffff', 7, 1, RS() * 0.2); break;
           case 'bats': emit(cx, fy + 1.2 + R01() * 1.0, cz, 0, 0, 0, 5, 0.15, GLYPH.bat0, '#ffffff', 6, 0); break;
           case 'lightning': emit(cx + RS() * 0.6, fy + 1.4 + R01() * 0.8, cz + RS() * 0.4, 0, 0, 0, 0.28, 0.9, GLYPH.bolt, '#ffffff', 8, 1, RS() * 0.3); W.flashL = max(W.flashL, 0.9); break;
-          case 'rainbow': emit(cx + RS() * 0.1, fy + 0.2 + R01() * 1.6 * h, cz + RS() * 0.1, 0, 0, 0, 1.6, 0.22, GLYPH.glow, hsl((now() / 1000 * 0.35 + R01() * 0.1) % 1, 1, 0.6).map(v => '0123456789abcdef'[(v * 15) | 0]).reduce((s, c) => s + c + c, '#'), 9, 1); break;
+          case 'rainbow': emit(cx + RS() * 0.1, fy + 0.2 + R01() * 1.6 * h, cz + RS() * 0.1, 0, 0, 0, 1.6, 0.22, GLYPH.glow, hsl((now() / 1000 * 0.35 + R01() * 0.1) % 1, 1, 0.6), 9, 1); break;
           case 'crowns': emit(cx + RS() * 1.0, fy + 2.8, cz + RS() * 1.0, 0, -0.5, 0, 4, 0.13, GLYPH.crown, '#ffffff', 4, 0, RS() * 0.3, RS()); break;
         }
       }

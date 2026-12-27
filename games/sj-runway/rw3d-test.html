@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RW3D test bench</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0b0b10; color: #eee; font: 13px/1.3 system-ui, sans-serif; overflow: hidden; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ui { position: fixed; left: 8px; top: 8px; bottom: 8px; width: 270px; overflow: auto; background: rgba(12, 12, 20, .78); border-radius: 12px; padding: 8px; backdrop-filter: blur(6px); }
+  #ui h3 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #ff9bd2; }
+  #ui button, #ui select { margin: 2px; padding: 4px 7px; border-radius: 7px; border: 1px solid #ffffff22; background: #24243a; color: #fff; font-size: 12px; cursor: pointer; }
+  #ui button:hover { background: #3a3a5c; }
+  #stats { position: fixed; right: 8px; top: 8px; background: rgba(0, 0, 0, .6); padding: 6px 10px; border-radius: 8px; font: 12px ui-monospace, monospace; white-space: pre; }
+  #thumbs { display: flex; flex-wrap: wrap; gap: 3px; }
+  #thumbs img { width: 48px; height: 48px; background: #ffffff10; border-radius: 6px; }
+  #ui.hide { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"></div>
+<div id="stats"></div>
+<script src="../sj-gamekit/kit.js"></script>
+<script src="../sj-gamekit/gl3d.js"></script>
+<script src="../sj-gamekit/models3d.js"></script>
+<script src="../sj-gamekit/models/people.js"></script>
+<script src="../sj-gamekit/models/hats.js"></script>
+<script src="../sj-gamekit/models/wear.js"></script>
+<script src="../sj-gamekit/models/runway.js" onerror="this.remove()"></script>
+<script>
+  /* extra packs for testing: ?packs=/usr/tmp/rw-body/runway.js,/usr/tmp/rw-top/runway.js (loaded in order before rw3d starts) */
+  (() => { const p = new URLSearchParams(location.search).get('packs'); if (!p) return; for (const u of p.split(',')) document.write('<script src="' + u.replace(/"/g, '') + '" onerror="this.remove()"><\/script>'); })();
+</script>
+<script src="catalog3d.js"></script>
+<script src="rw3d.js"></script>
+<script>
+(() => {
+  'use strict';
+  const qs = new URLSearchParams(location.search), canvas = document.getElementById('c');
+  const V = RW3D.create(canvas, { low: qs.has('low'), autoQuality: !qs.has('noauto'), preserve: qs.has('preserve'), quality: qs.get('q') || undefined });
+  let seed = +(qs.get('seed') || 7);
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let theme = qs.get('theme') || 'y2k', scene = qs.get('scene') || 'dress', outfits = [];
+  const names = ['Aria', 'Bo', 'Cleo', 'Dax', 'Eve', 'Fin'];
+  function figs(extra = {}) {
+    const n = outfits.length, list = outfits.map((o, i) => Object.assign({ id: 'f' + i, outfit: o, name: names[i], anim: 'idle', pose: 'hip', walk: 'classic', fx: 'none' }, extra[i] || extra.all || {}));
+    V.figures(list); return list;
+  }
+  function randomize(n = 1, th = theme) { outfits = Array.from({ length: n }, () => RWC.randomOutfit(th, 0.7, rng)); figs(); }
+  function setAll(fn) { outfits.forEach(o => { for (const k in o.slots) fn(o.slots[k], k); }); outfits = outfits.map(o => JSON.parse(JSON.stringify(o))); figs(); }
+  const api = window.__rw3d = {
+    V, RWC, randomize, figs, get outfits() { return outfits; }, set outfits(v) { outfits = v; figs(); },
+    scene(s) { scene = s; V.scene(s); figs(); }, theme(t) { theme = t; V.setTheme(t); },
+    pattern(p) { setAll(w => { w.p = p; }); }, finish(f) { setAll(w => { w.f = f; }); },
+    pose(p) { figs({ all: { anim: 'pose', pose: p } }); }, walkStyle(w) { figs({ all: { anim: 'walk', walk: w } }); },
+    duo(d) { if (outfits.length < 2) randomize(2); V.figures(outfits.slice(0, 2).map((o, i) => ({ id: 'f' + i, outfit: o, anim: 'duo', duo: { partner: 'f' + (1 - i), pose: d } }))); },
+    show(o = {}) { if (scene !== 'runway') api.scene('runway'); const ids = o.duo ? ['f0', 'f1'] : ['f0']; if (o.duo && outfits.length < 2) randomize(2); return V.walk(Object.assign({ ids, dur: 9000, pose: 'hip', duoPose: 'highfive' }, o)); },
+    fx(f) { figs({ all: { fx: f } }); },
+    shot(w, h) { return V.snapshot(w || 540, h || 720); },
+    async thumbs(ids) { const out = []; for (const id of ids) out.push(await V.thumb(id, null)); return out; },
+  };
+  // panel
+  const ui = document.getElementById('ui'), H = t => { const h = document.createElement('h3'); h.textContent = t; ui.appendChild(h); }, B = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; ui.appendChild(b); return b; };
+  if (qs.has('noui')) ui.classList.add('hide');
+  H('Scene'); ['dress', 'runway', 'podium', 'home'].forEach(s => B(s, () => api.scene(s)));
+  H('Theme'); const sel = document.createElement('select'); RWC.THEMES.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.e + ' ' + t.n; sel.appendChild(o); }); sel.value = theme; sel.onchange = () => api.theme(sel.value); ui.appendChild(sel);
+  H('Outfits'); [1, 2, 3].forEach(n => B('random ×' + n, () => randomize(n)));
+  H('Show'); B('walk solo', () => api.show({ pose: 'hip' })); B('walk duo', () => api.show({ duo: 1 })); B('flash', () => V.flash()); B('react 😍', () => V.react('😍', 'Bo')); B('react 🔥', () => V.react('🔥', 'Cleo'));
+  H('Poses'); RWC.POSES.forEach(([p]) => B(p, () => api.pose(p)));
+  H('Walks'); RWC.WALKS.forEach(([w]) => B(w, () => api.walkStyle(w)));
+  H('Duo'); RWC.DUO_POSES.forEach(([d]) => B(d, () => api.duo(d)));
+  H('Patterns'); RWC.PATTERNS.forEach(([p]) => B(p, () => api.pattern(p)));
+  H('Finishes'); RWC.FINISHES.forEach(([f]) => B(f, () => api.finish(f)));
+  H('Effects'); RWC.FX.forEach(([f]) => B(f, () => api.fx(f)));
+  H('Camera'); ['full', 'face', 'chest', 'feet', 'hands'].forEach(f => B(f, () => V.camera('orbit', { focus: f }))); ['hat', 'top', 'bottom', 'shoes', 'back'].forEach(s => B('slot ' + s, () => V.focusSlot(s)));
+  H('Quality'); ['high', 'med', 'low'].forEach(q => B(q, () => V.quality(q)));
+  H('Thumbs'); const tb = document.createElement('div'); tb.id = 'thumbs'; ui.appendChild(tb);
+  B('make thumbs', async () => { tb.innerHTML = ''; for (const it of RWC.ITEMS.filter((_, i) => i % 9 === 0)) { const img = new Image(); img.src = await V.thumb(it.id, null); img.title = it.n; tb.appendChild(img); } });
+  H('Snapshot'); B('snapshot', () => { const w = open(); if (w) w.document.write('<img src="' + V.snapshot(720, 960) + '">'); });
+  // stats
+  const st = document.getElementById('stats');
+  setInterval(() => { const s = V.stats || {}; st.textContent = `fps ${V.fps}  draws ${s.draws}  tris ${Math.round((s.tris || 0) / 1000)}k\ncpu ${(s.ms || 0).toFixed(1)}ms  q ${s.quality}  bakes ${s.bakes}`; }, 500);
+  V.setTheme(theme); V.scene(scene); randomize(+(qs.get('n') || 1));
+  if (scene === 'runway' && qs.has('walk')) api.show({ duo: qs.has('duo') });
+})();
+</script>
+</body>
+</html>

@@ -711,22 +711,326 @@ def _(m):
             for i in range(8):
                 a = TAU * i / 8 + .2
                 m.lathe_y(cos(a) * .0525, .047, sin(a) * .0525, [(.0034, 0), (.0001, .003)], 'TM', 6)
-            m.tube([(s * -.055, .010, .010), (s * -.060, .010, .0), (s * -.055, .010, -.010)], .004, 'TM', 5, 2) if False else None
     m.tube([(-.035, .232, .022), (0, .238, .030), (.035, .232, .022)], .0070, 'TM', 6, 3)
-    def strap(u, k):
-        a = pi / 2 - (pi / 2 + 1.30) * (1 - u) if False else (u * 2 - 1) * 2.25
-        e = abs(a)
-        r = V((sin(a) * .236, -.012 + cos(a) * .232, .016 + .012 * sat((e - 1.2) / 1.0)))
-        return V((r.x, r.y, r.z + (k - .5) * .030))
-    wall(m, lambda u, k: strap(u * .5 + .5 if False else u, k) if False else strap(u, k), .004, 40, LE, 1, closed=False) if False else None
-    m.grid(lambda u, v: strap(u, v) + (strap(u, v) - V((0, -.012, strap(u, v).z))).normalized() * .003 * (v in (0, 1)) * 0, 40, 1, LE, closed=False) if False else None
     def sband(u, v):
         a = 1.38 + (TAU - 2.76) * u                      # round the back, from hinge to hinge
         J = [(0, 0), (1, 0), (1, .005), (0, .005)]
         k, d = J[round(v * 3)]
-        z = .018 + .008 * cos(a) * 0 + (k - .5) * .032
+        z = .018 + (k - .5) * .032
         return V((sin(a) * (.240 + d), -.012 + cos(a) * (.236 + d), z))
     m.grid(sband, 40, 3, LE, closed=False)
     for s in (-1, 1):
         m.tube([(s * .135, .190, .016), (s * .200, .110, .018), (s * .238, .045, .018)], .009, LE, 6, 3)
         m.torus(s * .236, .040, .018, .012, .0030, 'TM', 12, 4, axis='x')
+
+
+# ====================================================================== necklaces (chest frame, on the floor). They lie over the clothes, like w_acc10:
+# on the shell 12 mm outside p_shirt0 (chest() in props_wear), round the neck of p_head (radius about .080 round (0, -.025) at 1.50)
+NECK_C = V((0, -.024, 0))
+def neckline(t, drop, back=1.462, n=24, lift=.006, wide=1.0):
+    """a closed necklace path lying on the chest: round the back of the neck, down the front to the height drop"""
+    P = []
+    for i in range(n):
+        a = TAU * i / n                                  # 0 at the front middle
+        c, s = cos(a), sin(a)
+        z = back - (back - drop) * max(0, c) ** 1.6
+        x, y = s * (.108 * wide + .030 * max(0, c) * wide), -.020 + c * (.098 + .040 * max(0, c) ** 2)
+        P.append(V((x, y, z)))
+    return lay(t, P, lift)
+
+def bead(m, p, r, mat, seg=6):
+    m.lathe([(.0001, -r), (r * .72, -r * .70), (r, 0), (r * .72, r * .70), (.0001, r)], mat, seg, p.x, p.y, p.z)
+
+@part('r_pearls_chest', 1800)                            # T = pearls (gloss), gold clasp
+def _(m):
+    t = chest(m)
+    C = lay(t, [V((sin(a) * (.112 + .050 * max(0, cos(a)) ** 1.5), -.020 + cos(a) * (.100 + .068 * max(0, cos(a)) ** 1.4), 1.470 - .190 * max(0, cos(a)) ** 1.8)) for a in (TAU * i / 32 for i in range(32))], .012, 6)
+    C = C[:-1]
+    L = [0]
+    for a, b in zip(C, C[1:] + C[:1]):
+        L.append(L[-1] + (b - a).length)
+    n = 46
+    for i in range(n):
+        d = L[-1] * i / n
+        k = next(j for j in range(len(L) - 1) if L[j + 1] >= d)
+        p = C[k].lerp(C[(k + 1) % len(C)], (d - L[k]) / max(1e-6, L[k + 1] - L[k]))
+        front = max(0, (p.y + .02) / .2)
+        bead(m, p, .0082 + .0030 * front, 'TS', 6)
+    p = min(C, key=lambda q: q.y)
+    m.lathe_y(p.x, p.y - .004, p.z, [(.0070, -.004), (.0080, .002), (.0050, .006), (.0001, .007)], GOLD, 8)
+
+@part('r_choker_chest', 1400)                            # T = velvet band, U = the gem in front
+def _(m):
+    def band(u, k, d=0.0):
+        a = TAU * u
+        return V((cos(a) * (.0870 + d), -.024 + sin(a) * (.0860 + d), 1.500 + .022 * k + .004 * max(0, sin(a))))
+    wall(m, lambda u, k: band(u, k) + V((cos(TAU * u), sin(TAU * u), 0)) * .0018 * sin(pi * k), .005, 40, 'T~cloth', 2)
+    m.light = -.20
+    for k in (0.04, .96):
+        m.tube([band(i / 40, k, .0012) for i in range(40)], .0016, 'T~cloth', 3, 1, closed=True, soft=False)
+    m.light = 0
+    p = band(.25, .5, .003)
+    with m.at(p.x, p.y, p.z):
+        gem(m, 0, .002, 0, .0105, 'US', 8, GOLD)
+        m.tube([(0, .004, -.012), (0, .006, -.022)], .0018, GOLD, 4, 1)
+        with m.at(0, .007, -.034):
+            m.facets = True; m.lathe_y(0, 0, 0, [(.0001, -.004), (.0062, .0), (.0042, .006), (.0001, .008)], 'US', 6); m.facets = False
+
+@part('r_lei_chest', 1800)                               # T = petals, U = flower hearts, green leaves
+def _(m):
+    t = chest(m)
+    C = lay(t, [V((sin(a) * (.120 + .060 * max(0, cos(a)) ** 1.3), -.020 + cos(a) * (.104 + .070 * max(0, cos(a)) ** 1.3), 1.468 - .200 * max(0, cos(a)) ** 1.7)) for a in (TAU * i / 32 for i in range(32))], .020, 6)[:-1]
+    n = 20
+    for i in range(n):
+        p = C[int(i * len(C) / n)]
+        q, nrm = t.find_nearest(p)[:2]
+        o = nrm if nrm.dot(p - V((0, 0, p.z))) > 0 else -nrm
+        o = (o + V((0, 0, .45))).normalized()
+        flower(m, p, o, .026 + .004 * (i % 2), 'T~plain', 'U~plain', 5, .30, nu=10)
+        d = (C[(int(i * len(C) / n) + 1) % len(C)] - p).normalized()
+        m.leaf(p - o * .004, (d * (1 if i % 2 else -1) - o * .1).normalized(), o, .036, .018, '#3f8f3a~plain', .25, True)
+
+@part('r_medal_chest', 1400)                             # T = gold medal (metal), U = ribbon
+def _(m):
+    t = chest(m)
+    for s in (-1, 1):                                    # ribbon round the neck, down to the medal
+        P = [V((s * .016, .168, 1.170)), V((s * .060, .140, 1.290)), V((s * .100, .080, 1.420)), V((s * .110, .0, 1.468)), V((s * .080, -.075, 1.470)), V((0, -.110, 1.468))]
+        m.strip(t, P, .030, 'U~cloth', .006, 5, 2)
+    p = on(t, 0, 1.135, .016)[0]
+    with m.at(p.x, p.y, p.z, rx=-.10):
+        m.lathe_y(0, 0, 0, [(.040, -.004), (.042, .000), (.041, .006), (.035, .008), (.032, .0070), (.0001, .0080)], 'TM', 28)
+        m.prism(star(0, 0, .024, .45), .006, 'TM', 0, .009, 0)
+        m.torus(0, .004, .044, .008, .0028, 'TM', 10, 4, axis='y')
+        m.light = -.25; m.torus(0, .007, 0, .036, .0020, 'TM', 28, 4, axis='y'); m.light = 0
+    m.strip(t, [V((-.020, .168, 1.182)), V((0, .168, 1.182)), V((.020, .168, 1.182))], .020, 'U~cloth', .009, 2, 1)
+
+@part('r_bandana_chest', 1800)                           # T = bandana (patterns), knotted at the back
+def _(m):
+    C = lambda a, r=1.0, z=1.468: V((sin(a) * .105 * r, -.022 + cos(a) * .100 * r, z + .010 * cos(a)))
+    m.tube([C(TAU * i / 32) for i in range(32)], .017, 'T~cloth', 8, 1, closed=True)
+    t = chest(m)
+    def drape(u, v):                                     # the triangle hanging down the front
+        x = (u - .5) * 2
+        w = (1 - v) * .135 + .010
+        top = C(x * 1.05)
+        p = V((x * w, 0, mix(top.z - .010, 1.270, v)))
+        q, n = t.find_nearest(V((p.x, .2, p.z)))[:2]
+        q = t.ray_cast(V((p.x, .5, p.z)), V((0, -1, 0)))[0] or q
+        fold = .006 * sin(x * 7 + v * 3) * (1 - v * .5)
+        return V((q.x, q.y + .006 + fold + .016 * (1 - v) ** 2, q.z))
+    m.grid(lambda u, v: drape(1 - u, v), 16, 10, 'T~cloth', closed=False)
+    m.light = -.25; m.grid(lambda u, v: drape(u, v) - V((0, .003, 0)), 16, 10, 'T~cloth', closed=False); m.light = 0
+    k = C(pi, 1.05)
+    puff(m, k.x, k.y - .012, k.z, .022, 'T~cloth', .15, 10, 6, 4, 1.2, .9, 1)
+    for s in (-1, 1):
+        ribbon(m, [k + V((s * .010, -.020, -.004)), k + V((s * .030, -.034, -.050)), k + V((s * .028, -.032, -.095))], [.028, .034, .010], (1, 0, 0), 'T~cloth', 3)
+
+@part('r_ruff_chest', 1800)                              # T = sheer pleated ruff, U = lace edges
+def _(m):
+    n = 26                                               # pleats
+    def f(u, v, d=0.0):
+        a = TAU * u
+        b = TAU * v
+        pl = sin(a * n)
+        out = .5 + .5 * cos(b)                           # 1 at the outer edge
+        R = .138 + .055 * cos(b) + .020 * pl * out
+        z = 1.478 + .032 * sin(b) * (1 + .25 * pl * out)
+        return V((cos(a) * R, -.022 + sin(a) * R * .96, z))
+    m.grid(f, n * 4, 10, 'T~plain')
+    m.light = -.06
+    m.tube([f(i / (n * 4), 0) for i in range(n * 4)], .0030, 'U~plain', 4, 1, closed=True, soft=False)
+    m.light = 0
+
+@part('r_pendant_chest', 1400)                           # T = chain and setting (chrome), U = the gem
+def _(m):
+    t = chest(m)
+    C = lay(t, [V((sin(a) * (.108 + .040 * max(0, cos(a)) ** 1.6), -.020 + cos(a) * (.098 + .062 * max(0, cos(a)) ** 1.4), 1.470 - .215 * max(0, cos(a)) ** 2.2)) for a in (TAU * i / 32 for i in range(32))], .008, 6)[:-1]
+    m.tube(C, .0022, 'TM', 4, 1, closed=True, soft=False)
+    p = on(t, 0, 1.225, .016)[0]
+    with m.at(p.x, p.y, p.z, rx=-.08):
+        m.torus(0, 0, .036, .007, .0022, 'TM', 10, 4, axis='x')
+        m.facets = True
+        m.lathe_y(0, .002, 0, [(.0001, -.010), (.024, -.004), (.026, .0), (.018, .008), (.0001, .010)], 'US', 8)
+        m.facets = False
+        with m.at(0, 0, 0, sz=1.32):
+            m.torus(0, .001, 0, .0265, .0030, 'TM', 24, 5, axis='y')
+        for a in (0, pi / 2, pi, 3 * pi / 2):
+            m.ball(sin(a) * .027, .006, cos(a) * .027 * 1.32, .0040, 'TM', 0)
+        m.lathe_y(0, .004, -.044, [(.0001, -.006), (.0075, -.001), (.0050, .005), (.0001, .007)], 'US', 6)
+
+def fluff(m, pts, r, mats, nu=10, steps=6, amp=.35, q=40.0):
+    """a fluffy rope along pts: feathers sticking out (noisy radius); mats(i, j) picks the colour"""
+    C = m.curve(pts, steps)
+    n = len(C) - 1
+    F, side = [], None
+    for i, p in enumerate(C):
+        d = (C[min(n, i + 1)] - C[max(0, i - 1)]).normalized()
+        side = (side - d * side.dot(d)).normalized() if side and (side - d * side.dot(d)).length > 1e-3 else d.orthogonal().normalized()
+        F.append((p, side, d.cross(side)))
+    def f(u, v):
+        p, s, o = F[round(v * n)]
+        a = TAU * u
+        k = r * (1 + amp * noise.noise(p * q + V((cos(a) * 2, sin(a) * 2, 0))) + amp * .5 * noise.noise(p * q * 2.7 + V((0, cos(a) * 3, sin(a) * 3))))
+        return p + (s * cos(a) + o * sin(a)) * k
+    m.grid(f, nu, n, mats, cap=(True, True))
+
+@part('r_boa_chest', 1800)                               # T = feathers, U = a few lighter feathers
+def _(m):
+    P = [(-.120, .215, .940), (-.135, .214, 1.120), (-.150, .200, 1.300), (-.160, .120, 1.440), (-.150, .010, 1.505), (-.090, -.110, 1.500), (0, -.140, 1.495),
+         (.090, -.110, 1.500), (.150, .010, 1.505), (.160, .120, 1.440), (.150, .200, 1.300), (.135, .214, 1.120), (.120, .215, .940)]
+    fluff(m, P, .034, lambda i, j: 'U~plain' if (i * 7 + j * 13) % 17 in (0, 5) else 'T~plain', 10, 7, .38, 38)
+
+
+# ====================================================================== earrings (head frame, both ears): the lobe is at about (±.222, -.014, -.046), as w_acc15
+LOBE = V((.221, -.014, -.046))
+def ears():
+    for s in (-1, 1):
+        yield s, V((s * LOBE.x, LOBE.y, LOBE.z))
+
+def side_gem(m, p, s, r, mat, setting, seg=8):
+    """a cut stone on the outside of the lobe, looking sideways"""
+    with m.at(p.x, p.y, p.z, rz=-s * pi / 2):
+        gem(m, 0, 0, 0, r, mat, seg, setting)
+
+@part('r_studs_head', 900)                               # T = diamond (white), U = the setting
+def _(m):
+    for s, p in ears():
+        side_gem(m, p + V((s * .003, 0, 0)), s, .0090, 'TS', 'U~metal', 8)
+        with m.at(p.x + s * .004, p.y, p.z, rz=-s * pi / 2):
+            for a in (.4, 2.0, 3.6, 5.2):
+                m.tube([(cos(a) * .0085, -.002, sin(a) * .0085), (cos(a) * .0078, .006, sin(a) * .0078)], .0012, 'U~metal', 3, 1)
+
+@part('r_drops_head', 1600)                              # T = gold, U = the hanging stone
+def _(m):
+    for s, p in ears():
+        q = p + V((s * .004, 0, 0))
+        side_gem(m, q, s, .0055, 'US', 'TM', 6)
+        m.tube([q + V((0, 0, -.006)), q + V((s * .001, 0, -.018))], .0016, 'TM', 4, 1)
+        c = q + V((s * .002, 0, -.024))
+        m.torus(c.x, c.y, c.z, .0040, .0013, 'TM', 8, 4, axis='y')
+        d = c + V((0, 0, -.006))
+        old, m.facets = m.facets, True
+        m.lathe([(.0001, -.044), (.0095, -.034), (.0125, -.024), (.0110, -.014), (.0070, -.006), (.0001, .0)], 'US', 8, d.x, d.y, d.z)
+        m.facets = old
+        m.lathe([(.0098, -.017), (.0112, -.013), (.0080, -.005), (.0030, .001), (.0001, .002)], 'TM', 10, d.x, d.y, d.z)
+        m.ball(d.x, d.y, d.z - .046, .0030, 'TM', 0)
+
+@part('r_stars_head', 1400)                              # T = gold stars, U = little stones
+def _(m):
+    for s, p in ears():
+        q = p + V((s * .004, 0, 0))
+        with m.at(q.x, q.y, q.z, rz=-s * pi / 2):
+            m.prism(star(0, 0, .009, .45), .004, 'TM')
+            m.lathe_y(0, .0025, 0, [(.0028, 0), (.0001, .002)], 'US', 6)
+        m.tube([q + V((0, 0, -.008)), q + V((s * .001, .001, -.024))], .0013, 'TM', 4, 1)
+        with m.at(q.x + s * .002, q.y + .002, q.z - .040, rz=-s * pi / 2):
+            m.prism(star(0, 0, .018, .45, 5, .1), .005, 'TM')
+            m.lathe_y(0, .003, 0, [(.0055, 0), (.0050, .001), (.0001, .003)], 'US', 8)
+            m.light = .25; m.prism(star(0, 0, .010, .45, 5, .1), .002, 'TM', 0, .0035, 0); m.light = 0
+
+@part('r_pearlears_head', 1200)                          # T = pearls (gloss), U = gold cap
+def _(m):
+    for s, p in ears():
+        q = p + V((s * .004, 0, 0))
+        side_gem(m, q, s, .0040, 'S#fdfaf3', 'U~metal', 6)
+        m.tube([q + V((0, 0, -.004)), q + V((s * .0008, 0, -.014))], .0014, 'U~metal', 4, 1)
+        m.lathe([(.0001, -.004), (.0062, -.002), (.0050, .002), (.0001, .003)], 'U~metal', 10, q.x + s * .0008, q.y, q.z - .015)
+        m.ball(q.x + s * .0008, q.y, q.z - .027, .0118, 'TS', 1)
+
+@part('r_feathers_head', 1700)                           # T = feathers, U = beads, a silver hook
+def _(m):
+    for s, p in ears():
+        q = p + V((s * .004, 0, 0))
+        m.tube([q + V((-s * .003, .004, .006)), q + V((s * .003, .002, .010)), q + V((s * .006, 0, -.004)), q + V((s * .005, 0, -.016))], .0012, STEEL, 4, 2)
+        b = q + V((s * .006, 0, -.024))
+        bead(m, b, .0068, 'U~plain', 8)
+        bead(m, b + V((0, 0, -.013)), .0045, 'U~plain', 6)
+        for k, (dx, l, w) in enumerate(((-.010, .110, .030), (0, .128, .034), (.010, .100, .028))):
+            feather(m, b + V((s * .002, dx * .5, -.018)), (s * .12, dx * 2.2, -1), (s * 1, .15, 0), l, w, 'T~plain', .10, True)
+        m.ball(b.x, b.y, b.z - .020, .0040, STEEL, 0)
+
+
+# ====================================================================== gloves and wrists (fore frame: elbow at the origin, the right hand; the left one is the mirror)
+@part('r_operagloves_fore', 1200)                        # T = satin glove up over the elbow, U = a pearl button at the wrist
+def _(m):
+    hand(m, .0032, 'T~plain', tris=620)
+    m.light = -.10
+    m.tube([V((cos(TAU * i / 18) * .0468, -.012 + sin(TAU * i / 18) * .0478, .028)) for i in range(18)], .0030, 'T~plain', 4, 1, closed=True, soft=False)
+    m.light = 0
+    m.ball(-.026, .030, -.248, .0042, 'US', 0)
+    m.light = -.3; m.tube([V((-.030, .028, -.262)), V((-.031, .030, -.236))], .0010, 'T~plain', 3, 1); m.light = 0
+
+@part('r_lacegloves_fore', 1200)                         # T = sheer lace glove to mid forearm, U = ruffled cuff
+def _(m):
+    hand(m, .0026, 'T~plain', top=-.170, tris=560)
+    def ruff(u, v):
+        a = TAU * u
+        k = v
+        w = .040 + .012 * k + .004 * sin(a * 14) * k
+        return V((cos(a) * w, .004 + sin(a) * w * 1.05, -.172 + .026 * k))
+    m.grid(ruff, 56, 2, 'U~plain', closed=True)
+    m.grid(lambda u, v: ruff(1 - u, v) - V((0, 0, .0015)), 56, 2, 'U~plain', closed=True)
+    m.tube([V((cos(TAU * i / 20) * .0365, .004 + sin(TAU * i / 20) * .0385, -.176)) for i in range(20)], .0028, 'U~plain', 4, 1, closed=True, soft=False)
+
+@part('r_mittens_fore', 1100)                            # T = knitted mitten, U = fluffy cuff
+def _(m):
+    def mit(q):
+        q.tube([(0, .010, -.250), (0, .010, -.285)], [.030, .033], 'T~cloth', 10, 1)
+        q.ball(.002, .010, -.305, .043, 'T~cloth', 2, .58, .95, 1.0)
+        q.skin([[(x + sgn(cos(TAU * i / 8), .8) * w, y + sgn(sin(TAU * i / 8), .8) * d, z) for i in range(8)] for z, w, d, x, y in
+                ((-.310, .022, .043, .002, .010), (-.345, .022, .044, .000, .008), (-.372, .020, .040, -.008, .007), (-.390, .014, .028, -.018, .007), (-.396, .006, .012, -.024, .007))], 'T~cloth', 1)
+        q.tube([V((-.004, .030, -.270)), V((-.012, .055, -.292)), V((-.019, .064, -.318)), V((-.022, .060, -.340))], [.016, .016, .0145, .010], 'T~cloth', 8, 2)
+        outward(q.bm)
+    m.fuse(mit, 'T~cloth', .0060, 4, 640)
+    t = m.surface()
+    for k in range(5):                                   # knitted ridges on the back
+        m.light = -.18
+        m.strip(t, [V((.04, .036, -.300 - .016 * k)), V((.04, .010, -.302 - .016 * k)), V((.04, -.020, -.300 - .016 * k))], .0040, 'T~cloth', .0015, 3, 1, toward=(-1, 0, 0))
+        m.light = 0
+    fur(m, lambda u: (cos(TAU * u) * .040, .008 + sin(TAU * u) * .042, -.238), .014, 'U~plain', 36, 7, .30, 40, 1.15)
+
+@part('r_bracelets_fore', 900)                           # bangles round the wrist: T = gold (metal), U = enamel
+def _(m):
+    for k, (z, r, w, mat, tilt) in enumerate(((-.212, .0375, .0042, 'TM', .10), (-.224, .0385, .0050, 'US', -.08), (-.236, .0380, .0034, 'TM', .14), (-.247, .0372, .0046, 'TM', -.05))):
+        with m.at(.002, .008, z, ry=tilt, rx=tilt * .5):
+            m.torus(0, 0, 0, r, w, mat, 22, 6)
+    with m.at(.040, .008, -.262):
+        m.prism(heart(0, 0, .011, 14), .0035, 'TM')
+    m.tube([V((.039, .008, -.232)), V((.041, .008, -.252))], .0010, 'TM', 3, 1)
+
+@part('r_watch_fore', 900)                               # T = case (chrome), U = strap
+def _(m):
+    def band(u, k, d=0.0):
+        a = TAU * u
+        return V((cos(a) * (.0330 + d), .010 + sin(a) * (.0350 + d), -.232 + .018 * (k - .5)))
+    wall(m, lambda u, k: band(u, k) + V((cos(TAU * u), sin(TAU * u), 0)) * .0012 * sin(pi * k), .004, 28, 'U~plain', 2)
+    m.light = -.25
+    for k in (.08, .92):
+        m.tube([band(i / 28, k, .0010) for i in range(28)], .0009, 'U~plain', 3, 1, closed=True, soft=False)
+    m.light = 0
+    with m.at(.036, .010, -.232, rz=-pi / 2):
+        m.lathe_y(0, 0, 0, [(.0165, -.002), (.0172, .003), (.0160, .007), (.0140, .0085)], 'TM', 24)
+        m.lathe_y(0, .0080, 0, [(.0138, 0), (.0001, .0006)], 'S#f8fafc', 20)
+        m.lathe_y(0, .0090, 0, [(.0138, 0), (.0001, .0018)], 'W#cfe8ff', 16)
+        for a in range(12):
+            q = TAU * a / 12
+            m.box(cos(q) * .0115, .0086, sin(q) * .0115, .0016 if a % 3 else .0024, .0006, .0012 if a % 3 else .0024, 'S#1b1d24', rz=0, ry=-q)
+        m.box(.0032, .0089, .0, .0070, .0006, .0012, 'S#1b1d24')
+        m.box(0, .0091, .0045, .0010, .0006, .0090, 'S#1b1d24')
+        m.cyl(.0180, .004, 0, .0024, .004, 'TM', 8, axis='x')
+        for z in (-1, 1):
+            m.box(0, .002, z * .0175, .016, .006, .006, 'TM', .0015)
+
+@part('r_sportgloves_fore', 1200)                        # fingerless sport gloves: T = leather, U = knuckle pad and strap
+def _(m):
+    hand(m, .0034, 'T~plain', top=-.215, reach=.55, tris=520)
+    m.box(.026, .016, -.336, .010, .060, .022, 'U~plain', .004)
+    def strap(u, k):
+        a = TAU * u
+        return V((cos(a) * (.0335 + .002 * sin(pi * k)), .010 + sin(a) * (.0355 + .002 * sin(pi * k)), -.258 + .018 * k))
+    wall(m, strap, .004, 26, 'U~plain', 2)
+    with m.at(.037, .010, -.249, rz=-pi / 2):
+        m.box(0, .001, 0, .022, .004, .014, 'U~plain', .002)
+    m.light = -.2
+    m.tube([V((cos(TAU * i / 20) * .0335, .010 + sin(TAU * i / 20) * .0355, -.213)) for i in range(20)], .0028, 'T~plain', 4, 1, closed=True, soft=False)
+    m.light = 0
