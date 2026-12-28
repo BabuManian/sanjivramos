@@ -42,6 +42,7 @@ import { initBigword, bigwordApi } from './bigword.js';
 import https from 'node:https';
 import crypto from 'node:crypto';
 import { ensureCert } from './tls.js';
+import { serveSplit } from './split.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Where the server keeps logs and state. The Termux install uses its own folder; system-wide installs (the Debian
@@ -277,6 +278,7 @@ const server = http.createServer((req, res) => {
     if (to) { res.writeHead(302, { location: to }); res.end(); return; }
     res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found');
   };
+  if (serveSplit(req, res, p, p === '/sj-os.js' ? path.join(ROOT, 'index.html') : file, url)) return;
   if (!file.startsWith(ROOT + path.sep) || !PUBLIC.some(r => r.test(p))) { notFound(); return; }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { notFound(); return; }
