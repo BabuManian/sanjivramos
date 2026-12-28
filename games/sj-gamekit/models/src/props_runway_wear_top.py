@@ -742,7 +742,7 @@ def _(m):
     m.box(.035, p.y + .053, 1.096, .060, .004, .020, 'G#5ad7ff', .001)
     m.box(0, p.y + .052, 1.135, .204, .010, .010, 'U~cloth', .002)
     for s in (-1, 1):                                    # hoses round to the back
-        m.tube([(s * .085, p.y + .030, 1.100), (s * .170, p.y - .010, 1.060), (s * .235, .040, 1.020), (s * .245, -.060, 1.050), (s * .180, -.150, 1.120)], .013, 'U~cloth', 7, 3)
+        m.tube([(s * .085, p.y + .030, 1.100), (s * .170, p.y - .010, 1.060), (s * .235, .040, 1.020), (s * .245, -.060, 1.050), (s * .180, -.150, 1.120)], .013, 'U~cloth', 6, 3)
         for k in range(5):
             q = [(s * .085, p.y + .030, 1.100), (s * .170, p.y - .010, 1.060), (s * .235, .040, 1.020), (s * .245, -.060, 1.050)][min(3, k)]
     m.box(0, -.050, .805, .48, .0, .0, 'U~cloth') if False else None
@@ -1292,13 +1292,13 @@ def _(m):
 
 @part('r_trench_chest', 2400)                            # trench coat: double breasted, storm flap, epaulettes, belt; U = buttons and buckle
 def _(m):
-    f = jacket(m, 'T~cloth', .790, .022, .040, .55, .50, nu=24, nv=9, fold=.022)
+    f = jacket(m, 'T~cloth', .790, .022, .040, .55, .50, nu=22, nv=9, fold=.022)
     belt = shell(m, 'T~cloth', .880, .930, .030, 28, 2)
     for v in (0, 1):
-        edge(m, row(belt, v, lift=.001), .0032, 'T~cloth', True, -.12)
+        edge(m, row(belt, v, 20, lift=.001), .0032, 'T~cloth', True, -.12, 3)
     t = m.surface()
-    lapels(m, t, 'T~cloth', 1.30, light=-.08, lift=.009, rim='T~cloth', fine=.07)
-    collar(m, 'T~cloth', .80, 1.410, 1.398, .5, .028, 1.500, .124, .108, -.022, 16, .012)
+    lapels(m, t, 'T~cloth', 1.30, light=-.08, lift=.009, rim='T~cloth', fine=.11)
+    collar(m, 'T~cloth', .80, 1.410, 1.398, .5, .028, 1.500, .124, .108, -.022, 12, .012)
     m.light = -.06; mk(m, t, [(.020, 1.150), (.200, 1.150), (.215, 1.330), (.150, 1.370), (.060, 1.320)], 'T~cloth', .012, .06); m.light = 0
     for z in (.990, 1.090, 1.180):
         for x in (-.085, .085):
@@ -1311,7 +1311,6 @@ def _(m):
     for s in (-1, 1):
         m.strip(r, [(s * .110, .01, 1.454), (s * .170, .00, 1.432), (s * .240, .00, 1.384)], .030, 'T~cloth', .002, 3, 1)
         stud(m, (s * .122, .0, 1.465), .0065, 'U~cloth', (0, 0, 1))
-        m.light = -.12; mk(m, t, [(s * .100, .960), (s * .190, .990), (s * .195, 1.020), (s * .105, .990)], 'T~cloth', .008, 0); m.light = 0
     sides(m, t, .94, 1.24)
 
 @part('r_trench_skirt', 1800)                            # the long skirt of the trench, open in front, a vent at the back, U lining
@@ -1431,7 +1430,7 @@ def _(m):
 def _(m):
     f = shell(m, 'T~cloth', .800, crew(1.450, .030), .020, 26, 11, gap=.020, fold=.020)
     lining(m, f, 'T~cloth', 7, .0065, light=-.32, nu=13)
-    waistrib(m, f, 16, .772, .046, .004)
+    waistrib(m, f, 15, .772, .046, .004)
     P = row(f, 0, 40, True)
     for z in (.786, .800):
         m.tube([V((p.x * 1.035, p.y * 1.035, z)) for p in P[2:-1]], .0034, 'U~cloth', 3, 1)
@@ -1446,7 +1445,8 @@ def _(m):
         edge(m, [f(k, v / 11) for v in range(12)], .0065, 'T~cloth', False, -.04)
     t = m.surface()
     for z in (.900, 1.020, 1.140, 1.260):
-        stud(m, on(t, .028, z, .002)[0], .0070, 'S#f5f5f0')
+        stud(m, on(t, .028, z, .002)[0], .0068, 'S#f5f5f0')
+    m.sharp = True
     S = [(0, 0), (1, 0), (1, .8), (.3, .8), (.3, 1.1), (.7, 1.1), (.7, 1.0), (1, 1.0), (1, 1.4), (0, 1.4), (0, .6), (.7, .6), (.7, .3), (.3, .3), (.3, .4), (0, .4)]
     mk(m, t, [(-(.090 + x * .074), 1.110 + z * .074) for x, z in S], 'U~cloth', .006, .04)      # an S on the left chest, as seen
     for s in (-1, 1):

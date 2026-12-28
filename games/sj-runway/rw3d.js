@@ -71,6 +71,8 @@
   /* hats of the hats pack that hide the hair / press it flat (from people3d.js) */
   const CLOSED = { 6: 1, 25: 1, 34: 1, 36: 1, 40: 1 }, NOFACE = { 25: 1, 34: 1, 36: 1 };
   const RIM = { 27: 0.17, 29: 0.14, 42: 0.15, 1: 0.1, 2: 0.07, 3: 0.17, 4: 0.19, 7: 0.19, 9: 0.17, 10: 0.17, 11: 0.2, 16: 0.13, 18: 0.1, 19: 0.11, 20: 0.1, 23: 0.17, 24: 0.17, 26: 0.11, 28: 0.06, 30: 0.09, 31: 0.09, 32: 0.09, 33: 0.09, 35: 0.1, 38: 0.2, 41: 0.18, 43: 0.18, 44: 0.12 };
+  const RIMR = { beret: 0.1, bucket: 0.09, sunhat: 0.1, headscarf: 0.03, visorcap: 0.17 };   // runway-pack hats
+  const TIPS = { r_hair_mermaid: 1, r_hair_bangs: 1, r_hair_highpony: 1, r_hair_twintails: 1, r_hair_curlbob: 1 };   // these carry the tips as U
   const under = rim => p => {
     const k = clamp((p[1] - rim + 0.05) / 0.05); if (!k) return p;
     const l = Math.hypot(p[0] / 0.214, (p[1] - 0.04) / 0.203, (p[2] - 0.012) / 0.208); if (l <= 1) return p;
@@ -611,7 +613,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       };
       for (let i = 0; i < NM; i++) set(i, '#cccccc', null, 0, 1, 0);
       set(M_SKIN, bd.skin, bd.nails || bd.skin, 0, 1, FID.skin); set(M_SKIN2, bd.skin, bd.skin, 0, 1, FID.skin);
-      const hr = o.hair || {}; set(M_HAIR, hr.a || '#6b4226', hr.b || hr.a, hr.b ? PID.ombre : 0, 1, FID.hair);
+      const hr = o.hair || {}; set(M_HAIR, hr.a || '#6b4226', hr.b || hr.a, hr.b && !TIPS[hr.s] ? PID.ombre : 0, 1, FID.hair);
       set(M_LIPS, bd.lip || '#d77a7a', null, 0, 1, FID.satin); set(M_EYE, bd.eye || '#5b3a1e', bd.skin, 0, 1, FID.gloss);
       set(M_BROW, shade(hr.a || '#6b4226', -0.15), null, 0, 1, FID.matte); set(M_SHADOW, bd.shadow || '#c8a2ff', null, 0, 1, FID.satin, 0.82);
       set(M_BLUSH, bd.blush || '#ff8fab', null, 0, 1, FID.matte, 0.5); set(M_LINER, '#141417', null, 0, 1, FID.gloss); set(M_MARK, bd.markColor || '#ff6ec7', null, 0, 1, FID.gloss);
@@ -656,7 +658,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
           box('head', -0.15, -0.2, -0.17, 0.15, 0.2, 0.17, sk, M_SKIN, 1);
         }
         // head and face
-        const sl = o.slots || {}, hatIt = RWC && sl.hat && RWC.BY_ID[sl.hat.i], hatM = hatIt && hatIt.m[0] && /^w_hat(\d+)$/.exec(hatIt.m[0][1]), hatN = hatM ? +hatM[1] : 0;
+        const sl = o.slots || {}, hatIt = RWC && sl.hat && RWC.BY_ID[sl.hat.i], hatM = hatIt && hatIt.m[0] && /^w_hat(\d+)$/.exec(hatIt.m[0][1]), hatN = hatM ? +hatM[1] : 0, rim = hatM ? RIM[hatN] || 0 : (hatIt && RIMR[hatIt.id]) || 0;
         if (people) {
           put2('head', 'p_head', null, M_SKIN, M_SKIN);
           if (!NOFACE[hatN]) {
@@ -669,11 +671,11 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
             if (b.liner) put2('head', 'r_mk_liner', null, M_LINER, M_LINER); if (b.mark) put2('head', 'r_mk_' + b.mark, null, M_MARK, M_MARK);
           }
           const hs = o.hair && o.hair.s;
-          if (hs && hs !== 'none' && !CLOSED[hatN]) { if (!put2('hair', hs, null, M_HAIR, M_HAIR, { rim: RIM[hatN] || 0 })) put2('hair', 'p_hair3', null, M_HAIR, M_HAIR, { rim: RIM[hatN] || 0 }); }
+          if (hs && hs !== 'none' && !CLOSED[hatN]) { if (!put2('hair', hs, null, M_HAIR, M_HAIR, { rim })) put2('hair', 'p_hair3', null, M_HAIR, M_HAIR, { rim }); }
         }
       }
       // the clothes
-      const sl = o.slots || {};
+      const sl = o.slots || {}, bare = !sl.top && !sl.dress && !sl.outer;
       for (const k of Object.keys(sl)) {
         const w = sl[k], it = RWC && RWC.BY_ID[w && w.i]; if (!it) continue;
         if (only && it.id !== only) continue;
@@ -681,8 +683,9 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         for (const [seg, model, off, pair] of it.m) {
           const O = off ? T(off[0], off[1], off[2]) : I4(), Om = off ? T(-off[0], off[1], off[2]) : I4();
           let ok = true;
-          if (seg === 'chest' || seg === 'hips' || seg === 'skirt' || seg === 'back') { ok = put2(seg, model, chain(Wm, O), mi, mi); if (pair && ok) put2(seg, model + '~', chain(Wm, Om), mi, mi); }
-          else if (seg === 'thigh' || seg === 'shin' || seg === 'arm' || seg === 'fore') { ok = put2(seg + 'R', model, chain(LW, O), mi, mi); if (ok) put2(seg + 'L', model + '~', chain(LW, Om), mi, mi); }
+          const Wn = bare && k === 'neck' && seg === 'chest' ? chain(Wm, T(0, 1.45, 0), S(0.93, 1, 0.9), T(0, -1.45, 0)) : Wm;   // necklaces hug a bare torso
+          if (seg === 'chest' || seg === 'hips' || seg === 'skirt' || seg === 'back') { ok = put2(seg, model, chain(Wn, O), mi, mi); if (pair && ok) put2(seg, model + '~', chain(Wm, Om), mi, mi); }
+          else if (seg === 'thigh' || seg === 'shin' || seg === 'arm' || seg === 'fore') { ok = put2(seg + 'R', model, chain(LW, O), mi, mi); if (ok && it.id !== 'watch') put2(seg + 'L', model + '~', chain(LW, Om), mi, mi); }
           else if (seg === 'head') { ok = put2('head', model, O, mi, mi); if (pair && ok) put2('head', model + '~', Om, mi, mi); }
           else if (seg === 'grip') ok = put2(HANG[it.id] ? 'hang' : 'grip', model, O, mi, mi);
           if (!ok && people) fallbackItem(put2, seg, k, segs, mi, Wm, LW);
