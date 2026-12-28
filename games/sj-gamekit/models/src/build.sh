@@ -15,4 +15,6 @@ for f in glob.glob('.*.json'):
 json.dump(r, open('report.json', 'w'), indent=0)
 print('MODELS', len(r), 'TRIS', sum(v['tris'] for v in r.values()))
 E
+# Runway Rush packs (runway, rwtop, rwdress, rwlower, rwacc) are built separately:
+#   blender -b --factory-startup -P build_runway.py -- .. --split props_runway_body props_runway_wear_top props_runway_wear_dress props_runway_lower
 python3 index.py
