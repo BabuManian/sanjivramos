@@ -4,7 +4,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here); sys.dont_write_bytecode = True
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import lib, export
-import props_cars, props_karts, props_weapons, props_wild, props_life, props_people, props_wear, props_gear, props_tools, props_camp, props_loot, props_ski, props_field, props_stick, props_rooms, props_places   # noqa: F401  (each registers its models)
+import props_cars, props_karts, props_weapons, props_wild, props_life, props_people, props_wear, props_gear, props_tools, props_camp, props_loot, props_ski, props_field, props_stick, props_rooms, props_places, props_runway_body, props_runway_wear_top, props_runway_wear_dress, props_runway_lower   # noqa: F401  (each registers its models)
 
 report = {}
 packs = sys.argv[sys.argv.index('--') + 1:]

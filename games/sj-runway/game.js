@@ -1129,6 +1129,8 @@
   }
   renderHome(); show('home');
   { const b = $('boot'); if (b) { b.style.opacity = 0; setTimeout(() => b.remove(), 320); } }
+  /* the clothes packs load on demand; fetch the rest quietly once the first screen is up, one at a time */
+  setTimeout(async () => { const G = window.GL3DModels; if (!G || !G.load) return; for (const pk of (RWC.PACKS || []).concat(['hats', 'wear'])) { try { await G.load(pk); } catch (e) {} await new Promise(r => setTimeout(r, 400)); } }, 2500);
 
   if (new URLSearchParams(location.search).get('join') || new URLSearchParams(location.search).get('online')) setTimeout(goOnline, 300);
 

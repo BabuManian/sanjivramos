@@ -1,7 +1,7 @@
 #!/bin/sh
 # Rebuild the props: Blender scripts -> .glb + .js + .blend. All packs, or only the ones named: sh build.sh cars items
 cd "$(dirname "$0")" || exit 1
-for p in ${@:-built camp cars field guns hats indoor items life nature people ski stick tools wear}; do
+for p in ${@:-built camp cars field guns hats indoor items life nature people runway ski stick tools wear}; do
   blender -b --factory-startup -P build.py -- "$p" 2>&1 | grep -E "PACK|CUT|BACK|Error|Traceback|line " &
 done
 wait

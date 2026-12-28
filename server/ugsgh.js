@@ -5,7 +5,9 @@
 import path from 'node:path';
 
 /** GitHub accounts jsDelivr refuses (checked 2026-12-27: every account used by ~/games/ugs). Lower case. */
-export const JSD_BLOCKED = ['genizy', 'andreajnrcm4', 'gn-math', 'tty67hlt6jf6', 'co6cohad', 'comt7xc6', '6xgungmaster'];
+export const JSD_BLOCKED = ['genizy', 'andreajnrcm4', 'gn-math', 'tty67hlt6jf6', 'co6cohad', 'comt7xc6', '6xgungmaster',
+  // not blocked, but jsDelivr won't serve them ("Package size exceeded" over 50 MB, or a branch name that no longer exists)
+  'eazy-man', 'degloved-net', 'therareocelot', 'danielyxie'];
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -44,10 +46,12 @@ export function serveUgsGh(req, res, url, { csp, inject }) {
   let file; try { file = decodeURIComponent(rest); } catch { res.writeHead(400, head); res.end(); return true; }
   const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
   if (/html|xml|svg/.test(type)) head['content-security-policy'] = csp;   // anything that can open as a page stays sandboxed
-  const gh = `${user}/${repo}/${ref}/${rest}`;
+  let gh = `${user}/${repo}/${ref}/${rest}`;
   (async () => {
     const opt = range => ({ headers: range ? { range } : {}, redirect: 'follow', signal: AbortSignal.timeout(60000) });
     let r = await fetch('https://raw.githubusercontent.com/' + gh, opt());
+    // jsDelivr quietly maps a renamed branch (master → main…) to the default one; GitHub doesn't, so retry with HEAD
+    if (r.status === 404 && ref !== 'HEAD' && !/^[0-9a-f]{40}$/i.test(ref)) { const r2 = await fetch(`https://raw.githubusercontent.com/${user}/${repo}/HEAD/${rest}`, opt()); if (r2.ok) { r = r2; gh = `${user}/${repo}/HEAD/${rest}`; } }
     let big = false;
     if (r.ok && +(r.headers.get('content-length') || 0) < 1024) {
       const b = Buffer.from(await r.arrayBuffer());

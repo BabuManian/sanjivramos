@@ -87,6 +87,9 @@
   /* ---------- models ---------- */
   const GM = () => window.GL3DModels;
   const has = n => { const g = GM(); try { return !!(g && g.has(n)); } catch (e) { return false; } };
+  /* a missing model: fetch the pack that holds it (packs load on demand, once) */
+  const asked = new Set();
+  function needPack(n) { const g = GM(), C = window.RWC, pk = C && C.packOf ? C.packOf(n) : null; if (!g || !g.load || !pk || asked.has(pk)) return; asked.add(pk); try { const r = g.load(pk); if (r && r.then) r.then(ok => { if (!ok) setTimeout(() => asked.delete(pk), 5000); }); } catch (e) { asked.delete(pk); } }
   const mdata = n => { const g = GM(); try { return g ? g.data(n) : null; } catch (e) { return null; } };
   const mver = () => { const g = GM(); return g ? g.version : 0; };
   /* far away: corners closer than `cell` become one (audience, chairs) */
@@ -637,7 +640,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       const RWC = window.RWC, b = o.body, bw = b.bw || 1, bd = 1 + (bw - 1) * 0.55, lw = 1 + (bw - 1) * 0.75, Wm = S(bw, 1, bd), LW = S(lw, 1, lw);
       const rest = restMats(bw), P = {}; let late = false;
       const at = n => P[n] || (P[n] = { rest: rest[n], list: [] });
-      const put2 = (n, model, m, mt, mu, o2 = {}) => { if (!has(model)) { late = true; return false; } at(n).list.push(['m', model, m || null, mt, mu, o2.flag || 0, o2.rim || 0]); return true; };
+      const put2 = (n, model, m, mt, mu, o2 = {}) => { if (!has(model)) { late = true; needPack(model); return false; } at(n).list.push(['m', model, m || null, mt, mu, o2.flag || 0, o2.rim || 0]); return true; };
       const box = (n, ...a) => at(n).list.push(['b', ...a]);
       const runway = has('r_body_chest'), people = has('p_head');
       const SIDES = [['R', ''], ['L', '~']];
@@ -805,7 +808,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       const st = WALK[o.walkStyle] || null;
       const F0 = W.figs.get(ids[0]), style = st || WALK[F0.walk] || WALK.classic, h = F0.o.body.h || 1;
       const sc = W.scene || {}, P = makePlan({ dur: o.dur || 9000, speed: style.speed * h * (F0.longSkirt ? 0.85 : 1), zFront: sc.zFront, zArch: sc.zArch });
-      P.ids = ids; P.start = o.start || performance.now(); P.pose = o.pose; P.duoPose = o.duoPose || 'highfive'; P.style = o.walkStyle; P.fx = o.fx;
+      P.ids = ids; P.start = o.start || performance.now(); P.poseName = o.pose; P.duoPose = o.duoPose || 'highfive'; P.style = o.walkStyle; P.fx = o.fx;
       ids.forEach((id, i) => { const F = W.figs.get(id); F.plan = P; F.role = i; F.lane = ids.length > 1 ? (i ? 0.42 : -0.42) : 0; F.hidden = false; F.ph = i * 0.4; });
       W.plans = W.plans.filter(p => !p.ids.some(id => ids.includes(id))); W.plans.push(P); W.leadPlan = P;
       if (W.camMode === 'runway') cam.cut = true;
@@ -823,7 +826,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         if (s.gone || t > P.dur + 12) { F.plan = null; F.hidden = W.sceneName === 'runway'; F.lane = 0; }
         else {
           bx = W.scene.laneX || 0; bz = s.z; byaw = s.face; fy = W.scene.floorY || 0; F.lane = P.ids.length > 1 ? (F.role ? 0.42 : -0.42) : 0;
-          if (s.ph === 'pose') { if (P.ids.length > 1) duo = { name: P.duoPose, t: s.tp, role: F.role }; else posing = { name: P.pose || F.pose, t: s.tp }; }
+          if (s.ph === 'pose') { if (P.ids.length > 1) duo = { name: P.duoPose, t: s.tp, role: F.role }; else posing = { name: P.poseName || F.pose, t: s.tp }; }
           else walking = true;
           speedV = s.v;
         }
@@ -976,7 +979,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         for (const [x, y, z, s] of seats) {
           const ry = s > 0 ? PI / 2 : s < 0 ? -PI / 2 : 0;
           if (y > 0) boxV(A, x - 0.4, 0, z - 0.4, x + 0.4, y, z + 0.4, '#15131c', 0, 0, 0.2);
-          if (chair) put(A, 'r_stage_chair', M(x, y, z, ry), 6, 2, { cell: 0.05 }); else { const cm = M(x, y, z, ry); boxV(A, -0.24, 0.42, -0.24, 0.24, 0.5, 0.24, '#000', 6, 1, 0.2, cm); boxV(A, -0.24, 0.5, 0.17, 0.24, 0.95, 0.24, '#000', 6, 1, 0.2, cm); for (const lx of [-0.2, 0.2]) for (const lz of [-0.2, 0.2]) boxV(A, lx - 0.02, 0, lz - 0.02, lx + 0.02, 0.42, lz + 0.02, '#222228', 0, 0, 0.5, cm); }
+          if (chair) put(A, 'r_stage_chair', M(x, y, z, ry), 6, 2, { cell: 0.09 }); else { const cm = M(x, y, z, ry); boxV(A, -0.24, 0.42, -0.24, 0.24, 0.5, 0.24, '#000', 6, 1, 0.2, cm); boxV(A, -0.24, 0.5, 0.17, 0.24, 0.95, 0.24, '#000', 6, 1, 0.2, cm); for (const lx of [-0.2, 0.2]) for (const lz of [-0.2, 0.2]) boxV(A, lx - 0.02, 0, lz - 0.02, lx + 0.02, 0.42, lz + 0.02, '#222228', 0, 0, 0.5, cm); }
           if (has('p_head') && rand() < (q.aud ? 0.4 : 0)) spectator(A, x, y, z, ry, rand);
         }
         const pressCam = has('r_stage_camera');
@@ -1148,7 +1151,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
     const onUp = e => { ptrs.delete(e.pointerId); pinch0 = 0; };
     const onWheel = e => { if (W.camMode !== 'orbit') return; e.preventDefault(); cam.orbit.wd = clamp(cam.orbit.wd * Math.exp(e.deltaY * 0.0012), 0.7, 6); cam.orbit.idle = 0; };
     canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp); canvas.addEventListener('wheel', onWheel, { passive: false });
-    const fit = (fovY, asp) => asp < 1 ? 2 * Math.atan(Math.tan(fovY / 2) / max(asp, 0.45) * 0.62) : fovY;
+    const fit = (fovY, asp) => asp < 1.2 ? max(fovY, 2 * Math.atan(Math.tan(fovY / 2) * 0.95 / max(asp, 0.42))) : fovY;   // portrait screens: keep the width
     function updateCamera(dt) {
       const mode = W.camMode, o = cam.orbit, sc = W.scene || {}, figs = [...W.figs.values()].filter(F => !F.hidden && F.base), t = W.now / 1000;
       let eye, tgt, fov = 0.62;
@@ -1166,19 +1169,21 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       } else if (mode === 'runway') {
         const P = W.leadPlan, lead = P && W.figs.get(P.ids[0]);
         if (P && lead && lead.plan === P) {
-          const tt = (W.now - P.start) / 1000, s = planAt(P, tt), z = s.z, fy = sc.floorY || 0.6, h = lead.base.h || 1, duo = P.ids.length > 1;
-          if (s.ph === 'walk1' && s.k < 0.28) { eye = [1.4, fy + 1.9, z + 4.6]; tgt = [0, fy + 1.15 * h, z - 0.5]; fov = 0.62; }
-          else if (s.ph === 'walk1') { const sw = sin(tt * 0.35) * 0.9; eye = [sw + 0.3, fy + 1.55, z + 3.4 + (duo ? 0.6 : 0)]; tgt = [0, fy + 1.05 * h, z]; fov = 0.58; }
-          else if (s.ph === 'pose') { const a = 0.45 - s.k * 0.7; eye = [sin(a) * 2.5, fy + 0.62, z + cos(a) * 2.5 + (duo ? 0.5 : 0)]; tgt = [0, fy + 1.05 * h, z]; fov = 0.6; }
-          else if (s.ph === 'turn') { eye = [2.4, fy + 1.4, z + 2.4]; tgt = [0, fy + 1.0 * h, z - 0.3]; fov = 0.6; }
-          else { eye = [2.9, fy + 2.4, min(sc.zFront + 2.5, z + 4.2)]; tgt = [0, fy + 1.0, z - 1]; fov = 0.6; }
+          const tt = (W.now - P.start) / 1000, s = planAt(P, tt), z = s.z + (s.face ? -1 : 1) * (s.v || 0) * 0.45, fy = sc.floorY || 0.6, h = lead.base.h || 1, duo = P.ids.length > 1, far = duo ? 0.8 : 0;
+          if (s.ph === 'walk1' && s.k < 0.28) { eye = [1.6, fy + 2.0, z + 6.2 + far]; tgt = [0, fy + 1.0 * h, z - 0.8]; fov = 0.6; }
+          else if (s.ph === 'walk1') { const sw = sin(tt * 0.35) * 0.9; eye = [sw + 0.3, fy + 1.45, z + 4.8 + far]; tgt = [0, fy + 0.92 * h, z]; fov = 0.56; }
+          else if (s.ph === 'pose') { const a = 0.45 - s.k * 0.7, r = 3.7 + far; eye = [sin(a) * r, fy + 0.7, z + cos(a) * r]; tgt = [0, fy + 0.98 * h, z]; fov = 0.56; }
+          else if (s.ph === 'turn') { eye = [3.0, fy + 1.4, z + 3.2 + far]; tgt = [0, fy + 0.95 * h, z - 0.3]; fov = 0.58; }
+          else { eye = [3.2, fy + 2.4, min(sc.zFront + 3.2, z + 5.2)]; tgt = [0, fy + 0.95, z - 1]; fov = 0.6; }
         } else { const a = t * 0.06; eye = [3.6 + sin(a) * 1.2, 2.9, (sc.zFront || 5) + 3.2]; tgt = [0, 1.3, -1.5]; fov = 0.68; }
-      } else if (mode === 'podium') { const a = sin(t * 0.15) * 0.25; eye = [sin(a) * 6, 1.9, cos(a) * 6]; tgt = [0, 1.55, 0]; fov = 0.6; }
+      } else if (mode === 'podium') { const a = sin(t * 0.15) * 0.25; eye = [sin(a) * 7.2, 2.1, cos(a) * 7.2]; tgt = [0, 1.75, 0]; fov = 0.6; }
       else { const c = centre(), a = sin(t * 0.12) * 0.35; eye = [c[0] + sin(a) * 4.8, 1.55, c[2] + cos(a) * 4.8]; tgt = [c[0], 1.05, c[2]]; fov = 0.6; }
       if (W.camOpt && W.camOpt.fov && mode !== 'free') fov = W.camOpt.fov;
       if (!cam.want) cam.cut = true;
+      if (![...eye, ...tgt, fov].every(Number.isFinite)) return;
       cam.want = { eye, tgt, fov };
-      const k = cam.cut ? 1 : 1 - Math.exp(-dt * (mode === 'orbit' ? 9 : 2.2));
+      const k = cam.cut ? 1 : 1 - Math.exp(-dt * (mode === 'orbit' ? 9 : 3));
+      if (!cam.eye.every(Number.isFinite) || !cam.tgt.every(Number.isFinite)) { cam.eye = eye; cam.tgt = tgt; }
       cam.eye = lerp3(cam.eye, eye, k); cam.tgt = lerp3(cam.tgt, tgt, k); cam.fov = mix(cam.fov, fov, k); cam.cut = false;
     }
 
@@ -1442,7 +1447,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
     }
     V.scene = name => {
       const n = ['dress', 'runway', 'podium', 'home'].includes(name) ? name : 'dress';
-      W.sceneName = n; rebuildScene(); screenTex.key = '';
+      W.sceneName = n; W.plans = []; W.leadPlan = null; for (const F of W.figs.values()) { F.plan = null; F.hidden = false; F.lane = 0; }
+      rebuildScene(); screenTex.key = '';
       if (n === 'dress') V.camera('orbit', { focus: 'full' }); else V.camera(n === 'runway' ? 'runway' : n === 'podium' ? 'podium' : 'home');
       pN = 0; cam.cut = true;
     };

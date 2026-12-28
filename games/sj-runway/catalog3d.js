@@ -393,8 +393,21 @@
     ['outer', 'hat', 'eyes', 'neck', 'ears', 'hands', 'bag', 'back'].forEach(s => { if (rng() < (s === 'back' ? .2 : .4)) put(s); });
     return o;
   }
+  /** which model pack holds a model (packs load on demand; see build_runway.py) */
+  const SLOT_PACK = { top: 'rwtop', outer: 'rwtop', dress: 'rwdress', back: 'rwdress', bottom: 'rwlower', shoes: 'rwlower', bag: 'rwlower', hat: 'rwacc', eyes: 'rwacc', neck: 'rwacc', ears: 'rwacc', hands: 'rwacc' };
+  const MODEL_PACK = {}; ITEMS.forEach(i => i.m.forEach(([, n]) => { if (n.startsWith('r_')) MODEL_PACK[n] = SLOT_PACK[i.s]; }));
+  const PACKS = ['runway', 'rwtop', 'rwdress', 'rwlower', 'rwacc'];
+  function packOf(n) {
+    n = String(n || '').replace(/~$/, '');
+    if (/^r_(body|mk|hair|stage)_/.test(n)) return 'runway';
+    if (MODEL_PACK[n]) return MODEL_PACK[n];
+    if (n.startsWith('w_hat')) return 'hats';
+    if (n.startsWith('w_')) return 'wear';
+    if (n.startsWith('p_')) return 'people';
+    return null;
+  }
   /** models an item needs (for preloading packs) */
   const models = it => (typeof it === 'string' ? BY_ID[it] : it).m.map(x => x[1]);
 
-  window.RWC = { SEGS, SLOTS, ITEMS, BY_ID, HAIR, EYES, MOUTHS, BROWS, MAKEUP, PATTERNS, FINISHES, COLORS, SKINS, HAIRC, THEMES, THEME, POSES, WALKS, DUO_POSES, FX, base, clean, fit, duoFit, randomOutfit, models, worn };
+  window.RWC = { SEGS, SLOTS, ITEMS, BY_ID, HAIR, EYES, MOUTHS, BROWS, MAKEUP, PATTERNS, FINISHES, COLORS, SKINS, HAIRC, THEMES, THEME, POSES, WALKS, DUO_POSES, FX, base, clean, fit, duoFit, randomOutfit, models, worn, packOf, PACKS, MODEL_PACK };
 })();
