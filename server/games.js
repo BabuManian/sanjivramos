@@ -41,6 +41,12 @@ const UGS_SHIM = `<script>(function(){try{localStorage.length;return}catch(e){}v
 const UGS_CACHES = `<script>(function(){try{window.caches;return}catch(e){}var R=function(v){return Promise.resolve(v)};function C(){}C.prototype={match:function(){return R(void 0)},matchAll:function(){return R([])},add:function(){return R()},addAll:function(){return R()},put:function(){return R()},delete:function(){return R(false)},keys:function(){return R([])}};var S={open:function(){return R(new C())},has:function(){return R(false)},delete:function(){return R(false)},keys:function(){return R([])},match:function(){return R(void 0)}};try{Object.defineProperty(window,'caches',{value:S,configurable:true})}catch(e){}})();</script>`;
 // IndexedDB + service-worker stand-ins for the sandboxed pages (browser code in ugs-shim-browser.js)
 const UGS_EXTRA = (() => { try { return '<script>' + fs.readFileSync(new URL('./ugs-shim-browser.js', import.meta.url), 'utf8').replace(/<\/script/gi, '<\\/script') + '</script>'; } catch { return ''; } })();
+// Mouse/keyboard: some game templates (the Yandex "PluginYG2" one used by Steal A Brainrot, the Obby Swing/Friends ones…)
+// cover the whole page with an invisible button whenever the game loses focus, removed only when it gets focus back.
+// In a SanjivramOS window focus leaves the game every time you touch the desktop, dock or a notification, so your
+// next click hit that button instead of the game and it never got the mouse. Pre-setting the template's own
+// "already installed" flag skips it. Clicking a game's canvas also gives it the keyboard focus.
+const UGS_FOCUS = `<script>(function(){window.blurFocusHandlersInstalled=true;document.addEventListener('pointerdown',function(e){var t=e.target;if(t&&t.tagName==='CANVAS'&&document.activeElement!==t&&t.hasAttribute('tabindex'))try{t.focus({preventScroll:true})}catch(x){}},true)})();</script>`;
 const YA_TOP = `<script>(function(){try{Object.defineProperty(window,'parent',{get:function(){return window},configurable:true});Object.defineProperty(window,'top',{get:function(){return window},configurable:true})}catch(e){}})();</script>`;
 /** Adds the storage/IndexedDB shims (and the blocked-jsDelivr fix) at the top of a Game Stash page. */
 export function injectUgs(html, req) {
@@ -52,7 +58,7 @@ export function injectUgs(html, req) {
   // The Yandex Games SDK, when it has a parent window, waits for the Yandex site to answer it, so the game never starts:
   // pages using it are shown as if they were the top window (saves still reach SanjivramOS through __sjugsParent).
   const ya = /yandex-sdk|yandex\.(ru|com)\/games\/sdk/i.test(html) ? YA_TOP : '';
-  return html.slice(0, at) + UGS_CACHES + UGS_SHIM + UGS_EXTRA + RUNTIME_PATCH + ya + html.slice(at);
+  return html.slice(0, at) + UGS_CACHES + UGS_SHIM + UGS_EXTRA + RUNTIME_PATCH + UGS_FOCUS + ya + html.slice(at);
 }
 /** /ugs-gh/...: Game Stash files of accounts jsDelivr blocked, fetched from GitHub (ugsgh.js). */
 export const serveUgsGithub = (req, res, url) => serveUgsGh(req, res, url, { csp: UGS_CSP, inject: injectUgs });
