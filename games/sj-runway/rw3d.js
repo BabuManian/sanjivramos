@@ -983,7 +983,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
           if (has('p_head') && rand() < (q.aud ? 0.4 : 0)) spectator(A, x, y, z, ry, rand);
         }
         const pressCam = has('r_stage_camera');
-        for (let i = 0; i < 5; i++) { const x = -1.7 + i * 0.85, z = zB + 0.7 + (i % 2) * 0.35; if (pressCam) put(P, 'r_stage_camera', M(x, 0, z, 0), 2, 2); else { boxV(P, x - 0.02, 0, z - 0.02, x + 0.02, 1.4, z + 0.02, '#222', 0, 0, 0.3); boxV(P, x - 0.12, 1.4, z - 0.1, x + 0.12, 1.58, z + 0.12, '#111', 0, 0, 0.6); } }
+        for (let i = 0; i < 5; i++) { const side = i % 2 ? 1 : -1, x = side * (1.75 + Math.floor(i / 2) * 0.6), z = zB + 0.2 + Math.floor(i / 2) * 0.45;   // press pit on both sides of the catwalk's end, out of the hero shot
+          if (pressCam) put(P, 'r_stage_camera', M(x, 0, z, 0), 2, 2); else { boxV(P, x - 0.02, 0, z - 0.02, x + 0.02, 1.4, z + 0.02, '#222', 0, 0, 0.3); boxV(P, x - 0.12, 1.4, z - 0.1, x + 0.12, 1.58, z + 0.12, '#111', 0, 0, 0.6); } }
         st.press = Array.from({ length: 5 }, (_, i) => [-1.7 + i * 0.85, 1.5, zB + 0.6 + (i % 2) * 0.35]);
         for (const s of [-1, 1]) { if (has('r_stage_speaker')) put(P, 'r_stage_speaker', M(s * 4.2, 0, zA + 0.6, PI - s * 0.3), 1, 2); else boxV(P, s * 4.2 - 0.4, 0, zA + 0.3, s * 4.2 + 0.4, 1.9, zA + 0.9, '#121216', 0, 0, 0.3);
           for (const z of [zA + 1.2, zB - 0.2]) { if (has('r_stage_plant')) put(P, 'r_stage_plant', M(s * 1.55, 0, z, s), 1, 2); } }
