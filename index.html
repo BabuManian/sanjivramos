@@ -5757,6 +5757,8 @@ body { letter-spacing: var(--tw-letter, normal); }
    Hidden boot / lock / power screens kept their endless pulse, blink and spinner running behind the desktop: ~30 style
    updates a second for nothing. They pause once the screen has faded out (and play again when it comes back). */
 #boot.hidden *, #lock.hidden *, #power.hidden * { animation-play-state: paused !important; }
+/* Night light off: the full-screen multiply overlay is not drawn at all (it was a screen-sized composited layer even at opacity 0) */
+#night-light:not(.on) { visibility: hidden; transition: opacity .6s, visibility 0s linear .6s; }
 </style>
 </head>
 <body>
@@ -29280,7 +29282,7 @@ const SettingsExtra = {
       <h3 class="cust-h">Console layouts</h3>
       <div class="qs-lays">${LAYOUTS.filter(l => l.console).map(layoutCard).join('')}</div>
       <h3 class="cust-h">Wallpaper</h3>
-      <div class="wp-grid qs-wp">${sjw.map(w => `<div class="wp-thumb" data-wp="${w.id}" style="background:${esc(w.css)}"><span>${esc(w.name)}</span></div>`).join('')}
+      <div class="wp-grid qs-wp">${sjw.map(w => `<div class="wp-thumb" data-wp="${w.id}"${typeof WpLazy !== 'undefined' && w.id !== Settings.get('wallpaper') ? ' data-lazywp' : ` style="background:${esc(w.css)}"`}><span>${esc(w.name)}</span></div>`).join('')}
         <button class="wp-thumb qs-more" data-xs="wp-linux">${svg('folder')}<span>From my files</span></button>
         <button class="wp-thumb qs-more" data-xs="wp-video">${svg('video')}<span>Live video</span></button>
         <button class="wp-thumb qs-more" data-sec-go="wallpaper">${svg('image')}<span>All ${WALLPAPERS.length} wallpapers</span></button></div>
