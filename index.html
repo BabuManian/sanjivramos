@@ -6586,7 +6586,7 @@ const PERSONAL_DEFAULTS = {
   dockColor: '', dockAlpha: -1, dockIndicator: 'auto', dockMagnify: false, dockBounce: true,
   deskIconSize: 'm', deskIcons: true, deskLabel: 'shadow', cornerTL: 'workspaces', cornerTR: 'none', cornerBL: 'none', cornerBR: 'none',
   blur: true, scrollbars: 'auto', customScheme: null, autoDark: false, darkFrom: '19:00', darkTo: '07:00', nightAuto: false, nightFrom: '21:00', nightTo: '06:00',
-  liveWallpaper: 'off', liveOverlay: true, wpAnimate: 'off', wpSmooth: true, wpPolish: true, wpBlur: 0, wpDim: 0, wpSat: 100, wpFit: 'cover', widgetStyle: 'glass',
+  liveWallpaper: 'off', liveOverlay: true, wpAnimate: 'off', wpSmooth: true, wpPolish: true, wpBlur: 0, wpDim: 0, wpSat: 100, wpFit: 'cover', widgetStyle: 'clear',
   soundTheme: 'soft', startupSound: true, windowSounds: false, clickSounds: false, toastPos: 'auto', toastTime: 'normal',
   clickRipple: false, cursorTrail: false, customKeys: [], osName: 'SanjivramOS', bootStyle: 'pop', lockMessage: '', lockClock: 'large', lockBlur: true, lockStyle: 'classic', lockWall: '', userPhoto: ''
 };
@@ -9203,6 +9203,8 @@ const Session = {
     setTimeout(() => { try { if (Screens.extra || !window.SJMotion2 || SJMotion2.get() !== 'auto' || SJMotion2.slowFps() || !document.hasFocus()) return; let n = 0; const t0 = performance.now(); const f = t => { n++; if (t - t0 < 2000) return requestAnimationFrame(f); if (!document.hasFocus()) return; const k = 'sjlocal.motion2.slow'; if (n / ((t - t0) / 1000) < 45) { localStorage.setItem(k, (+localStorage.getItem(k) || 0) + 1); SJMotion2.apply(); } else localStorage.removeItem(k); }; requestAnimationFrame(f); } catch {} }, 4000);
     if (Social.me && PAGE_MODE === 'main') { Account.rememberMe(); Account.start(); Account.pull().then(r => { if (r === 'applied') Account.reloadIn(); }); }
     // one time: put Kushtube in the dock for people who set up before it was a default
+    // one time (2026-12-28): widgets became see-through by default; switch anyone still on the old Glass default (choosing Glass again sticks)
+    if (PAGE_MODE === 'main' && !Store.get('mig.wdgClear')) { Store.set('mig.wdgClear', 1); if (Settings.get('widgetStyle') === 'glass') Settings.set('widgetStyle', 'clear'); }
     if (PAGE_MODE === 'main' && !Store.get('mig.pinTube')) { Store.set('mig.pinTube', 1); const pins = Settings.get('pinned') || []; if (!pins.includes('html-tube')) { const at = pins.indexOf('settings'); Settings.set('pinned', at >= 0 ? [...pins.slice(0, at), 'html-tube', ...pins.slice(at)] : pins.concat('html-tube')); } }
     const name = (Social.me && Social.me.display) || Settings.get('username') || 'User';
     if (PAGE_MODE !== 'main') { $('#lock').classList.add('hidden'); Desk.afterLogin(); return; }
@@ -19107,7 +19109,7 @@ const Personal = {
     opt('dockInd', g('dockIndicator'), 'auto');
     // Desktop
     opt('deskSize', g('deskIconSize'), 'm'); opt('deskIcons', g('deskIcons') ? null : '0'); opt('deskLabel', g('deskLabel'), 'shadow');
-    opt('widgetStyle', g('widgetStyle'), 'glass');
+    opt('widgetStyle', g('widgetStyle'), 'glass');   // 'glass' keeps the bare look (no attribute); 'clear' (the default since 2026-12-28) sets data-widget-style="clear"
     // Appearance
     const lite = g('powerSaver') || SJPerf.low();
     opt('blur', g('blur') && !lite ? null : 'off'); opt('scroll', g('scrollbars'), 'auto');
