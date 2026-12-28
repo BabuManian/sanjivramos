@@ -20,9 +20,11 @@
   };
   // Smooth animations (Motion v2): auto | on | off, per device. Auto = off on slower devices (few CPU cores / little memory / data saver).
   const M2 = { get() { try { return localStorage.getItem('sjlocal.motion2') || 'auto'; } catch { return 'auto'; } },
-    // slow: ≤4 cores, ≤4 GB memory (e.g. a 4 GB MediaTek laptop), data saver, or the desktop measured under 45 fps at three sign-ins in a row
+    // slow: ≤4 cores, ≤2 GB memory, data saver, or the desktop measured under 45 fps at three sign-ins in a row.
+    // 4 GB alone no longer counts: an 8-core 4 GB Chromebook (Lenovo 300e Gen 4) keeps the full springy animations and glass;
+    // the v40 speed pass made them cheap enough, and the fps check still steps in if a machine really can't keep up.
     slowFps() { try { return +localStorage.getItem('sjlocal.motion2.slow') >= 3; } catch { return false; } },
-    apply() { const v = this.get(), slow = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!(navigator.connection && navigator.connection.saveData) || this.slowFps();
+    apply() { const v = this.get(), cores = navigator.hardwareConcurrency || 8, mem = navigator.deviceMemory || 8, slow = cores <= 4 || mem <= 2 || (mem <= 4 && cores < 6) || !!(navigator.connection && navigator.connection.saveData) || this.slowFps();
       document.documentElement.dataset.motion2 = v === 'off' || (v === 'auto' && slow) ? 'off' : 'on'; } };
   window.SJMotion2 = M2; M2.apply();
   // Performance mode (per device, shared with the games through localStorage 'sj.perf'): auto | low | high. Low-End Mode drops blur, live
@@ -30,6 +32,8 @@
   const PF = { get() { try { const v = localStorage.getItem('sj.perf'); return v === 'low' || v === 'high' ? v : 'auto'; } catch { return 'auto'; } },
     weak: () => (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3 || M2.slowFps(),
     low() { const v = this.get(); return v === 'low' || (v === 'auto' && this.weak()); },
+    // mid: full looks, but a 4 GB machine (e.g. a MediaTek Chromebook) — background animations run at 30 fps and 1x resolution
+    mid() { return !this.low() && this.get() !== 'high' && (navigator.deviceMemory || 8) <= 4; },
     apply() { document.documentElement.dataset.perf = this.low() ? 'low' : 'full'; },
     set(v) { try { localStorage.setItem('sj.perf', v); } catch {} this.apply(); document.querySelectorAll('.perf-sel').forEach(x => { x.value = v; }); try { Bus.emit('settings', { key: 'perf' }); Theme.apply(); } catch {} } };
   window.SJPerf = PF; PF.apply();
@@ -5749,6 +5753,10 @@ body { letter-spacing: var(--tw-letter, normal); }
 .fx-pv[data-pv="chaos"] i:nth-child(1) { transform: rotate(-19deg) translateX(-24px); background: #ff5c8a; } .fx-pv[data-pv="chaos"] i:nth-child(2) { transform: rotate(13deg) translate(22px, -5px); background: #4cd4b0; } .fx-pv[data-pv="chaos"] i:nth-child(3) { transform: rotate(-3deg) translateY(9px); background: #ffd166; }
 .fx-demo { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 16px; color: var(--text); } .fx-demo b { font-size: 18px; } .fx-demo span { font-size: 13px; color: var(--text-2); } .fx-demo p { display: flex; gap: 8px; margin: 6px 0 0; }
 .fx-demo i { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); } .fx-demo i:nth-child(2) { background: #4cd4b0; border-radius: 50%; } .fx-demo i:nth-child(3) { background: #b06bff; rotate: 45deg; scale: .8; }
+/* ---- v40 (2026-12-28): Chromebook speed pass (e.g. Lenovo 300e Gen 4: 8 small MediaTek cores, 4 GB) — same look, less work ----
+   Hidden boot / lock / power screens kept their endless pulse, blink and spinner running behind the desktop: ~30 style
+   updates a second for nothing. They pause once the screen has faded out (and play again when it comes back). */
+#boot.hidden *, #lock.hidden *, #power.hidden * { animation-play-state: paused !important; }
 </style>
 </head>
 <body>
@@ -18257,8 +18265,10 @@ const DeskSnow = {
   },
   apply() { this.on = Settings.get('deskSnow') !== false && !Settings.get('powerSaver') && !SJPerf.low(); this.cv.hidden = !this.on; if (this.on) { this.size(); this.kick(); } else { cancelAnimationFrame(this.raf); clearTimeout(this.nap); } },
   size() {
-    const r = $('#desktop').getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    // 4 GB machines (Chromebooks): soft round flakes look the same at 1x, and it's a quarter of the pixels on a 2x screen
+    const r = $('#desktop').getBoundingClientRect(), dpr = Math.min(SJPerf.mid() ? 1 : 2, devicePixelRatio || 1);
     if (!r.width) return;
+    this._gr = null;
     this.W = r.width; this.H = r.height; this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr); this.dpr = dpr;
     const n = Math.ceil(r.width / this.COL) + 2, old = this.pile; this.pile = new Float32Array(n);
     if (old) for (let i = 0; i < n; i++) this.pile[i] = old[Math.min(old.length - 1, i)] || 0; else for (let i = 0; i < n; i++) this.pile[i] = 6 + 4 * Math.sin(i * 0.07);
@@ -18300,7 +18310,7 @@ const DeskSnow = {
     // nobody can see it (lock screen, or a maximized window on top): look again in a moment instead of drawing
     if (Session.state !== 'desktop' || WM.list().some(w => w.maximized && !w.minimized)) { this.nap = setTimeout(() => this.kick(), 400); return; }
     this.raf = requestAnimationFrame(t => this.frame(t));
-    if (now - this.last < 15) return;   // 60 a second is plenty for snow, also on a 120 Hz screen
+    if (now - this.last < (SJPerf.mid() ? 31 : 15)) return;   // 60 a second is plenty for snow, also on a 120 Hz screen; 30 on 4 GB machines (flakes drift slowly, it looks the same)
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     if (!this.W) this.size();
     const { W, H } = this, g = this.g, m = this.mouse && now - this.mouse.t < 1500 ? this.mouse : null;
@@ -18354,7 +18364,8 @@ const DeskSnow = {
   draw(now) {
     const g = this.g, { W, H } = this, d = this.dpr; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
     // pile
-    const p = this.pile, gr = g.createLinearGradient(0, H - 70, 0, H); gr.addColorStop(0, 'rgba(255,255,255,.96)'); gr.addColorStop(1, 'rgba(214,228,245,.96)');
+    let gr = this._gr; if (!gr || this._grH !== H) { gr = this._gr = g.createLinearGradient(0, H - 70, 0, H); gr.addColorStop(0, 'rgba(255,255,255,.96)'); gr.addColorStop(1, 'rgba(214,228,245,.96)'); this._grH = H; }
+    const p = this.pile;
     g.fillStyle = gr; g.beginPath(); g.moveTo(0, H); for (let i = 0; i < p.length; i++) g.lineTo(i * this.COL, H - p[i]); g.lineTo(W, H); g.closePath(); g.fill();
     g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.5; g.beginPath(); for (let i = 0; i < p.length; i++) g[i ? 'lineTo' : 'moveTo'](i * this.COL, H - p[i] + 0.5); g.stroke();
     // snowmen
@@ -18373,7 +18384,11 @@ const DeskSnow = {
     }
     for (const b of this.balls) this.ball(g, b.x, b.y, b.r);
     g.fillStyle = '#fff';
-    for (const f of this.flakes) { g.globalAlpha = 0.45 + f.z * 0.5; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.2832); g.fill(); }
+    // flakes: one path per brightness step (8 steps of the old 0.45–0.95 range) instead of one fill per flake
+    const B = 8, bins = this._bins || (this._bins = Array.from({ length: B }, () => []));
+    for (const b of bins) b.length = 0;
+    for (const f of this.flakes) bins[Math.min(B - 1, (f.z * B) | 0)].push(f);
+    for (let k = 0; k < B; k++) { const bin = bins[k]; if (!bin.length) continue; g.globalAlpha = 0.45 + (k + 0.5) / B * 0.5; g.beginPath(); for (const f of bin) { g.moveTo(f.x + f.r, f.y); g.arc(f.x, f.y, f.r, 0, 6.2832); } g.fill(); }
     for (const q of this.puffs) { g.globalAlpha = Math.min(1, q.life * 2); g.beginPath(); g.arc(q.x, q.y, q.r, 0, 6.2832); g.fill(); }
     g.globalAlpha = 1;
   }
@@ -23467,6 +23482,7 @@ const Offline = {
   urls(withGames) {
     const u = p => new URL(p, SanjServer.base).href;
     const list = ['index.html', 'manifest.webmanifest', 'build/icon.png', 'sanjivram-server.json', 'vendor/xterm/xterm.css', 'vendor/xterm/xterm.js', 'vendor/xterm/addon-fit.js', 'vendor/xterm/addon-image.js'].map(u);
+    if (document.querySelector('script[src^="sj-os.js"]')) list.splice(1, 0, u('sj-os.js'));   // the desktop's code, when the server serves it as its own file (server/split.js)
     if (withGames) this.gamesList().forEach(g => list.push(u(`games/${g}/`)));
     return list;
   },
@@ -26542,7 +26558,9 @@ const GameStash = {
   GENRES: [['Racing', /race|racing|drift|car|moto|bike|drive|driving|kart|truck|rally|speed|road|traffic|parking/i], ['Shooter', /shoot|gun|sniper|war|battle|zombie|army|strike|tank|1v1|fps|bullet|soldier|combat/i], ['Sports', /soccer|football|basket|ball|golf|tennis|hockey|baseball|bowling|pool|volley|boxing|wrestl|skate|ski|surf/i], ['Puzzle', /puzzle|2048|sudoku|block|tetris|match|mahjong|maze|word|chess|logic|sort|merge|cut the|brain/i], ['Platformer', /run|jump|dash|mario|sonic|platform|geometry|ninja|escape|climb|fall|parkour|obby/i], ['Horror', /fnaf|freddy|horror|scary|baldi|granny|backrooms|creepy|night|evil|slender|ghost|dead/i], ['Idle', /idle|clicker|tycoon|simulator|capitalist|cookie|factory|farm|incremental|empire|life/i], ['Emulators & tools', /emulator|editor|proxy|browser|soundboard|pico|ruffle|scratch|calculator|player|turbowarp|notepad|code|tool|chat/i]],
   genre(n) { for (const [g, re] of this.GENRES) if (re.test(n)) return g; return 'Arcade'; },
   url(g) { return this.local() ? new URL('games/ugs/cl' + g.f + '.html', SanjServer.base).href : this.CDN + g.f + '.html'; },
-  thumb(g) { const o = SGDB.art[this.idOf(g)]; if (o) return o; return g.thumb && this.local() ? new URL('games/ugs/thumbs/' + g.f + '.jpg', SanjServer.base).href : ''; },
+  thumb(g) { const o = SGDB.art[this.idOf(g)]; if (o) return o; return g.thumb && this.local() ? this.thumbBase() + encodeURI(g.f) + '.jpg' : ''; },
+  /** 'games/ugs/thumbs/' resolved once per server address (a new URL() per game cost ~0.2 s at every start with 2,000+ games) */
+  thumbBase() { const b = String(SanjServer.base); if (this._tbKey !== b) { this._tbKey = b; this._tb = new URL('games/ugs/thumbs/', SanjServer.base).href; } return this._tb; },
   idOf(g) { return 'ugs-' + g.f.replace(/[^\w-]/g, '_'); },
   fav() { return new Set(Store.get('stash.fav') || []); },
   recent() { return Store.get('stash.recent') || []; },
@@ -26591,8 +26609,8 @@ const GameStash = {
     if (!this.list) return;
     const sig = this.local() + '|' + this.list.length; if (sig === this._sig) return; this._sig = sig;
     for (const g of this.list) {
-      const id = this.idOf(g), t = this.thumb(g); this._ids.add(id);
-      Apps.register({ id, name: g.name, icon: t ? 'art:' + t : 'emoji:🎮', color: `linear-gradient(135deg,hsl(${this.hue(g.name)} 70% 55%),hsl(${(this.hue(g.name) + 50) % 360} 70% 38%))`, width: 1000, height: 680, minWidth: 320, minHeight: 260,
+      const id = this.idOf(g), t = this.thumb(g), hu = this.hue(g.name); this._ids.add(id);
+      Apps.register({ id, name: g.name, icon: t ? 'art:' + t : 'emoji:🎮', color: `linear-gradient(135deg,hsl(${hu} 70% 55%),hsl(${(hu + 50) % 360} 70% 38%))`, width: 1000, height: 680, minWidth: 320, minHeight: 260,
         keywords: `game games stash ugs ${g.genre} ${g.name}`.toLowerCase(), aliases: [g.name.toLowerCase()], stash: true,
         findExisting() { return WM.windowsOf(id)[0] || null; },
         launch: win => { Store.set('stash.recent', [g.f].concat(this.recent().filter(x => x !== g.f)).slice(0, 40)); this.mount(win, g); } });
@@ -28232,7 +28250,7 @@ const SeraphGames = {
     const keep = new Set(), base = this.base();
     for (const g of this.data.games || []) {
       const id = this.idOf(g); if (keep.has(id)) continue; keep.add(id);
-      const name = this.nice(g.name), url = new URL(`games/${g.dir}/index.html`, base).href;
+      const name = this.nice(g.name), url = base.endsWith('/') ? `${base}games/${g.dir}/index.html` : new URL(`games/${g.dir}/index.html`, base).href;   // dir is [\w.-]+, so plain joining is the same URL
       Apps.register({
         id, name, icon: g.thumb ? 'art:' + new URL(g.thumb, base).href : 'emoji:🎮', color: 'linear-gradient(135deg,#d8b4fe,#7c3aed)',
         width: 1100, height: 700, minWidth: 320, keywords: `seraph game games ${g.name} ${g.genre}`.toLowerCase(), aliases: [g.name.toLowerCase()],

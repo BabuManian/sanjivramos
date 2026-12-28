@@ -97,6 +97,8 @@ self.addEventListener('fetch', event => {
   const p = rel(url);
   if (isShell(p) && (req.mode === 'navigate' || req.destination === 'document')) return event.respondWith(shell(req));
   if (p === 'sanjivram-server.json') return event.respondWith(serverInfo(req));
+  // the desktop's code (server/split.js serves index.html's big script as sj-os.js?v=…): newest from the network, saved copy offline
+  if (p === 'sj-os.js') return event.respondWith(part(req));
   // a game's page: network first like the desktop (a fix must arrive on the next open, not the one after), cache when offline
   if (/^games\/sj-[\w.-]+\/(index\.html)?$/.test(p)) return event.respondWith(shell2(req));
   if (/^games\/sj-[\w.-]+\/[\w.\/-]+\.(js|css|json|glb)$/.test(p)) return event.respondWith(part(req));
