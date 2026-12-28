@@ -788,13 +788,13 @@ def _(m):
     L = [0]
     for a, b in zip(C, C[1:] + C[:1]):
         L.append(L[-1] + (b - a).length)
-    n = 46
+    n = 40
     for i in range(n):
         d = L[-1] * i / n
         k = next(j for j in range(len(L) - 1) if L[j + 1] >= d)
         p = C[k].lerp(C[(k + 1) % len(C)], (d - L[k]) / max(1e-6, L[k + 1] - L[k]))
         front = max(0, (p.y + .02) / .2)
-        bead(m, p, .0082 + .0030 * front, 'TS', 6)
+        bead(m, p, .0088 + .0030 * front, 'TS', 6)
     p = min(C, key=lambda q: q.y)
     m.lathe_y(p.x, p.y - .004, p.z, [(.0070, -.004), (.0080, .002), (.0050, .006), (.0001, .007)], GOLD, 8)
 
@@ -819,13 +819,13 @@ def _(m):
 def _(m):
     t = chest(m)
     C = lay(t, [V((sin(a) * (.120 + .060 * max(0, cos(a)) ** 1.3), -.020 + cos(a) * (.104 + .070 * max(0, cos(a)) ** 1.3), 1.468 - .200 * max(0, cos(a)) ** 1.7)) for a in (TAU * i / 32 for i in range(32))], .020, 6)[:-1]
-    n = 20
+    n = 16
     for i in range(n):
         p = C[int(i * len(C) / n)]
         q, nrm = t.find_nearest(p)[:2]
         o = nrm if nrm.dot(p - V((0, 0, p.z))) > 0 else -nrm
         o = (o + V((0, 0, .45))).normalized()
-        flower(m, p, o, .026 + .004 * (i % 2), 'T~plain', 'U~plain', 5, .30, nu=10)
+        flower(m, p, o, .030 + .004 * (i % 2), 'T~plain', 'U~plain', 5, .30, nu=10)
         d = (C[(int(i * len(C) / n) + 1) % len(C)] - p).normalized()
         m.leaf(p - o * .004, (d * (1 if i % 2 else -1) - o * .1).normalized(), o, .036, .018, '#3f8f3a~plain', .25, True)
 
@@ -875,12 +875,12 @@ def _(m):
         R = .138 + .055 * cos(b) + .020 * pl * out
         z = 1.478 + .032 * sin(b) * (1 + .25 * pl * out)
         return V((cos(a) * R, -.022 + sin(a) * R * .96, z))
-    m.grid(f, n * 4, 10, 'T~plain')
+    m.grid(f, n * 3, 8, 'T~plain')
     m.light = -.06
-    m.tube([f(i / (n * 4), 0) for i in range(n * 4)], .0030, 'U~plain', 4, 1, closed=True, soft=False)
+    m.tube([f(i / (n * 3), 0) for i in range(n * 3)], .0030, 'U~plain', 4, 1, closed=True, soft=False)
     m.light = 0
 
-@part('r_pendant_chest', 1400)                           # T = chain and setting (chrome), U = the gem
+@part('r_pendant_chest', 1800)                           # T = chain and setting (chrome), U = the gem
 def _(m):
     t = chest(m)
     C = lay(t, [V((sin(a) * (.108 + .040 * max(0, cos(a)) ** 1.6), -.020 + cos(a) * (.098 + .062 * max(0, cos(a)) ** 1.4), 1.470 - .215 * max(0, cos(a)) ** 2.2)) for a in (TAU * i / 32 for i in range(32))], .008, 6)[:-1]
@@ -1001,14 +1001,14 @@ def _(m):
 
 @part('r_lacegloves_fore', 1200)                         # T = sheer lace glove to mid forearm, U = ruffled cuff
 def _(m):
-    hand(m, .0026, 'T~plain', top=-.170, tris=560)
+    hand(m, .0026, 'T~plain', top=-.170, tris=480)
     def ruff(u, v):
         a = TAU * u
         k = v
         w = .040 + .012 * k + .004 * sin(a * 14) * k
         return V((cos(a) * w, .004 + sin(a) * w * 1.05, -.172 + .026 * k))
-    m.grid(ruff, 56, 2, 'U~plain', closed=True)
-    m.grid(lambda u, v: ruff(1 - u, v) - V((0, 0, .0015)), 56, 2, 'U~plain', closed=True)
+    m.grid(ruff, 42, 2, 'U~plain', closed=True)
+    m.grid(lambda u, v: ruff(1 - u, v) - V((0, 0, .0015)), 42, 2, 'U~plain', closed=True)
     m.tube([V((cos(TAU * i / 20) * .0365, .004 + sin(TAU * i / 20) * .0385, -.176)) for i in range(20)], .0028, 'U~plain', 4, 1, closed=True, soft=False)
 
 @part('r_mittens_fore', 1100)                            # T = knitted mitten, U = fluffy cuff
