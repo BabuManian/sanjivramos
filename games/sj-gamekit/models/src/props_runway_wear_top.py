@@ -192,14 +192,17 @@ def ruffle(m, P, N, h, mat, waves=None, amp=.35, droop=(0, 0, -1), rows=2, both=
     waves = waves or max(3, n // 2)
     D = V(droop).normalized()
     old, m.light = m.light, light
-    def f(u, v):
+    def f0(u, v):
         i = round(u * n)
         w = sin(TAU * waves * u) * amp * h * v
         return P[i] + N[i] * (w + .004) + D * h * v
+    a, b, c = f0(0, 0), f0(1 / n, 0), f0(0, 1 / rows)
+    flip = (b - a).cross(c - a).dot(N[0]) < 0          # the front of the frill looks along N
+    f = (lambda u, v: f0(1 - u, v)) if flip else f0
     m.grid(f, n, rows, mat, closed=False)
     if both:
         m.light = light - .25
-        m.grid(lambda u, v: f(1 - u, v) - N[round((1 - u) * n)] * .0025, n, rows, mat, closed=False)
+        m.grid(lambda u, v: f0(u if flip else 1 - u, v) - N[round((u if flip else 1 - u) * n)] * .0025, n, rows, mat, closed=False)
     m.light = old
 
 
@@ -300,9 +303,9 @@ def collar(m, mat, gap=.24, back=1.428, front=1.372, w=.62, g=.014, top=1.478, r
         p0 = V((c * (rx - inset), y0 + s * (ry - inset), top))
         p1 = bp(a, back - (back - front) * sm(df(a) / w), g - inset)
         return p0.lerp(p1, v) + V((c, s, 0)) * roll * sin(pi * v)
-    m.grid(f, nu, 3, mat, closed=False)
+    m.grid(lambda u, v: f(1 - u, v), nu, 3, mat, closed=False)        # (u runs clockwise here, so the top faces look up)
     old, m.light = m.light, -.25
-    m.grid(lambda u, v: f(1 - u, v, .003), nu, 3, under or mat, closed=False)
+    m.grid(lambda u, v: f(u, v, .003), nu, 3, under or mat, closed=False)
     m.light = old
     edge(m, [f(i / nu, 1, .0015) for i in range(nu + 1)], .0032, rim or mat, False, -.04, 4)
     for k in (0, 1):
@@ -595,8 +598,8 @@ def _(m):
         o = V((c, s, 0))
         w = sin(TAU * 13 * u) * .010 * v
         return p + o * (.006 + .026 * v + w - inset) + V((0, 0, -.082 * v))
-    m.grid(fl, n, 3, 'T~cloth')
-    old, m.light = m.light, -.12; m.grid(lambda u, v: fl(1 - u, v, .005), n, 3, 'T~cloth'); m.light = old
+    m.grid(lambda u, v: fl(1 - u, v), n, 3, 'T~cloth')
+    old, m.light = m.light, -.22; m.grid(lambda u, v: fl(u, v, .005), n, 3, 'T~cloth'); m.light = old
     edge(m, [fl(i / n, 1, .0015) for i in range(n)], .0042, 'U~cloth', True, 0)
     edge(m, [fl(i / 32, 0, -.002) for i in range(32)], .0060, 'T~cloth', True, -.1)
     t = m.surface()
@@ -1043,7 +1046,7 @@ def _(m):
         a = pi / 2 + .02 + (TAU - .04) * u
         z = mix(hi(a) + .004, zo(a), v)
         return bp(a, z, .016 + lift)
-    m.grid(cl, n, 4, 'U~cloth', closed=False)
+    m.grid(lambda u, v: cl(1 - u, v), n, 4, 'U~cloth', closed=False)
     edge(m, [cl(i / n, 1, -.002) for i in range(n + 1)], .0040, 'U~cloth', False, -.05, 3)
     edge(m, [cl(i / n, 0, -.002) for i in range(n + 1)], .0050, 'U~cloth', False, -.05, 3)
     for k in (.70, .82):
@@ -1270,7 +1273,7 @@ def _(m):
         o = V((c, s, 0))
         bump = .010 * noise.noise(V((c * 3, s * 3, v * 2))) + .006 * sin(a * 11)
         return base + o * (.040 * sin(q) + bump * sin(q) + lift) + V((0, 0, .046 * cos(q) - .006))
-    m.grid(er, n, 6, 'S#f7f5ee~cloth', closed=False)
+    m.grid(lambda u, v: er(1 - u, v), n, 6, 'S#f7f5ee~cloth', closed=False)
     for i in range(14):                                  # ermine tails
         u = (i + .5) / 14
         p = er(u, .5, .002)
@@ -1353,7 +1356,7 @@ def _(m):
         c, s = cos(a), sin(a)
         p = bp(a, 1.452 - .010 * sm(df(a) / .95), .026)
         return p + V((c, s, 0)) * .004 + V((0, 0, -.044 * v)) + V((c, s, 0)) * .010 * v
-    m.grid(back, 22, 2, 'U~cloth', closed=False)
+    m.grid(lambda u, v: back(1 - u, v), 22, 2, 'U~cloth', closed=False)
     edge(m, row(f, 0), .0060, 'T~cloth', False, -.04)
     t = m.surface()
     sides(m, t, .80, 1.24)
@@ -1734,8 +1737,8 @@ def _(m):
         q = 2 * p1 - (p0 + p2) / 2
         p = p0 * (1 - v) ** 2 + q * 2 * v * (1 - v) + p2 * v * v
         return outside(p + o * lift, .030)
-    m.grid(f, nu, nv, 'T~cloth')
-    old, m.light = m.light, -.35; m.grid(lambda u, v: f(1 - u, v, -.005), 24, 6, 'T~cloth'); m.light = old
+    m.grid(lambda u, v: f(1 - u, v), nu, nv, 'T~cloth')
+    old, m.light = m.light, -.35; m.grid(lambda u, v: f(u, v, -.005), 24, 6, 'T~cloth'); m.light = old
     m.tube([f(i / 24, 0, .004) for i in range(24)], .010, 'U~cloth', 5, 1, closed=True)
     for v in (.80, .86):
         m.tube([f(i / nu, v, .003) for i in range(nu)], .0045, 'U~cloth', 3, 1, closed=True)
