@@ -403,8 +403,8 @@ def _(m):
         q = pi * v
         w = .150 * r
         return V((cos(a) * (.104 + w * .54 * sin(q)), -.034 + sin(a) * (.084 + w * .92 * sin(q)), 1.452 + dz - cos(q) * .060 * r - .030 * (1 + sin(a)) + .012))
-    m.grid(lambda u, v: hood(u, v), 16, 7, 'T~cloth', closed=False)
-    m.grid(lambda u, v: hood(1 - u, .55 + .45 * v, .86, -.004), 12, 4, 'U~cloth', closed=False)
+    m.grid(lambda u, v: hood(u, v, 1.0, -.040), 16, 7, 'T~cloth', closed=False)
+    m.grid(lambda u, v: hood(1 - u, .55 + .45 * v, .86, -.044), 12, 4, 'U~cloth', closed=False)
     m.tube([(cos(a) * .124, -.024 + sin(a) * .104, 1.454 - .030 * max(0, sin(a))) for a in (TAU * i / 16 for i in range(16))], .020, 'T~cloth', 6, 1, closed=True)
     for s in (-1, 1):
         m.tube([(s * .040, .100, 1.424), (s * .046, .150, 1.36), (s * .043, .170, 1.27), (s * .046, .176, 1.20 - .02 * s)], .0056, 'U~cloth', 5, 3)
@@ -1249,12 +1249,13 @@ def _(m):
         hw = .212 + .255 * k ** .8
         fold = sin(u * TAU * 4.5 + .6) * .6 + .4 * sin(u * TAU * 7 + 2 + k)
         x = X * hw
-        y = -.150 - .150 * k ** 1.15 + .110 * abs(X) ** 2.2 * (1 - k) ** 1.6 + .030 * k ** .8 * fold + d
+        y = -.150 - .150 * k ** 1.15 + .110 * abs(X) ** 2.2 * (1 - k) ** 1.6 + .030 * k ** .8 * fold
         z = 1.452 - .040 * abs(X) ** 2 * (1 - k) ** 2 - 1.100 * k - .020 * k * cos(u * TAU * 4.5 + .6)
         p = outside(V((x, y, z)), .030)
         if p.z < .80:
             p.y = min(p.y, -.150 - (.80 - p.z) * .25)
-        return p
+        n = V((p.x * .35, p.y + .05, 0)).normalized()       # the lining lies a little inside the cloth
+        return p - n * d
     m.grid(f, nu, nv, 'T~cloth', closed=False)
     m.grid(lambda u, v: f(1 - u, v, .006), nu, nv, 'U~cloth', closed=False)
     edge(m, [f(i / nu, 0, .003) for i in range(nu + 1)], .0080, 'U~cloth', False, 0, 4)
@@ -1647,8 +1648,8 @@ def _(m):
         q = pi * v
         w = .155 * r
         return V((cos(a) * (.110 + w * .54 * sin(q)), -.038 + sin(a) * (.090 + w * .92 * sin(q)), 1.452 + dz - cos(q) * .060 * r - .030 * (1 + sin(a)) + .014))
-    m.grid(lambda u, v: hood(u, v), 16, 7, 'TS', closed=False)
-    m.grid(lambda u, v: hood(1 - u, .55 + .45 * v, .86, -.004), 12, 4, 'U~cloth', closed=False)
+    m.grid(lambda u, v: hood(u, v, 1.0, -.040), 16, 7, 'TS', closed=False)
+    m.grid(lambda u, v: hood(1 - u, .55 + .45 * v, .86, -.044), 12, 4, 'U~cloth', closed=False)
     m.tube([(cos(a) * .130, -.026 + sin(a) * .110, 1.458 - .030 * max(0, sin(a))) for a in (TAU * i / 16 for i in range(16))], .018, 'TS', 6, 1, closed=True)
     sides(m, t, .82, 1.24, mat='TS')
 

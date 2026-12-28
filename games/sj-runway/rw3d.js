@@ -66,7 +66,8 @@
   /* material table of a figure: fixed body entries, then one per slot */
   const NM = 22, M_SKIN = 0, M_HAIR = 1, M_LIPS = 2, M_EYE = 3, M_BROW = 4, M_SHADOW = 5, M_BLUSH = 6, M_LINER = 7, M_MARK = 8, M_SKIN2 = 9;
   const SLOTMAT = { top: 10, dress: 11, bottom: 12, shoes: 13, outer: 14, back: 15, hat: 16, eyes: 17, face: 17, neck: 18, ears: 19, hands: 20, bag: 21 };
-  const PIECES = ['hips', 'skirt', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'back', 'armL', 'armR', 'foreL', 'foreR', 'grip', 'head', 'hair'];
+  const PIECES = ['hips', 'skirt', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'back', 'armL', 'armR', 'foreL', 'foreR', 'grip', 'hang', 'head', 'hair'];
+  const HANG = { handbag: 1, tote: 1, lantern: 1 };   // bags that hang below the fist: drawn upright in world space
   /* hats of the hats pack that hide the hair / press it flat (from people3d.js) */
   const CLOSED = { 6: 1, 25: 1, 34: 1, 36: 1, 40: 1 }, NOFACE = { 25: 1, 34: 1, 36: 1 };
   const RIM = { 27: 0.17, 29: 0.14, 42: 0.15, 1: 0.1, 2: 0.07, 3: 0.17, 4: 0.19, 7: 0.19, 9: 0.17, 10: 0.17, 11: 0.2, 16: 0.13, 18: 0.1, 19: 0.11, 20: 0.1, 23: 0.17, 24: 0.17, 26: 0.11, 28: 0.06, 30: 0.09, 31: 0.09, 32: 0.09, 33: 0.09, 35: 0.1, 38: 0.2, 41: 0.18, 43: 0.18, 44: 0.12 };
@@ -78,7 +79,7 @@
   function restMats(bw) {
     const lx = LEGX * bw, ax = ARMX * bw, I = I4();
     return { hips: I, skirt: I, chest: I, back: I, head: T(0, HEAD, 0), hair: T(0, HEAD, 0), thighR: T(lx, HIP, 0), thighL: T(-lx, HIP, 0), shinR: T(lx, HIP - KNEE, 0), shinL: T(-lx, HIP - KNEE, 0),
-      armR: T(ax, SHOULDER, 0), armL: T(-ax, SHOULDER, 0), foreR: T(ax, SHOULDER - ELBOW, 0), foreL: T(-ax, SHOULDER - ELBOW, 0), grip: chain(T(ax, SHOULDER - ELBOW, 0), T(0, -FORE, -0.008), RX(-PI / 2)) };
+      armR: T(ax, SHOULDER, 0), armL: T(-ax, SHOULDER, 0), foreR: T(ax, SHOULDER - ELBOW, 0), foreL: T(-ax, SHOULDER - ELBOW, 0), grip: chain(T(ax, SHOULDER - ELBOW, 0), T(0, -FORE, -0.008), RX(-PI / 2)), hang: T(ax, SHOULDER - ELBOW - FORE, 0) };
   }
 
   /* ---------- models ---------- */
@@ -246,7 +247,7 @@ varying vec4 vW;varying vec4 vN;varying vec4 vR;varying vec4 vRN;varying vec4 vA
 uniform vec3 uCam;uniform vec3 uSun;uniform vec3 uSunC;uniform vec3 uAmb;uniform vec3 uHS;uniform vec3 uHG;uniform vec3 uRimD;uniform vec3 uRimC;
 uniform vec4 uSP[3];uniform vec4 uSD[3];uniform vec3 uSC[3];
 uniform vec2 uFog;uniform vec3 uFC;uniform float uE;uniform vec3 uT;uniform float uA;uniform float uPass;uniform float uTime;uniform vec3 uTan;
-uniform vec4 uFloor;uniform vec3 uEnvHi;uniform vec3 uEnvLo;uniform float uEnvK;uniform float uExp;uniform vec2 uRes;uniform float uVig;uniform float uFlashL;uniform float uFlip;uniform float uShell;
+uniform vec4 uFloor;uniform vec3 uEnvHi;uniform vec3 uEnvLo;uniform float uEnvK;uniform float uExp;uniform vec2 uRes;uniform float uVig;uniform float uFlashL;uniform float uFlip;uniform float uShell;uniform float uFootCut;
 ${PAT_GLSL}
 vec3 envMap(vec3 r,float ro){float w=.03+ro*.4;vec3 c=mix(uEnvLo,uEnvHi,smoothstep(-.35,.75,r.y));
  c+=uEnvK*(smoothstep(.95-w,.985-w*.4,dot(r,vec3(.58,.42,.70)))+.75*smoothstep(.95-w,.985-w*.4,dot(r,vec3(-.66,.35,.66)))+.55*smoothstep(.9-w,.97-w*.4,r.y)+.35*smoothstep(.93-w,.98-w*.4,dot(r,vec3(0.,.2,-.98))));
@@ -257,6 +258,7 @@ void main(){
  vec3 V=normalize(uCam-vW.xyz);float nv=max(dot(n,V),0.);float fres=pow(1.-nv,5.);
  if(uShell>.5){float g=pow(1.-nv,2.2);vec3 c=vA.rgb*vA.rgb*2.2+.15;gl_FragColor=vec4(c*g*.9*uA,0.);return;}
  if(uPass<.5){if(al<.99)discard;}else{if(al>.99)discard;}
+ if(fin>12.5&&fin<13.5&&vR.y<uFootCut)discard;
  vec3 ca=vA.rgb,cb=vB.rgb,col=ca;float ex=0.,seed=-1.,metalP=0.;
  float pid=vR.w;
  if(pid>.5){
@@ -682,7 +684,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
           if (seg === 'chest' || seg === 'hips' || seg === 'skirt' || seg === 'back') { ok = put2(seg, model, chain(Wm, O), mi, mi); if (pair && ok) put2(seg, model + '~', chain(Wm, Om), mi, mi); }
           else if (seg === 'thigh' || seg === 'shin' || seg === 'arm' || seg === 'fore') { ok = put2(seg + 'R', model, chain(LW, O), mi, mi); if (ok) put2(seg + 'L', model + '~', chain(LW, Om), mi, mi); }
           else if (seg === 'head') { ok = put2('head', model, O, mi, mi); if (pair && ok) put2('head', model + '~', Om, mi, mi); }
-          else if (seg === 'grip') ok = put2('grip', model, O, mi, mi);
+          else if (seg === 'grip') ok = put2(HANG[it.id] ? 'hang' : 'grip', model, O, mi, mi);
           if (!ok && people) fallbackItem(put2, seg, k, segs, mi, Wm, LW);
         }
       }
@@ -897,6 +899,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         M['arm' + (s < 0 ? 'L' : 'R')] = chain(chest, up); M['fore' + (s < 0 ? 'L' : 'R')] = chain(chest, fo);
       }
       M.grip = chain(M.foreR, T(0, -FORE, -0.008), RX(-PI / 2));
+      M.hang = chain(T(M.grip[12], M.grip[13], M.grip[14]), RY(B.yaw + PI + c.yaw), RX(-0.18 * sin(F.ph) * F.wWalk + 0.05 * sin(t * 1.7 + F.seed)), RZ(0.04 * sin(t * 1.3)), S(h, h, h));
       // springs: skirt, cape and hair swing with the body
       const sp = F.sp, d = clamp(dt, 0, 1 / 20), pp = [P[12], P[13] + 0.8 * h, P[14]];
       const yawNow = B.yaw + c.yaw; let yr = 0; if (F.lastYaw != null) { let dy = yawNow - F.lastYaw; dy = Math.atan2(sin(dy), cos(dy)); yr = d > 0 ? dy / d : 0; } F.lastYaw = yawNow; F.yawRate = mix(F.yawRate, yr, 0.3);
@@ -976,7 +979,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         const pressCam = has('r_stage_camera');
         for (let i = 0; i < 5; i++) { const x = -1.7 + i * 0.85, z = zB + 0.7 + (i % 2) * 0.35; if (pressCam) put(P, 'r_stage_camera', M(x, 0, z, 0), 2, 2); else { boxV(P, x - 0.02, 0, z - 0.02, x + 0.02, 1.4, z + 0.02, '#222', 0, 0, 0.3); boxV(P, x - 0.12, 1.4, z - 0.1, x + 0.12, 1.58, z + 0.12, '#111', 0, 0, 0.6); } }
         st.press = Array.from({ length: 5 }, (_, i) => [-1.7 + i * 0.85, 1.5, zB + 0.6 + (i % 2) * 0.35]);
-        for (const s of [-1, 1]) { if (has('r_stage_speaker')) put(P, 'r_stage_speaker', M(s * 4.2, 0, zA + 0.6, s * 0.3), 1, 2); else boxV(P, s * 4.2 - 0.4, 0, zA + 0.3, s * 4.2 + 0.4, 1.9, zA + 0.9, '#121216', 0, 0, 0.3);
+        for (const s of [-1, 1]) { if (has('r_stage_speaker')) put(P, 'r_stage_speaker', M(s * 4.2, 0, zA + 0.6, PI - s * 0.3), 1, 2); else boxV(P, s * 4.2 - 0.4, 0, zA + 0.3, s * 4.2 + 0.4, 1.9, zA + 0.9, '#121216', 0, 0, 0.3);
           for (const z of [zA + 1.2, zB - 0.2]) { if (has('r_stage_plant')) put(P, 'r_stage_plant', M(s * 1.55, 0, z, s), 1, 2); } }
         st.cam0 = { eye: [3.8, 2.6, zB + 3.2], tgt: [0, 1.5, -1] };
       } else if (name === 'dress' || name === 'home') {
@@ -987,8 +990,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         else { cylV(R, 0, 0, 1.5 * s, 1.45 * s, 0, 0.12, 48, '#f6f2f8', 9, 1, 0.8); cylV(G, 0, 0, 1.505 * s, 1.505 * s, 0.035, 0.05, 48, '#ffffff', 0, 4, 0, false); }
         st.floorY = top; st.refl = { y: top, k: 0.28 };
         if (name === 'dress') {
-          if (has('r_stage_mirror')) put(P, 'r_stage_mirror', M(-2.0, 0, -1.2, 0.55), 7, 3); else { boxV(P, -2.5, 0, -1.6, -1.6, 2.1, -1.5, '#f0e6f6', 7, 1, 0.9, chain(T(-2.05, 0, -1.55), RY(0.55), T(2.05, 0, 1.55))); }
-          if (has('r_stage_rack')) put(P, 'r_stage_rack', M(2.1, 0, -1.3, -0.45), 4, 2); else { boxV(P, 1.5, 1.7, -1.5, 2.7, 1.74, -1.46, '#c4c7cf', 4, 1, 0.9); for (const x of [1.52, 2.68]) boxV(P, x - 0.02, 0, -1.5, x + 0.02, 1.74, -1.46, '#c4c7cf', 4, 1, 0.9); }
+          if (has('r_stage_mirror')) put(P, 'r_stage_mirror', M(-2.0, 0, -1.2, 0.55 + PI), 7, 3); else { boxV(P, -2.5, 0, -1.6, -1.6, 2.1, -1.5, '#f0e6f6', 7, 1, 0.9, chain(T(-2.05, 0, -1.55), RY(0.55), T(2.05, 0, 1.55))); }
+          if (has('r_stage_rack')) put(P, 'r_stage_rack', M(2.1, 0, -1.3, -0.45 + PI), 4, 2); else { boxV(P, 1.5, 1.7, -1.5, 2.7, 1.74, -1.46, '#c4c7cf', 4, 1, 0.9); for (const x of [1.52, 2.68]) boxV(P, x - 0.02, 0, -1.5, x + 0.02, 1.74, -1.46, '#c4c7cf', 4, 1, 0.9); }
           if (has('r_stage_plant')) put(P, 'r_stage_plant', M(2.7, 0, 0.3, 0.8), 1, 2);
         } else {
           for (const sx of [-1, 1]) { if (has('r_stage_plant')) put(P, 'r_stage_plant', M(sx * 2.6, 0, -1.6, sx), 1, 2); if (has('r_stage_spot')) put(P, 'r_stage_spot', chain(T(sx * 2.2, 0, 1.2), RY(sx * 0.6 + PI), RX(-0.5)), 2, 2); }
@@ -1002,15 +1005,15 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         st.pods = [];
         [[0, 3, 1.0], [-1.5, 4, 0.66], [1.5, 5, 0.42]].forEach(([x, mi, hh], i) => {
           const n = 'r_stage_podium' + (i + 1), d = mdata(n);
-          if (d) { put(R, n, M(x, 0.08, 0), mi, 7); st.pods.push({ x, z: (d.lo[2] + d.hi[2]) / 2 * 0, y: 0.08 + d.hi[1] }); }
+          if (d) { put(R, n, M(x, 0.08, 0, PI), mi, 7); st.pods.push({ x, z: (d.lo[2] + d.hi[2]) / 2 * 0, y: 0.08 + d.hi[1] }); }
           else { boxV(R, x - 0.65, 0.08, -0.55, x + 0.65, 0.08 + hh, 0.55, '#ffffff', mi, 1, 0.8); boxV(G, x - 0.66, 0.08 + hh - 0.04, -0.56, x + 0.66, 0.08 + hh - 0.01, 0.56, '#ffffff', 0, 4, 0); st.pods.push({ x, z: 0, y: 0.08 + hh }); }
         });
-        for (const s of [-1, 1]) { if (has('r_stage_speaker')) put(P, 'r_stage_speaker', M(s * 3.6, 0.08, -1.6, s * 0.3), 1, 2); if (has('r_stage_plant')) put(P, 'r_stage_plant', M(s * 3.0, 0.08, 0.8, s), 1, 2); }
+        for (const s of [-1, 1]) { if (has('r_stage_speaker')) put(P, 'r_stage_speaker', M(s * 3.6, 0.08, -1.6, PI - s * 0.3), 1, 2); if (has('r_stage_plant')) put(P, 'r_stage_plant', M(s * 3.0, 0.08, 0.8, s), 1, 2); }
       }
       st.mainR = add(R, { refl: true });
       add(P, {}); add(G, {}); st.aud = add(A, { aud: true });
       st.floorAt = (x, z) => st.floorY;
-      if (has('r_stage_spot')) { const pc = piece(null); put(pc, 'r_stage_spot', null, 2, 2); st.canMesh = upload(pc); }
+      if (has('r_stage_spot')) { const pc = piece(null); put(pc, 'r_stage_spot', T(0, -0.3, 0), 2, 2); st.canMesh = upload(pc); }
       return st;
     }
     function cyclo(pc, R0, H) {
@@ -1225,7 +1228,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       gl.uniform2f(p.u('uFog'), L.fog[0], L.fog[1]); gl.uniform3fv(p.u('uFC'), L.fc); gl.uniform1f(p.u('uE'), 0); gl.uniform3fv(p.u('uT'), [1, 1, 1]); gl.uniform1f(p.u('uA'), 1);
       gl.uniform1f(p.u('uPass'), pass || 0); gl.uniform1f(p.u('uTime'), (W.now / 1000) % 1000); gl.uniform3fv(p.u('uEnvHi'), L.envHi); gl.uniform3fv(p.u('uEnvLo'), L.envLo); gl.uniform1f(p.u('uEnvK'), L.envK);
       gl.uniform1f(p.u('uExp'), L.exp); gl.uniform2f(p.u('uRes'), RW, RH); gl.uniform1f(p.u('uVig'), L.vig); gl.uniform1f(p.u('uFlashL'), W.flashL * 1.6 + W.flash * 2.5);
-      gl.uniform1f(p.u('uFlip'), 1); gl.uniform1f(p.u('uShell'), 0); gl.uniform1f(p.u('uBlink'), 0);
+      gl.uniform1f(p.u('uFlip'), 1); gl.uniform1f(p.u('uShell'), 0); gl.uniform1f(p.u('uBlink'), 0); gl.uniform1f(p.u('uFootCut'), -9);
       gl.uniformMatrix4fv(p.u('uRefl'), false, REFL); gl.uniform4fv(p.u('uFloor'), [0, 0, 0, 0]); gl.uniform3fv(p.u('uTan'), [0, 1, 0]);
     }
     function setMats(p, T3) { gl.uniform4fv(p.u('uMA'), T3.A); gl.uniform4fv(p.u('uMB'), T3.B); gl.uniform4fv(p.u('uMF'), T3.F); }
@@ -1237,6 +1240,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       const fin = i => FIGMAT.F[i * 4], alpha = i => FIGMAT.F[i * 4 + 3];
       setMats(p, FIGMAT); gl.uniform1f(p.u('uBlink'), F.blink || 0);
       gl.uniform4fv(p.u('uFloor'), [F.base.y, 0, 1, 0]);
+      const sh = F.o.slots && F.o.slots.shoes; gl.uniform1f(p.u('uFootCut'), sh && sh.i && sh.i !== 'sandals' ? 0.075 : -9);
       for (const n of PIECES) {
         const m = L.meshes[n]; if (!m) continue;
         if (mode === 1 && !m.mats.some(i => alpha(i) < 0.99)) continue;
@@ -1246,6 +1250,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         gl.uniformMatrix4fv(p.u('uM'), false, M); gl.uniformMatrix4fv(p.u('uRest'), false, m.rest || L.rest[n]); gl.uniform3fv(p.u('uTan'), unit([M[4], M[5], M[6]]));
         drawMesh(m);
       }
+      gl.uniform1f(p.u('uFootCut'), -9);
     }
     function figureNeedsPass(F, kind) { const L = F.look; if (!L) return false; matTable(F.o, L, FIGMAT); for (let i = 0; i < NM; i++) { if (kind === 1 && FIGMAT.F[i * 4 + 3] < 0.99) return true; if (kind === 2 && FIGMAT.F[i * 4] === FID.neon) return true; } return false; }
     function inView(F, vp) { const c = F.root; if (!c) return false; const p = [c[0], c[1] + 1, c[2]]; const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13], w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15]; if (w < -1.5) return false; const r = 1.3; return abs(x) < w + r * 2 && abs(y) < w + r * 2; }
@@ -1327,7 +1332,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       LIGHT = lights(); SPOTS = spots();
       const asp = w / h, fov = fit(cam.fov, asp);
       cam.proj = persp(fov, asp, 0.1, 80); cam.view = lookAt(cam.eye, cam.tgt); cam.vp = mul(cam.proj, cam.view);
-      const vp = cam.vp, camPos = cam.eye, sc = W.scene, figs = W.order.map(id => W.figs.get(id)).filter(F => F && !F.hidden && F.look && inView(F, vp));
+      const vp = cam.vp, camPos = cam.eye, sc = W.scene, all = W.order.map(id => W.figs.get(id)).filter(F => F && !F.hidden && F.look), figs = all.filter(F => inView(F, vp));
+      stats.figs = figs.length; stats.culled = all.length - figs.length;
       const fc = LIGHT.fc; gl.clearColor(fc[0], fc[1], fc[2], transparent ? 0 : 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       if (!transparent) drawBg(0);
