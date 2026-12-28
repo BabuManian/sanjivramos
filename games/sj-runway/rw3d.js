@@ -1491,6 +1491,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
     }
     V.snapshot = (w = 720, h = 960) => {
       w = clamp(w | 0, 16, 2048); h = clamp(h | 0, 16, 2048);
+      { const n = W.paused ? 40 : 1, t = performance.now(); for (let i = 0; i < n; i++) step(i ? 1 / 30 : 0, t); }   // figures and camera must be placed for this moment (the loop may be paused or not have run yet)
       const f = fbo(w, h); render(w, h, false); const cv = readCanvas(w, h); f.del(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
       try { return cv.toDataURL('image/png'); } catch (e) { return ''; }
     };
