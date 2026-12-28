@@ -29,13 +29,22 @@ export function rewriteBlocked(text, origin = '') {
   return text.replace(RE, (m, u, r, ref) => `${origin}/ugs-gh/${u}/${r}/${refOf(ref)}/`);
 }
 
+export const BIN = /\.(zip|7z|rar|part\d+|data|unityweb|wasm|br|gz|pck|bin|obb|nes|sfc|smc|gba|gbc?|nds|n64|z64|v64|iso|cue|chd|rom|md|gen|sms|gg|pce|ws|wsc|swf|unx|mem|dat)$/i;
+/** Hosts whose heavy files the server saves on first play (ugscache.js). */
+export const CACHE_HOSTS = ['cdn.jsdelivr.net', 'rawcdn.githack.com', 'raw.githack.com', 'raw.githubusercontent.com', 'media.githubusercontent.com', 'cdn.emulatorjs.org'];
 /** Browser code for the game pages: the same rewrite for links the game builds while it runs (fetch, XHR, new elements). */
-export const RUNTIME_PATCH = `<script>(function(){var R=new RegExp(${JSON.stringify(RE.source)},'i');function f(u){try{if(typeof u!=='string'||!R.test(u))return u;return u.replace(R,function(m,a,b,c){return location.protocol+'//'+location.host+'/ugs-gh/'+a+'/'+b+'/'+(!c||/^latest$/i.test(c)?'HEAD':c)+'/'})}catch(e){return u}}window.__sjugsUrl=f;try{var W=window.Worker;if(W){var NW=function(u,o){var s=String(u);if(/^(blob|data):/.test(s)||(o&&o.type==='module'))return new W(f(s),o);var a=new URL(f(s),document.baseURI).href;var b=URL.createObjectURL(new Blob(['self.__sjBase='+JSON.stringify(a)+';importScripts('+JSON.stringify(a)+');'],{type:'text/javascript'}));return new W(b,o)};NW.prototype=W.prototype;window.Worker=NW}}catch(e){}try{var F=window.fetch;if(F)window.fetch=function(i,o){if(typeof i==='string')i=f(i);else if(i&&i.url&&R.test(i.url))i=new Request(f(i.url),i);return F.call(this,i,o)}}catch(e){}try{var O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(String(u));return O.apply(this,arguments)}}catch(e){}try{[HTMLScriptElement,HTMLImageElement,HTMLAudioElement,HTMLVideoElement,HTMLSourceElement,HTMLIFrameElement].forEach(function(C){var d=Object.getOwnPropertyDescriptor(C.prototype,'src');if(d&&d.set)Object.defineProperty(C.prototype,'src',{get:d.get,set:function(v){d.set.call(this,f(String(v)))},configurable:true})});var dl=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,'href');if(dl&&dl.set)Object.defineProperty(HTMLLinkElement.prototype,'href',{get:dl.get,set:function(v){dl.set.call(this,f(String(v)))},configurable:true});var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==='src'||n==='href')v=f(String(v));return sa.call(this,n,v)}}catch(e){}})();</script>`;
+export const RUNTIME_PATCH = `<script>(function(){var R=new RegExp(${JSON.stringify(RE.source)},'i');var S=location.protocol+'//'+location.host,B=new RegExp(${JSON.stringify(BIN.source)},'i'),H=${JSON.stringify(CACHE_HOSTS)};function g(u){if(R.test(u))u=u.replace(R,function(m,a,b,c){return S+'/ugs-gh/'+a+'/'+b+'/'+(!c||/^latest$/i.test(c)?'HEAD':c)+'/'});return u}function f(u){try{if(typeof u!=='string')return u;u=g(u);if(/^(blob|data|about|javascript):/i.test(u))return u;var a=new URL(u,document.baseURI);if(!B.test(a.pathname))return u;if(a.host===location.host&&a.pathname.indexOf('/ugs-gh/')===0)return S+'/ugs-cache/gh/'+a.pathname.slice(8)+a.search;if(H.indexOf(a.host)>=0)return S+'/ugs-cache/'+a.host+a.pathname+a.search;return u}catch(e){return u}}window.__sjugsUrl=f;try{var W=window.Worker;if(W){var NW=function(u,o){var s=String(u);if(/^(blob|data):/.test(s)||(o&&o.type==='module'))return new W(f(s),o);var a=new URL(f(s),document.baseURI).href;var b=URL.createObjectURL(new Blob(['self.__sjBase='+JSON.stringify(a)+';importScripts('+JSON.stringify(a)+');'],{type:'text/javascript'}));return new W(b,o)};NW.prototype=W.prototype;window.Worker=NW}}catch(e){}try{var F=window.fetch;if(F)window.fetch=function(i,o){if(typeof i==='string')i=f(i);else if(i instanceof URL)i=f(i.href);else if(i&&i.url){var n=f(i.url);if(n!==i.url)try{i=new Request(n,i)}catch(e){}}return F.call(this,i,o)}}catch(e){}try{var O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(String(u));return O.apply(this,arguments)}}catch(e){}try{[HTMLScriptElement,HTMLImageElement,HTMLAudioElement,HTMLVideoElement,HTMLSourceElement,HTMLIFrameElement].forEach(function(C){var d=Object.getOwnPropertyDescriptor(C.prototype,'src');if(d&&d.set)Object.defineProperty(C.prototype,'src',{get:d.get,set:function(v){d.set.call(this,f(String(v)))},configurable:true})});var dl=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,'href');if(dl&&dl.set)Object.defineProperty(HTMLLinkElement.prototype,'href',{get:dl.get,set:function(v){dl.set.call(this,f(String(v)))},configurable:true});var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n==='src'||n==='href')v=f(String(v));return sa.call(this,n,v)}}catch(e){}})();</script>`;
 
 const SEG = /^[\w.-]+$/;
 // Big binary files (game archives, Unity data/wasm, ROMs, Flash) aren't changed, so the browser is sent straight to GitHub
 // for them: relaying them through this server is ~6× slower on a phone (Node's download is CPU-bound here).
-const BIN = /\.(zip|7z|rar|part\d+|data|unityweb|wasm|br|gz|pck|bin|obb|nes|sfc|smc|gba|gbc?|nds|n64|z64|v64|iso|cue|chd|rom|md|gen|sms|gg|pce|ws|wsc|swf|unx|mem|dat)$/i;
+/** Where GitHub really has <user>/<repo>/<ref>/<rest> (raw, or the LFS media host for big files), or null if it doesn't. */
+export async function resolveGh(user, repo, ref, rest) {
+  const probe = async ref => { try { const r = await fetch(`https://raw.githubusercontent.com/${user}/${repo}/${ref}/${rest}`, { headers: { range: 'bytes=0-99' }, signal: AbortSignal.timeout(20000) }); const b = r.ok ? Buffer.from(await r.arrayBuffer()) : null; return { ok: r.ok, lfs: !!b && b.toString('latin1').startsWith('version https://git-lfs'), ref }; } catch { return { ok: false }; } };
+  let p = await probe(ref);
+  if (!p.ok && ref !== 'HEAD' && !/^[0-9a-f]{40}$/i.test(ref)) p = await probe('HEAD');
+  return p.ok ? (p.lfs ? 'https://media.githubusercontent.com/media/' : 'https://raw.githubusercontent.com/') + `${user}/${repo}/${p.ref}/${rest}` : null;
+}
 /** Serves /ugs-gh/...; returns false for other paths. inject(html) adds the Game Stash shims to a page. */
 export function serveUgsGh(req, res, url, { csp, inject }) {
   const origin = originOf(req);
@@ -52,11 +61,8 @@ export function serveUgsGh(req, res, url, { csp, inject }) {
   let gh = `${user}/${repo}/${ref}/${rest}`;
   (async () => {
     if (BIN.test(file) && req.method !== 'OPTIONS') {
-      const probe = async ref => { try { const r = await fetch(`https://raw.githubusercontent.com/${user}/${repo}/${ref}/${rest}`, { headers: { range: 'bytes=0-99' }, signal: AbortSignal.timeout(20000) }); const b = r.ok ? Buffer.from(await r.arrayBuffer()) : null; return { ok: r.ok, lfs: !!b && b.toString('latin1').startsWith('version https://git-lfs'), ref }; } catch { return { ok: false }; } };
-      let p = await probe(ref);
-      if (!p.ok && ref !== 'HEAD' && !/^[0-9a-f]{40}$/i.test(ref)) p = await probe('HEAD');
-      if (!p.ok) { res.writeHead(404, { ...head, 'content-type': 'text/plain' }); res.end('Not on GitHub: ' + gh); return; }
-      const to = (p.lfs ? 'https://media.githubusercontent.com/media/' : 'https://raw.githubusercontent.com/') + `${user}/${repo}/${p.ref}/${rest}`;
+      const to = await resolveGh(user, repo, ref, rest);
+      if (!to) { res.writeHead(404, { ...head, 'content-type': 'text/plain' }); res.end('Not on GitHub: ' + gh); return; }
       res.writeHead(302, { ...head, location: to, 'cache-control': ref.length === 40 ? 'max-age=604800' : 'max-age=3600' }); res.end(); return;
     }
     const opt = range => ({ headers: range ? { range } : {}, redirect: 'follow', signal: AbortSignal.timeout(60000) });

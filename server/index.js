@@ -18,6 +18,7 @@ import { handleVip, chromiumPath } from './vip.js';
 import { ttApi } from './tiktok.js';
 import { handleFiles } from './files.js';
 import { handleRestore } from './restore.js';
+import { serveUgsCache } from './ugscache.js';
 import { serveGame, serveUgsGithub, gameRedirect, installedGames, gamesApi, gzipped, COMPRESSIBLE } from './games.js';
 import { parseSpec, runGui, exportDesktop, removeDesktop, readJson, scanApps, iconFileOk, sysInfo, distros, NATIVE, listXWins, xwinOp, setXMargins } from './linuxapps.js';
 import { spawn } from 'node:child_process';
@@ -245,6 +246,7 @@ const server = http.createServer((req, res) => {
   if (gamesApi(req, res, url)) return;
   if (serveGame(req, res, url)) return;
   if (serveUgsGithub(req, res, url)) return;
+  if (serveUgsCache(req, res, url)) return;
   // A game's link to "its" home page must not open SanjivramOS inside the game.
   if (url.pathname === '/' || url.pathname === '/index.html') {
     const to = gameRedirect(req, url);
