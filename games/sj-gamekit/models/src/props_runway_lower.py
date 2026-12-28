@@ -109,7 +109,7 @@ def shin(m, base, grow, low=-.34, mat='T~cloth', fold=.04, nu=16, sq=.88, hem=.0
     lid(m, [p + V((0, 0, .008)) for p in P], mat)
     return f
 
-HIPS = [(.700, .060, .054, .004), (.712, .122, .086, .003), (.735, .190, .116, .002), (.765, .218, .130, 0), (.800, .220, .130, 0), (.850, .213, .125, 0), (.900, .207, .124, 0), (.940, .207, .126, 0), (.980, .209, .128, 0)]
+HIPS = [(.700, .060, .054, .004), (.712, .122, .086, .003), (.735, .190, .116, .002), (.765, .218, .130, 0), (.800, .220, .130, 0), (.850, .204, .122, 0), (.900, .184, .115, 0), (.940, .180, .113, 0), (.980, .182, .114, 0)]
 
 def hips(m, waist=.92, grow=.0, mat='T~cloth', band=.014, band_mat=None, fold=.012, nu=22):
     """trouser top: crotch to the waistband; returns the surface function"""
@@ -118,7 +118,7 @@ def hips(m, waist=.92, grow=.0, mat='T~cloth', band=.014, band_mat=None, fold=.0
     m.grid(f, nu, len(R) + 2, mat, cap=(True, False))
     lid(m, [p - V((0, 0, .004)) for p in ring(f, 1, nu)], mat, up=True)
     if band:
-        m.tube(hoop(f, 1, nu, .002), band, band_mat or mat, 5, 1, closed=True)
+        m.tube(hoop(f, 1, nu, .002), band, band_mat or mat, 4, 1, closed=True)
     return f
 
 def loops(m, f, n=6, mat='T~cloth', h=.040, v=.985):
@@ -128,7 +128,7 @@ def loops(m, f, n=6, mat='T~cloth', h=.040, v=.985):
         p = f(u, v)
         o = V((p.x, p.y, 0)).normalized()
         a = p + o * .012
-        m.tube([a + V((0, 0, .010)), a + o * .004 + V((0, 0, -h * .5)), a - V((0, 0, h))], .0042, mat, 4, 1, soft=False)
+        m.tube([a + V((0, 0, .010)), a - V((0, 0, h))], .0042, mat, 3, 1, soft=False)
 
 def belt(m, f, w=.034, mat='U~plain', buckle='M#d7dbe3', v=.985, lift=.010, nu=30, holes=True):
     """a belt round the waist with a buckle in front"""
@@ -337,7 +337,7 @@ def _(m):
 @part('r_leggings_hips', 900)
 def _(m):
     R = [(z, w - .010, d - .008, y) for z, w, d, y in HIPS]
-    f = trunk([r for r in R if r[0] < .945] + [(.955, .200, .123, 0)])
+    f = trunk([r for r in R if r[0] < .945] + [(.955, .172, .106, 0)])
     m.grid(f, 26, 10, 'T~cloth', cap=(True, False))
     lid(m, [p - V((0, 0, .004)) for p in ring(f, 1, 26)], 'T~cloth', up=True)
     m.grid(lambda u, v: f(u, .80 + .2 * v) + V((f(u, 1).x, f(u, 1).y, 0)).normalized() * .003, 26, 2, 'T~cloth')       # wide waistband
@@ -348,13 +348,13 @@ def _(m):
 
 @part('r_leggings_thigh', 900)
 def _(m):
-    thigh(m, LEG7, lambda z: .004, fold=0, sq=1)
+    thigh(m, LEG7, lambda z: .006, fold=0, sq=1)
     t = m.surface()
     m.strip(t, [(.3, 0, .04), (.3, 0, -.15), (.3, .002, -.40)], .016, 'U~cloth', .0026, 3, 1, toward=(-1, 0, 0))
 
 @part('r_leggings_shin', 900)
 def _(m):
-    f = shin(m, SHIN7, lambda z: .004, -.322, hem=.0042, fold=0, sq=1)
+    f = shin(m, SHIN7, lambda z: .006, -.322, hem=.0042, fold=0, sq=1)
     t = m.surface()
     m.strip(t, [(.3, .004, .06), (.3, 0, -.15), (.3, 0, -.31)], .016, 'U~cloth', .0026, 3, 1, toward=(-1, 0, 0))
 
@@ -397,7 +397,7 @@ def _(m):
 # ---------------------------------------------------------------------- overalls: denim bib and straps, U = stitching, brass buttons
 @part('r_overalls_chest', 2400)
 def _(m):
-    P = [(.86, .214, .136, 0), (.90, .212, .136, 0), (1.02, .210, .142, .003), (1.15, .224, .154, .006), (1.27, .240, .152, .001), (1.345, .244, .134, -.006)]
+    P = [(.86, .196, .124, 0), (.90, .186, .118, 0), (1.02, .190, .128, .003), (1.15, .224, .154, .006), (1.27, .240, .152, .001), (1.345, .244, .134, -.006)]
     f = trunk(P, .012)
     def bib(u, v):                                       # the front panel, a part of the shell round the chest
         return f(.5 + (u - .5) * .36 - .5 + .25 if False else u, v)
@@ -477,7 +477,7 @@ def _(m):
 @part('r_herotights_hips', 900)
 def _(m):
     R = [(z, w - .008, d - .006, y) for z, w, d, y in HIPS]
-    f = trunk([r for r in R if r[0] < .935] + [(.945, .202, .124, 0)])
+    f = trunk([r for r in R if r[0] < .935] + [(.945, .174, .108, 0)])
     m.grid(f, 26, 9, 'T~cloth', cap=(True, False))
     lid(m, [p - V((0, 0, .004)) for p in ring(f, 1, 26)], 'T~cloth', up=True)
     def brief(u, v):                                     # briefs over the tights, cut high on the hips
@@ -500,13 +500,13 @@ def _(m):
 
 @part('r_herotights_thigh', 900)
 def _(m):
-    thigh(m, LEG7, lambda z: .004, fold=0, sq=1)
+    thigh(m, LEG7, lambda z: .006, fold=0, sq=1)
     t = m.surface()
     m.strip(t, [(.3, 0, .0), (.3, 0, -.20), (.3, .002, -.40)], .010, 'U~cloth', .0026, 3, 1, toward=(-1, 0, 0))
 
 @part('r_herotights_shin', 900)
 def _(m):
-    f = shin(m, SHIN7, lambda z: .004, -.322, hem=.0042, fold=0, sq=1)
+    f = shin(m, SHIN7, lambda z: .006, -.322, hem=.0042, fold=0, sq=1)
     t = m.surface()
     m.strip(t, [(.3, .004, .06), (.3, 0, -.15), (.3, 0, -.31)], .010, 'U~cloth', .0026, 3, 1, toward=(-1, 0, 0))
     S = star(0, -.03, .030, .45)                        # a star on the knee
@@ -549,12 +549,12 @@ def _(m):
 
 @part('r_greaves_shin', 900, clean=False)
 def _(m):
-    shin(m, SHIN7, lambda z: .014, -.33, '#3a3f4a~cloth', .02, 14, 1, .005)
+    shin(m, SHIN7, lambda z: .014, -.33, '#3a3f4a~cloth', .02, 12, 1, 0)
     R = [(-.33, .070, .078, .010), (-.24, .068, .082, .006), (-.13, .080, .094, .000), (-.04, .078, .090, .006)]
     G = lambda u, v: limb(R, u, v, 0, 0, 1)
     g = plate(m, G, .04, .46, 0, 1, ARM, 10, 4)          # the greave
-    m.tube([g(i / 10, 1) for i in range(11)], .0050, 'U~plain', 4, 1)
-    m.tube([g(i / 10, 0) for i in range(11)], .0045, 'U~plain', 4, 1)
+    m.tube([g(i / 10, 1) for i in range(11)], .0050, 'U~plain', 3, 1)
+    m.tube([g(i / 10, 0) for i in range(11)], .0045, 'U~plain', 3, 1)
     def cop(u, v):                                       # poleyn: a round cop over the knee, still round when the knee bends
         a, e = TAU * u, pi * .52 * v
         return V((cos(a) * .070 * sin(e + .35), .012 + .074 * cos(e) * .0 + sin(a) * .070 * sin(e + .35) * 1.02 + .030, .0 - .060 * cos(e + .35) + .02))
@@ -562,9 +562,9 @@ def _(m):
         a = pi / 2 + (u - .5) * 2.2
         e = (v - .5) * 2.2
         return V((cos(a) * cos(e) * .084, .006 + sin(a) * cos(e) * .090, sin(e) * .084))
-    m.grid(kc, 10, 6, ARM, closed=False)
-    m.light = -.35; m.grid(lambda u, v: kc(1 - u, v) * .95, 10, 3, ARM, closed=False); m.light = 0
-    m.tube([kc(i / 10, 0) for i in range(11)] + [kc(1, j / 6) for j in range(1, 7)] + [kc(1 - i / 10, 1) for i in range(1, 11)] + [kc(0, 1 - j / 6) for j in range(1, 6)], .0045, 'U~plain', 4, 1, closed=True, soft=False)
+    m.grid(kc, 8, 5, ARM, closed=False)
+    m.light = -.35; m.grid(lambda u, v: kc(1 - u, v) * .95, 8, 2, ARM, closed=False); m.light = 0
+    m.tube([kc(i / 8, 0) for i in range(9)] + [kc(1, j / 5) for j in range(1, 6)] + [kc(1 - i / 8, 1) for i in range(1, 9)] + [kc(0, 1 - j / 5) for j in range(1, 5)], .0045, 'U~plain', 3, 1, closed=True, soft=False)
     m.lathe_y(0, .098, 0, [(.020, -.004), (.020, .002), (.014, .010), (.0001, .012)], 'U~plain', 12)
 
 # ---------------------------------------------------------------------- leather pants: close fit, laced side seam, U = laces
@@ -604,7 +604,7 @@ def _(m):
 @part('r_biker_hips', 900)
 def _(m):
     R = [(z, w - .010, d - .008, y) for z, w, d, y in HIPS]
-    f = trunk([r for r in R if r[0] < .945] + [(.950, .200, .123, 0)])
+    f = trunk([r for r in R if r[0] < .945] + [(.950, .172, .106, 0)])
     m.grid(f, 26, 10, 'T~cloth', cap=(True, False))
     lid(m, [p - V((0, 0, .004)) for p in ring(f, 1, 26)], 'T~cloth', up=True)
     m.grid(lambda u, v: f(u, .82 + .18 * v) + V((f(u, 1).x, f(u, 1).y, 0)).normalized() * .003, 26, 2, 'U~cloth')
@@ -614,7 +614,7 @@ def _(m):
 
 @part('r_biker_thigh', 900)
 def _(m):
-    f = thigh(m, LEG7, lambda z: .004, fold=0, sq=1, low=-.215, hem=.0045)
+    f = thigh(m, LEG7, lambda z: .006, fold=0, sq=1, low=-.215, hem=.0045)
     t = m.surface()
     m.strip(t, [(.3, 0, .04), (.3, 0, -.10), (.3, .0, -.205)], .010, 'U~cloth', .0026, 3, 1, toward=(-1, 0, 0))
     m.grid(lambda u, v: f(u, v * .06) + V((f(u, 0).x, f(u, 0).y, 0)).normalized() * .0025, 14, 1, 'U~cloth')
@@ -658,7 +658,7 @@ def waistband(m, f, h=.034, mat='T~cloth', out=.005, nu=30):
 
 @part('r_miniskirt_skirt', 2400)                         # leather mini: U = belt and stitching
 def _(m):
-    P = [(.615, .262, .212, 0), (.70, .249, .184, 0), (.80, .234, .152, 0), (.87, .217, .135, 0), (.925, .208, .129, 0)]
+    P = [(.615, .262, .212, 0), (.70, .249, .184, 0), (.80, .232, .150, 0), (.87, .206, .130, 0), (.925, .184, .117, 0)]
     f = flare(m, P, 'T~plain', 32, 5, .025, nv=8, seed=1.3, hem='T~plain', hem_r=.0045)
     t = m.surface()
     for u in (.08, .42, .58, .92):                       # panel seams
@@ -675,7 +675,7 @@ def _(m):
 
 @part('r_pleated_skirt', 2400)                           # school skirt: knife pleats, U = waistband
 def _(m):
-    P = [(.555, .330, .290, 0), (.66, .292, .240, 0), (.78, .250, .180, 0), (.87, .222, .144, 0), (.925, .208, .130, 0)]
+    P = [(.555, .330, .290, 0), (.66, .292, .240, 0), (.78, .246, .176, 0), (.87, .210, .138, 0), (.925, .185, .118, 0)]
     f = flare(m, P, 'T~cloth', 40, pleats=20, pdeep=.050, nv=7, sq=.86, inner=.45)
     g = waistband(m, f, .032, 'U~cloth', .006)
     c = f(0, 1)
@@ -684,7 +684,7 @@ def _(m):
 
 @part('r_longskirt_skirt', 2400)                         # boho maxi: three tiers with lace trims (U)
 def _(m):
-    P = [(.07, .50, .47, -.01), (.20, .45, .42, -.01), (.34, .39, .35, -.005), (.48, .34, .29, 0), (.62, .29, .23, 0), (.76, .245, .172, 0), (.86, .222, .142, 0), (.935, .208, .129, 0)]
+    P = [(.07, .50, .47, -.01), (.20, .45, .42, -.01), (.34, .39, .35, -.005), (.48, .34, .29, 0), (.62, .29, .23, 0), (.76, .242, .168, 0), (.86, .208, .134, 0), (.935, .184, .117, 0)]
     f = flare(m, P, 'T~cloth', 36, 13, .055, nv=12, seed=.6, inner=.35, wave=.012)
     t = m.surface()
     for v in (.33, .64):                                 # tier seams: gathered, with lace
@@ -701,7 +701,7 @@ def _(m):
 
 @part('r_tutu_skirt', 2400)                              # tulle layers on a satin basque, U = waistband
 def _(m):
-    B = [(.765, .222, .150, 0), (.82, .224, .146, 0), (.88, .216, .136, 0), (.935, .207, .128, 0)]
+    B = [(.765, .222, .150, 0), (.82, .220, .142, 0), (.88, .200, .128, 0), (.935, .182, .116, 0)]
     f = trunk(B)
     m.grid(f, 26, 4, 'T~plain', cap=(True, False))
     for k in range(4):                                   # each layer stands out a little lower and wider than the one above
@@ -709,7 +709,7 @@ def _(m):
         seed = k * 1.7
         def lay(u, v, s=1.0, z=z, R=R, seed=seed):
             a = TAU * u
-            r0x, r0y = .214, .140
+            r0x, r0y = .206, .134
             x, y = cos(a), sin(a)
             r = mix(1.0, R / .22, v)
             fl = .030 * v * sin(a * 23 + seed) + .012 * v * sin(a * 9 + seed * 2)
@@ -727,7 +727,7 @@ def _(m):
     for i in range(n):
         a = TAU * (i + R.uniform(-.3, .3)) / n
         x, y = cos(a), sin(a)
-        top = V((x * .222, y * .146, .885))
+        top = V((x * .200, y * .130, .885))
         L = R.uniform(.38, .44)
         out = R.uniform(.05, .09)
         tip = V((x * (.222 + out + .06), y * (.146 + out * 1.2 + .09), .885 - L))
@@ -736,10 +736,10 @@ def _(m):
     for i in range(n // 2):                              # an inner row, shorter, so the legs never show between the blades
         a = TAU * (i + .5) / (n // 2)
         x, y = cos(a), sin(a)
-        top = V((x * .214, y * .140, .875))
+        top = V((x * .204, y * .132, .870))
         tip = V((x * .27, y * .22, .52))
         ribbon(m, [top, (top + tip) / 2, tip], [.050, .046, .02], (-y, x, 0), 'T~plain', 2)
-    f = trunk([(.86, .226, .150, 0), (.905, .222, .145, 0)])
+    f = trunk([(.86, .208, .136, 0), (.905, .192, .124, 0)])
     m.grid(lambda u, v: f(u, v) + V((0, 0, .004 * sin(u * TAU * 30))), 30, 2, 'U~plain')
     for z in (.868, .896):
         m.light = -.2; m.tube(hoop(f, (z - .86) / .045, 30, .003), .0030, 'U~plain', 3, 1, closed=True); m.light = 0
@@ -754,7 +754,7 @@ def _(m):
 
 @part('r_kilt_skirt', 2400)                              # tartan kilt: pleated behind, flat apron in front, U = fringe and straps, a kilt pin
 def _(m):
-    P = [(.475, .272, .218, 0), (.60, .258, .195, 0), (.74, .240, .160, 0), (.85, .222, .140, 0), (.932, .209, .130, 0)]
+    P = [(.475, .272, .218, 0), (.60, .258, .195, 0), (.74, .238, .158, 0), (.85, .210, .135, 0), (.932, .185, .118, 0)]
     def pl(u):                                           # pleats only behind
         a = TAU * u
         return 1 if sin(a) < -.05 else 0
@@ -792,7 +792,7 @@ def _(m):
 
 @part('r_pencil_skirt', 2400)                            # pencil skirt to the knee, back vent, U = a thin belt
 def _(m):
-    P = [(.455, .196, .140, -.004), (.56, .214, .148, -.004), (.68, .230, .154, -.002), (.78, .236, .154, 0), (.86, .224, .142, 0), (.945, .206, .128, 0)]
+    P = [(.455, .196, .140, -.004), (.56, .214, .148, -.004), (.68, .230, .154, -.002), (.78, .234, .152, 0), (.86, .212, .136, 0), (.945, .184, .116, 0)]
     f = flare(m, P, 'T~cloth', 34, 6, .012, nv=10, seed=2.2, inner=.3, sq=.88)
     t = m.surface()
     m.light = -.6; m.strip(t, [f(.75, 0), f(.75, .08), f(.75, .17)], .010, 'T~cloth', .0014, 2, 1); m.light = 0        # the vent
@@ -809,10 +809,10 @@ def _(m):
 
 @part('r_ballskirt_skirt', 2400)                         # ballgown: a full bell to the floor, a draped overskirt, U = gold trims
 def _(m):
-    P = [(.018, .700, .660, -.03), (.16, .640, .600, -.025), (.34, .540, .500, -.015), (.52, .430, .390, -.005), (.68, .330, .280, 0), (.80, .262, .196, 0), (.88, .224, .146, 0), (.945, .207, .128, 0)]
+    P = [(.018, .700, .660, -.03), (.16, .640, .600, -.025), (.34, .540, .500, -.015), (.52, .430, .390, -.005), (.68, .330, .280, 0), (.80, .258, .192, 0), (.88, .210, .138, 0), (.945, .185, .117, 0)]
     f = flare(m, P, 'T~cloth', 36, 11, .060, nv=10, seed=.4, inner=.25, wave=.010)
-    m.tube([f(i / 40, 0) + V((0, 0, .006)) for i in range(40)], .0090, 'U~plain', 5, 1, closed=True)
-    O = [(.40, .555, .515, -.012), (.52, .460, .420, -.004), (.66, .360, .310, 0), (.79, .278, .210, 0), (.88, .232, .152, 0), (.945, .212, .132, 0)]
+    m.tube([f(i / 36, 0) + V((0, 0, .006)) for i in range(36)], .0090, 'U~plain', 4, 1, closed=True)
+    O = [(.40, .555, .515, -.012), (.52, .460, .420, -.004), (.66, .360, .310, 0), (.79, .274, .206, 0), (.88, .218, .144, 0), (.945, .190, .121, 0)]
     def over(u, v):                                      # the overskirt hangs in five swags, caught up between them
         a = TAU * u
         sc = abs(sin(a * 2.5))
@@ -820,9 +820,9 @@ def _(m):
         lift = (1 - v) * .16 * (1 - sc) ** 2
         k = 1 + .018 * (1 - v)
         return V((sgn(cos(a), .9) * w * k, y + sgn(sin(a), .9) * d * k, z + lift + (1 - v) * .03 * (1 - sc)))
-    m.grid(over, 40, 6, 'T~cloth')
-    m.light = -.45; m.grid(lambda u, v: over(1 - u, v * .4) * .985, 40, 2, 'T~cloth'); m.light = 0
-    m.tube([over(i / 40, 0) for i in range(40)], .0070, 'U~plain', 5, 1, closed=True)
+    m.grid(over, 36, 5, 'T~cloth')
+    m.light = -.45; m.grid(lambda u, v: over(1 - u, v * .4) * .985, 36, 2, 'T~cloth'); m.light = 0
+    m.tube([over(i / 36, 0) for i in range(36)], .0070, 'U~plain', 4, 1, closed=True)
     for k in range(5):                                   # a gold rosette where each swag is caught up
         u = (k + .5) / 5 / 1.0
         u = (k * 2 + 1) / 10 + .0
@@ -1060,14 +1060,14 @@ def _(m):
     sole(m, S, '#3a2a1c~plain', .004, 10, top=lambda y: SOLE + .007, bottom=lambda y: SOLE)
     t0 = m.surface()
     for k in range(3):                                   # the rope coils round the wedge, following its height
-        P = [V((x, y, SOLE + .007 + (S.bed(y) - .007) * (k + .6) / 3.4)) for x, y in [S.outline(TAU * i / 20, .0068) for i in range(20)]]
+        P = [V((x, y, SOLE + .007 + (S.bed(y) - .007) * (k + .6) / 3.4)) for x, y in [S.outline(TAU * i / 16, .0068) for i in range(16)]]
         m.light = -.22; m.tube(P, .0018, '#b8925e~plain', 3, 1, closed=True); m.light = 0
     upper(m, S, 'T~cloth', 20, 4, collar='T~cloth', cr=.0040)
     t = m.surface()
     zb = SOLE + S.bed(-.06)
     for k, z in enumerate((.052, .080)):                 # ties wound round the ankle
-        R = [V((cos(TAU * i / 18) * (.054 + .003 * k), -.010 + sin(TAU * i / 18) * (.060 + .003 * k), zb + z - .014 * sin(TAU * i / 18))) for i in range(18)]
-        m.tube(R, .0045, 'U~cloth', 4, 1, closed=True)
+        R = [V((cos(TAU * i / 14) * (.054 + .003 * k), -.010 + sin(TAU * i / 14) * (.060 + .003 * k), zb + z - .014 * sin(TAU * i / 14))) for i in range(14)]
+        m.tube(R, .0045, 'U~cloth', 3, 1, closed=True)
     for s in (-1, 1):
         q = S.pt(.25 + s * .22, 1)
         m.tube([q, V((s * .050, .012, zb + .052))], .0045, 'U~cloth', 4, 1)
@@ -1137,14 +1137,14 @@ def _(m):
         return [V((sin(pi * (i / (n - 1) - .5)) * w, y, zb + h * cos(pi * (i / (n - 1) - .5)) ** .7 + out * cos(pi * (i / (n - 1) - .5)))) for i in range(n)]
     for y, h, w, wd in ((.150, .040, .064, .016), (.060, .064, .066, .020)):
         P = over(y, h, w)
-        fband(m, P, [wd] * len(P), [.0028] * len(P), 'T~plain', 6, (0, 1, 0), 2)
+        fband(m, P, [wd] * len(P), [.0028] * len(P), 'T~plain', 4, (0, 1, 0), 2)
     zb = SOLE + S.bed(-.04)
     R = [V((cos(TAU * i / 20) * .058, -.020 + sin(TAU * i / 20) * .066, zb + .075 + .012 * sin(TAU * i / 20))) for i in range(20)]
     m.tube(R, .0055, 'T~plain', 4, 1, closed=True)                         # the ankle strap
     m.tube([(0, -.088, SOLE + S.bed(-.09) - .002), (0, -.090, zb + .040), (0, -.085, zb + .068)], .0065, 'T~plain', 4, 2)       # heel strap
     m.box(.058, -.020, zb + .068, .006, .016, .016, GOLD, .002)
     for p in over(.060, .064, .066)[2:7:2]:
-        m.ball(p.x, p.y + .010, p.z + .002, .0050, 'U~plain', 1)
+        m.ball(p.x, p.y + .010, p.z + .002, .0050, 'U~plain', 0)
     m.torus(-.030, .175, SOLE + S.bed(.175) + .022, .0085, .0024, 'U~plain', 10, 4, axis='y')       # a toe ring
 
 # ---------------------------------------------------------------------- ankle boots: block heel, elastic sides, U = sole, heel and gusset
@@ -1246,7 +1246,7 @@ def _(m):
         w = S.width(y) + .004
         m.box(0, y, SOLE - .0, w * 1.9, .016, .008, '#111113~plain', .002) if False else None
     upper(m, S, 'T~plain', 20, 4, lid_=False)
-    rows = ankle_rows(.020, (-.335, -.30, -.26, -.22, -.19))
+    rows = ankle_rows(.020, (-.335, -.28, -.23, -.19))
     g = shaft(m, S, rows, 'T~plain', 20, 'T~plain', .010, .02)
     t = m.surface()
     m.strip(t, [V((x, y, SOLE + .028)) for x, y in [S.outline(TAU * i / 24, .006) for i in range(25)]], .0032, 'U~plain', .002, 1, 1)
@@ -1257,7 +1257,7 @@ def _(m):
         if all(P):
             m.tube([p + V((0, .004, 0)) for p in P], .0034, 'U~cloth', 4, 1)
             for p in (P[0], P[2]):
-                m.ball(p.x, p.y + .002, p.z, .0040, SILVER, 0)
+                m.cyl(p.x, p.y + .001, p.z, .0040, .003, SILVER, 6, axis='y')
 
 # ---------------------------------------------------------------------- moon boots: puffy, quilted, U = sole and the lacing band
 @part('r_moonboots_shin', 1200)
@@ -1269,7 +1269,7 @@ def _(m):
     g = shaft(m, S, rows, 'T~plain', 20, 'T~plain', .016, .05)
     t = m.surface()
     for z in (-.30, -.24, -.18):                         # quilting rings
-        m.light = -.25; m.tube([V((cos(TAU * i / 22) * (ip(rows, z)[0] + .002), ip(rows, z)[2] + sin(TAU * i / 22) * (ip(rows, z)[1] + .002), z)) for i in range(22)], .0040, 'T~plain', 3, 1, closed=True); m.light = 0
+        m.light = -.25; m.tube([V((cos(TAU * i / 16) * (ip(rows, z)[0] + .002), ip(rows, z)[2] + sin(TAU * i / 16) * (ip(rows, z)[1] + .002), z)) for i in range(16)], .0040, 'T~plain', 3, 1, closed=True); m.light = 0
     m.strip(t, [(0, .5, -.34), (0, .5, -.26), (0, .5, -.16)], .026, 'U~plain', .004, 3, 2, toward=(0, -1, 0))
     for z in (-.32, -.28, -.24, -.20):
         m.strip(t, [(-.050, .5, z), (0, .5, z + .012), (.050, .5, z)], .006, '#f4f4f2~plain', .006, 2, 1, toward=(0, -1, 0))
@@ -1284,21 +1284,21 @@ def _(m):
         p = S.pt(u, v)
         n = noise.noise(p * 70) * .006 * (1 - abs(v - .5) * 1.2)
         return p + V((p.x, p.y - YC, .0)).normalized() * (.006 + n) + V((0, 0, .010 * sin(pi * v) + n))
-    m.grid(fluffy, 22, 5, 'T~plain')
-    R = [fluffy(i / 22, 1) for i in range(22)]
+    m.grid(fluffy, 20, 4, 'T~plain')
+    R = [fluffy(i / 20, 1) for i in range(20)]
     lid(m, [p - V((0, 0, .004)) for p in R], 'T~plain', up=True)
-    m.tube(R, .0100, 'T~plain', 5, 1, closed=True)
+    m.tube(R, .0100, 'T~plain', 4, 1, closed=True)
     zt = SOLE + .080
-    puff(m, 0, .150, SOLE + .060, .046, 'T~plain', .10, 14, 8, 6, 1.05, .95, .85)        # the head on the toes
+    puff(m, 0, .150, SOLE + .060, .046, 'T~plain', .10, 12, 7, 6, 1.05, .95, .85)        # the head on the toes
     for s in (-1, 1):
         with m.at(s * .026, .130, SOLE + .090, ry=s * .35, rx=-.25):
-            fband(m, [(0, 0, 0), (0, -.004, .060), (0, -.010, .110)], [.016, .020, .004], [.009, .009, .004], 'T~plain', 10, (1, 0, 0), 3)
-            fband(m, [(0, .006, .010), (0, .003, .058), (0, -.003, .095)], [.009, .012, .002], [.004, .004, .002], 'U~plain', 8, (1, 0, 0), 2)
+            fband(m, [(0, 0, 0), (0, -.004, .060), (0, -.010, .110)], [.016, .020, .004], [.009, .009, .004], 'T~plain', 8, (1, 0, 0), 2)
+            fband(m, [(0, .006, .010), (0, .003, .058), (0, -.003, .095)], [.009, .012, .002], [.004, .004, .002], 'U~plain', 6, (1, 0, 0), 2)
         m.ball(s * .022, .190, SOLE + .072, .0070, 'S#141417', 1)
         for k in (-1, 1):
             m.tube([(s * .010, .198, SOLE + .058), (s * .040, .200, SOLE + .058 + k * .008)], .0012, '#9ca3af', 3, 1)
     m.ball(0, .198, SOLE + .061, .0075, 'U~plain', 1, 1.1, .8, .8)
-    puff(m, 0, -.098, SOLE + .055, .020, 'T~plain', .2, 10, 6, 6)
+    puff(m, 0, -.098, SOLE + .055, .020, 'T~plain', .2, 8, 5, 6)
 
 # ---------------------------------------------------------------------- roller skates: high boot on a plate, four wheels (fixed colour), U = laces and toe stop
 @part('r_skates_shin', 1200)
@@ -1306,12 +1306,12 @@ def _(m):
     L = .062                                             # the foot rides this high
     S = Shoe(P=L, st=.0, W=.072, F=.150, flat=True, top=lambda k: .042 + .060 * sat((.45 - k) / 1.15) ** .6, sf=.62, spring=0)
     sole(m, S, '#e5e7eb~plain', .004, 10, top=lambda y: SOLE + L, bottom=lambda y: SOLE + L - .016)
-    m.box(0, .045, SOLE + .022, .060, .200, .030, '#9ca3af~plain', .004)       # the plate and trucks: they hide the foot
+    m.box(0, .045, SOLE + .022, .060, .200, .030, '#9ca3af~plain', .004, 1)       # the plate and trucks: they hide the foot
     for y in (-.050, .140):
-        m.box(0, y, SOLE + .030, .120, .024, .018, STEEL, .004)
+        m.box(0, y, SOLE + .030, .120, .024, .018, STEEL, .003, 1)
         for s in (-1, 1):
-            m.cyl(s * .060, y, SOLE + .028, .028, .030, 'S#f472b6', 14, axis='x')
-            m.cyl(s * .077, y, SOLE + .028, .012, .006, SILVER, 10, axis='x')
+            m.cyl(s * .060, y, SOLE + .028, .028, .030, 'S#f472b6', 10, axis='x')
+            m.cyl(s * .077, y, SOLE + .028, .012, .006, SILVER, 6, axis='x')
     m.lathe([(.0001, 0), (.020, .0), (.022, .010), (.018, .030), (.0001, .032)], 'U~plain', 10, 0, .218, SOLE) if False else m.cyl(0, .200, SOLE, .019, .040, 'U~plain', 12)
     upper(m, S, 'T~plain', 20, 4, lid_=False)
     rows = ankle_rows(.020, (-.335, -.30, -.26, -.22, -.19))
@@ -1344,7 +1344,7 @@ def _(m):
         if all(P):
             m.tube([p + V((0, .004, 0)) for p in P], .0032, '#f4f4f2~cloth', 4, 1)
             for p in (P[0], P[2]):
-                m.ball(p.x, p.y + .002, p.z, .0040, 'U~plain', 0)
+                m.cyl(p.x, p.y + .001, p.z, .0040, .003, 'U~plain', 6, axis='y')
 
 # ---------------------------------------------------------------------- flippers: foot pocket and a long fin on the floor, U = ribs and strap
 @part('r_flippers_shin', 1200)
@@ -1358,12 +1358,12 @@ def _(m):
         w = mix(.070, .150, v ** .8) * (1 - .25 * v ** 6)
         z = SOLE + .004 + .018 * (1 - v) + .010 * v * x * x + s * .003
         return V((x * w, y - .040 * v * (1 - x * x) * (v > .92), z))
-    m.grid(lambda u, v: fin(u, v), 10, 8, 'T~plain', closed=False)
-    m.grid(lambda u, v: fin(1 - u, v, -1), 10, 8, 'T~plain', closed=False)
-    m.tube([fin(0, j / 8) for j in range(9)] + [fin(i / 10, 1) for i in range(1, 10)] + [fin(1, 1 - j / 8) for j in range(9)], .0040, 'T~plain', 4, 1, soft=False)
+    m.grid(lambda u, v: fin(u, v), 8, 6, 'T~plain', closed=False)
+    m.grid(lambda u, v: fin(1 - u, v, -1), 8, 6, 'T~plain', closed=False)
+    m.tube([fin(0, j / 6) for j in range(7)] + [fin(i / 8, 1) for i in range(1, 8)] + [fin(1, 1 - j / 6) for j in range(7)], .0040, 'T~plain', 3, 1, soft=False)
     for s in (-1, 1):
-        m.tube([fin(.5 + s * .45, j / 8) + V((0, 0, .004)) for j in range(9)], .0060, 'U~plain', 5, 1)
-        m.tube([fin(.5 + s * .22, j / 8) + V((0, 0, .003)) for j in range(2, 9)], .0035, 'U~plain', 4, 1)
+        m.tube([fin(.5 + s * .45, j / 6) + V((0, 0, .004)) for j in range(7)], .0060, 'U~plain', 4, 1)
+        m.tube([fin(.5 + s * .22, j / 6) + V((0, 0, .003)) for j in range(2, 7)], .0035, 'U~plain', 3, 1)
     zb = SOLE + .050
     R = [V((cos(TAU * i / 14 * .5 + pi) * .070 * -1, -.040 + sin(TAU * i / 14 * .5 + pi) * .070 * -1, zb + .010)) for i in range(15)]
     m.tube([V((.072, .000, zb)), V((.070, -.050, zb + .010)), V((.040, -.092, zb + .018)), V((0, -.100, zb + .020)), V((-.040, -.092, zb + .018)), V((-.070, -.050, zb + .010)), V((-.072, .000, zb))], .0070, 'U~plain', 5, 3)

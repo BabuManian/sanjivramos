@@ -550,16 +550,16 @@ def _(m):
         r, z = along(P, v)
         a = TAU * u
         return V((cos(a) * r, -.012 + sin(a) * r, z))
-    m.grid(crown, 32, 7, 'T~cloth', cap=(False, True))
+    m.grid(crown, 28, 6, 'T~cloth', cap=(False, True))
     def f(u, k):
         a = TAU * u
         r = mix(.224, .460, k)
         return V((cos(a) * r, -.012 + sin(a) * r * .98, .104 - .020 * k + (.040 * k ** 2) * sin(2 * a + .6) - .030 * k ** 2 * (sin(a) < 0) * abs(sin(a)) + .014 * sin(5 * a) * k ** 2))
-    brim(m, f, 48, 4, .008, 'T~cloth')
+    brim(m, f, 40, 3, .008, 'T~cloth')
     t = m.surface()
-    for k in (.25, .50, .75):                            # woven rings in the straw
-        stitches(m, t, [f(i / 48, k) + V((0, 0, .0044)) for i in range(48)], .0030, .0008, -.22)
-    m.tube([f(i / 48, 1) for i in range(48)], .0060, 'T~cloth', 4, 1, closed=True, soft=False)
+    for k in (.30, .65):                                 # woven rings in the straw
+        stitches(m, t, [f(i / 40, k) + V((0, 0, .0044)) for i in range(40)], .0030, .0008, -.22)
+    m.tube([f(i / 40, 1) for i in range(40)], .0060, 'T~cloth', 4, 1, closed=True, soft=False)
     wall(m, lambda u, k: V((cos(TAU * u) * .2275, -.012 + sin(TAU * u) * .2275, .104 + .040 * k)), .006, 32, 'U~cloth', 1)
     bow(m, -.150, -.170, .135, .060, .080, 'U~cloth', tails=.12, rz=pi * .80)
 

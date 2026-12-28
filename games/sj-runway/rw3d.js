@@ -958,8 +958,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         for (const [x, y, z, s] of seats) {
           const ry = s > 0 ? PI / 2 : s < 0 ? -PI / 2 : 0;
           if (y > 0) boxV(A, x - 0.4, 0, z - 0.4, x + 0.4, y, z + 0.4, '#15131c', 0, 0, 0.2);
-          if (chair) put(A, 'r_stage_chair', M(x, y, z, ry), 6, 2, { cell: 0.03 }); else { const cm = M(x, y, z, ry); boxV(A, -0.24, 0.42, -0.24, 0.24, 0.5, 0.24, '#000', 6, 1, 0.2, cm); boxV(A, -0.24, 0.5, 0.17, 0.24, 0.95, 0.24, '#000', 6, 1, 0.2, cm); for (const lx of [-0.2, 0.2]) for (const lz of [-0.2, 0.2]) boxV(A, lx - 0.02, 0, lz - 0.02, lx + 0.02, 0.42, lz + 0.02, '#222228', 0, 0, 0.5, cm); }
-          if (has('p_head') && rand() < 0.62) spectator(A, x, y, z, ry, rand);
+          if (chair) put(A, 'r_stage_chair', M(x, y, z, ry), 6, 2, { cell: 0.05 }); else { const cm = M(x, y, z, ry); boxV(A, -0.24, 0.42, -0.24, 0.24, 0.5, 0.24, '#000', 6, 1, 0.2, cm); boxV(A, -0.24, 0.5, 0.17, 0.24, 0.95, 0.24, '#000', 6, 1, 0.2, cm); for (const lx of [-0.2, 0.2]) for (const lz of [-0.2, 0.2]) boxV(A, lx - 0.02, 0, lz - 0.02, lx + 0.02, 0.42, lz + 0.02, '#222228', 0, 0, 0.5, cm); }
+          if (has('p_head') && rand() < (q.aud ? 0.4 : 0)) spectator(A, x, y, z, ry, rand);
         }
         const pressCam = has('r_stage_camera');
         for (let i = 0; i < 5; i++) { const x = -1.7 + i * 0.85, z = zB + 0.7 + (i % 2) * 0.35; if (pressCam) put(P, 'r_stage_camera', M(x, 0, z, 0), 2, 2); else { boxV(P, x - 0.02, 0, z - 0.02, x + 0.02, 1.4, z + 0.02, '#222', 0, 0, 0.3); boxV(P, x - 0.12, 1.4, z - 0.1, x + 0.12, 1.58, z + 0.12, '#111', 0, 0, 0.6); } }
@@ -1026,17 +1026,17 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
     function spectator(pc, x, y, z, ry, rand) {
       const SK = ['#f9d1b0', '#eebd95', '#c68654', '#8a5230', '#e0a77a', '#6b3c22'], CL = ['#e11d48', '#2b4cdb', '#14b8a6', '#ffe14d', '#ff6ec7', '#ffffff', '#141417', '#7b2cff', '#ff7a00', '#6b7280'];
       const pick = a => a[(rand() * a.length) | 0], sk = pick(SK), shirt = pick(CL), pants = pick(['#1b2a6b', '#141417', '#3b5b92', '#6b7280', '#c3b091']), hair = pick(['#1d140f', '#3e2618', '#6b4226', '#d9a35b', '#c0392b', '#ff6ec7']);
-      const seat = 0.46, base = chain(T(x, y, z), RY(ry)), drop = HIP - seat, C = { cell: 0.035 }, lean = rand() * 0.2 - 0.1;
+      const seat = 0.46, base = chain(T(x, y, z), RY(ry)), drop = HIP - seat, C = { cell: 0.085 }, lean = rand() * 0.2 - 0.1;
       const body = chain(base, T(0, -drop, 0.02));
       put(pc, 'p_shirt' + pick([0, 1, 2, 3, 6]), chain(body, T(0, 1.0, 0), RX(lean * 0.4), T(0, -1.0, 0)), 0, 0, Object.assign({ fixed: { t: shirt, u: shade(shirt, -0.3) } }, C));
       put(pc, 'p_hips', body, 0, 0, Object.assign({ fixed: { t: pants } }, C));
       const head = chain(body, T(0, NECK, 0), RY(lean * 2 + (rand() - 0.5) * 0.6), T(0, HEAD - NECK, 0));
-      put(pc, 'p_head', head, 0, 0, Object.assign({ fixed: { t: sk } }, C)); put(pc, 'p_hair' + pick([0, 2, 3, 5, 6, 8, 9, 10, 15]), head, 0, 0, Object.assign({ fixed: { t: hair } }, C));
+      put(pc, 'p_head', head, 0, 0, Object.assign({ fixed: { t: sk } }, C)); put(pc, 'p_hair' + pick([0, 2, 3, 5, 6, 8, 9, 10, 15]), head, 0, 0, { fixed: { t: hair }, cell: 0.12 });
       for (const s of [-1, 1]) {
         const m = s < 0 ? '~' : '', th = chain(body, T(s * LEGX, HIP, 0), RX(PI / 2 - 0.05)), sh = chain(th, T(0, -KNEE, -0.012), RX(-PI / 2 + 0.05), T(0, 0, 0.012));
-        put(pc, 'p_leg' + m, th, 0, 0, Object.assign({ fixed: { t: pants } }, C)); put(pc, 'p_shin' + m, sh, 0, 0, Object.assign({ fixed: { t: pants } }, C)); put(pc, 'p_shoe' + m, chain(sh, T(0, KNEE, 0)), 0, 0, Object.assign({ fixed: { t: '#222222', u: '#ffffff' } }, C));
+        put(pc, 'p_leg' + m, th, 0, 0, Object.assign({ fixed: { t: pants } }, C)); void sh;
         const up = chain(body, T(s * ARMX, SHOULDER, 0), RX(0.35), RZ(s * 0.08)), fo = chain(up, T(0, -ELBOW, 0.012), RX(1.1), T(0, 0, -0.012));
-        put(pc, 'p_arm1' + m, up, 0, 0, Object.assign({ fixed: { t: shirt } }, C)); put(pc, 'p_fore0' + m, fo, 0, 0, Object.assign({ fixed: { t: sk, u: sk } }, C)); put(pc, 'p_palm' + m, fo, 0, 0, Object.assign({ fixed: { t: sk } }, C));
+        put(pc, 'p_arm1' + m, up, 0, 0, Object.assign({ fixed: { t: shirt } }, C)); put(pc, 'p_fore0' + m, fo, 0, 0, Object.assign({ fixed: { t: sk, u: sk } }, C));
       }
     }
 
@@ -1383,6 +1383,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       stats.ms = performance.now() - t0;
     }
     function step(dt, ts) {
+      W.now = ts;
       if (mver() !== W.version) { W.version = mver(); if (W.scene && W.scene.ver !== W.version && W.scene.lateOk !== false) rebuildScene(); }
       for (const F of W.figs.values()) {
         const vis = animate(F, dt, ts);

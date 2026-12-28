@@ -462,7 +462,7 @@ def _(m):
     N = [V((p.x, p.y, 0)).normalized() for p in P]
     ruffle(m, P + [P[0]], N + [N[0]], .016, 'U~cloth', 24, .35, droop=(0, 0, 1), rows=1, light=.0)
     m.light = -.18
-    for u in (.05, .13, .25, .38, .5, .62, .75, .87, .95):   # boning
+    for u in (.07, .22, .38, .5, .62, .78, .93):   # boning
         edge(m, column(f, u, 6, .05, .95, .0016), .0030, 'T~cloth', False, -.18, 3)
     m.light = 0
     t = m.surface()
@@ -596,7 +596,7 @@ def _(m):
         w = sin(TAU * 13 * u) * .010 * v
         return p + o * (.006 + .026 * v + w - inset) + V((0, 0, -.082 * v))
     m.grid(fl, n, 3, 'T~cloth')
-    old, m.light = m.light, -.28; m.grid(lambda u, v: fl(1 - u, v, .003), n, 3, 'T~cloth'); m.light = old
+    old, m.light = m.light, -.12; m.grid(lambda u, v: fl(1 - u, v, .005), n, 3, 'T~cloth'); m.light = old
     edge(m, [fl(i / n, 1, .0015) for i in range(n)], .0042, 'U~cloth', True, 0)
     edge(m, [fl(i / 32, 0, -.002) for i in range(32)], .0060, 'T~cloth', True, -.1)
     t = m.surface()
@@ -698,7 +698,7 @@ def _(m):
 @part('r_armor_arm', 900, 40, False)                     # pauldron, rerebrace and the elbow cop over mail
 def _(m):
     T, G = 'TM', 'U~metal'
-    slv(m, grow(ARM, .007), 'M#7d838f', 10, 8, 0)
+    slv(m, grow(ARM, .008), 'M#7d838f', 10, 7, 0)
     for k, (z, r) in enumerate(((-.100, .110), (-.036, .100))):
         def f(u, v, z=z, r=r):
             c = cos(v * 1.35) ** .8
@@ -724,7 +724,7 @@ def _(m):
 def _(m):
     f = shell(m, lambda i, j: 'U~cloth' if j >= 11 else 'T~cloth', .790, crew(1.450, .020), .028, 30, 13, fold=.022)
     edge(m, row(f, 0, 26), .010, 'T~cloth', True, -.05, 5)
-    m.lathe([(.122, 1.430), (.140, 1.438), (.142, 1.470), (.130, 1.482), (.118, 1.478)], 'M#c3c9d3', 20, 0, -.022)
+    m.lathe([(.122, 1.430), (.140, 1.438), (.142, 1.470), (.130, 1.482), (.118, 1.478)], 'M#c3c9d3', 18, 0, -.022)
     m.lathe([(.143, 1.448), (.147, 1.452), (.147, 1.462), (.143, 1.466)], 'U~cloth', 18, 0, -.022)
     t = m.surface()
     for z in (.880, .960):
@@ -1254,7 +1254,7 @@ def _(m):
         return p
     m.grid(f, nu, nv, 'T~cloth', closed=False)
     m.grid(lambda u, v: f(1 - u, v, .006), nu, nv, 'U~cloth', closed=False)
-    edge(m, [f(i / nu, 0, .003) for i in range(nu + 1)], .0080, 'U~cloth', False, 0, 5)
+    edge(m, [f(i / nu, 0, .003) for i in range(nu + 1)], .0080, 'U~cloth', False, 0, 4)
     for k in (0, 1):
         edge(m, [f(k, v / nv, .003) for v in range(nv + 1)], .0065, 'U~cloth', False, 0)
     edge(m, [f(i / 20, 1, .003) + V((0, 0, .004)) for i in range(21)], .012, 'T~cloth', False, -.04, 5)
@@ -1299,6 +1299,7 @@ def _(m):
     for z in (.990, 1.090, 1.180):
         for x in (-.085, .085):
             btn(m, t, x, z, .0090, 'U~cloth', .010)
+    m.sharp = True
     b = on(t, -.040, .905, .006)[0]
     m.box(b.x, b.y + .004, .884, .046, .008, .042, 'U~metal', .004); m.box(b.x, b.y + .010, .893, .030, .006, .024, 'T~cloth', .002)
     m.tube([b + V((-.020, .010, 0)), b + V((-.050, .030, -.040)), b + V((-.060, .034, -.110))], [.012, .011, .010], 'T~cloth', 5, 2)
@@ -1440,9 +1441,9 @@ def _(m):
     for k in (0, 1):
         edge(m, [f(k, v / 11) for v in range(12)], .0065, 'T~cloth', False, -.04)
     t = m.surface()
-    for z in (.880, .975, 1.070, 1.165, 1.260):
+    for z in (.900, 1.020, 1.140, 1.260):
         stud(m, on(t, .028, z, .002)[0], .0070, 'S#f5f5f0')
-    S = [(0, 0), (1, 0), (1, .8), (.3, .8), (.3, 1.1), (1, 1.1), (1, 1.4), (0, 1.4), (0, .6), (.7, .6), (.7, .3), (0, .3)]
+    S = [(0, 0), (1, 0), (1, .8), (.3, .8), (.3, 1.1), (.7, 1.1), (.7, 1.0), (1, 1.0), (1, 1.4), (0, 1.4), (0, .6), (.7, .6), (.7, .3), (.3, .3), (.3, .4), (0, .4)]
     mk(m, t, [(-(.090 + x * .074), 1.110 + z * .074) for x, z in S], 'U~cloth', .006, .04)      # an S on the left chest, as seen
     for s in (-1, 1):
         m.light = -.12; mk(m, t, [(s * .110, .860), (s * .145, .860), (s * .175, 1.000), (s * .140, 1.000)], 'T~cloth', .006, 0); m.light = 0
