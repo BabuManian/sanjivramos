@@ -712,6 +712,16 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       }
       return pc;
     }
+    /* how much each skirt follows the legs (fraction of the hip swing), from the modellers' notes */
+    const SWAY = { slip: 0.45, mermaid: 0.45, column: 0.4, gown: 0.2, prom: 0.2, icegown: 0.2, tiered: 0.2, robe: 0.3, highlow: 0.3, mini: 0.2, bubble: 0.2, sundress: 0.2, pinafore: 0.2, sailordress: 0.2, flapper: 0.22, wrap: 0.2, tutu: 0 };
+    function lookFlags(o) {
+      const RWC = window.RWC, out = { sway: 0.25, train: false, wings: false, fringe: false }; let skirt = null;
+      for (const k in (o.slots || {})) { const it = RWC && RWC.BY_ID[o.slots[k] && o.slots[k].i]; if (!it) continue;
+        for (const m of it.m) { if (m[0] === 'skirt' && skirt == null) skirt = it.id; if (m[0] === 'back') { if (/train|icegown/.test(m[1])) out.train = true; if (/wing/.test(m[1]) || /wing/.test(it.id)) out.wings = true; } }
+        if (it.id === 'flapper') out.fringe = true; }
+      if (skirt != null) out.sway = SWAY[skirt] != null ? SWAY[skirt] : 0.25;
+      return out;
+    }
     const pieces = new Map();   // recipe → { m, y, used }: pieces are shared between looks, so a new pair of shoes only rebuilds the shins
     function lookKey(o) {
       const b = o.body, s = o.slots || {};
@@ -733,7 +743,8 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
           for (const k in e.y) { const y = e.y[k], m = matY[k] || (matY[k] = [Infinity, -Infinity]); m[0] = min(m[0], y[0]); m[1] = max(m[1], y[1]); }
           if (n === 'skirt' && e.m) skirtLo = e.m.lo;
         }
-        L = { key, meshes, matY, used, late: plan.late, seen: mver(), skirtLo, hasGrip: !!meshes.grip, bw: plan.bw, rest: restMats(plan.bw), ms: performance.now() - t0 };
+        const fl = lookFlags(o);
+        L = { key, meshes, matY, used, late: plan.late, sway: fl.sway, train: fl.train, wings: fl.wings, fringe: fl.fringe, seen: mver(), skirtLo, hasGrip: !!meshes.grip, bw: plan.bw, rest: restMats(plan.bw), ms: performance.now() - t0 };
         looks.set(key, L);
         if (pieces.size > 170) {   // forget pieces nobody wore for a while
           for (const [k, e] of pieces) if (tnow - e.used > 4000) { free(e.m); pieces.delete(k); }
@@ -893,17 +904,18 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
         const v = scl(sub(pp, F.lastPel), 1 / d), a = scl(sub(v, F.lastV), 1 / d); F.lastV = lerp3(F.lastV, v, 0.5);
         const cy = cos(yawNow + PI), sy = sin(yawNow + PI), lz = a[0] * sy + a[2] * cy, lx = a[0] * cy - a[2] * sy, vz = v[0] * sy + v[2] * cy, vx = v[0] * cy - v[2] * sy;
         const legs2 = c.lHx - c.rHx, k1 = 55, dmp = 5.5;
-        const tX = clamp(0.012 * lz + 0.06 * vz + 0.08 * max(c.lHx, c.rHx, 0) * 0.5, -0.5, 0.5), tZ = clamp(-0.012 * lx - 0.05 * vx + 0.04 * legs2 * 0, -0.4, 0.4) + 0.05 * (c.lHz - c.rHz);
+        const sw = L ? L.sway : 0.25, tX = clamp(0.012 * lz + 0.06 * vz + sw * max(c.lHx, c.rHx, 0) * 0.6, -0.5, 0.5), tZ = clamp(-0.012 * lx - 0.05 * vx + (L && L.fringe ? 0.03 * sin(t * 13) : 0), -0.4, 0.4) + sw * 0.25 * (c.lHz - c.rHz); void legs2;
         for (let i = 0; i < 2; i++) { const hh = d / 2; sp.vX += (k1 * (tX - sp.skX) - dmp * sp.vX) * hh; sp.skX += sp.vX * hh; sp.vZ += (k1 * (tZ - sp.skZ) - dmp * sp.vZ) * hh; sp.skZ += sp.vZ * hh; }
         const spd = Math.hypot(v[0], v[2]), tb = clamp(0.08 + spd * 0.32 + 0.01 * max(0, -lz), 0, 0.9) + 0.04 * sin(t * 2.3 + F.seed) + 0.05 * spd * sin(t * 9);
-        sp.vb += (40 * (tb - sp.bk) - 5 * sp.vb) * d; sp.bk += sp.vb * d;
+        const tb2 = L && L.train ? clamp(tb * 0.15, 0, 0.06) : L && L.wings ? 0.03 + 0.03 * sin(t * 2.4 + F.seed) + spd * 0.04 : tb;
+        sp.vb += (40 * (tb2 - sp.bk) - 5 * sp.vb) * d; sp.bk += sp.vb * d; if (L && L.train) sp.bk = clamp(sp.bk, -0.02, 0.08);
         const hp = [head[12], head[13], head[14]];
         if (F.lastHead) { const hv = scl(sub(hp, F.lastHead), 1 / d), ha = scl(sub(hv, F.lastHV), 1 / d); F.lastHV = lerp3(F.lastHV, hv, 0.5); const hz = ha[0] * sy + ha[2] * cy, hx = ha[0] * cy - ha[2] * sy;
           const thX = clamp(0.004 * hz + 0.02 * vz, -0.25, 0.25), thZ = clamp(-0.004 * hx, -0.25, 0.25); sp.vhX += (70 * (thX - sp.hX) - 6 * sp.vhX) * d; sp.hX += sp.vhX * d; sp.vhZ += (70 * (thZ - sp.hZ) - 6 * sp.vhZ) * d; sp.hZ += sp.vhZ * d; }
         F.lastHead = hp;
       }
       F.lastPel = pp;
-      const spin = clamp(abs(F.yawRate) * 0.05, 0, 0.35), fl = 1 + min(0.45, (c.flare || 0) * 0.4 + spin + 0.12 * max(abs(c.lHx), abs(c.rHx)) * (F.longSkirt ? 1.6 : 0.6));
+      const spin = clamp(abs(F.yawRate) * 0.05, 0, 0.35), fl = 1 + min(0.45, (c.flare || 0) * 0.4 + spin + (L ? L.sway : 0.25) * 0.5 * max(abs(c.lHx), abs(c.rHx)) * (F.longSkirt ? 1.6 : 1));
       M.skirt = chain(P, T(0, HIP, 0), RX(sp.skX + (F.longSkirt ? 0 : 0)), RZ(sp.skZ), T(0, 0.12, 0), S(1 + (fl - 1) * 0.6, 1 - (fl - 1) * 0.15, fl), T(0, -0.12 - HIP, 0));
       M.back = chain(chest, T(0, 1.42, 0.12), RX(-sp.bk), RZ(sp.skZ * 0.5), T(0, -1.42, -0.12));
       M.hair = chain(head, T(0, 0.12, 0.02), RX(sp.hX), RZ(sp.hZ), T(0, -0.12, -0.02));
@@ -1373,12 +1385,12 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
     let raf = 0, last = 0, fpsT = 0, fpsN = 0;
     function frame(ts) {
       raf = requestAnimationFrame(frame);
-      if (W.destroyed || gl.isContextLost()) return;
+      if (W.destroyed || gl.isContextLost() || W.paused) return;
+      if (!canvas.clientWidth || !canvas.clientHeight || (canvas.offsetParent === null && getComputedStyle(canvas).position !== 'fixed')) { last = 0; return; }
       const t0 = performance.now(); const dt = last ? clamp((ts - last) / 1000, 0, 0.1) : 1 / 60; last = ts; W.now = ts;
       fpsT += dt; fpsN++; if (fpsT >= 0.5) { V.fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; if (autoQ) autoQuality(0.5); }
       step(dt, ts);
       resize();
-      processThumbs();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); render(canvas.width, canvas.height, false);
       stats.ms = performance.now() - t0;
     }
@@ -1425,6 +1437,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
       if (n === 'dress') V.camera('orbit', { focus: 'full' }); else V.camera(n === 'runway' ? 'runway' : n === 'podium' ? 'podium' : 'home');
       pN = 0; cam.cut = true;
     };
+    V.pause = on => { W.paused = !!on; last = 0; };
     V.flash = () => { W.flash = 1; W.flashL = 1; };
     V.react = (emoji, from) => {
       const sc = W.scene || {}, cell = reactCell(String(emoji || '👏'), String(from || ''));
@@ -1468,21 +1481,27 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
     };
     const thumbCache = new Map(), thumbQ = [];
     V.thumb = (itemId, colours) => {
-      const c = Array.isArray(colours) ? { a: colours[0], b: colours[1] } : typeof colours === 'string' ? { a: colours } : (colours || {});
+      const c = Array.isArray(colours) ? { a: colours.a || colours[0], b: colours.b || colours[1], p: colours.p, f: colours.f, ps: colours.ps } : typeof colours === 'string' ? { a: colours } : (colours || {});
       const key = itemId + '|' + [c.a, c.b, c.p, c.f, c.ps].join(',');
       if (thumbCache.has(key)) return thumbCache.get(key);
       const pr = new Promise(ok => thumbQ.push({ itemId, c, key, ok, t0: performance.now() }));
       thumbCache.set(key, pr); if (thumbCache.size > 600) thumbCache.delete(thumbCache.keys().next().value);
-      if (!raf) processThumbs();
+      kickThumbs();
       return pr;
     };
-    let thumbF = null;
+    let thumbF = null, thumbTimer = 0;
+    /* thumbnails render on demand (a few per task), not waiting for the frame loop */
+    function kickThumbs(delay = 0) { if (!thumbTimer && thumbQ.length && !W.destroyed) thumbTimer = setTimeout(() => { thumbTimer = 0; processThumbs(); }, delay); }
     function processThumbs() {
-      for (let n = 0; n < 2 && thumbQ.length; n++) {
+      if (gl.isContextLost()) return kickThumbs(500);
+      let retry = false;
+      for (let n = 0; n < 3 && thumbQ.length; n++) {
         const job = thumbQ.shift(), r = thumbOne(job.itemId, job.c);
-        if (r.late && performance.now() - job.t0 < 6000 && raf) { thumbQ.push(job); break; }
+        if (r.late && performance.now() - job.t0 < 6000) { thumbQ.push(job); retry = true; break; }
+        if (r.late || !r.url) thumbCache.delete(job.key);   // incomplete (packs still loading / failed): the next request draws it again
         job.ok(r.url);
       }
+      if (thumbQ.length) kickThumbs(retry ? 400 : 0);
     }
     function thumbOne(itemId, c) {
       const RWC = window.RWC, it = RWC && RWC.BY_ID[itemId];
@@ -1526,7 +1545,7 @@ void main(){vec2 p=gl_PointCoord-.5;float c=cos(vR),s=sin(vR);p=vec2(c*p.x-s*p.y
   }
   function stubApi() {
     const noop = () => {};
-    return { scene: noop, setTheme: noop, figures: noop, walk: () => null, camera: noop, focusSlot: noop, flash: noop, react: noop, thumb: () => Promise.resolve(''), snapshot: () => '', resize: noop, destroy: noop, quality: () => 'none' };
+    return { pause: noop, scene: noop, setTheme: noop, figures: noop, walk: () => null, camera: noop, focusSlot: noop, flash: noop, react: noop, thumb: () => Promise.resolve(''), snapshot: () => '', resize: noop, destroy: noop, quality: () => 'none' };
   }
 
   window.RW3D = { create, _m: { makePlan, planAt, arm2, bone, mul, chain, T, RX, RY, RZ, S, xf, inv4, cycleLen, WALK, POSE, DUO, KEYS, stand, walkCh, blankCh, PATS, FINS, ELBOW, FORE } };

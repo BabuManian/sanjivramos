@@ -1312,7 +1312,7 @@ def _(m):
         for s in (-1, 1):
             m.cyl(s * .060, y, SOLE + .028, .028, .030, 'S#f472b6', 10, axis='x')
             m.cyl(s * .077, y, SOLE + .028, .012, .006, SILVER, 6, axis='x')
-    m.lathe([(.0001, 0), (.020, .0), (.022, .010), (.018, .030), (.0001, .032)], 'U~plain', 10, 0, .218, SOLE) if False else m.cyl(0, .200, SOLE, .019, .040, 'U~plain', 12)
+    m.lathe([(.0001, 0), (.020, .0), (.022, .010), (.018, .030), (.0001, .032)], 'U~plain', 10, 0, .218, SOLE) if False else m.cyl(0, .170, SOLE, .020, .036, 'U~plain', 12)
     upper(m, S, 'T~plain', 20, 4, lid_=False)
     rows = ankle_rows(.020, (-.335, -.30, -.26, -.22, -.19))
     g = shaft(m, S, rows, 'T~plain', 20, 'T~plain', .009)

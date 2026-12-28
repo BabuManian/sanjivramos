@@ -38,10 +38,12 @@ export function serveUgsGh(req, res, url, { csp, inject }) {
   if (!m) return false;
   const [, user, repo, ref0, rest] = m, ref = refOf(ref0);
   if (!JSD_BLOCKED.includes(user.toLowerCase()) || !SEG.test(repo) || !SEG.test(ref) || /(^|\/)\.\.(\/|$)/.test(rest)) { res.writeHead(404); res.end(); return true; }
-  const head = { 'access-control-allow-origin': '*', 'content-security-policy': csp, 'x-content-type-options': 'nosniff' };
+  // the sandbox CSP is only for pages (on a worker's script it makes importScripts fail)
+  const head = { 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' };
   if (req.method === 'OPTIONS') { res.writeHead(204, { ...head, 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, HEAD' }); res.end(); return true; }
   let file; try { file = decodeURIComponent(rest); } catch { res.writeHead(400, head); res.end(); return true; }
   const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  if (/html|xml|svg/.test(type)) head['content-security-policy'] = csp;   // anything that can open as a page stays sandboxed
   const gh = `${user}/${repo}/${ref}/${rest}`;
   (async () => {
     const opt = range => ({ headers: range ? { range } : {}, redirect: 'follow', signal: AbortSignal.timeout(60000) });

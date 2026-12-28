@@ -106,7 +106,8 @@ export function serveGame(req, res, url) {
   const ugs = m[1] === 'ugs';
   if (ugs && /\.html?$/i.test(file)) { serveUgsHtml(req, res, file); return true; }
   const headers = { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'accept-ranges': 'bytes', 'cache-control': ugs ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff' };
-  if (ugs) { headers['content-security-policy'] = UGS_CSP; headers['access-control-allow-origin'] = '*'; }
+  // the sandbox CSP is for anything that can open as a page; on a script it would stop it running as a Worker (importScripts fails)
+  if (ugs) { if (/html|xml|svg/.test(headers['content-type']) || headers['content-type'] === 'application/octet-stream') headers['content-security-policy'] = UGS_CSP; headers['access-control-allow-origin'] = '*'; }
   const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
   if (r && (r[1] || r[2])) {
     const start = r[1] ? +r[1] : Math.max(0, st.size - +r[2]), end = r[1] && r[2] ? Math.min(+r[2], st.size - 1) : st.size - 1;
