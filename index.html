@@ -23535,7 +23535,7 @@ const ClaudeRemote = {
         const v = this.video;
         if (!v || !v.videoWidth) return { ok: false, error: this.stream ? 'no picture yet' : (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? 'The user has not shared the screen (Share screen button in the red bar).' : 'Screen pictures need the https address of SanjivramOS. Use canvas/inspect/eval instead.') };
         await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
-        const W = Math.min(+c.w || innerWidth, innerWidth, 1600), H = Math.round(W * innerHeight / innerWidth);
+        const W = Math.min(+c.w || v.videoWidth, v.videoWidth, 1600), H = Math.round(W * v.videoHeight / v.videoWidth);
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').drawImage(v, 0, 0, W, H);
         return { ok: true, data: { jpeg: cv.toDataURL('image/jpeg', +c.q || 0.7), w: W, h: H, cssPerPixel: innerWidth / W, screen: [innerWidth, innerHeight] } };
       }
