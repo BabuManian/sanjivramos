@@ -44,6 +44,7 @@ import crypto from 'node:crypto';
 import { ensureCert } from './tls.js';
 import { serveSplit } from './split.js';
 import { initRemote, remoteApi } from './remote.js';
+import { romsApi } from './roms.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Where the server keeps logs and state. The Termux install uses its own folder; system-wide installs (the Debian
@@ -194,6 +195,8 @@ const server = http.createServer((req, res) => {
   if (playApi(req, res, url)) return;
   if (url.pathname.startsWith('/maker/api/')) { makerApi(req, res, url); return; }
   if (url.pathname.startsWith('/bigword/api/')) { bigwordApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
+  // Thanish Station: 3DS game files on this phone (roms.js).
+  if (url.pathname.startsWith('/roms/')) { try { romsApi(req, res, url, shellOk); } catch (e) { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } } return; }
   // Claude control (Quick Settings): Claude Code on this phone sees/drives your screen. See remote.js.
   if (url.pathname.startsWith('/remote/')) { try { remoteApi(req, res, url, shellOk, readJson); } catch (e) { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } } return; }
   if (url.pathname.startsWith('/deepcut/api/')) { deepcutApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }

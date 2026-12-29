@@ -5765,6 +5765,20 @@ body { letter-spacing: var(--tw-letter, normal); }
 #cr-pill button { border: none; background: rgba(255,255,255,.2); color: #fff; font: inherit; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
 #cr-pill button:hover { background: rgba(255,255,255,.32); }
 @keyframes crpulse { 50% { opacity: .35; } }
+/* Nintendo 3DS player (play3ds) */
+.p3-wrap { position: relative; width: 100%; height: 100%; background: #000; }
+.p3-frame { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+.p3-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 30%, #3b0712, #000 70%); color: #fff; }
+.p3-card { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 20px; max-width: 420px; }
+.p3-card .p3-ico { width: 84px; height: 84px; }
+.p3-card b { font-size: 20px; }
+.p3-card small { opacity: .75; font-size: 13px; }
+.p3-bar { width: 260px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
+.p3-bar i { display: block; height: 100%; width: 0; background: #e4002b; transition: width .2s; }
+.p3-load.err .p3-bar { display: none; }
+.p3-load.err small { opacity: 1; color: #fecaca; }
+.p3-hide { border: none; background: rgba(255,255,255,.15); color: #fff; font: inherit; padding: 6px 14px; border-radius: 99px; cursor: pointer; }
+.p3-msg { padding: 28px; color: var(--text); } .p3-msg p { color: var(--text-3); }
 </style>
 </head>
 <body>
@@ -26814,6 +26828,8 @@ const RETRO_SYSTEMS = [
   ['snes', 'Super Nintendo', 'Nintendo', 1991, ['snes', 'snes9x'], ['#8b5cf6', '#3b0764'], '.sfc,.smc,.zip', 'snes'],
   ['n64', 'Nintendo 64', 'Nintendo', 1996, ['n64', 'parallel_n64', 'mupen64plus_next'], ['#16a34a', '#14532d'], '.n64,.z64,.v64,.zip', 'n64'],
   ['nds', 'Nintendo DS', 'Nintendo', 2004, ['nds', 'desmume2015', 'melonds', 'desmume'], ['#64748b', '#1e293b'], '.nds,.zip', 'nds'],
+  // 3DS: no EmulatorJS core; played by Azahar (Game Stash) through app "play3ds". Games kept on the phone (~/Downloads/3ds) come from server/roms.js.
+  ['3ds', 'Nintendo 3DS', 'Nintendo', 2011, [], ['#e4002b', '#4c0519'], '.3ds,.cci,.cxi,.3dsx', 'azahar'],
   ['genesis', 'Sega Genesis', 'Sega', 1989, ['segaMD', 'genesis_plus_gx', 'picodrive'], ['#111827', '#dc2626'], '.md,.gen,.smd,.bin,.zip', 'segaMD'],
   ['sms', 'Master System', 'Sega', 1986, ['segaMS'], ['#dc2626', '#450a0a'], '.sms,.zip', 'segaMS'],
   ['gg', 'Game Gear', 'Sega', 1990, ['segaGG'], ['#0f172a', '#2563eb'], '.gg,.zip', 'segaGG'],
@@ -26835,7 +26851,9 @@ const RetroStation = {
   async roms() { try { const db = await this.rdb(); return await new Promise(ok => { const out = []; const c = db.transaction('roms').objectStore('roms').openCursor(); c.onsuccess = () => { const x = c.result; if (!x) return ok(out); const v = x.value; out.push({ id: v.id, name: v.name, sys: v.sys, size: v.size, at: v.at }); x.continue(); }; c.onerror = () => ok(out); }); } catch { return []; } },
   async addRom(file, sys) { const db = await this.rdb(); const id = 'rom' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); const data = await file.arrayBuffer(); await new Promise((ok, bad) => { const t = db.transaction('roms', 'readwrite'); t.objectStore('roms').put({ id, name: file.name, sys, size: file.size, at: Date.now(), data }); t.oncomplete = ok; t.onerror = () => bad(t.error); }); return id; },
   async delRom(id) { const db = await this.rdb(); await new Promise(ok => { const t = db.transaction('roms', 'readwrite'); t.objectStore('roms').delete(id); t.oncomplete = ok; t.onerror = ok; }); },
-  playRom(r) { const s = this.sys(r.sys); WM.open('retroplay', { rom: r.id, core: s[7], name: r.name.replace(/\.[^.]+$/, '') }); },
+  playRom(r) { const s = this.sys(r.sys); if (s[7] === 'azahar') return WM.open('play3ds', { rom: r.id, file: r.name, name: r.name.replace(/\.[^.]+$/, '') }); WM.open('retroplay', { rom: r.id, core: s[7], name: r.name.replace(/\.[^.]+$/, '') }); },
+  /** 3DS games kept on the phone (server/roms.js) */
+  async phone3ds() { if (!SanjServer.shell) return []; try { const r = await fetch(new URL('roms/list?sys=3ds', SanjServer.base), { cache: 'no-store' }); return r.ok ? (await r.json()).games || [] : []; } catch { return []; } },
   /** every game: { key, name, sys, src, art, play } */
   async games() {
     await Promise.all([GameStash.load().catch(() => {}), SGDB.load()]);
@@ -26846,6 +26864,7 @@ const RetroStation = {
     (GameStash.list || []).forEach(g => { const s = g.core && this.sysOfCore(g.core); add({ key: GameStash.idOf(g), name: g.name, sys: s ? s[0] : '', src: 'Game Stash', genre: g.genre, art: GameStash.thumb(g), stash: g, play: () => GameStash.play(g) }); });
     SJ_HTML_APPS.forEach(r => { const id = 'html-' + r[0].slice(3), a = Apps.get(id); if (a && r[4] === 'Games') add({ key: id, name: a.name, sys: '', src: 'SanjivramOS', genre: r[7] || '', art: '', app: a, play: () => WM.open(id) }); });
     Apps.list().forEach(a => { const c = (meta.get(a.id) || {}).cat || (BUILTIN_META[a.id] || {}).cat; if (c === 'Games' && !/^(gamehub|gamestash|retrostation)$/.test(a.id)) add({ key: a.id, name: a.name, sys: '', src: 'SanjivramOS', genre: (BUILTIN_META[a.id] || {}).desc || '', art: iconUrlOf(a.icon), app: a, play: () => WM.open(a.id) }); });
+    (await this.phone3ds()).forEach(g => add({ key: 'rom3ds-' + g.id, name: g.name, sys: '3ds', src: 'My 3DS games', genre: `${(g.used / 1048576).toFixed(0)} MB${g.region ? ' · ' + g.region : ''}`, art: g.art ? new URL(g.art, SanjServer.base).href : '', play: () => WM.open('play3ds', { url: new URL('roms/file/3ds/' + encodeURIComponent(g.id), SanjServer.base).href, file: g.file, name: g.name, size: g.used }) }));
     (await this.roms()).forEach(r => add({ key: r.id, name: r.name.replace(/\.[^.]+$/, ''), sys: r.sys, src: 'My ROMs', genre: `${(r.size / 1048576).toFixed(1)} MB file`, art: '', rom: r, play: () => this.playRom(r) }));
     out.forEach(g => { if (SGDB.art[g.key]) g.art = SGDB.art[g.key]; });
     return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -26856,6 +26875,56 @@ const RetroStation = {
 Apps.register({
   id: 'retroplay', name: 'Emulator', icon: 'gamepad', color: 'linear-gradient(135deg,#6d5dfc,#1e1b4b)', width: 960, height: 680, minWidth: 320, minHeight: 260, hidden: true,
   launch(win, a = {}) { if (win.setTitle) win.setTitle(a.name || 'Emulator'); win.body.innerHTML = `<iframe class="gsp-frame" style="width:100%;height:100%;border:0;background:#000" allow="fullscreen; autoplay; gamepad" src="${esc(new URL(`games/sj-emu/?rom=${encodeURIComponent(a.rom || '')}&core=${encodeURIComponent(a.core || '')}`, SanjServer.base).href)}"></iframe>`; const fr = $('iframe', win.body); win.onFocus = () => { try { fr.focus(); } catch {} }; }
+});
+/* Nintendo 3DS player: Azahar (the downloaded Game Stash copy, games/ugs/clAzaharEmulator.html) in a frame. That page is
+   sandboxed (no logins), so this window fetches the game itself (phone file via roms/file, or a ROM you added in
+   IndexedDB) and hands the bytes over by postMessage; Azahar says {sj3dsReady} on each load and we (re)send. */
+Apps.register({
+  id: 'play3ds', name: 'Nintendo 3DS', icon: 'con-3ds', color: 'linear-gradient(135deg,#e4002b,#4c0519)', width: 1000, height: 720, minWidth: 360, minHeight: 300, hidden: true,
+  launch(win, a = {}) {
+    if (win.setTitle) win.setTitle(a.name || 'Nintendo 3DS');
+    if (!GameStash.local()) { win.body.innerHTML = `<div class="p3-msg"><b>Azahar isn't on this computer</b><p>3DS games run in the downloaded copy of Game Stash's Azahar emulator, which this SanjivramOS server doesn't have.</p></div>`; return; }
+    win.body.innerHTML = `<div class="p3-wrap"><iframe class="p3-frame" allow="fullscreen; autoplay; gamepad" src="${esc(new URL('games/ugs/clAzaharEmulator.html', SanjServer.base).href)}"></iframe>
+      <div class="p3-load"><div class="p3-card">${RetroIcons.svg('3ds', '#e4002b', '#4c0519', 'p3-ico')}<b>${esc(a.name || '3DS game')}</b><small class="p3-st">Loading the game…</small><div class="p3-bar"><i></i></div><button class="p3-hide" hidden>Show Azahar</button></div></div></div>`;
+    const fr = $('.p3-frame', win.body), ov = $('.p3-load', win.body), st = $('.p3-st', win.body), bar = $('.p3-bar i', win.body);
+    let buf = null, ready = false, dead = false;
+    const file = a.file || (a.name || 'game') + '.3ds';
+    const fail = m => { st.textContent = m; ov.classList.add('err'); const b = $('.p3-hide', win.body); b.hidden = false; b.onclick = () => ov.remove(); };
+    const send = () => { if (!buf || !ready || dead) return; st.textContent = 'Starting the game…'; bar.style.width = '100%'; try { fr.contentWindow.postMessage({ sj3ds: { name: file, buf } }, '*'); } catch (e) { fail(e.message); } };
+    const onMsg = e => {
+      if (e.source !== fr.contentWindow) return; const d = e.data || {};
+      if (d.sj3dsReady) { ready = true; if (buf) { ov.classList.remove('err'); ov.style.display = ''; } send(); }
+      else if (d.sj3dsBooted) ov.style.display = 'none';   // (Thanish Station already noted it as recently played)
+      else if (d.sj3dsError) fail(d.sj3dsError);
+    };
+    addEventListener('message', onMsg);
+    win.onClose = () => { dead = true; buf = null; removeEventListener('message', onMsg); };
+    (async () => {
+      try {
+        if (a.rom) {
+          const db = await RetroStation.rdb();
+          const r = await new Promise((ok, bad) => { const q = db.transaction('roms').objectStore('roms').get(a.rom); q.onsuccess = () => ok(q.result); q.onerror = () => bad(q.error); });
+          if (!r) throw new Error('That game is no longer saved on this device.');
+          buf = r.data;
+        } else {
+          const r = await fetch(a.url, { cache: 'no-store' });
+          if (!r.ok) throw new Error(r.status === 403 ? 'Your 3DS games only load when you are signed in on your own network.' : `Couldn't load the game (${r.status}).`);
+          const total = +r.headers.get('content-length') || a.size || 0;
+          const out = total ? new Uint8Array(total) : null, parts = []; let got = 0;
+          const rd = r.body.getReader();
+          for (;;) {
+            const { done, value } = await rd.read(); if (done) break; if (dead) { rd.cancel(); return; }
+            if (out && got + value.length <= total) out.set(value, got); else parts.push(value);
+            got += value.length;
+            if (total) { bar.style.width = Math.min(99, got / total * 100).toFixed(1) + '%'; st.textContent = `Loading the game… ${Math.round(got / 1048576)} of ${Math.round(total / 1048576)} MB`; }
+          }
+          if (out && !parts.length) buf = out.buffer;
+          else { const all = new Uint8Array(got); let o = 0; if (out) { all.set(out.subarray(0, Math.min(got, total))); o = Math.min(got, total); } for (const p of parts) { all.set(p, o); o += p.length; } buf = all.buffer; }
+        }
+        send();
+      } catch (e) { if (!dead) fail(e.message || String(e)); }
+    })();
+  }
 });
 /* Console icons: original white device drawings on the console's colours (64×64). RetroIcons.svg(id) = full icon,
    RetroIcons.url(id) = the same as a data: URL for app icons. */
@@ -26869,6 +26938,7 @@ const RetroIcons = {
       gb: `<rect x="17" y="6" width="30" height="52" rx="4" fill="${W}"/><rect x="21" y="10" width="22" height="18" rx="2" fill="${D}"/>${dpad(26, 42)}${dot(38, 44)}${dot(43, 39)}<path d="M36 52h3l-1 3zM40 52h3l-1 3z" fill="${D}"/>`,
       gbc: `<rect x="17" y="6" width="30" height="52" rx="5" fill="${W}"/><rect x="21" y="10" width="22" height="18" rx="2" fill="${D}"/><rect x="24" y="13" width="16" height="12" rx="1" fill="#fff" opacity=".35"/>${dpad(26, 42)}${dot(38, 44)}${dot(43, 39)}`,
       gba: `<path d="M8 20h48a6 6 0 0 1 6 6v4a16 16 0 0 1-16 16H18A16 16 0 0 1 2 30v-4a6 6 0 0 1 6-6z" fill="${W}"/><rect x="20" y="22" width="24" height="18" rx="2" fill="${D}"/>${dpad(11, 31, 2.4)}${dot(51, 33, 2.6)}${dot(55, 28, 2.6)}`,
+      '3ds': `<rect x="9" y="5" width="46" height="26" rx="4" fill="${W}"/><rect x="14" y="9" width="36" height="18" rx="1.5" fill="${D}"/><rect x="9" y="33" width="46" height="26" rx="4" fill="${W}"/><rect x="22" y="37" width="20" height="15" rx="1.5" fill="${D}"/>${dot(15.5, 39, 2.6)}${dpad(15.5, 50, 1.4)}${dot(48.5, 39, 1.5)}${dot(48.5, 45, 1.5)}${dot(45.5, 42, 1.5)}${dot(51.5, 42, 1.5)}`,
       nds: `<rect x="12" y="4" width="40" height="27" rx="3" fill="${W}"/><rect x="18" y="8" width="28" height="19" rx="1.5" fill="${D}"/><rect x="12" y="33" width="40" height="27" rx="3" fill="${W}"/><rect x="21" y="37" width="22" height="18" rx="1.5" fill="${D}"/>${dpad(16, 46, 1.6)}${dot(48, 44, 1.6)}${dot(48, 49, 1.6)}`,
       nes: `<rect x="6" y="22" width="52" height="24" rx="2" fill="${W}"/><rect x="6" y="22" width="52" height="8" rx="2" fill="${D}"/><rect x="11" y="36" width="8" height="4" rx="1" fill="${D}"/><rect x="22" y="36" width="8" height="4" rx="1" fill="${D}"/><rect x="42" y="34" width="12" height="7" rx="1" fill="${D}"/>`,
       snes: `<rect x="4" y="20" width="56" height="26" rx="13" fill="${W}"/>${dpad(17, 33, 3)}${dot(45, 27, 3.2)}${dot(51, 33, 3.2)}${dot(45, 39, 3.2)}${dot(39, 33, 3.2)}<rect x="27" y="31" width="4" height="3" rx="1" fill="${D}"/><rect x="33" y="31" width="4" height="3" rx="1" fill="${D}"/>`,
