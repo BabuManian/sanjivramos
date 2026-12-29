@@ -11,7 +11,13 @@
     set(v) { try { localStorage.setItem('sjlocal.cloak', v); } catch {} this.mode = v; },
     open(m) {
       const src = location.href.replace(/[?&]cloaked=1/, '') + (location.search ? '&' : '?') + 'cloaked=1';
-      const html = '<!doctype html><html><head><meta charset="utf-8"><title>about:blank</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style></head><body><iframe src="' + src.replace(/"/g, '&quot;') + '" allow="autoplay; fullscreen; clipboard-read; clipboard-write; camera; microphone; display-capture; geolocation; screen-wake-lock" allowfullscreen></iframe></body></html>';
+      const html = '<!doctype html><html><head><meta charset="utf-8"><title>about:blank</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}/* Claude control pill (ClaudeRemote) */
+#cr-pill { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2147483000; display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 999px; background: #c62828; color: #fff; font: 600 12px/1.2 system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+#cr-pill .cr-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: crpulse 1.4s ease-in-out infinite; }
+#cr-pill button { border: none; background: rgba(255,255,255,.2); color: #fff; font: inherit; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+#cr-pill button:hover { background: rgba(255,255,255,.32); }
+@keyframes crpulse { 50% { opacity: .35; } }
+</style></head><body><iframe src="' + src.replace(/"/g, '&quot;') + '" allow="autoplay; fullscreen; clipboard-read; clipboard-write; camera; microphone; display-capture; geolocation; screen-wake-lock" allowfullscreen></iframe></body></html>';
       let w = null;
       if (m === 'blob') w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
       else { w = window.open('about:blank', '_blank'); if (w) { w.document.open(); w.document.write(html); w.document.close(); } }
@@ -5875,6 +5881,7 @@ body { letter-spacing: var(--tw-letter, normal); }
     <button class="qs" data-qs="saver"><span class="qs-ico"></span><span><b>Power Saver</b><small class="qs-sub"></small></span></button>
     <button class="qs" data-qs="perf"><span class="qs-ico"></span><span><b>Low-End Mode</b><small class="qs-sub"></small></span></button>
     <button class="qs" data-qs="ny"><span class="qs-ico"></span><span><b>New Year 2027</b><small class="qs-sub"></small></span></button>
+    <button class="qs" data-qs="claude"><span class="qs-ico"></span><span><b>Claude control</b><small class="qs-sub"></small></span></button>
   </div>
   <div class="sys-sep"></div>
   <button class="sys-item" data-sys="settings"><span class="si"></span>Settings<span class="sys-batt" id="sys-batt"></span></button>
@@ -8388,7 +8395,7 @@ const Panel = {
     $('#notif-clear').addEventListener('click', () => { NotifHistory.length = 0; this.renderNotifs(); });
 
     // System menu
-    const QS_ICONS = { wifi: 'wifi', dark: 'moon', tile: 'tiles', hint: 'hint', night: 'nightlight', dnd: 'bellOff', focus: 'focus', saver: 'leafBolt', perf: 'gauge', ny: 'sparkle' };
+    const QS_ICONS = { wifi: 'wifi', dark: 'moon', tile: 'tiles', hint: 'hint', night: 'nightlight', dnd: 'bellOff', focus: 'focus', saver: 'leafBolt', perf: 'gauge', ny: 'sparkle', claude: 'claude' };
     $$('.qs', $('#sys-menu')).forEach(b => { $('.qs-ico', b).innerHTML = svg(QS_ICONS[b.dataset.qs]); });
     const SI = { settings: 'settings', lock: 'lock', restart: 'reload', shutdown: 'power', logout: 'logout' };
     $$('.sys-item', $('#sys-menu')).forEach(b => { $('.si', b).innerHTML = svg(SI[b.dataset.sys]); });
@@ -8405,7 +8412,8 @@ const Panel = {
           focus: () => { this.closePops(); FocusMode.toggle(); },
           saver: () => Settings.set('powerSaver', !Settings.get('powerSaver')),
           perf: () => SJPerf.set(SJPerf.low() ? 'high' : 'low'),
-          ny: () => NewYear.toggle()
+          ny: () => NewYear.toggle(),
+          claude: () => { if (ClaudeRemote.on) ClaudeRemote.stop(); else { this.closePops(); ClaudeRemote.start(); } }
         })[q.dataset.qs]();
         this.syncSys();
         return;
@@ -8518,6 +8526,7 @@ const Panel = {
     set('saver', !!Settings.get('powerSaver'), Settings.get('powerSaver') ? 'Effects off' : 'Off');
     set('perf', SJPerf.low(), SJPerf.low() ? (SJPerf.get() === 'auto' ? 'On (auto)' : 'On') : 'Off');
     set('ny', SJNewYear.get() === 'ny2027', SJNewYear.get() === 'ny2027' ? 'On' : SJNewYear.active() ? 'Games only' : 'Off');
+    set('claude', ClaudeRemote.on, ClaudeRemote.on ? (ClaudeRemote.stream ? 'On · seeing' : 'On') : 'Off');
     $('#sys-batt').textContent = this.battery ? `${Math.round(this.battery.level * 100)}%${this.battery.charging ? ' ⚡' : ''}` : '';
   },
   renderCal() {
@@ -23459,6 +23468,83 @@ const SanjServer = {
       this.server = j.app === 'SanjivramOS'; this.native = !!j.native; this.localTerminal = !!j.localTerminal; this.linuxUser = j.linuxUser || null; this.httpsPort = +j.httpsPort || 0; this.shell = !!j.shell; this.claude = !!j.claude; this.codex = !!j.codex; this.antigravity = !!j.antigravity; this.vip = !!j.vip; this.slander = !!j.slander; this.files = !!j.files; this.desktop = !!j.desktop; this.selkies = !!j.selkies; this.games = j.games || [];
     } catch { this.server = false; }
     Bus.emit('server'); return this.server;
+  }
+};
+/* ---------------- Claude control (Quick Settings): Claude Code on the server phone sees & drives this screen ----------------
+   Off by default; nothing persists across reloads. Pictures come from a tab share you approve (getDisplayMedia, needs
+   the https address); pointer/keys/eval go through window.__sjAgent (server/remote-agent.js), which reaches into game
+   frames too. Server side: server/remote.js; Claude's CLI: tools/sjremote.mjs. */
+const ClaudeRemote = {
+  on: false, stream: null, video: null, pillEl: null, gen: 0,
+  async start() {
+    if (this.on) return;
+    if (!SanjServer.shell) { Toast.show('Claude control is unavailable', 'It needs the server shell on (sanjivramos shell on) and your own network, not the public link.', 'claude', 6000); return; }
+    const share = this.share();   // ask right away: the browser only allows it straight after your click
+    try {
+      if (!window.__sjAgent) { const src = await (await fetch(new URL('remote/agent.js', SanjServer.base), { cache: 'no-store' })).text(); window.__sjAgentSrc = src; (0, eval)(src); }
+    } catch (e) { Toast.show('Claude control failed', e.message, 'claude', 5000); return; }
+    this.on = true; this.gen++; this.pill(); this.loop(this.gen);
+    Toast.show('Claude control is on', 'Claude can now see and use this screen. Press Stop in the red bar to end it.', 'claude', 5000);
+    await share; this.pill();
+  },
+  async share() {
+    if (this.stream) return true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return false;   // http (not https): no pictures, the rest still works
+    try {
+      const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' });
+      this.stream = s;
+      const v = this.video = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = s; await v.play().catch(() => {});
+      s.getVideoTracks()[0].addEventListener('ended', () => { this.stream = null; this.video = null; this.pill(); });
+      return true;
+    } catch { return false; }
+  },
+  stop() {
+    this.on = false; this.gen++;
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = this.video = null;
+    if (this.pillEl) { this.pillEl.remove(); this.pillEl = null; }
+    fetch(new URL('remote/bye', SanjServer.base), { method: 'POST' }).catch(() => {});
+    try { Panel.syncSys(); } catch {}
+  },
+  pill() {
+    if (!this.on) return;
+    let p = this.pillEl;
+    if (!p) {
+      p = this.pillEl = document.createElement('div'); p.id = 'cr-pill';
+      p.addEventListener('click', e => { const b = e.target.closest('[data-cr]'); if (!b) return; if (b.dataset.cr === 'stop') this.stop(); else this.share().then(() => this.pill()); });
+      document.body.appendChild(p);
+    }
+    p.innerHTML = `<span class="cr-dot"></span><b>Claude is controlling this screen</b>${this.stream ? '' : `<button data-cr="share" title="Lets Claude see the screen (pick this tab)">Share screen</button>`}<button data-cr="stop">Stop</button>`;
+    try { Panel.syncSys(); } catch {}
+  },
+  async loop(gen) {
+    let fails = 0;
+    while (this.on && gen === this.gen) {
+      try {
+        const info = JSON.stringify({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, ua: navigator.userAgent.slice(0, 160), seeing: !!this.stream, url: location.href.slice(0, 120) });
+        const r = await fetch(new URL('remote/poll?info=' + encodeURIComponent(info), SanjServer.base), { cache: 'no-store' });
+        if (r.status === 403) { const j = await r.json().catch(() => ({})); Toast.show('Claude control stopped', j.error || 'Not allowed here.', 'claude', 7000); this.stop(); return; }
+        const { cmds = [] } = await r.json(); fails = 0;
+        for (const c of cmds) this.exec(c).then(res => fetch(new URL('remote/result', SanjServer.base), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: c.id, ...res }) }).catch(() => {}));
+      } catch { if (++fails > 3) await new Promise(r => setTimeout(r, 3000)); }
+    }
+  },
+  async exec(c) {
+    try {
+      if (c.op === 'shot') {
+        const v = this.video;
+        if (!v || !v.videoWidth) return { ok: false, error: this.stream ? 'no picture yet' : (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? 'The user has not shared the screen (Share screen button in the red bar).' : 'Screen pictures need the https address of SanjivramOS. Use canvas/inspect/eval instead.') };
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 60)));
+        const W = Math.min(+c.w || innerWidth, innerWidth, 1600), H = Math.round(W * innerHeight / innerWidth);
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').drawImage(v, 0, 0, W, H);
+        return { ok: true, data: { jpeg: cv.toDataURL('image/jpeg', +c.q || 0.7), w: W, h: H, cssPerPixel: innerWidth / W, screen: [innerWidth, innerHeight] } };
+      }
+      if (c.op === 'desktop') return { ok: true, data: await ClaudeDesktop.run(String(c.tool || ''), c.args || {}, 'full') };
+      if (c.op === 'info') return { ok: true, data: { size: [innerWidth, innerHeight], dpr: devicePixelRatio, seeing: !!this.stream, url: location.href, ua: navigator.userAgent, desktop: await ClaudeDesktop.run('get_desktop_state', {}, 'full').catch(e => e.message) } };
+      // pixel coordinates from a scaled screenshot → CSS pixels
+      if (c.px != null && c.x != null) { c.x *= +c.px; c.y *= +c.px; }
+      return await window.__sjAgent.run(c);
+    } catch (e) { return { ok: false, error: e.message || String(e) }; }
   }
 };
 // Drop the old service worker that routed pages through Scramjet.

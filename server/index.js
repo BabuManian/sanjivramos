@@ -43,6 +43,7 @@ import https from 'node:https';
 import crypto from 'node:crypto';
 import { ensureCert } from './tls.js';
 import { serveSplit } from './split.js';
+import { initRemote, remoteApi } from './remote.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Where the server keeps logs and state. The Termux install uses its own folder; system-wide installs (the Debian
@@ -68,6 +69,7 @@ try { initSgdb(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } 
 try { initSanjiDroid(DATA, req => (localTerminal(req) ? null : terminalGate(req))); } catch (e) { console.error('[sanjidroid] off:', e.message); }
 try { initDeepcut(DATA); } catch (e) { console.error('[deepcut] off:', e.message); }
 try { initBigword(DATA); } catch (e) { console.error('[bigword] off:', e.message); }
+try { initRemote(DATA); } catch (e) { console.error('[remote] off:', e.message); }
 // A shell runs any command on this machine, so it's only offered behind a password.
 const SHELL_ON = process.env.SANJIVRAM_SHELL === '1';
 // Who may use the shell, Linux apps and desktop: this phone and any device on your own network (Wi-Fi, LAN, VPNs such
@@ -192,6 +194,8 @@ const server = http.createServer((req, res) => {
   if (playApi(req, res, url)) return;
   if (url.pathname.startsWith('/maker/api/')) { makerApi(req, res, url); return; }
   if (url.pathname.startsWith('/bigword/api/')) { bigwordApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
+  // Claude control (Quick Settings): Claude Code on this phone sees/drives your screen. See remote.js.
+  if (url.pathname.startsWith('/remote/')) { try { remoteApi(req, res, url, shellOk, readJson); } catch (e) { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } } return; }
   if (url.pathname.startsWith('/deepcut/api/')) { deepcutApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/sanjidroid/api/')) { sanjiDroidApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
   if (url.pathname.startsWith('/sgdb/api/')) { sgdbApi(req, res, url).catch(e => { if (!res.headersSent) { res.writeHead(500); res.end(e.message); } }); return; }
