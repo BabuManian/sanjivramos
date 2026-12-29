@@ -67,8 +67,26 @@
     var best = null, area = 0;
     Array.prototype.forEach.call(document.querySelectorAll('canvas'), function (c) { var r = c.getBoundingClientRect(), a = r.width * r.height; if (a > area) { area = a; best = c; } });
     if (!best) return { ok: false, error: 'no canvas here' };
-    try { return { ok: true, data: { canvas: describe(best), size: [best.width, best.height], jpeg: best.toDataURL('image/jpeg', 0.8) } }; }
-    catch (e) { return { ok: false, error: e.message }; }
+    // WebGL canvases are cleared after each frame, so one read is often black: copy it many times across ~40 frames
+    // (rAF, timeout and microtask moments) and keep the brightest copy.
+    return new Promise(function (ok) {
+      var t = document.createElement('canvas'); t.width = best.width; t.height = best.height;
+      var x = t.getContext('2d'), keep = null, top = -1, n = 0, err = null;
+      function grab() {
+        try {
+          x.clearRect(0, 0, t.width, t.height); x.drawImage(best, 0, 0);
+          var d = x.getImageData(0, 0, t.width, t.height).data, s = 0;
+          for (var i = 0; i < d.length; i += 97) s += d[i] + d[i + 1] + d[i + 2];
+          if (s > top) { top = s; keep = t.toDataURL('image/jpeg', 0.85); }
+        } catch (e) { err = e.message; }
+      }
+      function loop() {
+        grab(); setTimeout(grab, 0); Promise.resolve().then(grab);
+        if (++n < 40) requestAnimationFrame(loop);
+        else setTimeout(function () { ok(keep ? { ok: true, data: { canvas: describe(best), size: [best.width, best.height], jpeg: keep, brightness: top } } : { ok: false, error: err || 'could not read the canvas' }); }, 20);
+      }
+      requestAnimationFrame(loop);
+    });
   }
 
   function run(cmd) {
