@@ -63,8 +63,9 @@
     try { Object.defineProperty(ev, 'keyCode', { get: function () { return kc; } }); Object.defineProperty(ev, 'which', { get: function () { return kc; } }); } catch (e) {}
     target.dispatchEvent(ev);
   }
-  function shotCanvas() {
-    var best = null, area = 0;
+  function shotCanvas(at) {
+    var best = at && at.tagName === 'CANVAS' ? at : null, area = 0;
+    if (!best)
     Array.prototype.forEach.call(document.querySelectorAll('canvas'), function (c) { var r = c.getBoundingClientRect(), a = r.width * r.height; if (a > area) { area = a; best = c; } });
     if (!best) return { ok: false, error: 'no canvas here' };
     // WebGL canvases are cleared after each frame, so one read is often black: copy it many times across ~40 frames
@@ -133,7 +134,7 @@
           return { ok: true, data: out, frame: location.href.slice(0, 160) };
         });
       }
-      if (op === 'canvas') return shotCanvas();
+      if (op === 'canvas') return shotCanvas(cmd.x != null ? document.elementFromPoint(+cmd.x, +cmd.y) : null);
       if (op === 'log') return { ok: true, data: { frame: location.href.slice(0, 160), log: LOG.slice(-(+cmd.n || 60)) } };
       return { ok: false, error: 'unknown op ' + op };
     }).catch(function (e) { return { ok: false, error: (e && (e.stack || e.message)) || String(e) }; });
