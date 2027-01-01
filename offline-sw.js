@@ -101,7 +101,7 @@ self.addEventListener('fetch', event => {
   if (p === 'sj-os.js') return event.respondWith(part(req));
   // a game's page: network first like the desktop (a fix must arrive on the next open, not the one after), cache when offline
   if (/^games\/sj-[\w.-]+\/(index\.html)?$/.test(p)) return event.respondWith(shell2(req));
-  if (/^games\/sj-[\w.-]+\/[\w.\/-]+\.(js|css|json|glb)$/.test(p)) return event.respondWith(part(req));
+  if (/^games\/sj-[\w.-]+\/[\w.\/-]+\.(js|css|json|glb|webp|otf)$/.test(p)) return event.respondWith(part(req));
   if (/^wallpapers\/(p\/)?[\w-]+\.avif$/.test(p)) return event.respondWith(wall(req));
   if (isStatic(p)) return event.respondWith(stale(req, event));
   // everything else (APIs, live server features, other games) goes to the network untouched
